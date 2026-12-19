@@ -16,7 +16,6 @@ import com.ditchoom.tcp.nio.applyTcpOptions
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AttemptVerdict
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.toInetSocketAddress
@@ -26,7 +25,7 @@ import kotlin.time.Duration
 
 /** The client side, connected through a seat on the next shared loop. */
 internal class SeatTcpClientConnection(
-    config: TransportConfig,
+    config: TcpConfig,
 ) : SeatTcpConnection(config),
     TcpClientConnection {
     override suspend fun open(to: Dial) = offTheAndroidMainThread { connect(to) }
@@ -80,11 +79,11 @@ internal class SeatTcpClientConnection(
 
 /**
  * The server side of an accepted connection, seated on the next shared loop. Plaintext unless [config] has
- * [TransportConfig.serverTls]; then it carries no application bytes until [acceptTls] completed the handshake.
+ * [TcpConfig.serverTls]; then it carries no application bytes until [acceptTls] completed the handshake.
  */
 internal class SeatAcceptedTcpConnection(
     channel: SocketChannel,
-    config: TransportConfig,
+    config: TcpConfig,
     adaptiveReads: Boolean = true,
 ) : SeatTcpConnection(config, adaptiveReads) {
     init {

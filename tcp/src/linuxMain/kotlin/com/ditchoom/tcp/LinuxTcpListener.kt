@@ -21,7 +21,6 @@ import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
@@ -60,12 +59,12 @@ import kotlin.coroutines.coroutineContext
  */
 @OptIn(ExperimentalForeignApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalSocketApi::class)
 class LinuxTcpListener internal constructor(
-    private val config: TransportConfig,
+    private val config: TcpConfig,
     /** Where an accept that leaves the closed listener empty releases it; see [SocketDescriptor]. */
     releaseContext: CoroutineContext,
 ) : PlatformTcpListener,
     TlsTerminatingServer {
-    constructor(config: TransportConfig = TransportConfig.Default) : this(config, Dispatchers.Default)
+    constructor(config: TcpConfig = TcpConfig.Default) : this(config, Dispatchers.Default)
 
     private val descriptor = SocketDescriptor(clocks = { config.clocks }, releaseContext = releaseContext)
     private var boundPort: Int = -1

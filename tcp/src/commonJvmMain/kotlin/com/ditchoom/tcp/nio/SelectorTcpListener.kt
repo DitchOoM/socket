@@ -33,7 +33,6 @@ import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
@@ -60,7 +59,7 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 @OptIn(InternalSocketApi::class)
 class SelectorTcpListener(
-    private val config: TransportConfig = TransportConfig.Default,
+    private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,
     TlsTerminatingServer {
     private sealed interface Listener {

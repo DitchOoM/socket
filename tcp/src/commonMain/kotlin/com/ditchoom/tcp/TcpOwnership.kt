@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
-import com.ditchoom.transport.blockingWork
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -26,7 +26,7 @@ interface TcpOwnership {
 }
 
 /** Work the app no longer waits for: the library's one background scope, bounded by whatever limit the work itself keeps. */
-private val background = CoroutineScope(SupervisorJob() + blockingWork + CoroutineName("tcp-background"))
+private val background = CoroutineScope(SupervisorJob() + TransportConfig.Default.endWork + CoroutineName("tcp-background"))
 
 /** Runs [work] in the background, on the library's IO dispatcher. For ends the caller cannot wait for (a cancel, a throw out of a callback). */
 @InternalSocketApi

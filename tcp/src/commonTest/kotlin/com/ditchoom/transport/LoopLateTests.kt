@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.tcp.TcpReads
+
 import com.ditchoom.buffer.MiB
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
@@ -27,7 +29,7 @@ class LoopLateTests {
     private val report = LateLoop("tcp-loop-1", 5.seconds, 1.seconds, LoopWaitedOn.Deadline, 12L)
 
     private fun reads() =
-        SocketReads(
+        TcpReads(
             object : ChunkReads {
                 override suspend fun next(deadline: Duration): Any = error("no reads here")
             },

@@ -54,7 +54,6 @@ import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
@@ -107,11 +106,11 @@ import kotlin.time.Duration
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
 class LinuxTcpConnection internal constructor(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
-    private val config: TransportConfig,
+    private val config: TcpConfig,
     private val tlsContexts: LinuxTlsContexts,
 ) : TcpClientConnection,
     KernelAcks {
-    constructor(config: TransportConfig = TransportConfig.Default) : this(config, LinuxTlsContexts.Process)
+    constructor(config: TcpConfig = TcpConfig.Default) : this(config, LinuxTlsContexts.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
     internal var handshake: Tls = Tls.None
@@ -652,7 +651,7 @@ class LinuxTcpConnection internal constructor(
     }
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true) { readBufferSource.giveBack(it) }
-    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+    private val linkReads = TcpReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

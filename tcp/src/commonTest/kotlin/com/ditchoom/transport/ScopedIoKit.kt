@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.tcp.TcpReads
+
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.RunRelease
@@ -83,7 +85,7 @@ internal class ScriptedIn(
     val chunks: ScriptedChunks = ScriptedChunks(),
     override val readPolicy: Deadline = Deadline.UntilClosed,
 ) : ByteIn {
-    override val scopedReads = ScopedReads(chunks)
+    override val scopedReads = TcpReads(chunks)
 }
 
 /**
@@ -95,7 +97,7 @@ internal interface LinkRig {
     val link: ByteIn
 
     /** The [link]'s reads, with the owned read they share. */
-    val reads: SocketReads
+    val reads: TcpReads
 
     /** The peer sends [text] as one chunk, a char a byte. */
     fun send(text: String)

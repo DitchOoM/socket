@@ -12,7 +12,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.SlowStep
-import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.StepHeld
 import com.ditchoom.transport.StepSite
 import kotlin.coroutines.Continuation
@@ -81,8 +80,8 @@ fun <T, C> TcpConnection.receiveFrames(
             )
         if (largest != null && largest > maxReplyBytes) return TcpReceiving.NotReceiving.ReplyTooLarge(largest, maxReplyBytes)
     }
-    // Every socket's reads are a SocketReads: its injected memory and clock are the handler's, and what it counts is the observer's.
-    val reads = (this as ByteIn).scopedReads as? SocketReads ?: error("receiveFrames needs a connection made by this library")
+    // Every socket's reads are a TcpReads: its injected memory and clock are the handler's, and what it counts is the observer's.
+    val reads = (this as ByteIn).scopedReads as? TcpReads ?: error("receiveFrames needs a connection made by this library")
     val feed =
         FrameFeed(
             decoder = codec,

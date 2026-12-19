@@ -49,7 +49,6 @@ import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unresolved
 import com.ditchoom.transport.askedClose
@@ -80,7 +79,7 @@ import kotlin.time.Duration
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 internal open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
-    internal val config: TransportConfig = TransportConfig.Default,
+    internal val config: TcpConfig = TcpConfig.Default,
 ) : TcpConnection,
     KernelAcks {
     override val tls: Tls get() = Tls.None
@@ -185,7 +184,7 @@ internal open class NWSocketWrapper(
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true)
     private val linkReads =
-        ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also {
+        TcpReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also {
             it.limitUnavailable(NoLimitReason.NetworkFramework)
         }
 

@@ -13,7 +13,7 @@ import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.put
 
 /**
- * The layer of a TCP or TLS connection's facts: `TransportConfig.observe(Tcp.Info, logger)` tells connects, accepts, ends and
+ * The layer of a TCP or TLS connection's facts: `config.observe(Tcp.Info, logger)` tells connects, accepts, ends and
  * waits; `Tcp.Debug` also each chunk each way and each half close.
  */
 object Tcp : Layer<SocketObserved>("Tcp", { it is SocketObserved })

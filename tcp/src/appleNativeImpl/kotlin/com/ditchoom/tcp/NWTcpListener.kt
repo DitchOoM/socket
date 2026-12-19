@@ -18,7 +18,6 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
@@ -42,7 +41,7 @@ import kotlin.coroutines.suspendCoroutine
  */
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 internal class NWTcpListener(
-    private val config: TransportConfig = TransportConfig.Default,
+    private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,
     TcpListenerDiagnostics,
     TlsTerminatingServer {

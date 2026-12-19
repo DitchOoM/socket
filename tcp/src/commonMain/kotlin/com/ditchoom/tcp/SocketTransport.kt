@@ -46,12 +46,12 @@ import kotlin.time.Duration
 
 /**
  * A sans-io [Transport] over this platform's client socket: every [Transport.run] dials [host]:[port] with [config] (TLS
- * when [TransportConfig.withTls] set it) and pumps the session over the connection until it ends. TCP and TLS on every
+ * when [tls] is a [TlsConfig]) and pumps the session over the connection until it ends. TCP and TLS on every
  * platform (JVM and Android NIO, Apple Network.framework, Node `net`, Linux io_uring).
  *
  * ```
  * val session = Session(LineMachines(), Limits.Default, Reconnect.with(Reconnect.Exponential))
- * val closed = session.runOn(TcpConnection.transport(Dial("example.com", 7000), TransportConfig.Default))
+ * val closed = session.runOn(TcpConnection.transport(Dial("example.com", 7000), TransportConfig.Default, tls = TlsConfig.Default))
  * ```
  *
  * While the session waits to dial again, the transport waits on [TransportConfig.redialHints]: the plan's backoff alone by
@@ -65,12 +65,18 @@ import kotlin.time.Duration
 fun TcpConnection.Companion.transport(
     to: Dial,
     config: TransportConfig,
-): Transport = SocketTransport(to, config)
+    tls: ClientTls = ClientTls.Plaintext,
+    options: TcpOptions = TcpOptions.Default,
+    reach: Reach = Reach.Os,
+): Transport = SocketTransport(to, TcpConfig.client(disclosedThrough(reach, config), tls, options), reach)
 
 private class SocketTransport(
     private val to: Dial,
-    private val config: TransportConfig,
+    private val tcp: TcpConfig,
+    private val reach: Reach,
 ) : Transport {
+    private val config: TransportConfig get() = tcp.transport
+
     override val clock: Clock get() = config.clocks.monotonic
 
     /** The memory the socket reads into and writes from: [TransportConfig.bufferFactory]. */
@@ -80,7 +86,7 @@ private class SocketTransport(
         val turn = session.turn
         // This dial's own place at the config's memory when somebody observes Buffers: told right after the link's end.
         val memory = if (turn is SocketLinkTurn) turn.seated(config.bufferFactory) else config.bufferFactory
-        val dialConfig = if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
+        val dialConfig = if (memory === config.bufferFactory) tcp else tcp.withBufferFactory(memory)
         val chain = config.interceptorChain
         val dialed =
             if (chain === Interceptors.None) {
@@ -100,8 +106,8 @@ private class SocketTransport(
     }
 
     /** One dial of this transport's peer: a socket opened, or why not. A cancellation is thrown. */
-    private suspend fun dialSocket(dialConfig: TransportConfig): Outcome<TcpConnection> {
-        val socket = dialConfig.allocateClient()
+    private suspend fun dialSocket(dialConfig: TcpConfig): Outcome<TcpConnection> {
+        val socket = dialConfig.allocateClient(reach)
         try {
             socket.open(to)
         } catch (e: CancellationException) {

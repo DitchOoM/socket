@@ -6,6 +6,8 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpReads
+
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -49,12 +51,10 @@ import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
 import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.closeGracefully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -76,7 +76,7 @@ import kotlin.time.Duration
  */
 @OptIn(InternalSocketApi::class)
 internal abstract class SeatTcpConnection(
-    config: TransportConfig,
+    config: TcpConfig,
     /** False reads in the configured room always (for a test that counts what one read of a known size allocates). */
     private val adaptiveReads: Boolean = true,
 ) : ByteBufferTcpConnection<SocketChannel>(config),
@@ -112,7 +112,7 @@ internal abstract class SeatTcpConnection(
 
     private fun readSizing() = if (adaptiveReads) AdaptiveReadSize(readChunk.bytes) else AdaptiveReadSize(readChunk.bytes, readChunk.bytes)
 
-    private fun seatReads() = if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
+    private fun seatReads() = if (config.bufferFactory === TcpConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
 
     protected fun seated(seat: TcpSeat) {
         this.socket = seat.nio
@@ -125,7 +125,7 @@ internal abstract class SeatTcpConnection(
 
     override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
 
-    final override val scopedReads = ScopedReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+    final override val scopedReads = TcpReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     final override val scopedSends = ScopedSends(SeatWrites(), scopedReads, { config.sendBudget }) { config.bufferFactory }
 
@@ -549,12 +549,12 @@ internal abstract class SeatTcpConnection(
 }
 
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
-internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig.Default) }
+internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TcpConfig.Default) }
 
 /**
  * The part of a TLS record that has not all arrived, shared by the process's connections: its smallest buffer is 4 KiB, so
  * the part of a record a connection waits with is about that part's size, not a read's (64 KiB).
  */
 internal val sharedPartialRecords: ReadBufferSource by lazy {
-    ReadBufferSource(TransportConfig.Default.withIo(TransportConfig.Default.io.withReadBufferSize(4_096.bytes)))
+    ReadBufferSource(TcpConfig.Default.withIo(TcpConfig.Default.io.withReadBufferSize(4_096.bytes)))
 }

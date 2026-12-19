@@ -23,7 +23,6 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.tls.CertificateCheck
@@ -40,15 +39,15 @@ import platform.Network.nw_connection_t
  * Client socket implementation using Apple's Network.framework.
  *
  * Supports both plain TCP and TLS connections with zero-copy data transfer.
- * TLS is derived from [TransportConfig.tls] in [open].
+ * TLS is derived from [TcpConfig.tls] in [open].
  */
 @OptIn(ExperimentalForeignApi::class)
 internal class NWTcpConnection internal constructor(
-    config: TransportConfig,
+    config: TcpConfig,
     private val anchors: TrustAnchors,
 ) : NWSocketWrapper(config),
     TcpClientConnection {
-    constructor(config: TransportConfig = TransportConfig.Default) : this(config, TrustAnchors.System)
+    constructor(config: TcpConfig = TcpConfig.Default) : this(config, TrustAnchors.System)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
     internal var handshake: Tls = Tls.None

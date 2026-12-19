@@ -25,7 +25,7 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.ObserverDrains
-import com.ditchoom.transport.SocketReads
+import com.ditchoom.tcp.TcpReads
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
@@ -79,7 +79,7 @@ open class ScopedIoAllocationTest {
                         factory,
                     ).withIo(IoTuning.Default.withReadBufferSize(readRoom))
             val link = SeatAcceptedTcpConnection(channel, config, adaptiveReads = adaptive)
-            if (observed) (link.scopedReads as SocketReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
+            if (observed) (link.scopedReads as TcpReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
             try {
                 server.accept().use { peer -> test(link, peer) }
             } finally {

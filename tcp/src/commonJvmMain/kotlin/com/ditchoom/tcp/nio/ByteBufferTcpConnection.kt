@@ -33,8 +33,7 @@ import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketReads
-import com.ditchoom.transport.TransportConfig
+import com.ditchoom.tcp.TcpReads
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CancellationException
@@ -55,7 +54,7 @@ import kotlin.time.Duration
 @OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
 abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
-    protected val config: TransportConfig = TransportConfig.Default,
+    protected val config: TcpConfig = TcpConfig.Default,
 ) : TcpConnection {
     protected lateinit var socket: T
     internal var tlsHandler: JvmTlsHandler? = null
@@ -75,7 +74,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
      * connection holds no plaintext between reads; else this connection's own.
      */
     protected fun tlsPlaintexts(): ReadBufferSource =
-        if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
+        if (config.bufferFactory === TcpConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
 
     /**
      * Where TLS keeps the part of a record that has not all arrived: with the default factory the process's shared pool of
@@ -83,7 +82,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
      * [tlsPlaintexts].
      */
     internal fun tlsPartials(): ReadBufferSource =
-        if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedPartialRecords else readBufferSource
+        if (config.bufferFactory === TcpConfig.Default.bufferFactory) sharedPartialRecords else readBufferSource
 
     /**
      * TLS's raw read: the next ciphertext into the buffer [room] gives, which is asked for once bytes are there when the
@@ -295,7 +294,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                 }
             }
         try {
-            (scopedReads as? SocketReads)?.goodbye(outcome)
+            (scopedReads as? TcpReads)?.goodbye(outcome)
         } finally {
             goodbyeOver.complete(Unit)
         }
@@ -335,7 +334,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
      */
     override fun abort() {
         if (tlsHandler != null && goodbyeDecided.compareAndSet(false, true)) {
-            (scopedReads as? SocketReads)?.goodbye(GoodbyeOutcome.Aborted)
+            (scopedReads as? TcpReads)?.goodbye(GoodbyeOutcome.Aborted)
             goodbyeOver.complete(Unit)
         }
         scopedReads.askedClose(CloseWaits.Immediate)

@@ -18,7 +18,6 @@ import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.channels.SendChannel
@@ -31,7 +30,7 @@ import kotlin.coroutines.resumeWithException
 
 @OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 internal class NodeTcpListener(
-    private val config: TransportConfig = TransportConfig.Default,
+    private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,
     TlsTerminatingServer {
     private var server: Server? = null

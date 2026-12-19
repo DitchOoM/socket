@@ -22,7 +22,6 @@ import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
-import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
@@ -34,40 +33,47 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * Connects to [to] with [config] (TLS when [TransportConfig.withTls] set it) and answers the socket, which is the
+ * Connects to [to] with [config], completing [tls] first when it is a [TlsConfig], and answers the socket, which is the
  * caller's to [close][TcpConnection.close]; or why there is none: [Unreachable] (refused, no route, no such name, no answer
  * within [TransportConfig.connectTimeout], a handshake that failed), [Untrusted] (the certificate), or [NoCommonProtocol]
- * (the server took none of the offered ALPN protocols). Only a cancellation raises.
+ * (the server took none of the offered ALPN protocols). [options] are the socket's TCP options; [reach] is where its socket
+ * comes from (the operating system, or a test's network). Only a cancellation raises.
  *
  * ```
- * val socket = TcpConnection.connect(Dial("example.com", 7000)).orReturn { return it }
+ * val socket = TcpConnection.connect(Dial("example.com", 7000), tls = TlsConfig.Default).orReturn { return it }
  * ```
  */
 @InternalSocketApi
 suspend fun TcpConnection.Companion.connect(
     to: Dial,
     config: TransportConfig = TransportConfig.Default,
+    tls: ClientTls = ClientTls.Plaintext,
+    options: TcpOptions = TcpOptions.Default,
+    reach: Reach = Reach.Os,
 ): Outcome<TcpConnection> {
     val chain = config.interceptorChain
+    val tcp = TcpConfig.client(disclosedThrough(reach, config), tls, options)
     // No interceptor: the dial itself, with no wrapper and no extra suspension.
-    if (chain === Interceptors.None) return connectOnce(to, config)
-    return DialOpen { connectOnce(to, config) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
+    if (chain === Interceptors.None) return connectOnce(to, tcp, reach)
+    return DialOpen { connectOnce(to, tcp, reach) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
 }
 
 /** One dial of [to], as [config]'s observer, if it has one, is told of it. */
 private suspend fun connectOnce(
     to: Dial,
-    config: TransportConfig,
+    config: TcpConfig,
+    reach: Reach,
 ): Outcome<TcpConnection> =
     when (val watch = config.watch) {
-        Watch.Off -> dial(to, config)
-        is Watch.On -> observedDial(to, config, watch)
+        Watch.Off -> dial(to, config, reach)
+        is Watch.On -> observedDial(to, config, reach, watch)
     }
 
 /** [dial] with its phases, its summary and its end told to [watch]'s observer. */
 private suspend fun observedDial(
     to: Dial,
-    config: TransportConfig,
+    config: TcpConfig,
+    reach: Reach,
     watch: Watch.On,
 ): Outcome<TcpConnection> {
     val recorder = ConnectRecorder(watch, LinkNames.next("tcp"), to.primaryPort.number, config.tls != null, config.clocks)
@@ -77,7 +83,7 @@ private suspend fun observedDial(
     // A cancel as the dial returns drops its answer: the connected socket is closed then.
     val answer =
         heldUntilReturned<TcpConnection, Outcome<TcpConnection>>({ it.close() }) { hold ->
-            withContext(recorder) { dial(to, seated).also { dialed -> dialed.fold(hold) { } } }
+            withContext(recorder) { dial(to, seated, reach).also { dialed -> dialed.fold(hold) { } } }
         }
     val socket =
         answer.getOrElse { failure ->
@@ -85,15 +91,16 @@ private suspend fun observedDial(
             return answer.also { recorder.failed(failure) }
         }
     recorder.connected(socket.tls)
-    socket.scopedReads.let { if (it is SocketReads) it.observe(watch, recorder.at, config.slowStep) }
+    socket.scopedReads.let { if (it is TcpReads) it.observe(watch, recorder.at, Tcp, config.slowStep) }
     return answer
 }
 
 private suspend fun dial(
     to: Dial,
-    config: TransportConfig,
+    config: TcpConfig,
+    reach: Reach,
 ): Outcome<TcpConnection> {
-    val socket = config.allocateClient()
+    val socket = config.allocateClient(reach)
     try {
         socket.open(to)
     } catch (e: Throwable) {

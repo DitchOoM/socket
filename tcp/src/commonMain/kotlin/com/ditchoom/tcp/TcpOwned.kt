@@ -25,7 +25,6 @@ import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.Unfinished
 import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.askedClose
@@ -83,7 +82,7 @@ private class Owing(
  */
 internal class OwnedTcp(
     val connection: TcpConnection,
-    private val reads: SocketReads?,
+    private val reads: TcpReads?,
     override val at: Where.Link,
     override val onThrow: OnThrow,
     private val onDrain: suspend TcpConnection.() -> Unit,
@@ -236,7 +235,7 @@ internal suspend fun TcpConnection.takenOnto(
     onThrow: OnThrow,
     onDrain: suspend TcpConnection.() -> Unit = NoDrain,
 ): OwnedTcp? {
-    val reads = scopedReads as? SocketReads
+    val reads = scopedReads as? TcpReads
     val owned = OwnedTcp(this, reads, at, onThrow, onDrain)
     val place = owner.admit(owned)
     if (place == null) {
@@ -253,7 +252,7 @@ internal suspend fun TcpConnection.takenOnto(
 internal val NoDrain: suspend TcpConnection.() -> Unit = {}
 
 /** What a connection's facts are named by: the name it was dialled or accepted under, else one made now. */
-internal fun TcpConnection.linkName(): Where.Link = (scopedReads as? SocketReads)?.observedAt ?: LinkNames.next("tcp")
+internal fun TcpConnection.linkName(): Where.Link = (scopedReads as? TcpReads)?.observedAt ?: LinkNames.next("tcp")
 
 /**
  * Takes [connection], which just connected, onto this owner (see [takenOnto]): `ScopeEnded` when the owner began to end between
@@ -274,7 +273,7 @@ internal suspend fun ConnectionScope.holding(
  * `close()` is the same as `close(Shutdown.Graceful())` without waiting for the end.
  */
 suspend fun TcpConnection.close(how: Shutdown): ShutdownReport {
-    val owned = (scopedReads as? SocketReads)?.ownership as? OwnedTcp
+    val owned = (scopedReads as? TcpReads)?.ownership as? OwnedTcp
     if (owned != null) return owned.closeAlone(how)
     // A connection no owner holds (a test's fake): the plain close or reset, and nothing to report.
     when (how) {

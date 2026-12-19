@@ -28,7 +28,6 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.tls.Tls
@@ -49,7 +48,7 @@ import kotlin.time.Duration
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
 open class LinuxSocketWrapper(
     /** The injected transport configuration, fixed for the socket's life: its reads keep the clock and the memory they were made with. */
-    protected val config: TransportConfig = TransportConfig.Default,
+    protected val config: TcpConfig = TcpConfig.Default,
 ) : TcpConnection,
     KernelAcks {
     override val tls: Tls get() = Tls.None
@@ -104,7 +103,7 @@ open class LinuxSocketWrapper(
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true) { readBufferSource.giveBack(it) }
     private val linkReads =
-        ScopedReads(
+        TcpReads(
             chunks,
             Leases,
             config.maxFrameBytes,

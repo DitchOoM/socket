@@ -16,7 +16,6 @@ import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,7 +45,7 @@ internal class TlsRecords(
      */
     private val plaintexts: ReadBufferSource,
     /**
-     * Room for the ciphertext one read takes: [TransportConfig]'s read size (64 KiB), never less than a record. Several
+     * Room for the ciphertext one read takes: [TcpConfig]'s read size (64 KiB), never less than a record. Several
      * records a read, so a pass opens them all and hands their plaintext over at once: a record-sized buffer cost a read,
      * a pass and a pump hand-off per 16 KiB.
      */

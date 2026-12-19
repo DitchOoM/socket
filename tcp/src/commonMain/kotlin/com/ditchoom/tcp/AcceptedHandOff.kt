@@ -9,7 +9,6 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
@@ -54,7 +53,7 @@ internal suspend fun FlowCollector<TcpConnection>.handOff(accepted: TcpConnectio
  * [typed] turns a platform's raw exception into the typed one the observer and the exhaustion check read.
  */
 @OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
-internal inline fun <T : Any> TransportConfig.preparingAccepted(
+internal inline fun <T : Any> TcpConfig.preparingAccepted(
     remotePort: Int,
     serverPort: () -> Int,
     typed: (Exception) -> Exception = { it },

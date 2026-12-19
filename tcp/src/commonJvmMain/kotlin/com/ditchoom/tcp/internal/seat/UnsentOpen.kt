@@ -4,7 +4,7 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketReads
+import com.ditchoom.tcp.TcpReads
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -30,7 +30,7 @@ internal expect fun openUnsentSocket(channel: SocketChannel): UnsentOpened
 /** The limit of [channel]'s connection, whose reads [reads] tell the observer; the platform's own behaviour when it cannot be had. */
 internal fun unsentLimitOf(
     channel: SocketChannel,
-    reads: SocketReads,
+    reads: TcpReads,
 ): UnsentLimit =
     when (val opened = openUnsentSocket(channel)) {
         is UnsentOpened.Refused -> {
@@ -49,7 +49,7 @@ internal fun unsentLimitOf(
 
 /** What the limit tells, told to the observer of [reads] when one watches. */
 private class UnsentToldTo(
-    private val reads: SocketReads,
+    private val reads: TcpReads,
 ) : UnsentTold {
     override val watched: Boolean get() = reads.watched
 

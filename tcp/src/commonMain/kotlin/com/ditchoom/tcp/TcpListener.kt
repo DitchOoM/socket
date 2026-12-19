@@ -18,7 +18,6 @@ import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.SlowStep
-import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnfinishedWhy
 import kotlinx.coroutines.CancellationException
@@ -38,7 +37,7 @@ import kotlin.time.Duration
  * to every socket this server accepts (read/write policy, buffer factory, I/O tuning), so accepted
  * connections obey the same contract as client connections. Mirrors [TcpConnection.allocate].
  */
-internal expect fun PlatformTcpListener.Companion.allocate(config: TransportConfig = TransportConfig.Default): PlatformTcpListener
+internal expect fun PlatformTcpListener.Companion.allocate(config: TcpConfig = TcpConfig.Default): PlatformTcpListener
 
 /**
  * One accepted connection, before its handler runs: what [TcpListener.serve]'s `group` chooses an owner by. The connection
@@ -142,7 +141,7 @@ internal class SocketServer(
                 } catch (e: Throwable) {
                     // The handler's own throw ends its connection, never the server: its observer sees End.Threw.
                     ending = HandlerEnding.Threw
-                    if (held != null) held.handlerThrew(e) else socket.scopedReads.let { if (it is SocketReads) it.threw(e) }
+                    if (held != null) held.handlerThrew(e) else socket.scopedReads.let { if (it is TcpReads) it.threw(e) }
                 } finally {
                     // A close finishes under a cancel on every platform (CloseUnderCancellationTests).
                     if (!refused && !(ending == HandlerEnding.Threw && held != null)) withContext(NonCancellable) { socket.close() }
@@ -176,7 +175,7 @@ internal class SocketServer(
 
     /** Tells the observer, when one watches, that [socket] was accepted, and arms its end; answers what its facts are named by. */
     private suspend fun observeAccepted(socket: TcpConnection): Where.Link {
-        val reads = socket.scopedReads as? SocketReads
+        val reads = socket.scopedReads as? TcpReads
         if (watch !is Watch.On) return LinkNames.next("tcp")
         val at = LinkNames.next("tcp")
         val remotePort = socket.remotePort()

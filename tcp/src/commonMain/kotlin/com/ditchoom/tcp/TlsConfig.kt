@@ -34,7 +34,7 @@ class TlsConfig private constructor(
      * answers [ConnectionFailureReason.TlsIdentityUnusable] with [TlsIdentityFault.ClientIdentityUnsupported].
      */
     val clientIdentity: TlsIdentity? = null,
-) {
+) : ClientTls {
     /** This config checking the server's certificate as [check] says. */
     fun withCertificateCheck(check: CertificateCheck): TlsConfig = TlsConfig(check, applicationProtocols, clientIdentity)
 

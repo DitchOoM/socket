@@ -4,7 +4,6 @@ import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ByteOut
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.Tls
 
@@ -37,7 +36,7 @@ interface TcpConnection :
      * counts its [Ended] carries, final once it ended), else [LinkStats.NotCounted]. Reads a few counters, allocates one small
      * value, never suspends; safe from any thread, including a main thread. Kernel-side figures are not part of it.
      */
-    fun stats(): LinkStats = (scopedReads as? SocketReads)?.stats() ?: LinkStats.NotCounted
+    fun stats(): LinkStats = (scopedReads as? TcpReads)?.stats() ?: LinkStats.NotCounted
 
     companion object
 }

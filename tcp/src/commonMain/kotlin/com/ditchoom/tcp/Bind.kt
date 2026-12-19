@@ -34,30 +34,35 @@ suspend fun TcpListener.Companion.bind(
     at: BindTo,
     config: TransportConfig = TransportConfig.Default,
     backlog: Backlog = Backlog.OsDefault,
-): Outcome<TcpListener> = bindOn(DescriptorBudget.Process, at, config, backlog)
+    tls: ServerTls = ServerTls.Plaintext,
+    options: TcpOptions = TcpOptions.Default,
+    reach: Reach = Reach.Os,
+): Outcome<TcpListener> = bindOn(DescriptorBudget.Process, at, TcpConfig.server(disclosedThrough(reach, config), tls, options), reach, backlog)
 
 /**
  * [bind] reporting to [budget]. Only a server of the operating system holds a descriptor, so only it reports: a server of
- * a test's [com.ditchoom.tcp.SocketNetwork] binds at once, with no hop to the blocking dispatcher a budget's first
+ * a test's [SocketNetwork] binds at once, with no hop to the blocking dispatcher a budget's first
  * report makes, which a test's virtual time does not drive.
  */
 internal suspend fun bindOn(
     budget: DescriptorBudget,
     at: BindTo,
-    config: TransportConfig,
+    config: TcpConfig,
+    reach: Reach,
     backlog: Backlog = Backlog.OsDefault,
-): Outcome<TcpListener> = standalone.bindOn(budget, at, config, backlog, standalone.onThrow)
+): Outcome<TcpListener> = standalone.bindOn(budget, at, config, reach, backlog, standalone.onThrow)
 
 /** [bindOn] with this owner holding the server: it stops accepting when the owner ends. */
 internal suspend fun ConnectionScope.bindOn(
     budget: DescriptorBudget,
     at: BindTo,
-    config: TransportConfig,
+    config: TcpConfig,
+    reach: Reach,
     backlog: Backlog,
     onThrow: OnThrow,
 ): Outcome<TcpListener> {
     refusal()?.let { return Outcome.failed(it) }
-    val server = config.allocateServer()
+    val server = config.allocateServer(reach)
     if (config.serverTls != null && server !is TlsTerminatingServer) {
         withContext(NonCancellable) { server.close() }
         return Outcome.failed(NotBound(at, ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)))
@@ -72,9 +77,7 @@ internal suspend fun ConnectionScope.bindOn(
             withContext(NonCancellable) { server.close() }
             return Outcome.failed(NotBound(at, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
         }
-    if (config.reach ===
-        TransportConfig.Reach.Os
-    ) {
+    if (reach === Reach.Os) {
         budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port().number))
     }
     val listener = SocketServer(server, accepted, this, onThrow, config.watch, config.slowStep)

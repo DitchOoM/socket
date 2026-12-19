@@ -28,7 +28,6 @@ import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.forAccepted
 import com.ditchoom.transport.tls.ClientAuth
@@ -146,12 +145,12 @@ internal class AppleServerTls private constructor(
 /**
  * The handshakes a TLS listener has in flight. Network.framework completes each connection's handshake before it reports it
  * ready, so a connection is handed to the server's collector when it is ready, refused when it fails or does not become ready
- * in [TransportConfig.connectTimeout], and closed unread when [MAX_PENDING_HANDSHAKES] are already in flight. A refusal is told
+ * in [TcpConfig.connectTimeout], and closed unread when [MAX_PENDING_HANDSHAKES] are already in flight. A refusal is told
  * to the observer as [HandshakeRefused]; the listener goes on.
  */
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class AppleServerHandshakes(
-    private val config: TransportConfig,
+    private val config: TcpConfig,
     private val serverPort: () -> Int,
 ) {
     private val timers = CoroutineScope(Dispatchers.Default)
@@ -260,7 +259,7 @@ internal class AppleServerHandshakes(
 /** An accepted connection whose TLS handshake this server completed. */
 @OptIn(ExperimentalForeignApi::class)
 internal class NWAcceptedTlsSocket(
-    config: TransportConfig,
+    config: TcpConfig,
     override val tls: Tls.Negotiated,
 ) : NWSocketWrapper(config)
 

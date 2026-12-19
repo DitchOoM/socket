@@ -22,7 +22,6 @@ import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -73,12 +72,12 @@ internal class JvmTlsHandler(
     private val side: TlsSide,
     private val rawRead: suspend (CiphertextRoom, Duration) -> Int,
     private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
-    private val bufferFactory: BufferFactory = TransportConfig.Default.bufferFactory,
+    private val bufferFactory: BufferFactory = TcpConfig.Default.bufferFactory,
     /** Where lent reads' plaintext goes ([TlsRecords]): pooled chunks, back in the pool when the read's block is done. */
-    private val plaintexts: ReadBufferSource = ReadBufferSource(TransportConfig.Default.withBufferFactory(bufferFactory)),
+    private val plaintexts: ReadBufferSource = ReadBufferSource(TcpConfig.Default.withBufferFactory(bufferFactory)),
     /** Room for one read's ciphertext ([TlsRecords]): the transport's read size. */
     private val ciphertextBytes: Int =
-        TransportConfig.Default.io.readBufferSize
+        TcpConfig.Default.io.readBufferSize
             .toIntClamped(),
     /** Where the part of a record that has not all arrived waits ([TlsRecords]): small buffers. */
     private val partials: ReadBufferSource = plaintexts,

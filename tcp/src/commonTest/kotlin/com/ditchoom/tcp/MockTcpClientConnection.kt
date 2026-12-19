@@ -70,7 +70,7 @@ class MockTcpClientConnection(
     override val readPolicy: Deadline get() = config.readPolicy
     override val writePolicy: Deadline get() = config.writePolicy
 
-    private val reads = ScopedReads(OwnedChunks(::readOwned))
+    private val reads = TcpReads(OwnedChunks(::readOwned))
     override val scopedReads: ScopedReads get() = reads
     override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::writeAvailable), reads)
 

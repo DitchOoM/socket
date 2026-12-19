@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.HandshakeRefused
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.InvalidApplicationProtocolException
@@ -12,17 +11,17 @@ import com.ditchoom.transport.tls.TlsIdentity
 /**
  * How a TCP server speaks TLS: the [identity] it proves, the [applicationProtocols] it will pick from (RFC 7301),
  * whether and how it authenticates the client ([clientAuth]), and the oldest protocol it accepts
- * ([minimumVersion]). Set with [TransportConfig.withServerTls]; every connection the server accepts completes its
+ * ([minimumVersion]). Passed as `tls` to `bindTcp`; every connection the server accepts completes its
  * handshake before the server hands it over, and a connection whose handshake fails is closed and reported to the
  * observer as [HandshakeRefused], never ending the listener.
  *
  * ```
  * // Sensible defaults in one line:
- * bindTcp(BindTo.anyAddress(Port(8443)), TransportConfig.Default.withServerTls(TlsIdentity.pem(chainPem, keyPem))) { serve { echo() } }
+ * bindTcp(BindTo.anyAddress(Port(8443)), tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem))) { serve { echo() } }
  *
  * // Overrides, each `with...` returning a copy:
  * val tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem)).withApplicationProtocols(Http2, Http1)
- * bindTcp(BindTo.anyAddress(Port(8443)), TransportConfig.Default.withServerTls(tls)) { serve { echo() } }
+ * bindTcp(BindTo.anyAddress(Port(8443)), tls = tls) { serve { echo() } }
  * ```
  *
  * Defaults: TLS 1.2 and 1.3 with the platform's own safe suites, no client authentication, no ALPN.
@@ -36,7 +35,7 @@ class TlsServerConfig private constructor(
     val clientAuth: ClientAuth,
     /** The oldest TLS version the server negotiates. */
     val minimumVersion: MinimumTlsVersion,
-) {
+) : ServerTls {
     /** This config picking from [protocols], most preferred first: `withApplicationProtocols(Http2, Http1)`. */
     fun withApplicationProtocols(vararg protocols: ApplicationProtocol): TlsServerConfig = withApplicationProtocols(protocols.asList())
 

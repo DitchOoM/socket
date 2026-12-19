@@ -36,7 +36,6 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
@@ -154,7 +153,7 @@ internal val closeTimers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 @OptIn(InternalSocketApi::class)
 internal open class NodeSocket(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
-    protected val config: TransportConfig = TransportConfig.Default,
+    protected val config: TcpConfig = TcpConfig.Default,
 ) : TcpConnection {
     override val tls: Tls get() = acceptedTls
 
@@ -197,7 +196,7 @@ internal open class NodeSocket(
     override suspend fun remotePort() = netSocket?.remotePort ?: -1
 
     private val linkReads =
-        ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also {
+        TcpReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also {
             it.limitUnavailable(NoLimitReason.Node)
         }
 
@@ -486,11 +485,11 @@ internal open class NodeSocket(
 }
 
 internal class NodeTcpConnection internal constructor(
-    config: TransportConfig,
+    config: TcpConfig,
     private val trust: NodeTrust,
 ) : NodeSocket(config),
     TcpClientConnection {
-    constructor(config: TransportConfig = TransportConfig.Default) : this(config, NodeTrust.Process)
+    constructor(config: TcpConfig = TcpConfig.Default) : this(config, NodeTrust.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
     internal var handshake: Tls = Tls.None

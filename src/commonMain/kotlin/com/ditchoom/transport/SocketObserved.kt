@@ -43,7 +43,7 @@ import kotlin.time.Instant
  * }
  * ```
  */
-sealed interface SocketObserved : Observed
+interface SocketObserved : Observed
 
 /** One phase of a TCP or QUIC connect as it happens: [PhaseStarted], then its [PhaseEnded]. */
 interface ConnectStep : Observed
@@ -96,7 +96,7 @@ data class PhaseEnded internal constructor(
 
 /** The connect completed after [timing], carrying [tls]. */
 @ConsistentCopyVisibility
-data class Connected internal constructor(
+data class Connected @InternalSocketApi constructor(
     override val timing: ConnectTiming,
     val tls: Tls,
     override val at: Where,
@@ -113,7 +113,7 @@ data class Connected internal constructor(
 
 /** The connect answered [failure] after [timing]: a [Level.Warning] when it may work later, else a [Level.Problem]; our own end of it ([End.ByUs]) is [Level.Info]. */
 @ConsistentCopyVisibility
-data class ConnectFailed internal constructor(
+data class ConnectFailed @InternalSocketApi constructor(
     val failure: Failure,
     override val timing: ConnectTiming,
     override val at: Where,
@@ -199,7 +199,7 @@ data class HandshakeRefused
  * [Level.Problem]. A server handler that threw ends its connection with [End.Threw].
  */
 @ConsistentCopyVisibility
-data class Ended internal constructor(
+data class Ended @InternalSocketApi constructor(
     override val end: End,
     override val totals: LinkTotals,
     override val lifetime: Duration,
@@ -353,7 +353,7 @@ data class Defect internal constructor(
 }
 
 /** What one connect took: from [startedAt], [total] in all, and each phase that ran, in the order they started. */
-class ConnectTiming internal constructor(
+class ConnectTiming @InternalSocketApi constructor(
     val startedAt: Instant,
     val total: Duration,
     val phases: List<ConnectPhase>,
