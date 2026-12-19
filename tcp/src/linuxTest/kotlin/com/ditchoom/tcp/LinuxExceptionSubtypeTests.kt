@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leaked
@@ -42,7 +43,7 @@ class LinuxExceptionSubtypeTests {
                     e
                 }
             assertIs<SocketConnectionException.Refused>(ex)
-            assertTrue(ex.platformError != null, "platformError should be set on Linux")
+            assertTrue(ex.platform is PlatformDetail.Text, "the platform detail should be set on Linux")
         }
 
     @Test
@@ -146,8 +147,8 @@ class LinuxExceptionSubtypeTests {
                 }
             assertIs<SocketUnknownHostException>(ex)
             assertTrue(
-                ex.hostname == "nonexistent.linux.test.invalid",
-                "hostname should be preserved, got: ${ex.hostname}",
+                ex.name.ascii == "nonexistent.linux.test.invalid",
+                "hostname should be preserved, got: ${ex.name}",
             )
         }
 }

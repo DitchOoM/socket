@@ -155,7 +155,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
             keeper.bindLoopback()
             val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
-            val number = listenerDescriptorOf(server.port())
+            val number = listenerDescriptorOf(server.port().number)
             val emitted = Channel<TcpConnection>(Channel.UNLIMITED)
             val hold = PollerHold.engage()
             val (other, collector) =

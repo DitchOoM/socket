@@ -103,7 +103,7 @@ class LinuxTlsReconnectTests {
                             greeted.complete(it)
                         }
                     }
-                val connect = async { trust.handshakeWith(silent.port()) }
+                val connect = async { trust.handshakeWith(silent.port().number) }
                 val peer = greeted.await()
                 connect.cancelAndJoin()
                 peer.close()

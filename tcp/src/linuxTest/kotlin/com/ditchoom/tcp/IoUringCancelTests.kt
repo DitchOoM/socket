@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.readBuffer
@@ -42,7 +43,7 @@ class IoUringCancelTests {
                 }
 
             val client = TcpConnection.allocate()
-            client.open(server.port())
+            client.open(Dial("localhost", server.port().number))
             clientConnected.lockWithTimeout()
 
             // Start a blocking read
@@ -94,7 +95,7 @@ class IoUringCancelTests {
                     }
 
                 val client = TcpConnection.allocate()
-                client.open(server.port())
+                client.open(Dial("localhost", server.port().number))
                 clientConnected.lockWithTimeout()
 
                 val readJob =

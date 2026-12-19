@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
@@ -49,7 +50,7 @@ class LinuxCloseCancelTests {
                 }
 
             val client = TcpConnection.allocate() as LinuxTcpConnection
-            client.open(server.port())
+            client.open(Dial("localhost", server.port().number))
             clientConnected.lockWithTimeout()
 
             val readResult = CompletableDeferred<Throwable?>()

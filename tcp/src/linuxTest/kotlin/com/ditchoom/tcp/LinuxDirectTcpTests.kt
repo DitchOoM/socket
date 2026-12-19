@@ -328,7 +328,7 @@ class LinuxDirectTcpTests {
             val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<TcpConnection>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
-            val raw = connectRawTcpPeer(server.port())
+            val raw = connectRawTcpPeer(server.port().number)
             val side = serverSide.await()
             try {
                 raw.reset()
