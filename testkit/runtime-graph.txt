@@ -3,6 +3,7 @@ iosArm64ApiElements network-monitor
 iosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 iosArm64ApiElements sans-io-testkit
+iosArm64ApiElements tcp
 iosArm64ApiElements trace
 iosArm64ApiElements transport
 iosArm64ApiElements transport-network
@@ -11,6 +12,7 @@ iosSimulatorArm64ApiElements network-monitor
 iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 iosSimulatorArm64ApiElements sans-io-testkit
+iosSimulatorArm64ApiElements tcp
 iosSimulatorArm64ApiElements trace
 iosSimulatorArm64ApiElements transport
 iosSimulatorArm64ApiElements transport-network
@@ -19,6 +21,7 @@ jsRuntimeElements network-monitor
 jsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 jsRuntimeElements sans-io-testkit
+jsRuntimeElements tcp
 jsRuntimeElements trace
 jsRuntimeElements transport
 jsRuntimeElements transport-network
@@ -27,6 +30,7 @@ jvmRuntimeElements network-monitor
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 jvmRuntimeElements sans-io-testkit
+jvmRuntimeElements tcp
 jvmRuntimeElements trace
 jvmRuntimeElements transport
 jvmRuntimeElements transport-network
@@ -51,6 +55,7 @@ macosArm64ApiElements network-monitor
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 macosArm64ApiElements sans-io-testkit
+macosArm64ApiElements tcp
 macosArm64ApiElements trace
 macosArm64ApiElements transport
 macosArm64ApiElements transport-network
@@ -59,6 +64,7 @@ metadataApiElements network-monitor
 metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 metadataApiElements sans-io-testkit
+metadataApiElements tcp
 metadataApiElements trace
 metadataApiElements transport
 metadataApiElements transport-network
@@ -67,6 +73,7 @@ releaseRuntimeElements network-monitor
 releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 releaseRuntimeElements sans-io-testkit
+releaseRuntimeElements tcp
 releaseRuntimeElements trace
 releaseRuntimeElements transport
 releaseRuntimeElements transport-network
@@ -75,6 +82,7 @@ tvosArm64ApiElements network-monitor
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 tvosArm64ApiElements sans-io-testkit
+tvosArm64ApiElements tcp
 tvosArm64ApiElements trace
 tvosArm64ApiElements transport
 tvosArm64ApiElements transport-network
@@ -83,6 +91,7 @@ tvosSimulatorArm64ApiElements network-monitor
 tvosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 tvosSimulatorArm64ApiElements sans-io-testkit
+tvosSimulatorArm64ApiElements tcp
 tvosSimulatorArm64ApiElements trace
 tvosSimulatorArm64ApiElements transport
 tvosSimulatorArm64ApiElements transport-network
@@ -91,6 +100,7 @@ wasmJsRuntimeElements network-monitor
 wasmJsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 wasmJsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 wasmJsRuntimeElements sans-io-testkit
+wasmJsRuntimeElements tcp
 wasmJsRuntimeElements trace
 wasmJsRuntimeElements transport
 wasmJsRuntimeElements transport-network
@@ -99,6 +109,7 @@ watchosDeviceArm64ApiElements network-monitor
 watchosDeviceArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosDeviceArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 watchosDeviceArm64ApiElements sans-io-testkit
+watchosDeviceArm64ApiElements tcp
 watchosDeviceArm64ApiElements trace
 watchosDeviceArm64ApiElements transport
 watchosDeviceArm64ApiElements transport-network
@@ -107,6 +118,7 @@ watchosSimulatorArm64ApiElements network-monitor
 watchosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 watchosSimulatorArm64ApiElements sans-io-testkit
+watchosSimulatorArm64ApiElements tcp
 watchosSimulatorArm64ApiElements trace
 watchosSimulatorArm64ApiElements transport
 watchosSimulatorArm64ApiElements transport-network
