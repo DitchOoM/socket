@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
@@ -98,7 +101,7 @@ class AppleCorePinnedRadioTests {
     private suspend fun addressOn(kind: NwRequiredInterface): String? {
         val probe =
             try {
-                UdpSocket.connect(Dial(DOC_PEER, 9), null, 0, 1500.bytes, BufferFactory.deterministic(), kind)
+                UdpSocket.connect(Dial.HostPort(Host(DOC_PEER), Port(9)), BindTo.Ephemeral, 1500.bytes, BufferFactory.deterministic(), kind)
             } catch (e: UdpConnectException) {
                 return null
             }

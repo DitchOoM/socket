@@ -44,7 +44,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRejected
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead

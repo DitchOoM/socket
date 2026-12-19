@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.ApplePosixUdp
@@ -41,7 +40,7 @@ class AppleNwCloseDeliversSendsTests {
         port: Int,
         receiver: Int,
     ): Int {
-        val io = nwSocketIo(NwConnector().connect(Dial("127.0.0.1", port), FirstPin.Default)) {}.io
+        val io = nwSocketIo(NwConnector().connect("127.0.0.1", port, FirstPin.Default)) {}.io
         val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferPool.io.allocate((DATAGRAMS * SIZE).bytes))).bytes
         try {
             val batch = SendBatch(storage, BatchLimits(DATAGRAMS, SIZE))
