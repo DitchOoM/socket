@@ -5225,13 +5225,15 @@ final class com.ditchoom.quic/QuicArrival { // com.ditchoom.quic/QuicArrival|nul
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicArrival.toString|toString(){}[0]
 }
 
-final class com.ditchoom.quic/QuicCloseException : com.ditchoom.transport/SocketClosedException { // com.ditchoom.quic/QuicCloseException|null[0]
+final class com.ditchoom.quic/QuicCloseException : com.ditchoom.outcome/FailureException, kotlin/Exception { // com.ditchoom.quic/QuicCloseException|null[0]
     constructor <init>(com.ditchoom.quic/QuicConnectionEnd, com.ditchoom.quic/QuicCloseCircumstance) // com.ditchoom.quic/QuicCloseException.<init>|<init>(com.ditchoom.quic.QuicConnectionEnd;com.ditchoom.quic.QuicCloseCircumstance){}[0]
 
     final val circumstance // com.ditchoom.quic/QuicCloseException.circumstance|{}circumstance[0]
         final fun <get-circumstance>(): com.ditchoom.quic/QuicCloseCircumstance // com.ditchoom.quic/QuicCloseException.circumstance.<get-circumstance>|<get-circumstance>(){}[0]
     final val end // com.ditchoom.quic/QuicCloseException.end|{}end[0]
         final fun <get-end>(): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.quic/QuicCloseException.end.<get-end>|<get-end>(){}[0]
+    final val failure // com.ditchoom.quic/QuicCloseException.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.outcome/FailureFacts // com.ditchoom.quic/QuicCloseException.failure.<get-failure>|<get-failure>(){}[0]
     final val message // com.ditchoom.quic/QuicCloseException.message|{}message[0]
         final fun <get-message>(): kotlin/String // com.ditchoom.quic/QuicCloseException.message.<get-message>|<get-message>(){}[0]
     final val quicError // com.ditchoom.quic/QuicCloseException.quicError|{}quicError[0]
