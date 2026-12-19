@@ -193,7 +193,8 @@ class CoreConnectSetupFailureTests {
             assertEquals(ATTEMPTS, fdCloses.get() + links.closes, "each connect's socket is closed once")
             assertEquals(1, loops.countsOfStarted().size, "loops started: a failed connect kept its seat on the first")
             val buffers = factory.edgeBuffers()
-            for (site in listOf(*expected, FreeCountingFactory.Site.EdgeMemory)) {
+            // The memory a socket of the direct io takes per connect is counted too; a link takes its receive memory from the loop, not the connect.
+            for (site in expected) {
                 assertTrue(buffers.any { it.site == site }, "the connect allocated a $site buffer through the counting factory")
             }
             val notOnce = buffers.filter { it.frees.get() != 1 }.map { it.toString() }
