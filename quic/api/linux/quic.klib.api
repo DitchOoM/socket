@@ -6400,6 +6400,11 @@ final object com.ditchoom.quic/Bytes : com.ditchoom.quic/SizedEncoder<com.ditcho
 
 final object com.ditchoom.quic/Quic : com.ditchoom.sansio/Layer<com.ditchoom.quic/QuicObserved> // com.ditchoom.quic/Quic|null[0]
 
+final object com.ditchoom.quic/QuicFeatures { // com.ditchoom.quic/QuicFeatures|null[0]
+    final val Datagrams // com.ditchoom.quic/QuicFeatures.Datagrams|{}Datagrams[0]
+        final fun <get-Datagrams>(): com.ditchoom.outcome/Feature // com.ditchoom.quic/QuicFeatures.Datagrams.<get-Datagrams>|<get-Datagrams>(){}[0]
+}
+
 final object com.ditchoom.quic/QuicLoss { // com.ditchoom.quic/QuicLoss|null[0]
     final val AccessDenied // com.ditchoom.quic/QuicLoss.AccessDenied|{}AccessDenied[0]
         final fun <get-AccessDenied>(): com.ditchoom.outcome/LossKind // com.ditchoom.quic/QuicLoss.AccessDenied.<get-AccessDenied>|<get-AccessDenied>(){}[0]

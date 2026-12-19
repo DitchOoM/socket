@@ -213,7 +213,7 @@ public abstract interface class com/ditchoom/udp/DatagramHandler {
 
 public final class com/ditchoom/udp/DatagramLender {
 	public fun <init> ()V
-	public final fun lend-nlPLaFw (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/Ecn;Lcom/ditchoom/address/SocketAddress;ILcom/ditchoom/udp/DatagramHandler;)Lcom/ditchoom/udp/ReceiveStep;
+	public final fun lend-RPhJftw (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/io/datagram/Ecn;Lcom/ditchoom/address/SocketAddress;ILcom/ditchoom/udp/DatagramHandler;)Lcom/ditchoom/udp/ReceiveStep;
 }
 
 public final class com/ditchoom/udp/DatagramSendAttempt : java/lang/Enum {
@@ -415,23 +415,6 @@ public final class com/ditchoom/udp/Dscp$OsDefault : com/ditchoom/udp/Dscp {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/Ecn : java/lang/Enum {
-	public static final field Ce Lcom/ditchoom/udp/Ecn;
-	public static final field Companion Lcom/ditchoom/udp/Ecn$Companion;
-	public static final field Ect0 Lcom/ditchoom/udp/Ecn;
-	public static final field Ect1 Lcom/ditchoom/udp/Ecn;
-	public static final field NotEct Lcom/ditchoom/udp/Ecn;
-	public static final field Unknown Lcom/ditchoom/udp/Ecn;
-	public final fun getCodepoint ()I
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/Ecn;
-	public static fun values ()[Lcom/ditchoom/udp/Ecn;
-}
-
-public final class com/ditchoom/udp/Ecn$Companion {
-	public final fun fromCodepoint (I)Lcom/ditchoom/udp/Ecn;
-}
-
 public final class com/ditchoom/udp/EcnPreference : java/lang/Enum {
 	public static final field Ce Lcom/ditchoom/udp/EcnPreference;
 	public static final field Ect0 Lcom/ditchoom/udp/EcnPreference;
@@ -457,26 +440,6 @@ public final class com/ditchoom/udp/Fragmentation : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/Fragmentation;
 	public static fun values ()[Lcom/ditchoom/udp/Fragmentation;
-}
-
-public final class com/ditchoom/udp/HopLimit {
-	public static final field Companion Lcom/ditchoom/udp/HopLimit$Companion;
-	public static final synthetic fun box-impl (I)Lcom/ditchoom/udp/HopLimit;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (ILjava/lang/Object;)Z
-	public static final fun equals-impl0 (II)Z
-	public static final fun getValue-impl (I)I
-	public fun hashCode ()I
-	public static fun hashCode-impl (I)I
-	public static final fun isKnown-impl (I)Z
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (I)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()I
-}
-
-public final class com/ditchoom/udp/HopLimit$Companion {
-	public final fun getUnknown-LeDJDN8 ()I
-	public final fun of-aZ6J1sU (I)I
 }
 
 public abstract interface class com/ditchoom/udp/HopLimitPreference {
@@ -710,8 +673,8 @@ public final class com/ditchoom/udp/MulticastOperation : java/lang/Enum {
 }
 
 public final class com/ditchoom/udp/MultiplexedDatagram {
-	public final fun getEcn ()Lcom/ditchoom/udp/Ecn;
-	public final fun getHopLimit-LeDJDN8 ()I
+	public final fun getEcn ()Lcom/ditchoom/io/datagram/Ecn;
+	public final fun getHopLimit-2fd_xt8 ()I
 	public final fun getLocalAddress-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getPayload ()Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun getPeer ()Lcom/ditchoom/address/SocketAddress;
@@ -966,12 +929,12 @@ public final class com/ditchoom/udp/ReceivedDatagram {
 	public final fun copy (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static synthetic fun copy$default (Lcom/ditchoom/udp/ReceivedDatagram;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun end ()V
-	public final fun getEcn ()Lcom/ditchoom/udp/Ecn;
-	public final fun getHopLimit-LeDJDN8 ()I
+	public final fun getEcn ()Lcom/ditchoom/io/datagram/Ecn;
+	public final fun getHopLimit-2fd_xt8 ()I
 	public final fun getLocalAddress-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getPayload-Qf91F-g ()J
 	public final fun getPeer ()Lcom/ditchoom/address/SocketAddress;
-	public final fun lend-JCTlDpg (JLcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/Ecn;Lcom/ditchoom/address/SocketAddress;I)V
+	public final fun lend-kuHCDfo (JLcom/ditchoom/address/SocketAddress;Lcom/ditchoom/io/datagram/Ecn;Lcom/ditchoom/address/SocketAddress;I)V
 	public final fun retain-ttxrByg ()J
 	public final fun unguarded ()Lcom/ditchoom/buffer/ReadBuffer;
 }

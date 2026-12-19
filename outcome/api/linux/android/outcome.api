@@ -252,7 +252,6 @@ public abstract interface class com/ditchoom/outcome/Failure {
 }
 
 public final class com/ditchoom/outcome/Feature {
-	public static final field Companion Lcom/ditchoom/outcome/Feature$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/outcome/Feature;
 	public static fun constructor-impl (I)I
 	public fun equals (Ljava/lang/Object;)Z
@@ -264,12 +263,6 @@ public final class com/ditchoom/outcome/Feature {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (I)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()I
-}
-
-public final class com/ditchoom/outcome/Feature$Companion {
-	public final fun getQuicDatagrams-JXmetz8 ()I
-	public final fun getServerPush-JXmetz8 ()I
-	public final fun getWebSocketExtension-JXmetz8 ()I
 }
 
 public final class com/ditchoom/outcome/FrameKind {

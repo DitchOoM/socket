@@ -81,18 +81,24 @@ final enum class com.ditchoom.io.datagram/BatchCall : kotlin/Enum<com.ditchoom.i
     final fun values(): kotlin/Array<com.ditchoom.io.datagram/BatchCall> // com.ditchoom.io.datagram/BatchCall.values|values#static(){}[0]
 }
 
-final enum class com.ditchoom.io.datagram/EcnMark : kotlin/Enum<com.ditchoom.io.datagram/EcnMark> { // com.ditchoom.io.datagram/EcnMark|null[0]
-    enum entry CongestionExperienced // com.ditchoom.io.datagram/EcnMark.CongestionExperienced|null[0]
-    enum entry Ect0 // com.ditchoom.io.datagram/EcnMark.Ect0|null[0]
-    enum entry Ect1 // com.ditchoom.io.datagram/EcnMark.Ect1|null[0]
-    enum entry NotEct // com.ditchoom.io.datagram/EcnMark.NotEct|null[0]
-    enum entry Unknown // com.ditchoom.io.datagram/EcnMark.Unknown|null[0]
+final enum class com.ditchoom.io.datagram/Ecn : kotlin/Enum<com.ditchoom.io.datagram/Ecn> { // com.ditchoom.io.datagram/Ecn|null[0]
+    enum entry Ce // com.ditchoom.io.datagram/Ecn.Ce|null[0]
+    enum entry Ect0 // com.ditchoom.io.datagram/Ecn.Ect0|null[0]
+    enum entry Ect1 // com.ditchoom.io.datagram/Ecn.Ect1|null[0]
+    enum entry NotEct // com.ditchoom.io.datagram/Ecn.NotEct|null[0]
+    enum entry Unknown // com.ditchoom.io.datagram/Ecn.Unknown|null[0]
 
-    final val entries // com.ditchoom.io.datagram/EcnMark.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.datagram/EcnMark> // com.ditchoom.io.datagram/EcnMark.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val codepoint // com.ditchoom.io.datagram/Ecn.codepoint|{}codepoint[0]
+        final fun <get-codepoint>(): kotlin/Int // com.ditchoom.io.datagram/Ecn.codepoint.<get-codepoint>|<get-codepoint>(){}[0]
+    final val entries // com.ditchoom.io.datagram/Ecn.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.datagram/Ecn> // com.ditchoom.io.datagram/Ecn.entries.<get-entries>|<get-entries>#static(){}[0]
 
-    final fun valueOf(kotlin/String): com.ditchoom.io.datagram/EcnMark // com.ditchoom.io.datagram/EcnMark.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.ditchoom.io.datagram/EcnMark> // com.ditchoom.io.datagram/EcnMark.values|values#static(){}[0]
+    final fun valueOf(kotlin/String): com.ditchoom.io.datagram/Ecn // com.ditchoom.io.datagram/Ecn.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.datagram/Ecn> // com.ditchoom.io.datagram/Ecn.values|values#static(){}[0]
+
+    final object Companion { // com.ditchoom.io.datagram/Ecn.Companion|null[0]
+        final fun fromCodepoint(kotlin/Int): com.ditchoom.io.datagram/Ecn // com.ditchoom.io.datagram/Ecn.Companion.fromCodepoint|fromCodepoint(kotlin.Int){}[0]
+    }
 }
 
 final enum class com.ditchoom.io.datagram/PeerFamily : kotlin/Enum<com.ditchoom.io.datagram/PeerFamily> { // com.ditchoom.io.datagram/PeerFamily|null[0]
@@ -299,7 +305,7 @@ abstract interface com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.da
 }
 
 abstract interface com.ditchoom.io.datagram/DatagramMachine { // com.ditchoom.io.datagram/DatagramMachine|null[0]
-    abstract fun onDatagram(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.datagram/EcnMark, com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramMachine.onDatagram|onDatagram(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.datagram.EcnMark;com.ditchoom.sansio.Nanos){}[0]
+    abstract fun onDatagram(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.datagram/Ecn, com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramMachine.onDatagram|onDatagram(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.datagram.Ecn;com.ditchoom.sansio.Nanos){}[0]
     abstract fun onFlush(com.ditchoom.io.datagram/DatagramOutlet, com.ditchoom.sansio/Nanos): com.ditchoom.io.datagram/DatagramWake // com.ditchoom.io.datagram/DatagramMachine.onFlush|onFlush(com.ditchoom.io.datagram.DatagramOutlet;com.ditchoom.sansio.Nanos){}[0]
     abstract fun onLinkLost(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal, com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramMachine.onLinkLost|onLinkLost(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal;com.ditchoom.sansio.Nanos){}[0]
     abstract fun onPeerRefused(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal, com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramMachine.onPeerRefused|onPeerRefused(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal;com.ditchoom.sansio.Nanos){}[0]
@@ -307,10 +313,10 @@ abstract interface com.ditchoom.io.datagram/DatagramMachine { // com.ditchoom.io
 
 abstract interface com.ditchoom.io.datagram/DatagramOutlet { // com.ditchoom.io.datagram/DatagramOutlet|null[0]
     abstract fun buffer(com.ditchoom.io.datagram/PeerKey): com.ditchoom.buffer/WriteBuffer // com.ditchoom.io.datagram/DatagramOutlet.buffer|buffer(com.ditchoom.io.datagram.PeerKey){}[0]
-    abstract fun cut(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/EcnMark = ...): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutlet.cut|cut(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.EcnMark){}[0]
+    abstract fun cut(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/Ecn = ...): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutlet.cut|cut(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.Ecn){}[0]
     abstract fun maxPayload(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.datagram/DatagramOutlet.maxPayload|maxPayload(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey){}[0]
     abstract fun pathEpoch(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/DatagramOutlet.pathEpoch|pathEpoch(com.ditchoom.io.datagram.PeerKey){}[0]
-    abstract fun put(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.datagram/EcnMark = ...): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutlet.put|put(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.datagram.EcnMark){}[0]
+    abstract fun put(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.datagram/Ecn = ...): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutlet.put|put(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.datagram.Ecn){}[0]
 }
 
 abstract interface com.ditchoom.io.datagram/ReceiveRecords { // com.ditchoom.io.datagram/ReceiveRecords|null[0]
@@ -321,7 +327,7 @@ abstract interface com.ditchoom.io.datagram/ReceiveRecords { // com.ditchoom.io.
     abstract val slotBytes // com.ditchoom.io.datagram/ReceiveRecords.slotBytes|{}slotBytes[0]
         abstract fun <get-slotBytes>(): kotlin/Int // com.ditchoom.io.datagram/ReceiveRecords.slotBytes.<get-slotBytes>|<get-slotBytes>(){}[0]
 
-    abstract fun fill(kotlin/Int, kotlin/Int, kotlin/Int, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/EcnMark, com.ditchoom.io.datagram/KernelArrival, com.ditchoom.io.datagram/ArrivedHopLimit) // com.ditchoom.io.datagram/ReceiveRecords.fill|fill(kotlin.Int;kotlin.Int;kotlin.Int;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.EcnMark;com.ditchoom.io.datagram.KernelArrival;com.ditchoom.io.datagram.ArrivedHopLimit){}[0]
+    abstract fun fill(kotlin/Int, kotlin/Int, kotlin/Int, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/Ecn, com.ditchoom.io.datagram/KernelArrival, com.ditchoom.io.datagram/HopLimit) // com.ditchoom.io.datagram/ReceiveRecords.fill|fill(kotlin.Int;kotlin.Int;kotlin.Int;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.Ecn;com.ditchoom.io.datagram.KernelArrival;com.ditchoom.io.datagram.HopLimit){}[0]
     abstract fun truncated() // com.ditchoom.io.datagram/ReceiveRecords.truncated|truncated(){}[0]
 }
 
@@ -332,7 +338,7 @@ abstract interface com.ditchoom.io.datagram/SendRecords { // com.ditchoom.io.dat
         abstract fun <get-memory>(): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.datagram/SendRecords.memory.<get-memory>|<get-memory>(){}[0]
 
     abstract fun length(kotlin/Int): kotlin/Int // com.ditchoom.io.datagram/SendRecords.length|length(kotlin.Int){}[0]
-    abstract fun mark(kotlin/Int): com.ditchoom.io.datagram/EcnMark // com.ditchoom.io.datagram/SendRecords.mark|mark(kotlin.Int){}[0]
+    abstract fun mark(kotlin/Int): com.ditchoom.io.datagram/Ecn // com.ditchoom.io.datagram/SendRecords.mark|mark(kotlin.Int){}[0]
     abstract fun offset(kotlin/Int): kotlin/Int // com.ditchoom.io.datagram/SendRecords.offset|offset(kotlin.Int){}[0]
     abstract fun segmentSize(kotlin/Int): kotlin/Int // com.ditchoom.io.datagram/SendRecords.segmentSize|segmentSize(kotlin.Int){}[0]
     abstract fun settle(kotlin/Int, com.ditchoom.io.datagram/RecordOutcome) // com.ditchoom.io.datagram/SendRecords.settle|settle(kotlin.Int;com.ditchoom.io.datagram.RecordOutcome){}[0]
@@ -434,6 +440,8 @@ sealed interface com.ditchoom.io.datagram/Closing { // com.ditchoom.io.datagram/
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/Closing.ByHost.toString|toString(){}[0]
     }
 }
+
+sealed interface com.ditchoom.io.datagram/DatagramObserved : com.ditchoom.sansio/Observed // com.ditchoom.io.datagram/DatagramObserved|null[0]
 
 sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.datagram/DatagramRefusal|null[0]
     sealed interface Address : com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.datagram/DatagramRefusal.Address|null[0]
@@ -878,8 +886,6 @@ sealed interface com.ditchoom.io.datagram/TurnCause { // com.ditchoom.io.datagra
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/TurnCause.Woken.toString|toString(){}[0]
     }
 }
-
-sealed interface com.ditchoom.io.datagram/UdpObserved : com.ditchoom.sansio/Observed // com.ditchoom.io.datagram/UdpObserved|null[0]
 
 sealed interface com.ditchoom.io/Deadline { // com.ditchoom.io/Deadline|null[0]
     open fun toDuration(): kotlin.time/Duration // com.ditchoom.io/Deadline.toDuration|toDuration(){}[0]
@@ -1426,11 +1432,11 @@ final class com.ditchoom.io.datagram/DatagramInbox : com.ditchoom.io.datagram/Re
 
     final fun arrival(kotlin/Int): com.ditchoom.io.datagram/KernelArrival // com.ditchoom.io.datagram/DatagramInbox.arrival|arrival(kotlin.Int){}[0]
     final fun arrivedOn(kotlin/Int): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/DatagramInbox.arrivedOn|arrivedOn(kotlin.Int){}[0]
-    final fun fill(kotlin/Int, kotlin/Int, kotlin/Int, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/EcnMark, com.ditchoom.io.datagram/KernelArrival, com.ditchoom.io.datagram/ArrivedHopLimit) // com.ditchoom.io.datagram/DatagramInbox.fill|fill(kotlin.Int;kotlin.Int;kotlin.Int;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.EcnMark;com.ditchoom.io.datagram.KernelArrival;com.ditchoom.io.datagram.ArrivedHopLimit){}[0]
+    final fun fill(kotlin/Int, kotlin/Int, kotlin/Int, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/Ecn, com.ditchoom.io.datagram/KernelArrival, com.ditchoom.io.datagram/HopLimit) // com.ditchoom.io.datagram/DatagramInbox.fill|fill(kotlin.Int;kotlin.Int;kotlin.Int;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.Ecn;com.ditchoom.io.datagram.KernelArrival;com.ditchoom.io.datagram.HopLimit){}[0]
     final fun free() // com.ditchoom.io.datagram/DatagramInbox.free|free(){}[0]
-    final fun hopLimit(kotlin/Int): com.ditchoom.io.datagram/ArrivedHopLimit // com.ditchoom.io.datagram/DatagramInbox.hopLimit|hopLimit(kotlin.Int){}[0]
+    final fun hopLimit(kotlin/Int): com.ditchoom.io.datagram/HopLimit // com.ditchoom.io.datagram/DatagramInbox.hopLimit|hopLimit(kotlin.Int){}[0]
     final fun length(kotlin/Int): kotlin/Int // com.ditchoom.io.datagram/DatagramInbox.length|length(kotlin.Int){}[0]
-    final fun mark(kotlin/Int): com.ditchoom.io.datagram/EcnMark // com.ditchoom.io.datagram/DatagramInbox.mark|mark(kotlin.Int){}[0]
+    final fun mark(kotlin/Int): com.ditchoom.io.datagram/Ecn // com.ditchoom.io.datagram/DatagramInbox.mark|mark(kotlin.Int){}[0]
     final fun peer(kotlin/Int): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/DatagramInbox.peer|peer(kotlin.Int){}[0]
     final fun release() // com.ditchoom.io.datagram/DatagramInbox.release|release(){}[0]
     final fun truncated() // com.ditchoom.io.datagram/DatagramInbox.truncated|truncated(){}[0]
@@ -1454,15 +1460,15 @@ final class com.ditchoom.io.datagram/DatagramOutbox : com.ditchoom.io.datagram/D
     final fun buffer(com.ditchoom.io.datagram/PeerKey): com.ditchoom.buffer/WriteBuffer // com.ditchoom.io.datagram/DatagramOutbox.buffer|buffer(com.ditchoom.io.datagram.PeerKey){}[0]
     final fun clear() // com.ditchoom.io.datagram/DatagramOutbox.clear|clear(){}[0]
     final fun consume(kotlin/Int) // com.ditchoom.io.datagram/DatagramOutbox.consume|consume(kotlin.Int){}[0]
-    final fun cut(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/EcnMark): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutbox.cut|cut(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.EcnMark){}[0]
+    final fun cut(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/Ecn): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutbox.cut|cut(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.Ecn){}[0]
     final fun free() // com.ditchoom.io.datagram/DatagramOutbox.free|free(){}[0]
     final fun length(kotlin/Int): kotlin/Int // com.ditchoom.io.datagram/DatagramOutbox.length|length(kotlin.Int){}[0]
-    final fun mark(kotlin/Int): com.ditchoom.io.datagram/EcnMark // com.ditchoom.io.datagram/DatagramOutbox.mark|mark(kotlin.Int){}[0]
+    final fun mark(kotlin/Int): com.ditchoom.io.datagram/Ecn // com.ditchoom.io.datagram/DatagramOutbox.mark|mark(kotlin.Int){}[0]
     final fun maxPayload(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.datagram/DatagramOutbox.maxPayload|maxPayload(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey){}[0]
     final fun offset(kotlin/Int): kotlin/Int // com.ditchoom.io.datagram/DatagramOutbox.offset|offset(kotlin.Int){}[0]
     final fun outcome(kotlin/Int): com.ditchoom.io.datagram/RecordOutcome // com.ditchoom.io.datagram/DatagramOutbox.outcome|outcome(kotlin.Int){}[0]
     final fun pathEpoch(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/DatagramOutbox.pathEpoch|pathEpoch(com.ditchoom.io.datagram.PeerKey){}[0]
-    final fun put(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.datagram/EcnMark): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutbox.put|put(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.datagram.EcnMark){}[0]
+    final fun put(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.datagram/Ecn): com.ditchoom.sansio/Put // com.ditchoom.io.datagram/DatagramOutbox.put|put(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.datagram.Ecn){}[0]
     final fun segmentSize(kotlin/Int): kotlin/Int // com.ditchoom.io.datagram/DatagramOutbox.segmentSize|segmentSize(kotlin.Int){}[0]
     final fun settle(kotlin/Int, com.ditchoom.io.datagram/RecordOutcome) // com.ditchoom.io.datagram/DatagramOutbox.settle|settle(kotlin.Int;com.ditchoom.io.datagram.RecordOutcome){}[0]
     final fun source(kotlin/Int): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/DatagramOutbox.source|source(kotlin.Int){}[0]
@@ -1498,7 +1504,7 @@ final class com.ditchoom.io.datagram/DatagramTotals { // com.ditchoom.io.datagra
     final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramTotals.toString|toString(){}[0]
 }
 
-final class com.ditchoom.io.datagram/DatagramsSent : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/DatagramsSent|null[0]
+final class com.ditchoom.io.datagram/DatagramsSent : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/DatagramsSent|null[0]
     constructor <init>(kotlin/Int, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/DatagramsSent.<init>|<init>(kotlin.Int;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Where.Link){}[0]
 
     final val at // com.ditchoom.io.datagram/DatagramsSent.at|{}at[0]
@@ -1513,7 +1519,7 @@ final class com.ditchoom.io.datagram/DatagramsSent : com.ditchoom.io.datagram/Ud
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/DatagramsSent.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.io.datagram/EngineFellBack : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/EngineFellBack|null[0]
+final class com.ditchoom.io.datagram/EngineFellBack : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/EngineFellBack|null[0]
     constructor <init>(kotlin/String, kotlin/String, kotlin/String, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/EngineFellBack.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;com.ditchoom.sansio.Where.Link){}[0]
 
     final val at // com.ditchoom.io.datagram/EngineFellBack.at|{}at[0]
@@ -1530,7 +1536,7 @@ final class com.ditchoom.io.datagram/EngineFellBack : com.ditchoom.io.datagram/U
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/EngineFellBack.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.io.datagram/HostMembership : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/HostMembership|null[0]
+final class com.ditchoom.io.datagram/HostMembership : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/HostMembership|null[0]
     constructor <init>(com.ditchoom.io.datagram/Membership, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/HostMembership.<init>|<init>(com.ditchoom.io.datagram.Membership;com.ditchoom.sansio.Where.Link){}[0]
 
     final val at // com.ditchoom.io.datagram/HostMembership.at|{}at[0]
@@ -1543,7 +1549,7 @@ final class com.ditchoom.io.datagram/HostMembership : com.ditchoom.io.datagram/U
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/HostMembership.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.io.datagram/HostTurned : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/HostTurned|null[0]
+final class com.ditchoom.io.datagram/HostTurned : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/HostTurned|null[0]
     constructor <init>(kotlin/Long, com.ditchoom.io.datagram/TurnCause, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/HostTurned.<init>|<init>(kotlin.Long;com.ditchoom.io.datagram.TurnCause;com.ditchoom.sansio.Where.Link){}[0]
 
     final val at // com.ditchoom.io.datagram/HostTurned.at|{}at[0]
@@ -1558,7 +1564,7 @@ final class com.ditchoom.io.datagram/HostTurned : com.ditchoom.io.datagram/UdpOb
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/HostTurned.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.io.datagram/LinkBindRefused : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkBindRefused|null[0]
+final class com.ditchoom.io.datagram/LinkBindRefused : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkBindRefused|null[0]
     constructor <init>(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/LinkBindRefused.<init>|<init>(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal;com.ditchoom.sansio.Where.Link){}[0]
 
     final val at // com.ditchoom.io.datagram/LinkBindRefused.at|{}at[0]
@@ -1582,7 +1588,7 @@ final class com.ditchoom.io.datagram/LinkCapability { // com.ditchoom.io.datagra
         final fun <get-send>(): com.ditchoom.io.datagram/SendBatching // com.ditchoom.io.datagram/LinkCapability.send.<get-send>|<get-send>(){}[0]
 }
 
-final class com.ditchoom.io.datagram/LinkEnded : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkEnded|null[0]
+final class com.ditchoom.io.datagram/LinkEnded : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkEnded|null[0]
     constructor <init>(com.ditchoom.io.datagram/Closing, com.ditchoom.io.datagram/DatagramTotals, kotlin.time/Duration, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/LinkEnded.<init>|<init>(com.ditchoom.io.datagram.Closing;com.ditchoom.io.datagram.DatagramTotals;kotlin.time.Duration;com.ditchoom.sansio.Where.Link){}[0]
 
     final val at // com.ditchoom.io.datagram/LinkEnded.at|{}at[0]
@@ -1599,7 +1605,7 @@ final class com.ditchoom.io.datagram/LinkEnded : com.ditchoom.io.datagram/UdpObs
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/LinkEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.io.datagram/LinkOpened : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkOpened|null[0]
+final class com.ditchoom.io.datagram/LinkOpened : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkOpened|null[0]
     constructor <init>(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/GrantedSocketBuffers, com.ditchoom.io.datagram/SendBatching, com.ditchoom.io.datagram/ReceiveBatching, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/LinkOpened.<init>|<init>(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.GrantedSocketBuffers;com.ditchoom.io.datagram.SendBatching;com.ditchoom.io.datagram.ReceiveBatching;com.ditchoom.sansio.Where.Link){}[0]
 
     final val at // com.ditchoom.io.datagram/LinkOpened.at|{}at[0]
@@ -1658,7 +1664,7 @@ final class com.ditchoom.io.datagram/PeerKey { // com.ditchoom.io.datagram/PeerK
     }
 }
 
-final class com.ditchoom.io.datagram/SendBlocked : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/SendBlocked|null[0]
+final class com.ditchoom.io.datagram/SendBlocked : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/SendBlocked|null[0]
     constructor <init>(com.ditchoom.io.datagram/SendWait, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/SendBlocked.<init>|<init>(com.ditchoom.io.datagram.SendWait;com.ditchoom.sansio.Where.Link){}[0]
 
     final val at // com.ditchoom.io.datagram/SendBlocked.at|{}at[0]
@@ -1880,24 +1886,6 @@ final class com.ditchoom.io/ReofferSpin : com.ditchoom.io/Spin { // com.ditchoom
         final fun <get-unread>(): kotlin/Int // com.ditchoom.io/ReofferSpin.unread.<get-unread>|<get-unread>(){}[0]
 }
 
-final value class com.ditchoom.io.datagram/ArrivedHopLimit { // com.ditchoom.io.datagram/ArrivedHopLimit|null[0]
-    final val isReported // com.ditchoom.io.datagram/ArrivedHopLimit.isReported|{}isReported[0]
-        final fun <get-isReported>(): kotlin/Boolean // com.ditchoom.io.datagram/ArrivedHopLimit.isReported.<get-isReported>|<get-isReported>(){}[0]
-    final val value // com.ditchoom.io.datagram/ArrivedHopLimit.value|{}value[0]
-        final fun <get-value>(): kotlin/Int // com.ditchoom.io.datagram/ArrivedHopLimit.value.<get-value>|<get-value>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/ArrivedHopLimit.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/ArrivedHopLimit.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.io.datagram/ArrivedHopLimit.toString|toString(){}[0]
-
-    final object Companion { // com.ditchoom.io.datagram/ArrivedHopLimit.Companion|null[0]
-        final val Absent // com.ditchoom.io.datagram/ArrivedHopLimit.Companion.Absent|{}Absent[0]
-            final fun <get-Absent>(): com.ditchoom.io.datagram/ArrivedHopLimit // com.ditchoom.io.datagram/ArrivedHopLimit.Companion.Absent.<get-Absent>|<get-Absent>(){}[0]
-
-        final fun of(kotlin/Int): com.ditchoom.io.datagram/ArrivedHopLimit // com.ditchoom.io.datagram/ArrivedHopLimit.Companion.of|of(kotlin.Int){}[0]
-    }
-}
-
 final value class com.ditchoom.io.datagram/DatagramWake { // com.ditchoom.io.datagram/DatagramWake|null[0]
     final val isIdle // com.ditchoom.io.datagram/DatagramWake.isIdle|{}isIdle[0]
         final fun <get-isIdle>(): kotlin/Boolean // com.ditchoom.io.datagram/DatagramWake.isIdle.<get-isIdle>|<get-isIdle>(){}[0]
@@ -1917,17 +1905,36 @@ final value class com.ditchoom.io.datagram/DatagramWake { // com.ditchoom.io.dat
     }
 }
 
+final value class com.ditchoom.io.datagram/HopLimit { // com.ditchoom.io.datagram/HopLimit|null[0]
+    final val raw // com.ditchoom.io.datagram/HopLimit.raw|{}raw[0]
+        final fun <get-raw>(): kotlin/Int // com.ditchoom.io.datagram/HopLimit.raw.<get-raw>|<get-raw>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/HopLimit.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/HopLimit.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.datagram/HopLimit.toString|toString(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<kotlin/Int, #A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.io.datagram/HopLimit.fold|fold(kotlin.Function1<kotlin.Int,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+
+    final object Companion { // com.ditchoom.io.datagram/HopLimit.Companion|null[0]
+        final val Unknown // com.ditchoom.io.datagram/HopLimit.Companion.Unknown|{}Unknown[0]
+            final fun <get-Unknown>(): com.ditchoom.io.datagram/HopLimit // com.ditchoom.io.datagram/HopLimit.Companion.Unknown.<get-Unknown>|<get-Unknown>(){}[0]
+
+        final fun of(kotlin/Int): com.ditchoom.io.datagram/HopLimit // com.ditchoom.io.datagram/HopLimit.Companion.of|of(kotlin.Int){}[0]
+    }
+}
+
 final value class com.ditchoom.io.datagram/KernelArrival { // com.ditchoom.io.datagram/KernelArrival|null[0]
-    final val isStamped // com.ditchoom.io.datagram/KernelArrival.isStamped|{}isStamped[0]
-        final fun <get-isStamped>(): kotlin/Boolean // com.ditchoom.io.datagram/KernelArrival.isStamped.<get-isStamped>|<get-isStamped>(){}[0]
-    final val nanos // com.ditchoom.io.datagram/KernelArrival.nanos|{}nanos[0]
-        final fun <get-nanos>(): kotlin/Long // com.ditchoom.io.datagram/KernelArrival.nanos.<get-nanos>|<get-nanos>(){}[0]
+    final val raw // com.ditchoom.io.datagram/KernelArrival.raw|{}raw[0]
+        final fun <get-raw>(): kotlin/Long // com.ditchoom.io.datagram/KernelArrival.raw.<get-raw>|<get-raw>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/KernelArrival.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/KernelArrival.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io.datagram/KernelArrival.toString|toString(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<kotlin/Long, #A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.io.datagram/KernelArrival.fold|fold(kotlin.Function1<kotlin.Long,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
 
     final object Companion { // com.ditchoom.io.datagram/KernelArrival.Companion|null[0]
+        final const val ABSENT_RAW // com.ditchoom.io.datagram/KernelArrival.Companion.ABSENT_RAW|{}ABSENT_RAW[0]
+            final fun <get-ABSENT_RAW>(): kotlin/Long // com.ditchoom.io.datagram/KernelArrival.Companion.ABSENT_RAW.<get-ABSENT_RAW>|<get-ABSENT_RAW>(){}[0]
+
         final val Absent // com.ditchoom.io.datagram/KernelArrival.Companion.Absent|{}Absent[0]
             final fun <get-Absent>(): com.ditchoom.io.datagram/KernelArrival // com.ditchoom.io.datagram/KernelArrival.Companion.Absent.<get-Absent>|<get-Absent>(){}[0]
 
@@ -1948,16 +1955,18 @@ final value class com.ditchoom.io.datagram/PathEpoch { // com.ditchoom.io.datagr
 }
 
 final value class com.ditchoom.io.datagram/PayloadLimit { // com.ditchoom.io.datagram/PayloadLimit|null[0]
-    final val bytes // com.ditchoom.io.datagram/PayloadLimit.bytes|{}bytes[0]
-        final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/PayloadLimit.bytes.<get-bytes>|<get-bytes>(){}[0]
-    final val isKnown // com.ditchoom.io.datagram/PayloadLimit.isKnown|{}isKnown[0]
-        final fun <get-isKnown>(): kotlin/Boolean // com.ditchoom.io.datagram/PayloadLimit.isKnown.<get-isKnown>|<get-isKnown>(){}[0]
+    final val raw // com.ditchoom.io.datagram/PayloadLimit.raw|{}raw[0]
+        final fun <get-raw>(): kotlin/Int // com.ditchoom.io.datagram/PayloadLimit.raw.<get-raw>|<get-raw>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/PayloadLimit.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/PayloadLimit.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io.datagram/PayloadLimit.toString|toString(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<com.ditchoom.buffer/ByteCount, #A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.io.datagram/PayloadLimit.fold|fold(kotlin.Function1<com.ditchoom.buffer.ByteCount,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
 
     final object Companion { // com.ditchoom.io.datagram/PayloadLimit.Companion|null[0]
+        final const val UNKNOWN_RAW // com.ditchoom.io.datagram/PayloadLimit.Companion.UNKNOWN_RAW|{}UNKNOWN_RAW[0]
+            final fun <get-UNKNOWN_RAW>(): kotlin/Int // com.ditchoom.io.datagram/PayloadLimit.Companion.UNKNOWN_RAW.<get-UNKNOWN_RAW>|<get-UNKNOWN_RAW>(){}[0]
+
         final val Unknown // com.ditchoom.io.datagram/PayloadLimit.Companion.Unknown|{}Unknown[0]
             final fun <get-Unknown>(): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.datagram/PayloadLimit.Companion.Unknown.<get-Unknown>|<get-Unknown>(){}[0]
 
@@ -2104,7 +2113,7 @@ final object com.ditchoom.io.chunk/WriteCounting { // com.ditchoom.io.chunk/Writ
     final fun toJson(): kotlin/String // com.ditchoom.io.chunk/WriteCounting.toJson|toJson(){}[0]
 }
 
-final object com.ditchoom.io.datagram/Udp : com.ditchoom.sansio/Layer<com.ditchoom.io.datagram/UdpObserved> // com.ditchoom.io.datagram/Udp|null[0]
+final object com.ditchoom.io.datagram/DatagramLayer : com.ditchoom.sansio/Layer<com.ditchoom.io.datagram/DatagramObserved> // com.ditchoom.io.datagram/DatagramLayer|null[0]
 
 final object com.ditchoom.io/LateLoops { // com.ditchoom.io/LateLoops|null[0]
     final const val BOUND_NANOS // com.ditchoom.io/LateLoops.BOUND_NANOS|{}BOUND_NANOS[0]
@@ -2144,6 +2153,9 @@ final object com.ditchoom.io/MonotonicClock : com.ditchoom.sansio/Clock { // com
     final fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.io/MonotonicClock.now|now(){}[0]
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.io/MonotonicClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
 }
+
+final const val com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW // com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW|{}HOP_LIMIT_UNKNOWN_RAW[0]
+    final fun <get-HOP_LIMIT_UNKNOWN_RAW>(): kotlin/Int // com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW.<get-HOP_LIMIT_UNKNOWN_RAW>|<get-HOP_LIMIT_UNKNOWN_RAW>(){}[0]
 
 final val com.ditchoom.io.chunk/Leases // com.ditchoom.io.chunk/Leases|{}Leases[0]
     final fun <get-Leases>(): com.ditchoom.io.chunk/LeaseTable // com.ditchoom.io.chunk/Leases.<get-Leases>|<get-Leases>(){}[0]

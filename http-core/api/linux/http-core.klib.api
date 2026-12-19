@@ -1236,6 +1236,11 @@ final object com.ditchoom.http/HttpCalls { // com.ditchoom.http/HttpCalls|null[0
     final fun read(com.ditchoom.sansio/CallParts, com.ditchoom.buffer/BufferFactory): com.ditchoom.http/RecordedRequest // com.ditchoom.http/HttpCalls.read|read(com.ditchoom.sansio.CallParts;com.ditchoom.buffer.BufferFactory){}[0]
 }
 
+final object com.ditchoom.http/HttpFeatures { // com.ditchoom.http/HttpFeatures|null[0]
+    final val ServerPush // com.ditchoom.http/HttpFeatures.ServerPush|{}ServerPush[0]
+        final fun <get-ServerPush>(): com.ditchoom.outcome/Feature // com.ditchoom.http/HttpFeatures.ServerPush.<get-ServerPush>|<get-ServerPush>(){}[0]
+}
+
 final object com.ditchoom.http/HttpLimit { // com.ditchoom.http/HttpLimit|null[0]
     final val ChunkLineBytes // com.ditchoom.http/HttpLimit.ChunkLineBytes|{}ChunkLineBytes[0]
         final fun <get-ChunkLineBytes>(): com.ditchoom.outcome/Limit // com.ditchoom.http/HttpLimit.ChunkLineBytes.<get-ChunkLineBytes>|<get-ChunkLineBytes>(){}[0]

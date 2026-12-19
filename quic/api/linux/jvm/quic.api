@@ -2568,6 +2568,11 @@ public final class com/ditchoom/quic/QuicErrorCode : com/ditchoom/outcome/WireCo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/QuicFeatures {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicFeatures;
+	public final fun getDatagrams-JXmetz8 ()I
+}
+
 public abstract interface class com/ditchoom/quic/QuicFrameCallback {
 	public abstract fun onFrame (Ljava/lang/Object;Lcom/ditchoom/quic/QuicSendStream;)V
 }
