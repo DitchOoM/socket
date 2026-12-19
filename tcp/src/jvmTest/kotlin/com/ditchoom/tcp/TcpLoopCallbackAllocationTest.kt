@@ -17,7 +17,6 @@ import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.yield
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.Test
-import kotlin.test.assertEquals
 
 /**
  * A frame callback's echo on the loop costs the loop's thread nothing: reading the chunk, finding and decoding the frame, the
@@ -64,7 +63,7 @@ class TcpLoopCallbackAllocationTest {
                     // The loop's thread allocates while the client's round trips drive it; the client's own bytes are not this thread's.
                     smallest = minOf(smallest, AllocationWindows.bytesOn(id) { repeat(ROUNDS) { roundTrip() } })
                 }
-                assertEquals(0L, smallest, "bytes the loop thread allocated over $ROUNDS echoes (smallest window)")
+                AllocationWindows.assertLoopBytes(0L, smallest, ROUNDS, "bytes the loop thread allocated over $ROUNDS echoes (smallest window)")
             } finally {
                 wire.close()
             }

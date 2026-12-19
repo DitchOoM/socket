@@ -86,4 +86,44 @@ object AllocationWindows {
         }
         throw AssertionError("every one of $windows windows allocated: $last", last)
     }
+    /**
+     * What the JDK's own selector allocates on a loop thread for each ready event, which no code of ours can remove: every JDK
+     * selector (epoll, kqueue, wepoll; JDK 25) keys its channels by a `Map<Integer, SelectionKeyImpl>` and boxes the descriptor to
+     * look one up, 16 B an `Integer` once the descriptor is past the cache (above 127, as every Windows socket handle is).
+     */
+    sealed interface SelectorBoxing {
+        /** A descriptor inside Integer's cache: the selector allocates nothing, and the gate's own expectation is exact. */
+        data object Never : SelectorBoxing
+
+        /** A handle past the cache, on every ready event: the bytes over the gate's expectation are whole boxes, at most one per operation. */
+        data object OnEveryReady : SelectorBoxing
+    }
+
+    /** The selector of this host: Windows' handles are always past the cache. */
+    val selectorBoxing: SelectorBoxing =
+        if (System.getProperty("os.name").lowercase().contains("windows")) SelectorBoxing.OnEveryReady else SelectorBoxing.Never
+
+    private const val BOX_BYTES = 16L
+
+    /**
+     * Asserts the bytes a loop thread allocated over [operations] ([measured], the smallest window): [expected] where the host's
+     * selector boxes nothing; where it boxes, [expected] and whole boxes, no more than one for each operation. A byte that is
+     * not a box is the code's own and fails on every host.
+     */
+    fun assertLoopBytes(
+        expected: Long,
+        measured: Long,
+        operations: Int,
+        what: String,
+    ) {
+        when (selectorBoxing) {
+            SelectorBoxing.Never -> if (measured != expected) throw AssertionError("$what: expected <$expected> but was <$measured>")
+            SelectorBoxing.OnEveryReady -> {
+                val over = measured - expected
+                if (over < 0 || over % BOX_BYTES != 0L || over > operations * BOX_BYTES) {
+                    throw AssertionError("$what: expected <$expected> plus whole selector boxes (16 B each, at most $operations) but was <$measured>")
+                }
+            }
+        }
+    }
 }
