@@ -96,7 +96,7 @@ class ReadEndsTruthfullyTests {
             val first = CompletableDeferred<TcpConnection>()
             val accepting = launch { connections.collect { first.complete(it) } }
             try {
-                val peer = connectRawTcpPeer(server.port())
+                val peer = connectRawTcpPeer(server.port().number)
                 val accepted = withTimeout(5.seconds) { first.await() }
                 try {
                     block(accepted, peer)

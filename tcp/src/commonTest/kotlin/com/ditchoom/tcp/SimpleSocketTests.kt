@@ -384,7 +384,7 @@ class IPv6SocketTests {
             while (true) {
                 attempt++
                 server = PlatformTcpListener.allocate()
-                val acceptedClientFlow = server.bind() // Default should use dual-stack
+                val acceptedClientFlow = server.bind(BindTo.Ephemeral) // Default should use dual-stack
                 val signals = List(2) { CompletableDeferred<String>() }.also { handled = it }
                 serverJob =
                     launch(Dispatchers.Default) {

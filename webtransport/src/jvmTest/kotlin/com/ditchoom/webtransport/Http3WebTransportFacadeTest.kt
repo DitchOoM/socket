@@ -1,5 +1,6 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -96,7 +97,7 @@ class Http3WebTransportFacadeTest {
     fun connectAndTheBidiStreamEchoes() =
         recordedBlocking {
             echoServer { port ->
-                val session = sessions.connect("https://localhost:$port/wt", client)
+                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
                 try {
                     val stream = session.openBidiStream()
                     val out = text("hello")
@@ -121,7 +122,7 @@ class Http3WebTransportFacadeTest {
                     server.close()
                 },
             ) { port ->
-                val session = sessions.connect("https://localhost:$port/", client)
+                val session = sessions.connect(Dial("https://localhost:$port/", client))
                 assertTrue(!session.isClosed)
                 val report =
                     sessions.owner.shutdown(
@@ -193,7 +194,7 @@ class Http3WebTransportFacadeTest {
     fun aDatagramSentOnTheSessionIsAcceptedOrTyped() =
         recordedBlocking {
             echoServer { port ->
-                val session = sessions.connect("https://localhost:$port/wt", client)
+                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
                 try {
                     val ping = text("ping")
                     session.sendDatagram(ping)
@@ -211,7 +212,7 @@ class Http3WebTransportFacadeTest {
                 session.openSendStream { write(text("from-server"), com.ditchoom.quic.SendEnd.Finish) }
             }
             echoServer(onSession = { launchedBy -> server(launchedBy) }) { port ->
-                val session = sessions.connect("https://localhost:$port/wt", client)
+                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
                 try {
                     val incoming = withTimeout(10.seconds) { session.incomingUniStreams.first() }
                     assertEquals("from-server", withTimeout(10.seconds) { incoming.read() }.buffer().string())
@@ -247,7 +248,7 @@ class Http3WebTransportFacadeTest {
                         }
                     },
                 ) { port ->
-                    val session = sessions.connect("https://localhost:$port/wt", client)
+                    val session = sessions.connect(Dial("https://localhost:$port/wt", client))
                     try {
                         assertEquals("dgram", withTimeout(10.seconds) { session.datagrams.first() }.string())
                     } finally {

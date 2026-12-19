@@ -92,7 +92,7 @@ class ServerTlsPerfTest {
                             1024,
                         ).orReturn { error("not bound: $it") }
                 val serving = scope.launch(Dispatchers.Default) { bound.serve { echoUntilEnd() } }
-                Running(bound.port) {
+                Running(bound.port.number) {
                     serving.cancel()
                     bound.stopAccepting()
                 }

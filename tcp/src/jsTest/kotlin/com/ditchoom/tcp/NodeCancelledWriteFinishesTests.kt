@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -55,9 +56,7 @@ class NodeCancelledWriteFinishesTests {
             val port = portReady.await()
             val client =
                 TcpConnection
-                    .connect(
-                        "localhost",
-                        port,
+                    .connect(Dial("localhost", port),
                         TransportConfig.Default
                             .leaked()
                             .withWritePolicy(Deadline.UntilClosed)

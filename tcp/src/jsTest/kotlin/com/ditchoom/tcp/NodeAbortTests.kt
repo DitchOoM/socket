@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
@@ -187,7 +188,7 @@ class NodeAbortTests {
         val withWire = if (wire == Wire.Tls) config.withTls(TlsConfig.Insecure) else config
         val ours =
             TcpConnection
-                .connect("127.0.0.1", port, withWire.withConnectTimeout(GUARD))
+                .connect(Dial("127.0.0.1", port), withWire.withConnectTimeout(GUARD))
                 .orReturn { error("no connection: $it") } as NodeSocket
         val peer = withTimeout(GUARD) { accepted.await() }
         return Link(ours, peer) { server.close { } }

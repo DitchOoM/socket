@@ -1,5 +1,6 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -93,7 +94,7 @@ class NativeWebTransportResetCodeTest {
     fun aPeersResetCodeIsCarriedOnTheRead() =
         recordedBlocking {
             resettingServer(487u) { port ->
-                val session = sessions.connect("https://localhost:$port/wt", client)
+                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
                 try {
                     assertEquals(487L, readEnd(session, 487u).resetCode())
                 } finally {
@@ -106,7 +107,7 @@ class NativeWebTransportResetCodeTest {
     fun aPeersResetWithCodeZeroIsCodeZeroNotNone() =
         recordedBlocking {
             resettingServer(0u) { port ->
-                val session = sessions.connect("https://localhost:$port/wt", client)
+                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
                 try {
                     assertEquals(0L, readEnd(session, 0u).resetCode())
                 } finally {

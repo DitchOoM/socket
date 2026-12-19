@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.address.Dial
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.UdpSocket
@@ -41,7 +42,7 @@ class DatagramEchoesTests {
         body: suspend (DatagramEchoes) -> Unit,
     ) = recordedBlocking {
         ScriptedEcho(script).use { echo ->
-            val channel = UdpSocket.connect("127.0.0.1", echo.address.port)
+            val channel = UdpSocket.connect(Dial("127.0.0.1", echo.address.port))
             try {
                 DatagramEchoes(channel, PAYLOAD, bound = 50.milliseconds).use { echoes ->
                     withTimeout(ScriptedEcho.RUN_LIMIT_SECONDS.seconds) { body(echoes) }

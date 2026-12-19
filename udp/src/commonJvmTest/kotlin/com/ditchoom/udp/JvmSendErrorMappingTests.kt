@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -238,7 +239,7 @@ class JvmSendErrorRealSocketTests {
         runBlocking(Dispatchers.IO) {
             // A port nothing listens on: the discard port, which no test binds (a port bound and closed here could be taken
             // before the send). The 4-tuple is what draws the ICMP.
-            val sender = UdpSocket.connect("127.0.0.1", UNLISTENED_UDP_PORT)
+            val sender = UdpSocket.connect(Dial("127.0.0.1", UNLISTENED_UDP_PORT))
             try {
                 withTimeout(10_000) {
                     repeat(10) {
@@ -337,7 +338,7 @@ class JvmSendErrorRealSocketTests {
                             }
                         },
                         "connected write to 240.0.0.1" to {
-                            val s = UdpSocket.connect("240.0.0.1", 9)
+                            val s = UdpSocket.connect(Dial("240.0.0.1", 9))
                             try {
                                 s.send(payload())
                             } finally {

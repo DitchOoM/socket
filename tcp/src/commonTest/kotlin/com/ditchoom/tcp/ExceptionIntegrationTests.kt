@@ -222,7 +222,7 @@ class ExceptionIntegrationTests {
             val ex =
                 dialFailure(
                     "127.0.0.1",
-                    server.port(),
+                    server.port().number,
                     TransportConfig.Default
                         .leaked()
                         .withNoDelay()

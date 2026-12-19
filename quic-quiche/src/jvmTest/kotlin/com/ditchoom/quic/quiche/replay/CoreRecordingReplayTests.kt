@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -903,7 +904,7 @@ class CoreRecordingReplayTests {
             holdingALoopOnPurpose(
                 "the replayed stall is a real block on the loop, the thing under test",
             ) { Thread.sleep(SETUP.inWholeMilliseconds) }
-            return real.connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
+            return real.connect(Dial(serverNameAddr, serverNameLen), scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
         }
     }
 

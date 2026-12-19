@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.network.NetworkId
@@ -47,7 +48,7 @@ class AppleNwSecondConnectionTests {
             try {
                 ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)
                 val port = ApplePosixUdp.boundPortOf(receiver)
-                val io = nwSocketIo(NwConnector().connect("127.0.0.1", port, FirstPin.Default)) {}.io
+                val io = nwSocketIo(NwConnector().connect(Dial("127.0.0.1", port), FirstPin.Default)) {}.io
                 val second = SocketTicket.FIRST.next()
                 assertIs<Beside.Arriving>(io.openBeside(ANY, second, SocketPin.Default))
                 withTimeout(5.seconds) {

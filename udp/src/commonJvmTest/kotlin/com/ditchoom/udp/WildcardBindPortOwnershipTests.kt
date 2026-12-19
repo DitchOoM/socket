@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -143,7 +144,7 @@ class WildcardBindPortOwnershipTests {
             val server = UdpSocket.bind(localHost = null, localPort = 0).also { opened += it }
             val port = server.localAddress.port.number
 
-            val client = UdpSocket.connect("127.0.0.1", port).also { opened += it }
+            val client = UdpSocket.connect(Dial("127.0.0.1", port)).also { opened += it }
             client.send(BufferFactory.Default.wrap("v4-loopback".encodeToByteArray()))
 
             val received = withTimeout(5.seconds) { server.receive() }

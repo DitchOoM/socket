@@ -161,9 +161,7 @@ class TcpOwnerTests {
             val serving = launch(Dispatchers.Default) { server.serve { throw IllegalStateException("the handler's own") } }
             val peer =
                 TcpConnection
-                    .connect(
-                        LOOPBACK_V4,
-                        server.port,
+                    .connect(Dial(LOOPBACK_V4, server.port),
                         TransportConfig.Default.leaked(),
                     ).orReturn { fail("not connected: $it") }
             val end = endOf(peer)
@@ -213,9 +211,7 @@ class TcpOwnerTests {
                 }
             val peer =
                 TcpConnection
-                    .connect(
-                        LOOPBACK_V4,
-                        server.port,
+                    .connect(Dial(LOOPBACK_V4, server.port),
                         TransportConfig.Default.leaked(),
                     ).orReturn { fail("not connected: $it") }
             assertEquals(End.PeerFinished, endOf(peer), "Finish closes gracefully")
@@ -243,7 +239,7 @@ class TcpOwnerTests {
             assertEquals("still here", pair.peer.readString(deadline = 10.seconds))
             // A new one is refused: nothing listens.
             TcpConnection
-                .connect(LOOPBACK_V4, pair.server.port, TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                .connect(Dial(LOOPBACK_V4, pair.server.port), TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 .fold({ it.close(Shutdown.Immediate).let { fail("connected to a server that stopped accepting") } }, { Unit })
             pair.serving.cancelAndJoin()
             pair.peer.close()

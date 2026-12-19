@@ -323,7 +323,7 @@ abstract class QuicServerTestSuite {
                 listenerHeld.await()
                 try {
                     // A STUN-shaped probe from an unrelated socket to the shared port.
-                    val prober = UdpSocket.connect("127.0.0.1", port, localHost = "127.0.0.1")
+                    val prober = UdpSocket.connect(Dial("127.0.0.1", port), localHost = "127.0.0.1")
                     try {
                         prober.send(stunProbe())
                         assertEquals(
@@ -404,7 +404,7 @@ abstract class QuicServerTestSuite {
 
                         // The port is still shared: a non-QUIC datagram addressed to it reaches the media branch rather
                         // than being swallowed by the QUIC connection that was on the same port.
-                        val prober = UdpSocket.connect("127.0.0.1", mux.localAddress.port.number, localHost = "127.0.0.1")
+                        val prober = UdpSocket.connect(Dial("127.0.0.1", mux.localAddress.port.number), localHost = "127.0.0.1")
                         try {
                             prober.send(stunProbe())
                             assertEquals(

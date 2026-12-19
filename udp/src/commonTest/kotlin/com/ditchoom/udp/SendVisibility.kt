@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -165,7 +166,7 @@ private suspend fun ceilingFor(mode: SendMode): Int =
         SendMode.Addressed -> UdpSocket.bind("127.0.0.1", 0).let { it.maxWritableSize.toIntOrThrow().also { _ -> it.close() } }
         SendMode.Connected -> {
             val receiver = UdpSocket.bind("127.0.0.1", 0)
-            val sender = UdpSocket.connect("127.0.0.1", receiver.localAddress.port.number)
+            val sender = UdpSocket.connect(Dial("127.0.0.1", receiver.localAddress.port.number))
             sender.maxWritableSize.toIntOrThrow().also {
                 sender.close()
                 receiver.close()
@@ -216,7 +217,7 @@ private suspend fun probeSend(
                 AutoCloseableChannel { s.close() }
             }
             SendMode.Connected -> {
-                val s = UdpSocket.connect("127.0.0.1", receiver.localAddress.port.number)
+                val s = UdpSocket.connect(Dial("127.0.0.1", receiver.localAddress.port.number))
                 reported = runCatching { s.send(payload) }.exceptionOrNull()
                 AutoCloseableChannel { s.close() }
             }

@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import java.net.BindException
@@ -54,7 +55,7 @@ class UdpBindErrorTests {
     @Test
     fun aRefusedConnectCarriesTheHostsErrno() =
         runBlocking {
-            val held = UdpSocket.connect("127.0.0.1", DISCARD_PORT, "127.0.0.1", 0)
+            val held = UdpSocket.connect(Dial("127.0.0.1", DISCARD_PORT), "127.0.0.1", 0)
             try {
                 val port =
                     held.localAddress
@@ -62,7 +63,7 @@ class UdpBindErrorTests {
                         ?.port
                         ?.number ?: error("the held socket reports no local port")
                 val refused =
-                    runCatching { UdpSocket.connect("127.0.0.1", DISCARD_PORT, "127.0.0.1", port).also { it.close() } }.exceptionOrNull()
+                    runCatching { UdpSocket.connect(Dial("127.0.0.1", DISCARD_PORT), "127.0.0.1", port).also { it.close() } }.exceptionOrNull()
                 val failure = assertIs<UdpConnectException>(refused, "a refused connect must be typed; got $refused")
                 assertEquals(UdpConnectError.AddressInUse(hostErrno(linux = 98, darwin = 48, windows = 10048)), failure.error)
             } finally {

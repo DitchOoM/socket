@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
@@ -206,7 +207,7 @@ class AppleRequiredInterfaceConnectTests {
         host: String,
         port: Int,
         requirement: NwRequiredInterface,
-    ) = UdpSocket.connect(host, port, null, 0, 1500.bytes, factory, requirement)
+    ) = UdpSocket.connect(Dial(host, port), null, 0, 1500.bytes, factory, requirement)
 
     private companion object {
         /** Long enough that only NW's own report, never the caller's timeout, ends a correct connect. */

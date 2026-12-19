@@ -62,7 +62,7 @@ class HappyEyeballsDualStackTests {
         val scope = CoroutineScope(Dispatchers.Default + Job())
         try {
             scope.launch { accepted.serveEach { client -> client.writeString(client.readString()) } }
-            body(serving.port())
+            body(serving.port().number)
         } finally {
             scope.cancel()
             serving.close()

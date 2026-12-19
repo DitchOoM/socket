@@ -108,7 +108,7 @@ class RollingDeployTests {
 
             server.stopAccepting()
             TcpConnection
-                .connect("deploy.test", 7000, clientConfig)
+                .connect(Dial("deploy.test", 7000), clientConfig)
                 .fold({ fail("connected to a server that stopped accepting") }, { Unit })
 
             // The window is 50 s over five connections: one starts its end every 10 s, oldest first, each with 5 s to finish.

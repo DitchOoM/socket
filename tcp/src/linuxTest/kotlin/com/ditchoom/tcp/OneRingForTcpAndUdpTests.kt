@@ -50,7 +50,7 @@ class OneRingForTcpAndUdpTests {
             val workersBefore = IoUringManager.pollerDispatchersCreated.value
             val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val udpServer = UdpSocket.bind("127.0.0.1", 0)
-            val udpClient = UdpSocket.connect("127.0.0.1", udpServer.localAddress.port.number, "127.0.0.1", 0)
+            val udpClient = UdpSocket.connect(Dial("127.0.0.1", udpServer.localAddress.port.number), "127.0.0.1", 0)
             val tcpServer = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             var client: TcpConnection? = null
             val request = BufferFactory.Default.allocate(64.bytes)

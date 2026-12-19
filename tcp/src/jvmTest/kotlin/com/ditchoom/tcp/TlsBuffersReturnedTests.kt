@@ -48,7 +48,7 @@ class TlsBuffersReturnedTests {
         val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
         val client =
             TcpConnection
-                .connect("127.0.0.1", peer.port, config)
+                .connect(Dial("127.0.0.1", peer.port), config)
                 .fold({ it }, { why -> error("no connection: $why") })
         withTimeout(HANG_GUARD) { handshaking.await() }
         return client

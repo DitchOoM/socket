@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
@@ -34,7 +35,7 @@ class CloseLosesNothingNativeTests {
                 val accepting = async { listener.accept() }
                 val client =
                     TcpConnection
-                        .connect("127.0.0.1", listener.port, TransportConfig.Default)
+                        .connect(Dial("127.0.0.1", listener.port), TransportConfig.Default)
                         .orReturn { error("no connection: $it") }
                 val peer = withTimeout(RAW_HANG_GUARD) { accepting.await() }
                 try {

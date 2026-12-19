@@ -89,7 +89,7 @@ class CloseUnderCancellationTests {
                 val peerEnd = CompletableDeferred<End>()
                 val serving = launch { server.serve { peerEnd.complete(readEach { }) } }
                 try {
-                    block(server.port, peerEnd)
+                    block(server.port.number, peerEnd)
                 } finally {
                     serving.cancelAndJoin()
                 }

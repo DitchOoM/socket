@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
@@ -47,9 +48,7 @@ class TlsTruncationTests {
                 withTimeout(20.seconds) {
                     val client =
                         TcpConnection
-                            .connect(
-                                "127.0.0.1",
-                                proxy.port(),
+                            .connect(Dial("127.0.0.1", proxy.port()),
                                 (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                             ).orReturn {
                                 error(

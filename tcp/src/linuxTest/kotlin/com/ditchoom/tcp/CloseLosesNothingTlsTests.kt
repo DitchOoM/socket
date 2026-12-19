@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -88,9 +89,7 @@ class CloseLosesNothingTlsTests {
             ) { port ->
                 val client =
                     TcpConnection
-                        .connect(
-                            "127.0.0.1",
-                            port,
+                        .connect(Dial("127.0.0.1", port),
                             TransportConfig.Default
                                 .leaked()
                                 .withConnectTimeout(10.seconds)
@@ -119,9 +118,7 @@ class CloseLosesNothingTlsTests {
             ) { port ->
                 val peer =
                     TcpConnection
-                        .connect(
-                            "127.0.0.1",
-                            port,
+                        .connect(Dial("127.0.0.1", port),
                             TransportConfig.Default
                                 .leaked()
                                 .withConnectTimeout(10.seconds)

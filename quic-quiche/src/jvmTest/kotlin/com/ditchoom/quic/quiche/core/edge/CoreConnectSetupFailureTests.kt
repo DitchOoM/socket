@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.InternetAccess
@@ -251,7 +252,7 @@ class CoreConnectSetupFailureTests {
             if (failConnect) {
                 throw InjectedFailure()
             } else {
-                inner.connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
+                inner.connect(Dial(serverNameAddr, serverNameLen), scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
             }
 
         override fun connFree(conn: QuicheConn) {

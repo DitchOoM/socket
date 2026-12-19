@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringManager
@@ -74,7 +75,7 @@ class CloseDrainsOnTheRingTests {
                 val accepting = async { listener.accept() }
                 val client =
                     TcpConnection
-                        .connect("127.0.0.1", listener.port, TransportConfig.Default)
+                        .connect(Dial("127.0.0.1", listener.port), TransportConfig.Default)
                         .orReturn { error("no connection: $it") }
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }
                 try {
@@ -131,7 +132,7 @@ class CloseDrainsOnTheRingTests {
                 val accepting = async { listener.accept() }
                 val client =
                     TcpConnection
-                        .connect("127.0.0.1", listener.port, steppedConfig(clock))
+                        .connect(Dial("127.0.0.1", listener.port), steppedConfig(clock))
                         .orReturn { error("no connection: $it") }
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }
                 try {
@@ -166,7 +167,7 @@ class CloseDrainsOnTheRingTests {
                 val clients =
                     List(CONNECTIONS) {
                         TcpConnection
-                            .connect("127.0.0.1", listener.port, steppedConfig(clock))
+                            .connect(Dial("127.0.0.1", listener.port), steppedConfig(clock))
                             .orReturn { error("no connection: $it") }
                     }
                 val peers = List(CONNECTIONS) { listener.accept() }

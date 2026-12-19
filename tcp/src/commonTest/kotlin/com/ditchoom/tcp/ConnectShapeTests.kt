@@ -61,7 +61,7 @@ class ConnectShapeTests {
             kotlinx.coroutines.coroutineScope {
                 val serving = launch { server.serve { writeString(readString(deadline = 5.seconds)) } }
                 try {
-                    block(server.port)
+                    block(server.port.number)
                 } finally {
                     serving.cancelAndJoin()
                 }

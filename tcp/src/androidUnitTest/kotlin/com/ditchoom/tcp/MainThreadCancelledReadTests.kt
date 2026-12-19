@@ -118,9 +118,7 @@ class MainThreadCancelledReadTests {
                 val server = startAlpnTlsServer(ServerAlpn.Absent)
                 val client =
                     TcpConnection
-                        .connect(
-                            "127.0.0.1",
-                            server.port,
+                        .connect(Dial("127.0.0.1", server.port),
                             (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                         ).orReturn {
                             error("no connection: $it")
@@ -144,9 +142,7 @@ class MainThreadCancelledReadTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             val client =
                 TcpConnection
-                    .connect(
-                        "127.0.0.1",
-                        server.port,
+                    .connect(Dial("127.0.0.1", server.port),
                         (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                     ).orReturn {
                         error("no connection: $it")

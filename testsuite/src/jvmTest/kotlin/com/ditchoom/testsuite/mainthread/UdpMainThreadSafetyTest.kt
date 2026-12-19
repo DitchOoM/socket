@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -26,7 +27,7 @@ class UdpMainThreadSafetyTest {
         runOnMainLike {
             val server = UdpSocket.bind(localHost = "127.0.0.1")
             assertOnMainLike("UdpSocket.bind")
-            val client = UdpSocket.connect("localhost", server.localAddress.port.number)
+            val client = UdpSocket.connect(Dial("localhost", server.localAddress.port.number))
             assertOnMainLike("UdpSocket.connect")
             try {
                 client.send(text("ping"))

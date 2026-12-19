@@ -203,7 +203,7 @@ class AppleServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val failure =
                 TcpConnection
-                    .connect(LOOPBACK, 1, client(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)))
+                    .connect(Dial(LOOPBACK, 1), client(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)))
                     .fold({ null }, { it })
             assertEquals(
                 ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform),

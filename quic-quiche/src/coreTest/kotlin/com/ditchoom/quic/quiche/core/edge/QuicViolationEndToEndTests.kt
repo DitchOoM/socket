@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
@@ -69,7 +70,7 @@ class QuicViolationEndToEndTests {
             config: QuicheConfig,
         ): QuicheConn =
             inner
-                .connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
+                .connect(Dial(serverNameAddr, serverNameLen), scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
                 .also { check(inner.connSetKeylogPath(it, path)) { "keylog path refused" } }
     }
 

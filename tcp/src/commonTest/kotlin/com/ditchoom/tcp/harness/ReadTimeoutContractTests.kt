@@ -138,9 +138,7 @@ class ReadTimeoutContractTests {
             val peer = SilentPeer.start()
             val client =
                 TcpConnection
-                    .connect(
-                        "localhost",
-                        peer.port,
+                    .connect(Dial("localhost", peer.port),
                         TransportConfig.Default
                             .leaked()
                             .withReadPolicy(Deadline.UntilClosed)

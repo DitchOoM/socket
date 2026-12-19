@@ -257,7 +257,7 @@ class TcpObserveTests {
                     val serving = launch { server.serve { echoUntilEnd() } }
                     val socket =
                         TcpConnection
-                            .connect("localhost", server.port, TransportConfig.Default.observe(Tcp.Info, recorder))
+                            .connect(Dial("localhost", server.port), TransportConfig.Default.observe(Tcp.Info, recorder))
                             .orReturn { fail("not connected: $it") }
                     if (abort) socket.abort() else socket.close()
                     val kept = recorder.recording().of(Tcp).map { it.fact }

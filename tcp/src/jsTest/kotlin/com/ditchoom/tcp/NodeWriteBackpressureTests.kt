@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
@@ -62,9 +63,7 @@ class NodeWriteBackpressureTests {
             val (server, port) = startPausedPeer()
             val client =
                 TcpConnection
-                    .connect(
-                        "localhost",
-                        port,
+                    .connect(Dial("localhost", port),
                         clientConfig(Deadline.UntilClosed),
                     ).orReturn { error("no connection: $it") }
             try {
@@ -86,9 +85,7 @@ class NodeWriteBackpressureTests {
             val (server, port) = startPausedPeer()
             val client =
                 TcpConnection
-                    .connect(
-                        "localhost",
-                        port,
+                    .connect(Dial("localhost", port),
                         clientConfig(Deadline.Within(deadline)),
                     ).orReturn { error("no connection: $it") }
             try {

@@ -187,7 +187,7 @@ class DialInterceptorTests {
                     .withInterceptor(retry(quick, MonotonicClock))
             val why =
                 TcpConnection
-                    .connect(LOOPBACK_V4, REFUSED_PORT, config)
+                    .connect(Dial(LOOPBACK_V4, REFUSED_PORT), config)
                     .fold({ fail("connected to the refused port") }, { it })
             assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(why, "was $why").why)
             assertEquals(3, inner.runs, "retry made three attempts in all")
@@ -201,9 +201,7 @@ class DialInterceptorTests {
             val plain =
                 TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
             val retried =
-                TcpConnection.connect(
-                    LOOPBACK_V4,
-                    REFUSED_PORT,
+                TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT),
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(2.seconds)
