@@ -11,6 +11,7 @@ import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.IoTuning
@@ -53,9 +54,7 @@ class HeldBytesBoundTest {
         }
 
     private val tuned =
-        TransportConfig.Default.withIo(
-            IoTuning.Default.withReceiveBuffer(KERNEL_BUFFER.bytes).withReadBufferSize((16 * 1024).bytes),
-        )
+        TransportConfig.Default.withIo(IoTuning.Default.withReadBufferSize((16 * 1024).bytes))
 
     /** How far a server writing [SIZE] bytes got while the handler sat on its first piece; then the rest is read. */
     private suspend fun CoroutineScope.stalledAt(config: TransportConfig): Long {
@@ -86,7 +85,7 @@ class HeldBytesBoundTest {
         val http =
             ConnectionScope(
                 CoroutineScope(SupervisorJob()),
-            ).http(TcpConnection.transport(Dial("127.0.0.1", server.localPort), config), Origin.Http("127.0.0.1"), BufferFactory.managed())
+            ).http(TcpConnection.transport(Dial("127.0.0.1", server.localPort), config, options = TcpOptions.Default.withReceiveBuffer(KERNEL_BUFFER.bytes)), Origin.Http("127.0.0.1"), BufferFactory.managed())
         try {
             val gate = CompletableDeferred<Unit>()
             var read = 0L

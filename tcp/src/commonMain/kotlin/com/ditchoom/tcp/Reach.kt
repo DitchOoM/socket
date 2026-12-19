@@ -11,7 +11,6 @@ import com.ditchoom.transport.TransportConfig
  * ([Through]) such as `:testkit`'s `FakeNetwork`, whose sockets have peers in the same process. A `reach` parameter of
  * `connectTcp`, `bindTcp` and `TcpConnection.transport`.
  */
-@InternalSocketApi
 sealed interface Reach {
     /** The operating system's sockets. */
     data object Os : Reach
