@@ -1,4 +1,6 @@
 pluginManagement {
+    // The layering convention plugin (com.ditchoom.conventions). Built from source, never published; applied by no module yet.
+    includeBuild("build-logic/conventions")
     repositories {
         // The com.ditchoom.boringssl.provision plugin now ships to the Gradle Plugin Portal + Maven
         // Central (stable), so it resolves through gradlePluginPortal()/mavenCentral() below at the
