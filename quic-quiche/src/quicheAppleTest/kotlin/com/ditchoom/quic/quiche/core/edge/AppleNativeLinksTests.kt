@@ -2,18 +2,18 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.udp.NativeLinks
-import com.ditchoom.quic.quiche.core.udp.nativeLinks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.NativeLinks
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.core.udp.nativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.udp.DarwinDatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi

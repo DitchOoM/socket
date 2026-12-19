@@ -21,8 +21,6 @@ import com.ditchoom.quic.quiche.core.loop.LoopStart
 import com.ditchoom.quic.quiche.core.loop.startLoop
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.udp.NativeLinks
-import com.ditchoom.quic.quiche.core.udp.nativeLinks
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendRule
@@ -30,9 +28,11 @@ import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.NativeLinks
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
+import com.ditchoom.quic.quiche.core.udp.nativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CompletableDeferred

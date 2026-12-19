@@ -32,9 +32,8 @@ internal class ReceiveSlab(
     val slotBytes: Int,
 ) {
     init {
-        require(slots >= 1 && slotBytes >= 1 && slots.toLong() * slotBytes <= bytes.capacity) {
-            "a slab of $slots slots of $slotBytes bytes does not fit ${bytes.capacity} bytes"
-        }
+        // A slab holds at least one slot, and every slot fits the memory it is carved from.
+        require(slots >= 1 && slotBytes >= 1 && slots.toLong() * slotBytes <= bytes.capacity)
     }
 
     val memory: PlatformBuffer get() = bytes.owner

@@ -1,6 +1,6 @@
 @file:OptIn(InternalDatagramLoopApi::class)
 
-package com.ditchoom.quic.quiche.core.udp
+package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.PollHandle

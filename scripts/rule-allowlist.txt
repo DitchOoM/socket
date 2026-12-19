@@ -569,8 +569,6 @@ udp/src/jsMain/kotlin/com/ditchoom/udp/NodeSocketAddressResolver.kt|Z:message-ex
 udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
 udp/src/linkContractTest/kotlin/com/ditchoom/udp/LinkRig.kt|S|3|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; a host without an IPv6 loopback cannot run the IPv6 datagram contract; should become a typed skip (recordSkip)
 udp/src/linkContractTest/kotlin/com/ditchoom/udp/SocketLinkContract.kt|S|4|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; a host without an IPv6 loopback cannot run the IPv6 datagram contract; should become a typed skip (recordSkip)
-udp/src/linuxMain/kotlin/com/ditchoom/udp/EpollDatagramEngine.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
-udp/src/linuxMain/kotlin/com/ditchoom/udp/EpollDatagramLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception

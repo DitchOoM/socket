@@ -44,7 +44,6 @@ import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.observe.ServerFacts
 import com.ditchoom.quic.quiche.core.ready.NativePoller
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.udp.NativeLinks
 import com.ditchoom.quic.quiche.core.ready.PollerOpened
 import com.ditchoom.quic.quiche.core.ready.jdkPoller
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
@@ -60,6 +59,7 @@ import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ListenerPlan
 import com.ditchoom.quic.quiche.core.udp.NativeIo
+import com.ditchoom.quic.quiche.core.udp.NativeLinks
 import com.ditchoom.quic.quiche.core.udp.PeerKeys
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer

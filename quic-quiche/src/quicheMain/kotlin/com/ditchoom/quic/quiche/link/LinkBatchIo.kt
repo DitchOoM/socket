@@ -406,22 +406,22 @@ internal class LinkBatchIo(
     ): ReceiveBatchResult {
         // The loop delivers and releases a read before it makes the next, so the slab is free; a batch still holding one
         // read's datagrams would be overwritten by the next.
-        check(into.count == 0) { "a link receives into a batch that is empty, not one holding ${into.count} datagrams" }
+        check(into.count == 0)
         val room = minOf(receiving.maxRecords, into.limits.maxDatagrams)
         receiving.begin(room)
         val result = link.receive(receiving)
-        val backlog: Boolean
-        when (result) {
-            is ReceiveResult.Refused ->
-                return if (refusal == ReadFailure.ReadAsNothing) {
-                    ReceiveBatchResult.Nothing
-                } else {
-                    ReceiveBatchResult.Failed(udpErrorOf(result.refusal))
-                }
-            is ReceiveResult.Empty -> backlog = false
-            is ReceiveResult.Got -> backlog = false
-            is ReceiveResult.Backlog -> backlog = true
-        }
+        val backlog =
+            when (result) {
+                is ReceiveResult.Refused ->
+                    return if (refusal == ReadFailure.ReadAsNothing) {
+                        ReceiveBatchResult.Nothing
+                    } else {
+                        ReceiveBatchResult.Failed(udpErrorOf(result.refusal))
+                    }
+                is ReceiveResult.Empty -> BacklogHeld.None
+                is ReceiveResult.Got -> BacklogHeld.None
+                is ReceiveResult.Backlog -> BacklogHeld.Some
+            }
         repeat(receiving.truncated) { into.truncated() }
         for (i in 0 until receiving.filled) {
             val from = pathOf(receiving.peerOf(i))
@@ -435,7 +435,7 @@ internal class LinkBatchIo(
         return when {
             read == 0 -> ReceiveBatchResult.Nothing
             // Whole messages the link holds back wait where the poller cannot see them: read again before sleeping.
-            backlog -> ReceiveBatchResult.GotWithBacklog
+            backlog == BacklogHeld.Some -> ReceiveBatchResult.GotWithBacklog
             // A read that stopped short of the room it had found the socket empty (the poller is level-triggered).
             read < room -> ReceiveBatchResult.GotLast
             else -> ReceiveBatchResult.Got
@@ -654,3 +654,6 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
         is DatagramRefusal.Platform,
         -> UdpError.Unnamed(Thrown(IllegalStateException("the link refused: $refusal")))
     }
+
+/** Whether the link holds whole messages back after a read. */
+private enum class BacklogHeld { None, Some }

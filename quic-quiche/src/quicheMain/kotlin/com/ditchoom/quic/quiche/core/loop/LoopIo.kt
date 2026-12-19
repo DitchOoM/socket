@@ -4,8 +4,8 @@ import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.NativeLinks
-import com.ditchoom.quic.quiche.core.udp.nativeLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.core.udp.nativeLinks
 
 /** What a socket on a loop receives through, by the loop's stack. */
 internal sealed interface LoopIo {
