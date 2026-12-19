@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
@@ -124,7 +127,7 @@ class CoreSharedPortTests {
     }
 
     private suspend fun CoroutineScope.sharedPort(): SharedPort {
-        val socket = UdpSocket.bind(LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+        val socket = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
         val stun = Channel<MultiplexedDatagram>(Channel.UNLIMITED)
         launch { socket.datagrams.collect { stun.send(it) } }
         return SharedPort(socket, stun)
@@ -140,7 +143,7 @@ class CoreSharedPortTests {
         server: SharedPort,
     ): QuicConnection {
         val at = SocketAddress(IpAddress(LOOPBACK), Port(server.socket.localAddress.port.number))
-        return connectQuicOnCore(client.socket.quic, at, "localhost", options, WAIT, memory = leakedMemory())
+        return connectQuicOnCore(client.socket.quic, at, Host("localhost"), options, WAIT, memory = leakedMemory())
             .getOrElse { throw AssertionError("the client on the shared port did not connect: $it") }
     }
 

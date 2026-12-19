@@ -40,7 +40,7 @@ class CoreSharedPortLoopTests {
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
             val loops = LoopSet(1, stack = testNetStack)
-            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+            val shared = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
             try {
                 // An owned socket first: its reads arm the loop's receive buffers.
                 val owned = connectCore(listener.port, loops = loops)

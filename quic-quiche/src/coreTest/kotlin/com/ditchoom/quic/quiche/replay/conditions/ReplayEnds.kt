@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -274,7 +275,7 @@ internal fun replayClient(
     api.configFree(config)
     name.freeNativeMemory()
     scid.freeNativeMemory()
-    val plan = sessionPlan(options, SERVER_NAME, serverPort)
+    val plan = sessionPlan(options, Host(SERVER_NAME), Port(serverPort))
     val planned = offerPlanned(QuicheConnRef(api, handle), plan, factory)
     val offer = planned.offer
     val scope = CoroutineScope(SupervisorJob())

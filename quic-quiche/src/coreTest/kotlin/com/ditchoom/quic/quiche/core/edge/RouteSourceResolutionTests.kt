@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -49,7 +51,7 @@ class RouteSourceResolutionTests {
                 runCatching { channel.close() }
                 fail(
                     "the primary open bound ${channel.localAddress} after the route probe was refused with " +
-                        "\"${refusal.message}\": it asked for localHost=${opener.primaryBinds.single()}",
+                        "\"${refusal.message}\": it asked to bind ${opener.primaryBinds.single()}",
                 )
             }
             val failure = assertIs<UnresolvedRouteSourceException>(opened.exceptionOrNull())
@@ -70,7 +72,7 @@ class RouteSourceResolutionTests {
 
             val channel = factory.openPrimaryChannel()
             try {
-                assertEquals(listOf<String?>("127.0.0.1"), opener.primaryBinds, "the primary socket binds the address the route resolved")
+                assertEquals(listOf(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)), opener.primaryBinds, "the primary socket binds the address the route resolved")
                 assertEquals(
                     "127.0.0.1",
                     channel.localAddress
@@ -128,7 +130,7 @@ class RouteSourceResolutionTests {
             val channel = factory.openPrimaryChannel()
             try {
                 assertEquals(emptyList(), opener.probes, "a platform-assigned endpoint is not probed for")
-                assertEquals(listOf<String?>(null), opener.primaryBinds, "the platform picks the endpoint, so the open asks for none")
+                assertEquals(listOf(BindTo.Ephemeral), opener.primaryBinds, "the platform picks the endpoint, so the open asks for none")
             } finally {
                 channel.close()
             }

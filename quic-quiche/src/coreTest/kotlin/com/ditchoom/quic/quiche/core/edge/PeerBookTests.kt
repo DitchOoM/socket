@@ -33,7 +33,7 @@ class PeerBookTests {
         recordedBlocking {
             // Three peers 8 ports apart start their probes on one slot of the book's 8, echoed in turn.
             val book = PeerBook(UdpSocket.resolve(Host("127.0.0.1"), Port(1)), peers = 3)
-            val peers = List(3) { UdpSocket.resolve("127.0.0.1", 40_000 + 8 * it) }
+            val peers = List(3) { UdpSocket.resolve(Host("127.0.0.1"), Port(40_000 + 8 * it)) }
             repeat(ROUNDS) {
                 for (p in peers) {
                     assertEquals(p.toPathKey(), book.keyOf(p))
@@ -47,7 +47,7 @@ class PeerBookTests {
     fun aBookThatStartsOverStillPairsEveryPeer() =
         recordedBlocking {
             val book = PeerBook(UdpSocket.resolve(Host("127.0.0.1"), Port(1)), peers = 4)
-            val peers = List(10) { UdpSocket.resolve("127.0.0.1", 40_000 + it) }
+            val peers = List(10) { UdpSocket.resolve(Host("127.0.0.1"), Port(40_000 + it)) }
             for (p in peers) assertEquals(p.toPathKey(), book.keyOf(p))
             // A forgotten peer's address is made again from its key: the same endpoint, not the same object.
             for (p in peers) {

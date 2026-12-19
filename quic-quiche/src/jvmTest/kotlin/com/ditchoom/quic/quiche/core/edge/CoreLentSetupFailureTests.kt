@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
@@ -49,7 +51,7 @@ class CoreLentSetupFailureTests {
     fun aLentConnectWhoseSlotsCannotBeMadeFailsAloneAndLeavesItsChannelFree() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+            val shared = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 // Both on one loop: the owned connection started it, so only the lent io's slots need the failing memory.

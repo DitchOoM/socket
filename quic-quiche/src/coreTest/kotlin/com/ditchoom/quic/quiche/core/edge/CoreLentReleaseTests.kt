@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
@@ -38,7 +41,7 @@ class CoreLentReleaseTests {
     fun aConnectRightAfterTheCloseOfTheLastOneOnTheSameChannelSucceeds() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+            val shared = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
             try {
                 repeat(ROUNDS) { round ->
                     val connection = dial(shared.quic, listener.port)
@@ -56,7 +59,7 @@ class CoreLentReleaseTests {
     @Test
     fun aServeRightAfterTheCloseOfTheLastListenerOnTheSameChannelSucceeds() =
         recordedBlocking {
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+            val shared = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
             // The listener's last sends, its CONNECTION_CLOSEs, never return: its pump lets go only at its drain bound.
             val hanging = AtomicInt(0)
             val faulty = FaultyChannel(shared.quic) { _, _ -> if (hanging.load() == 1) SendFault.Hangs else SendFault.Passes }
@@ -84,7 +87,7 @@ class CoreLentReleaseTests {
     ): QuicConnection {
         val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(port))
         return assertIs<QuicConnect.Connected<QuicConnection>>(
-            connectQuicOnCore(channel, at, "localhost", coreTestOptions, LENT_WAIT, memory = leakedMemory()),
+            connectQuicOnCore(channel, at, Host("localhost"), coreTestOptions, LENT_WAIT, memory = leakedMemory()),
         ).value
     }
 

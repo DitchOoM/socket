@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
@@ -113,7 +114,7 @@ internal suspend fun connectCore(
         mismatch = MismatchResponse.Fail,
         host = host,
         port = port,
-        serverName = serverName,
+        identity = Host(serverName),
         // A test's own store stays; the process's default would offer another test's ticket on a reused port.
         options = if (options.sessionStore === QuicSessionStore.Default) options.copy(sessionStore = QuicSessionStore.NotKept) else options,
         factory = factory,

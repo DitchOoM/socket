@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -53,27 +55,24 @@ internal class ScriptedConnectedUdpOpener(
     /** Destination ports the route probe was pointed at, in order. */
     val probes = mutableListOf<Int>()
 
-    /** The `localHost` each real open asked to bind, in order — `null` is the unnamed bind. */
-    val primaryBinds = mutableListOf<String?>()
+    /** Where each real open asked to bind, in order. */
+    val primaryBinds = mutableListOf<BindTo>()
 
     /** Probe channels handed out, so a test can assert the probe was closed. */
     val probeChannels = mutableListOf<ScriptedProbeChannel>()
 
     override suspend fun open(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String?,
-        localPort: Int,
+        to: Dial.HostPort,
+        from: BindTo,
         receiveBufferSize: Int,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel {
+        val remotePort = to.port.number
         if (remotePort == peerPort) {
-            primaryBinds += localHost
+            primaryBinds += from
             return ConnectedUdpOpener.Platform.open(
-                remoteHost,
-                remotePort,
-                localHost,
-                localPort,
+                to,
+                from,
                 receiveBufferSize,
                 bufferFactory,
             )
@@ -82,15 +81,13 @@ internal class ScriptedConnectedUdpOpener(
         return when (probeAnswer) {
             is ProbeAnswer.Refuse -> throw probeAnswer.cause
             is ProbeAnswer.Report ->
-                ScriptedProbeChannel(SocketAddress(IpAddress(remoteHost), Port(remotePort)), probeAnswer.localAddress)
+                ScriptedProbeChannel(SocketAddress(IpAddress(to.host.toString()), to.port), probeAnswer.localAddress)
                     .also { probeChannels += it }
 
             ProbeAnswer.Serve ->
                 ConnectedUdpOpener.Platform.open(
-                    remoteHost,
-                    remotePort,
-                    localHost,
-                    localPort,
+                    to,
+                    from,
                     receiveBufferSize,
                     bufferFactory,
                 )

@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
@@ -30,7 +32,7 @@ class CoreLentRefusalTests {
     @Test
     fun aLentConnectWithRefusedOptionsIsRefusedWithoutReachingTheLane() =
         recordedBlocking {
-            val channel = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory())
+            val channel = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             try {
                 // The desktop JVM pins no radio: the verdict refuses the pin.
                 val pinned = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))

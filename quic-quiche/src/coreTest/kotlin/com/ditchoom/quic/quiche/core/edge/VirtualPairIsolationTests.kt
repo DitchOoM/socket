@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -36,7 +38,7 @@ class VirtualPairIsolationTests {
             val ticket = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
             pair.restartServer(options)
             // Another test's ticket for the port the new server took.
-            QuicSessionMemory.Process.keep(QuicSessionKey.of("localhost", pair.server.port, options), ticket)
+            QuicSessionMemory.Process.keep(QuicSessionKey.of(Host("localhost"), Port(pair.server.port), options), ticket)
             val client = pair.reconnect(options).connection
             pair.runUntil { client.state.value is ConnectionPhase.Established }
             assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), client.resumption)
