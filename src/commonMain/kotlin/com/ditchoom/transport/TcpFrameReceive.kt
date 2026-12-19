@@ -79,7 +79,8 @@ interface FeedPort : ReplyNow {
  * The loop thread's way to send without suspending: [sendNow] writes all of [bytes] at once when the socket takes them (answers
  * true) or else takes them on (answers false) and calls [done] when [bytes] may be reused.
  */
-internal interface ReplyNow {
+@InternalSocketApi
+interface ReplyNow {
     fun sendNow(
         bytes: PlatformBuffer,
         done: Runnable,

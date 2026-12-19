@@ -88,7 +88,8 @@ abstract class OpenAttempt<A, V> : Attempt<V> {
 }
 
 /** An [OpenAttempt] whose answer is an [Outcome]: an interceptor sees the very failure the open made. */
-internal abstract class OutcomeOpen<V> : OpenAttempt<Outcome<V>, V>() {
+@InternalSocketApi
+abstract class OutcomeOpen<V> : OpenAttempt<Outcome<V>, V>() {
     override fun split(answer: Outcome<V>): CallResult<V> = answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
 
     override fun join(value: V): Outcome<V> = Outcome.ok(value)

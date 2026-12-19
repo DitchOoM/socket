@@ -3,7 +3,8 @@ package com.ditchoom.io.loop
 import com.ditchoom.io.InternalIoApi
 import java.util.concurrent.atomic.AtomicReference
 
-internal actual abstract class StateCell : AtomicReference<NodeState>() {
+@InternalIoApi
+actual abstract class StateCell : AtomicReference<NodeState>() {
     protected actual fun setInitial(state: NodeState) {
         set(state)
     }

@@ -54,7 +54,8 @@ private sealed interface Queued {
  * queued run (the run reads its state when it runs); one made once it started is a run of its own.
  */
 @Queue
-internal abstract class ReusableInboxItem<T : InboxItem<T>> : InboxItem<T>() {
+@InternalIoApi
+abstract class ReusableInboxItem<T : InboxItem<T>> : InboxItem<T>() {
     private val queued = AtomicReference<Queued>(Queued.Not)
 
     final override fun claim(): Boolean = queued.compareAndSet(Queued.Not, Queued.InInbox)

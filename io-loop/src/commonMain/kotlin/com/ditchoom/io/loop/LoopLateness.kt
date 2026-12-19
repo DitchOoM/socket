@@ -22,7 +22,8 @@ import kotlin.time.Duration.Companion.nanoseconds
  * A deadline is measured against the reading its pass began with, so one that fires later in a pass, after an early
  * long action, is stamped with the pass's start and its lateness is understated; [passRunningFor] covers that.
  */
-internal class LoopLateness(
+@InternalIoApi
+class LoopLateness(
     val worst: Duration,
     val latest: Duration,
     val lateFires: Long,
@@ -37,7 +38,8 @@ internal class LoopLateness(
  * count, not the times, says whether a pass runs, so two passes that read the same time (a virtual clock that has not
  * moved) are told apart.
  */
-internal class LatenessCell(
+@InternalIoApi
+class LatenessCell(
     /** The loop's name, which a late report carries. */
     private val loop: String = "",
     /** Told, on the loop, the first deadline of a pass that runs over [boundNanos] late; [LateLoops] is told too. */

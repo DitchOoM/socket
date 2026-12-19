@@ -9,7 +9,8 @@ import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
 
 /** The [ChunkedSends] of a socket: the bytes it hands over are counted for its observer. */
-internal class SocketSends(
+@InternalSocketApi
+class SocketSends(
     route: WriteRoute,
     private val reads: SocketReads,
     budget: () -> SendBudget,

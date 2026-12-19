@@ -89,7 +89,8 @@ sealed interface Slept {
 }
 
 /** Runs a [LoopPass]'s passes on the calling thread until the loop ends: the body of the loop's thread. */
-internal fun interface PassDriver {
+@InternalIoApi
+fun interface PassDriver {
     fun drive(loop: LoopPass)
 }
 

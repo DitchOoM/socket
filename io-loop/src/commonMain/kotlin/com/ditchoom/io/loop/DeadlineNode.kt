@@ -20,7 +20,8 @@ internal sealed interface NodeState {
  * a volatile field it updates in place. Nothing public; [setInitial] is called once, from the node's
  * constructor, before the node is published.
  */
-internal expect abstract class StateCell() {
+@InternalIoApi
+expect abstract class StateCell() {
     protected fun setInitial(state: NodeState)
 
     protected fun loadState(): NodeState

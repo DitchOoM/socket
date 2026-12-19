@@ -25,7 +25,8 @@ actual class SocketRef private constructor(
 }
 
 /** The JDK stack watches a channel, the native stack a descriptor; each stack builds only its own. */
-internal sealed interface SocketHandle {
+@InternalIoApi
+sealed interface SocketHandle {
     class Channel(
         val current: Supplier<out SelectableChannel>,
     ) : SocketHandle

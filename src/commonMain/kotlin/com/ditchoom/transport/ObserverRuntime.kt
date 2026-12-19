@@ -65,7 +65,8 @@ object LinkNames {
 }
 
 /** What a connect race tells about its attempts; [Off] when nobody records the connect. */
-internal interface AttemptLog {
+@InternalSocketApi
+interface AttemptLog {
     /** An attempt at [candidate] began. */
     fun started(candidate: Any?)
 
