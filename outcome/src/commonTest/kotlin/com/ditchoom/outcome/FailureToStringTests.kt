@@ -37,7 +37,7 @@ class FailureToStringTests {
             "Failure/Rejected/LimitExceeded(which=HeldBytes, asked=9, allowed=4)",
             LimitExceeded(Limit.HeldBytes, 9, 4).toString(),
         )
-        assertEquals("Failure/Rejected/NotNegotiated(feature=QuicDatagrams)", NotNegotiated(Feature.QuicDatagrams).toString())
+        assertEquals("Failure/Rejected/NotNegotiated(feature=Feature(7))", NotNegotiated(Feature(7)).toString())
         assertEquals("Failure/Rejected/NotEncoded", NotEncoded(Boom).toString())
     }
 

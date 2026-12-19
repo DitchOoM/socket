@@ -5,7 +5,6 @@ import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Feature
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LimitExceeded
@@ -353,7 +352,7 @@ public abstract class ContractSuite {
         when (f) {
             is Busy -> owned(f.what.id, f.what in BusyKinds)
             is LimitExceeded -> owned(f.which.id, f.which in Limits)
-            is NotNegotiated -> owned(f.feature.id, f.feature in Features)
+            is NotNegotiated -> owned(f.feature.id, false)
             is End.Lost -> owned(f.why.id, f.why in LossKinds)
             is End.Overrun -> owned(f.which.id, f.which in Limits)
             is End.Truncated -> owned(f.at.id, f.at == FrameKind.None)
@@ -370,7 +369,6 @@ public abstract class ContractSuite {
         const val OUTCOME_KINDS = 0xFFFF
         val BusyKinds = setOf(BusyKind.Queue, BusyKind.FlowWindow, BusyKind.Sender, BusyKind.PacketIds)
         val Limits = setOf(Limit.MessageBytes, Limit.HeldBytes, Limit.HeldMessages, Limit.InFlightOps, Limit.QueuedSendBytes)
-        val Features = setOf(Feature.QuicDatagrams, Feature.WebSocketExtension, Feature.ServerPush)
         val LossKinds =
             setOf(
                 LossKind.IdleTimeout,
