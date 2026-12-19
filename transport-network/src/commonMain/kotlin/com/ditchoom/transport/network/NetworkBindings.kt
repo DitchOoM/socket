@@ -23,7 +23,8 @@ sealed interface Bindable {
 }
 
 /** Why a network identity makes no [NetworkBinding]. */
-internal enum class BindingRefusal {
+@InternalSocketApi
+enum class BindingRefusal {
     /** The platform could not identify the network. */
     Unidentified,
 

@@ -8,7 +8,8 @@ import kotlinx.coroutines.Runnable
  * What a deadline is: [DeadlineNode.Armed] is the node itself (the node being its own armed state is what lets a
  * bound cost one object and not a node plus a state wrapper), or one of these two. A node leaves armed once.
  */
-internal sealed interface NodeState {
+@InternalIoApi
+sealed interface NodeState {
     object Fired : NodeState
 
     object Disarmed : NodeState
