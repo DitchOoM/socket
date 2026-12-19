@@ -397,7 +397,7 @@ public class CoreDefaultsCheck {
     // ── U ──
     static final Pattern UDP_CALL = Pattern.compile(
         "\\b(recvmmsg|sendmmsg|recvmsg|sendmsg|sendmsg_x|recvmsg_x|recvfrom|sendto)\\s*\\(|\\bjava\\.nio\\.channels\\.DatagramChannel\\b"
-            + "|\\bjava\\.net\\.(DatagramSocket|DatagramPacket|MulticastSocket)\\b|\\bnw_connection_(send|receive|receive_message)\\b|\\bnw_udp_(send|receive)\\b");
+            + "|\\bDatagramChannel\\s*\\.\\s*open\\b|\\bjava\\.net\\.(DatagramSocket|DatagramPacket|MulticastSocket)\\b|\\bnw_connection_(send|receive|receive_message)\\b|\\bnw_udp_(send|receive)\\b");
     static final Pattern TCP_CALL = Pattern.compile(
         "\\bjava\\.nio\\.channels\\.(SocketChannel|ServerSocketChannel|AsynchronousSocketChannel|AsynchronousServerSocketChannel)\\b"
             + "|\\bjava\\.net\\.(Socket|ServerSocket)\\b|\\bnw_listener_create\\b");
@@ -675,6 +675,18 @@ public class CoreDefaultsCheck {
         if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {
             System.err.println("SELFTEST: U missed a DatagramChannel outside the engines");
             failures++;
+        }
+        // The QUIC module's own UDP I/O used to be seeded by its directory; the rule must find it by what the code calls, wherever it sits.
+        for (String quicPath : new String[] {
+            "quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/A.kt",
+            "quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/B.kt",
+            "quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/core/udp/C.kt"}) {
+            if (ruleOneImplementation(quicPath, "val c = DatagramChannel.open()\n").isEmpty()
+                || ruleOneImplementation(quicPath, "import java.nio.channels.DatagramChannel\n").isEmpty()
+                || ruleOneImplementation(quicPath, "val n = sendmsg(fd, msg, 0)\n").isEmpty()) {
+                System.err.println("SELFTEST: U missed a platform UDP call in " + quicPath);
+                failures++;
+            }
         }
         if (!ruleOneImplementation("udp/src/commonJvmMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {
             System.err.println("SELFTEST: U flagged a DatagramChannel inside the udp engine");
