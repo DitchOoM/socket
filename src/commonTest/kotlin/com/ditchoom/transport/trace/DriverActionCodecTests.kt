@@ -39,7 +39,9 @@ class DriverActionCodecTests {
         assertFailsWith<IllegalArgumentException> { TraceEvent.parse("v1 1 CLOSE_ASKED Transport") }
         assertFailsWith<IllegalArgumentException> { TraceEvent.parse("v1 1 PASS 2") }
         assertFailsWith<IllegalArgumentException> { TraceEvent.parse("v1 1 ID_ISSUED 3") }
-        assertFailsWith<IllegalArgumentException> { TraceEvent.parse("v1 1 STREAM_OWED Ended 4 5000 5000") }
-        assertFailsWith<IllegalArgumentException> { TraceEvent.parse("v1 1 ACKS_AT_CLOSE NoneInClosePacket NotVisible 9 7 1") }
+        val owed = assertFailsWith<TraceLineFieldCount> { TraceEvent.parse("v1 1 STREAM_OWED Ended 4 5000 5000") }
+        assertEquals(Triple("STREAM_OWED", 5, 4), Triple(owed.event, owed.expected, owed.got))
+        val acks = assertFailsWith<TraceLineFieldCount> { TraceEvent.parse("v1 1 ACKS_AT_CLOSE NoneInClosePacket NotVisible 9 7 1") }
+        assertEquals(Triple("ACKS_AT_CLOSE", 6, 5), Triple(acks.event, acks.expected, acks.got))
     }
 }

@@ -226,6 +226,14 @@ internal fun encodeTraceLine(event: TraceEvent): String =
         }
     }
 
+/** A trace line whose event carries the wrong number of fields; still an [IllegalArgumentException] for [TraceEvent.parse] callers. */
+internal class TraceLineFieldCount(
+    val event: String,
+    val expected: Int,
+    val got: Int,
+    val line: String,
+) : IllegalArgumentException()
+
 internal fun decodeTraceLine(line: String): TraceEvent {
     val afterVersion =
         line.removePrefix("v1 ").also {
@@ -404,12 +412,12 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         }
         "STREAM_OWED" -> {
             val f = fields.split(' ')
-            require(f.size == 5)
+            if (f.size != 5) throw TraceLineFieldCount("STREAM_OWED", expected = 5, got = f.size, line = line)
             TraceEvent.StreamOwed(at, f[0], f[1].toLong(), f[2].toLong(), f[3].toLong(), f[4].toLong())
         }
         "ACKS_AT_CLOSE" -> {
             val f = fields.split(' ')
-            require(f.size == 6)
+            if (f.size != 6) throw TraceLineFieldCount("ACKS_AT_CLOSE", expected = 6, got = f.size, line = line)
             TraceEvent.AcksAtClose(at, f[0], f[1], f[2].toLong(), f[3].toLong(), f[4].toLong(), f[5].toLong())
         }
         else -> throw IllegalArgumentException("unknown trace event '$eventName': $line")
