@@ -2,23 +2,23 @@
 
 package com.ditchoom.benchmark.native
 
-import com.ditchoom.io.InternalIoApi
-
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
-import com.ditchoom.transport.TcpConnection
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformTcpListener
+import com.ditchoom.transport.TcpConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +31,9 @@ import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
+
 /** The long-lived TCP round trip of benchmarks/jvm's TcpRoundTrip: [size] bytes written, echoed, read back. */
 internal class TcpRoundTrip(
     private val size: Int,
@@ -41,9 +44,9 @@ internal class TcpRoundTrip(
     private lateinit var request: PlatformBuffer
 
     override suspend fun setUp(config: Config) {
-        server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -97,9 +100,9 @@ internal class TcpGatheredRoundTrip(
     private lateinit var request: PlatformBuffer
 
     override suspend fun setUp(config: Config) {
-        server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }
         header.resetForRead()
@@ -166,9 +169,9 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
     override val allocationOps: Int = 50
 
     override suspend fun setUp(config: Config) {
-        server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { drain(this) } }
-        client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         messages =
             Array(WRITERS * PER_WRITER) {
                 BufferFactory.Default.allocate(size.bytes).also { b ->

@@ -18,6 +18,7 @@ import com.ditchoom.quic.quiche.core.conn.QuicheWait
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.observe.CountsSeen
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.async
@@ -121,7 +122,9 @@ class CoreObservationTests {
 
         override fun run(inside: Inside) {
             entered.countDown()
-            release.await()
+            holdingALoopOnPurpose(
+                "the connection is held inside on purpose, to see what an observer says of a held turn",
+            ) { release.await() }
         }
 
         override fun gone(end: ConnEnd) = Unit

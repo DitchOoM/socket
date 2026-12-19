@@ -145,6 +145,30 @@ internal class Goodbye(
     }
 }
 
+/** A small set of call numbers, lock-free: one array moved by compare-and-set. Only calls that wait for a permit touch it. */
+internal class CallSet {
+    private val calls = AtomicReference(LongArray(0))
+
+    fun add(call: Long) {
+        while (true) {
+            val now = calls.load()
+            if (calls.compareAndSet(now, now + call)) return
+        }
+    }
+
+    fun remove(call: Long) {
+        while (true) {
+            val now = calls.load()
+            val at = now.indexOf(call)
+            if (at < 0) return
+            val next = LongArray(now.size - 1) { if (it < at) now[it] else now[it + 1] }
+            if (calls.compareAndSet(now, next)) return
+        }
+    }
+
+    fun snapshot(): LongArray = calls.load()
+}
+
 /**
  * The connections of one origin. Lock-free: [PoolLimits.maxConnections] [Permits] (one per lent connection), an array
  * of slots, and each connection's lease word. Acquire takes a permit (waiting first come, first served under
@@ -184,6 +208,10 @@ internal class Pool(
             is ReplayKept.In -> Replaying.of(kept.recorder, transport.clock, transport.memory, kept.sent)
         }
     private val permits = Permits(limits.maxConnections)
+
+    /** The calls waiting for a permit now, and the calls a closed pool turned away from its wait: never sent, named by [owing]. */
+    private val waiting = CallSet()
+    private val refused = CallSet()
     private val slots = Array(limits.maxConnections) { AtomicReference<Slot>(Slot.Vacant) }
     private val life = AtomicInt(OPEN)
 
@@ -244,9 +272,21 @@ internal class Pool(
         while (true) {
             if (isClosed) return CLOSED
             if (!permits.tryAcquire()) {
-                when (val w = limits.wait) {
-                    Deadline.UntilClosed -> permits.acquire()
-                    is Deadline.Within -> withTimeoutOrNull(w.duration) { permits.acquire() } ?: return BUSY
+                val call = into.id.raw
+                waiting.add(call)
+                try {
+                    when (val w = limits.wait) {
+                        Deadline.UntilClosed -> permits.acquire()
+                        is Deadline.Within -> withTimeoutOrNull(w.duration) { permits.acquire() } ?: return BUSY
+                    }
+                    // Woken by a permit: if the pool closed meanwhile this call was never sent, and the report must name it.
+                    if (isClosed) {
+                        refused.add(call)
+                        permits.release()
+                        return CLOSED
+                    }
+                } finally {
+                    waiting.remove(call)
                 }
             }
             when (val got = withPermit(into, fresh)) {
@@ -518,6 +558,10 @@ internal class Pool(
             if (found.isEmpty()) firstEnd = c.line.endOfOwed()
             found.add(c.line.owedRequest())
         }
+        // A call that waited for a permit when the end came was never sent: safe to send again whatever its method.
+        val named = HashSet<Long>()
+        for (r in found) named.add(r.id)
+        for (call in waiting.snapshot() + refused.snapshot()) if (named.add(call)) found.add(RequestUnfinished.NotSent(call))
         return Owing(found, firstEnd)
     }
 

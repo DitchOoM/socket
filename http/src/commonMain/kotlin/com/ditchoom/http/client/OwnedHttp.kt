@@ -18,10 +18,17 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.shutdownReportOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -99,17 +106,76 @@ internal class OwnedHttp(
         return OwnedEnd.of(HttpUnfinished(at, why(owing), owing.requests))
     }
 
-    /** This origin ending alone, [how]: its own report; it leaves its owner. */
-    suspend fun closeAlone(how: Shutdown): ShutdownReport {
-        val end =
-            when (how) {
-                Shutdown.Immediate -> endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate)
-                is Shutdown.Graceful ->
-                    withTimeoutOrNull(how.within) { graceful(CloseAsker.App, how.within) }
-                        ?: withContext(NonCancellable) { endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.LimitReached) }
-            }
-        return shutdownReportOf(end.unfinished, end.unseen)
+    /** A graceful end of this origin alone, as it runs: what cuts it ([cutoff]) and the one report every caller of the end gets. */
+    private class Ending {
+        val cutoff = CompletableDeferred<UnfinishedWhy>()
+        val report = CompletableDeferred<ShutdownReport>()
     }
+
+    /** How the wait of a graceful end came out: it finished, or something cut it for [why]. */
+    private sealed interface Waited {
+        object Finished : Waited
+
+        class Cut(
+            val why: UnfinishedWhy,
+        ) : Waited
+    }
+
+    private val ending = Ending()
+    private val gracefulStarted = AtomicBoolean(false)
+
+    /**
+     * This origin ending alone, [how]: its own report; it leaves its owner. An immediate end that comes while a graceful one runs
+     * overtakes it: the connections are cut at once, the report says [UnfinishedWhy.Overtaken], and both callers get that one report.
+     */
+    suspend fun closeAlone(how: Shutdown): ShutdownReport =
+        when (how) {
+            Shutdown.Immediate ->
+                if (gracefulStarted.load()) {
+                    // A graceful end is running or done: this one overtakes it, and both answer with its one report.
+                    ending.cutoff.complete(UnfinishedWhy.Overtaken)
+                    ending.report.await()
+                } else {
+                    shutdownReportOf(endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate))
+                }
+            is Shutdown.Graceful ->
+                if (!gracefulStarted.compareAndSet(expectedValue = false, newValue = true)) {
+                    ending.report.await()
+                } else {
+                    try {
+                        gracefulOrCut(how).also { ending.report.complete(it) }
+                    } catch (e: Throwable) {
+                        ending.report.cancel()
+                        throw e
+                    }
+                }
+        }
+
+    private fun shutdownReportOf(end: OwnedEnd): ShutdownReport = shutdownReportOf(end.unfinished, end.unseen)
+
+    /** The graceful end, until its limit passes or the [Ending.cutoff] says an immediate one overtook it; then what is left is cut. */
+    private suspend fun gracefulOrCut(how: Shutdown.Graceful): ShutdownReport =
+        coroutineScope {
+            val limit =
+                launch {
+                    delay(how.within)
+                    ending.cutoff.complete(UnfinishedWhy.LimitReached)
+                }
+            val attempt = async(start = CoroutineStart.UNDISPATCHED) { graceful(CloseAsker.App, how.within) }
+            val waited: Waited =
+                select {
+                    attempt.onAwait { Waited.Finished }
+                    ending.cutoff.onAwait { Waited.Cut(it) }
+                }
+            limit.cancel()
+            when (waited) {
+                Waited.Finished -> shutdownReportOf(attempt.await())
+                is Waited.Cut -> {
+                    attempt.cancelAndJoin()
+                    withContext(NonCancellable) { shutdownReportOf(endImmediately(ScopeEnd.ShutdownCalled, waited.why)) }
+                }
+            }
+        }
 
     override fun toString(): String = "OwnedHttp($at)"
 }

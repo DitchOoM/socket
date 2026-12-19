@@ -11,9 +11,9 @@ import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.allocate
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +23,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicLong
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /**
  * A loopback TCP server plus [clients] connections to it. In [Mode.Echo] the server writes every read
@@ -40,10 +43,10 @@ class AndroidTcpLoopback(
     val clients: List<TcpConnection>
 
     init {
-        server = runBlocking { TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") } }
+        server = runBlocking { tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") } }
         serverScope.launch { server.serve { serve(this) } }
         val port = server.port
-        this.clients = runBlocking { List(clients) { TcpConnection.connect("127.0.0.1", port).orReturn { error("no connection: $it") } } }
+        this.clients = runBlocking { List(clients) { tcpOwner.connectTcp("127.0.0.1", port).orReturn { error("no connection: $it") } } }
     }
 
     private suspend fun serve(peer: TcpConnection) {
@@ -75,7 +78,7 @@ class AndroidTcpLoopback(
     override fun close() {
         runBlocking {
             clients.forEach { it.close() }
-            server.close()
+            server.stopAccepting()
         }
         serverScope.cancel()
     }

@@ -7,6 +7,10 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.testkit.Turn
+import com.ditchoom.io.loop.testkit.TurnSignal
+import com.ditchoom.io.loop.testkit.awaitBlocking
+import com.ditchoom.io.loop.testkit.markTurn
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnectionEnd
@@ -31,6 +35,7 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -92,7 +97,9 @@ class StatelessResetEndedInPlaceTests {
                 val loopGoes = CountDownLatch(1)
                 client.loop.port.arm(MonotonicClock.now()) {
                     loopHeld.countDown()
-                    loopGoes.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                    holdingALoopOnPurpose("the loop's pass is held where it begins, so the caller sends in place") {
+                        loopGoes.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                    }
                 }
                 try {
                     assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")
@@ -173,20 +180,19 @@ class StatelessResetEndedInPlaceTests {
             if (counts.datagramsCopied > 0L) {
                 // The count rises as the loop copies, before the copy is queued for the caller and the caller's entry told: the caller
                 // leaves only once the loop ran a work of its own after that, so the copy is in the caller's hands when it goes on.
-                val behind = Behind()
-                port.get()?.submit(behind)
-                waited.set(behind.ran.await(HANG.inWholeNanoseconds, TimeUnit.NANOSECONDS))
+                val turn = port.get()?.markTurn { Behind(it) }
+                waited.set(turn?.awaitBlocking(HANG) == Turn.Ran)
             }
         }
     }
 
     /** A work of the loop's own: it runs on the loop thread after the pass that was copying when it was submitted. */
-    private class Behind : LoopWork() {
-        val ran = CountDownLatch(1)
+    private class Behind(
+        private val signal: TurnSignal,
+    ) : LoopWork() {
+        override fun run(port: LoopPort<LoopWork, ConnEnd>) = signal.ran()
 
-        override fun run(port: LoopPort<LoopWork, ConnEnd>) = ran.countDown()
-
-        override fun gone(end: ConnEnd) = Unit
+        override fun gone(end: ConnEnd) = signal.gone()
     }
 
     private class HeldBackIo(

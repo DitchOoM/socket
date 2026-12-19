@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.Dispatchers
@@ -308,7 +309,7 @@ private class HeldLoopSend(
         }
         if (batch.pending == 0 || !phase.compareAndSet(ARMED, HOLDING)) return real.send(batch)
         holding.countDown()
-        release.await(10, TimeUnit.SECONDS)
+        holdingALoopOnPurpose("the loop's send is held to prove a caller never sends ahead of it") { release.await(10, TimeUnit.SECONDS) }
         phase.set(SENDING)
         return real.send(batch)
     }
