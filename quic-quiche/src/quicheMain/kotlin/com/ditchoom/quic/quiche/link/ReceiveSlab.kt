@@ -33,7 +33,9 @@ internal class ReceiveSlab(
 ) {
     init {
         // A slab holds at least one slot, and every slot fits the memory it is carved from.
-        require(slots >= 1 && slotBytes >= 1 && slots.toLong() * slotBytes <= bytes.capacity)
+        if (slots < 1 || slotBytes < 1 || slots.toLong() * slotBytes > bytes.capacity) {
+            throw SlabDoesNotFit(slots, slotBytes, bytes.capacity)
+        }
     }
 
     val memory: PlatformBuffer get() = bytes.owner
@@ -91,7 +93,7 @@ internal class SlabSource(
         while (true) {
             when (val seen = state.load()) {
                 is Held.Slab -> return SlabMade.Made(seen.slab)
-                is Held.Freed -> return SlabMade.Failed(IllegalStateException("the loop that owned this receive slab has stopped"))
+                is Held.Freed -> return SlabMade.Failed(SlabSourceStopped())
                 is Held.Nothing -> {
                     val made =
                         when (val bytes = factory.nativeBytes(limits.maxDatagrams * limits.maxDatagramSize)) {

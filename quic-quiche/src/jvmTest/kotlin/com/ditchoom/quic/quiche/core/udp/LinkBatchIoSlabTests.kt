@@ -2,7 +2,9 @@ package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ArrivedHopLimit
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.datagram.DatagramLink
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EcnMark
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.KernelArrival
@@ -24,7 +26,14 @@ import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.link.BesideLink
+import com.ditchoom.quic.quiche.link.BatchNotEmpty
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.LinkRefused
+import com.ditchoom.quic.quiche.link.SlabDoesNotFit
+import com.ditchoom.quic.quiche.link.SlabMade
+import com.ditchoom.quic.quiche.link.SlabSource
+import com.ditchoom.quic.quiche.link.SlabSourceStopped
+import com.ditchoom.quic.quiche.link.udpErrorOf
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.udp.Beside
@@ -443,6 +452,40 @@ class LinkBatchIoSlabTests {
 
         @Suppress("UNCHECKED_CAST")
         return field.get(batch) as FixedPool<ReceiveBuffer>
+    }
+
+    @Test
+    fun aReadIntoABatchStillHoldingTheLastReadsDatagramsBreachesWithTheCountItHeld() {
+        val link = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
+        link.reads += Read(lengths = intArrayOf(100, 200), firstByte = 1)
+        val batch = batch()
+        val io = io(link)
+        io.receive(batch)
+        val breach = assertFailsWith<BatchNotEmpty> { io.receive(batch) }
+        assertEquals(2, breach.held)
+    }
+
+    @Test
+    fun aSlabThatDoesNotFitItsMemoryBreachesWithTheSizesThatBrokeIt() {
+        val tooMany = assertFailsWith<SlabDoesNotFit> { ReceiveSlab(nativeBytes(2 * DATAGRAM), 3, DATAGRAM) }
+        assertEquals(Triple(3, DATAGRAM, 2 * DATAGRAM), Triple(tooMany.slots, tooMany.slotBytes, tooMany.capacity))
+        val noSlot = assertFailsWith<SlabDoesNotFit> { ReceiveSlab(nativeBytes(DATAGRAM), 0, DATAGRAM) }
+        assertEquals(0, noSlot.slots)
+    }
+
+    @Test
+    fun aRefusalWithNoNamedErrorCarriesTheRefusalItself() {
+        val named = assertIs<UdpError.Unnamed>(udpErrorOf(DatagramRefusal.Invalid))
+        val breach = assertIs<LinkRefused>(named.thrown.throwable)
+        assertEquals(DatagramRefusal.Invalid, breach.refusal)
+    }
+
+    @Test
+    fun aFreedSlabSourceFailsItsNextAskWithTheTypedStop() {
+        val source = SlabSource(BatchLimits(SLOTS, DATAGRAM), BufferFactory.Default)
+        source.free()
+        val failed = assertIs<SlabMade.Failed>(source.slab())
+        assertIs<SlabSourceStopped>(failed.failure)
     }
 
     private companion object {

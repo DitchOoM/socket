@@ -406,7 +406,7 @@ internal class LinkBatchIo(
     ): ReceiveBatchResult {
         // The loop delivers and releases a read before it makes the next, so the slab is free; a batch still holding one
         // read's datagrams would be overwritten by the next.
-        check(into.count == 0)
+        if (into.count != 0) throw BatchNotEmpty(into.count)
         val room = minOf(receiving.maxRecords, into.limits.maxDatagrams)
         receiving.begin(room)
         val result = link.receive(receiving)
@@ -652,7 +652,7 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
         DatagramRefusal.IoUringUnavailable,
         is DatagramRefusal.Os,
         is DatagramRefusal.Platform,
-        -> UdpError.Unnamed(Thrown(IllegalStateException("the link refused: $refusal")))
+        -> UdpError.Unnamed(Thrown(LinkRefused(refusal)))
     }
 
 /** Whether the link holds whole messages back after a read. */
