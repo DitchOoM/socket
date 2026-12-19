@@ -11,7 +11,7 @@ import com.ditchoom.sansio.testkit.FailureRing
 import com.ditchoom.tcp.Tcp
 import com.ditchoom.trace.ParkedFlights
 import com.ditchoom.transport.network.Network
-import com.ditchoom.transport.scope.Scopes
+import com.ditchoom.transport.Scopes
 
 /**
  * What a JVM test runner's listener calls so that every failed test leaves a bundle under `build/core-flight`, whatever layer it

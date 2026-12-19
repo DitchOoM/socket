@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalAtomicApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -19,6 +19,10 @@ import com.ditchoom.io.loop.SeatKey
 import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.transport.HandoffJob
+import com.ditchoom.transport.HandoffKind
+import com.ditchoom.transport.HandoffSink
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.coroutines.CancellableContinuation
@@ -61,7 +65,7 @@ private sealed interface Life {
 }
 
 /** What a seat task does on the loop. */
-private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach, Drain, EndDrain, Abort, StartPush, ReturnKept }
+private typealias Job = HandoffJob
 
 /**
  * One non-blocking TCP socket seated on a [ChannelLoop]: reads ([reader]) and writes ([writer]) run on the caller's
@@ -95,6 +99,19 @@ internal class TcpSeat(
 
     override fun loopLate(report: LateLoop) = lateTell.late(report)
 
+    /**
+     * Where the hand-off points of this seat and its loop are told (a connection's reads, when an observer asks for them): the post
+     * of each task, its taking, the system's readiness, the claim of a close, a read deadline, a cancelled write, the loop's end.
+     */
+    @Volatile
+    var handoffs: HandoffSink = HandoffSink.None
+
+    /** Tells [kind] to [handoffs], with this thread's name and the loop's pass number; nothing, and nothing read, when no one watches. */
+    private fun hand(kind: HandoffKind) {
+        val sink = handoffs
+        if (sink.watching) sink.told(kind, loop.port.passesBegun(), Thread.currentThread().name)
+    }
+
     private var key: Key = Key.Unregistered
     private var interest = 0
     private var connecting: Connecting = Connecting.None
@@ -103,7 +120,11 @@ internal class TcpSeat(
     /** 1 once an abort was asked for: read by no operation, only by the command it queued. */
     private val aborts = AtomicInt(0)
 
-    private val readDeadline = SeatReadDeadline(loop) { due, stall -> reader.expire(due, stall) }
+    private val readDeadline =
+        SeatReadDeadline(loop) { due, stall ->
+            hand(HandoffKind.ReadTimerFired)
+            reader.expire(due, stall)
+        }
 
     val reader: SeatReader = SeatReader(channel, chunks, { submit(Job.ArmRead) }, deadlines = readDeadline)
 
@@ -191,7 +212,11 @@ internal class TcpSeat(
 
     /** Any thread, once: reads and writes still waiting fail, and the loop lets go of the channel. */
     fun close(cause: Throwable = SocketClosedException.General("Socket is closed.")) {
-        if (!life.compareAndSet(Life.Open, Life.Closed(cause))) return
+        if (!life.compareAndSet(Life.Open, Life.Closed(cause))) {
+            hand(HandoffKind.CloseClaimLost)
+            return
+        }
+        hand(HandoffKind.CloseClaimWon)
         reader.fail(cause)
         writer.close(cause)
         submit(Job.Detach)
@@ -205,7 +230,11 @@ internal class TcpSeat(
      * was closed already: the channel is then closed by whoever closed the seat.
      */
     fun finish(ended: Runnable): Boolean {
-        if (!life.compareAndSet(Life.Open, Life.Closed(SocketClosedException.General("Socket is closed.")))) return false
+        if (!life.compareAndSet(Life.Open, Life.Closed(SocketClosedException.General("Socket is closed.")))) {
+            hand(HandoffKind.FinishClaimLost)
+            return false
+        }
+        hand(HandoffKind.FinishClaimWon)
         drained = ended
         reader.fail(closedCause())
         writer.close(closedCause())
@@ -223,9 +252,11 @@ internal class TcpSeat(
     fun abort(cause: Throwable = SocketClosedException.General("Socket is closed.")) {
         if (!life.compareAndSet(Life.Open, Life.Closed(cause))) {
             // A close already began and the channel may still be closing gracefully: the reset still goes out.
+            hand(HandoffKind.AbortClaimLost)
             if (aborts.compareAndSet(0, 1)) submit(Job.Abort)
             return
         }
+        hand(HandoffKind.AbortClaimWon)
         aborts.store(1)
         reader.fail(cause)
         writer.close(cause)
@@ -233,6 +264,7 @@ internal class TcpSeat(
     }
 
     override fun ready(ops: Int) {
+        hand(HandoffKind.OsReady.of(ops))
         if (draining) {
             drain()
             return
@@ -249,7 +281,10 @@ internal class TcpSeat(
         }
     }
 
-    override fun loopStopped(end: LoopStopped) = failAll(SocketClosedException.General("The socket's loop stopped", end.cause))
+    override fun loopStopped(end: LoopStopped) {
+        hand(HandoffKind.LoopEnded)
+        failAll(SocketClosedException.General("The socket's loop stopped", end.cause))
+    }
 
     /** Loop thread: drops what the peer sent, a bounded amount a turn; the peer's end, or a failure, closes the channel. */
     private fun drain() {
@@ -351,6 +386,7 @@ internal class TcpSeat(
     }
 
     private fun run(job: Job) {
+        hand(HandoffKind.Taken.of(job))
         try {
             when (job) {
                 Job.ArmRead -> want(Ops.READ)
@@ -396,7 +432,10 @@ internal class TcpSeat(
     private inner class SeatTask(
         private val job: Job,
     ) : LoopTask() {
-        fun request() = loop.submit(this)
+        fun request() {
+            hand(HandoffKind.Posted.of(job))
+            loop.submit(this)
+        }
 
         override fun run(loop: ChannelLoop) = this@TcpSeat.run(job)
 
@@ -414,7 +453,8 @@ internal class TcpSeat(
          * A task of its own each time: callers that gave up are many and on any thread, and a reused task may sit in the loop's
          * inbox once. Allocated only when a caller gave up on a write that was in a gather.
          */
-        override fun sweepSoon() =
+        override fun sweepSoon() {
+            hand(HandoffKind.CancelArrived)
             loop.submit(
                 object : LoopTask() {
                     override fun run(loop: ChannelLoop) = gathers.sweep()
@@ -422,6 +462,7 @@ internal class TcpSeat(
                     override fun gone(end: LoopStopped) = Unit
                 },
             )
+        }
 
         override fun readySince(now: Long): Long = loop.readySince(now)
 

@@ -118,6 +118,7 @@ internal abstract class SeatTcpConnection(
         this.socket = seat.nio
         this.seat = seat
         seat.lateTell = scopedReads
+        seat.handoffs = scopedReads
     }
 
     /** The connection's channel, for a test that must know what the kernel holds for it. */

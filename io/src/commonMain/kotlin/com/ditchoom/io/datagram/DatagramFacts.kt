@@ -380,3 +380,72 @@ private fun PeerKey.shown(): Shown =
         }
         PeerFamily.Unknown -> Shown("unknown")
     }
+
+/** Why a host's turn ran, as the host saw it against the time its last turn asked to be called at. */
+@InternalIoApi
+sealed interface TurnCause {
+    /** The first turn, or the last one asked for no time: readiness, a poke or the owner started this one. */
+    data object Woken : TurnCause
+
+    /** The time the last turn asked for passed, and the turn ran [late] after it. */
+    class TimerFired(
+        val late: Duration,
+    ) : TurnCause {
+        override fun toString(): String = "TimerFired(late $late)"
+    }
+
+    /** The turn ran [early] before the time the last one asked for: a socket's readiness or a poke, not the timer. */
+    class WokenBeforeTimer(
+        val early: Duration,
+    ) : TurnCause {
+        override fun toString(): String = "WokenBeforeTimer(early $early)"
+    }
+}
+
+/**
+ * Turn number [turn] of the host's loop began, for [cause], on pass [at]'s own count (the fact's pass number). The order of these facts
+ * with the sends, receives and membership changes is the order the loop saw them in. A [Level.Debug] fact: one per turn.
+ */
+@InternalIoApi
+class HostTurned
+    @InternalIoApi
+    constructor(
+        val turn: Long,
+        val cause: TurnCause,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Debug
+
+        override fun write(out: FactWriter) {
+            out.put("turn", turn)
+            out.put("cause", Shown(cause.toString()))
+        }
+    }
+
+/** A change in which links a host serves, seen by the host's loop. */
+@InternalIoApi
+sealed interface Membership {
+    /** The link was added to the host. */
+    data object Added : Membership
+
+    /** The link was removed by its owner (its end is told as [LinkEnded]). */
+    data object Removed : Membership
+
+    /** The host was closed and every link with it. */
+    data object HostClosed : Membership
+}
+
+/** The host's membership changed as [change] says, about the link [at]. A [Level.Debug] fact. */
+@InternalIoApi
+class HostMembership
+    @InternalIoApi
+    constructor(
+        val change: Membership,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Debug
+
+        override fun write(out: FactWriter) = out.put("change", Shown(change.toString()))
+    }

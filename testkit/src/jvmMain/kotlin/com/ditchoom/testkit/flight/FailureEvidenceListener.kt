@@ -1,4 +1,8 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.testkit.flight
+
+import com.ditchoom.sansio.ExperimentalSansIoApi
 
 import org.junit.platform.engine.TestExecutionResult
 import org.junit.platform.engine.support.descriptor.MethodSource

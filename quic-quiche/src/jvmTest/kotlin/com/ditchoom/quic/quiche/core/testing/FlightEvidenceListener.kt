@@ -1,4 +1,8 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.quic.quiche.core.testing
+
+import com.ditchoom.sansio.ExperimentalSansIoApi
 
 import com.ditchoom.leakkit.LeakVerdicts
 import com.ditchoom.quic.Quic
