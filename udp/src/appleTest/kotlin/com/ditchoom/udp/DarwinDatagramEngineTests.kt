@@ -32,13 +32,6 @@ internal abstract class DarwinContract : SocketLinkContract() {
         assertIs<LinkWaits.Readiness>(link.waits)
         assertTrue((link.waits as LinkWaits.Readiness).fd >= 0)
     }
-
-    // A POSIX socket's kernel reports the ICMP error on a later send; a Network.framework connection reports it only when it ends.
-    override fun deadPeerReport(link: DatagramLink): DeadPeerReport =
-        when (link.waits) {
-            is LinkWaits.Callbacks -> DeadPeerReport.OnlyWhenTheLinkEnds
-            is LinkWaits.Readiness, is LinkWaits.Channel, is LinkWaits.Completions -> DeadPeerReport.RefusedOnALaterSend
-        }
 }
 
 /** The contract at one datagram per call. */
@@ -108,4 +101,9 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
             val refused = engine.open(spec(loopback4(40_000), peering = Peering.Connected(b.local)))
             assertSame(DatagramRefusal.Unsupported, (refused as Opened.Refused).refusal)
         }
+}
+
+/** A Network.framework connection keeps a peer's answer until it ends: a connected link is taken every datagram and refused none. */
+internal class DarwinNoEarlyRefusalTests : EarlyRefusalNotGivenContract() {
+    override val engine = DarwinDatagramEngine(BufferFactory.deterministic())
 }

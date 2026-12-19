@@ -16,6 +16,11 @@ import kotlin.jvm.JvmInline
  * One thread uses a link at a time (the loop's, or the caller that holds its lane). A link's [capability] only steps
  * down: a kernel that refuses a batched call is answered by the next simpler one, and never the other way. So does
  * [maxPayload], within one [pathEpoch]: it rises only across an epoch.
+ *
+ * A peer that is gone is noticed by a timeout, which is the guarantee: the timer of the layer above the link, on every engine alike.
+ * What the link hears of it earlier is a hint. A socket whose peer's host answered "port unreachable" may refuse a later send as
+ * [DatagramRefusal.PortUnreachable], and a platform may keep that answer to itself until its connection ends, so a layer that acts on
+ * the hint only gives up sooner; it never relies on getting one.
  */
 @InternalIoApi
 interface DatagramLink {

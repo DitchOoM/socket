@@ -59,7 +59,9 @@ internal class JdkDatagramLink(
     private val connected: Boolean,
     private val factory: BufferFactory,
     private val maxCachedPeers: Int,
-) : DatagramLink {
+) : DatagramLink, StatesEarlyRefusal {
+    override val earlyRefusal: EarlyRefusal = EarlyRefusal.OnALaterSend
+
     @Volatile private var channel: DatagramChannel = initial
 
     @Volatile private var closed = false

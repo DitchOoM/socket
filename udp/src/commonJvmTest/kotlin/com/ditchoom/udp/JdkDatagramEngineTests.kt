@@ -57,3 +57,8 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
             assertTrue(firstChannel !== secondChannel && !firstChannel.isOpen && secondChannel.isOpen)
         }
 }
+
+/** The JDK engine's channel reports a peer's answer, and a later send is refused. */
+internal class JdkEarlyRefusalTests : EarlyRefusalGivenContract() {
+    override val engine = JdkDatagramEngine()
+}
