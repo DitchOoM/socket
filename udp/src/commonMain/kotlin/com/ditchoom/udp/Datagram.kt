@@ -78,6 +78,9 @@ sealed interface Dscp {
 
 private const val DSCP_MAX = 63
 
+/** Largest value of a TTL / Hop Limit octet. */
+private const val HOP_LIMIT_MAX = 255
+
 /**
  * Whether the network may split a datagram. [DontFragment] sets the IP Don't-Fragment bit (quiche sets it for PMTU).
  * **Correctness-critical:** a platform without [DatagramCapability.DontFragment] advertises it absent and never silently

@@ -220,16 +220,16 @@ class DatagramHostTests {
         val link = net.link(Rig.CLIENT_A)
         val outbox = DatagramOutbox(link, memory, 4, 1500)
         val first = link.pathEpoch
-        assertEquals(1200.bytes, outbox.maxPayload(Rig.SERVER, Rig.CLIENT_A).bytes)
+        assertEquals(PayloadLimit.of(1200), outbox.maxPayload(Rig.SERVER, Rig.CLIENT_A))
         link.lowerMtu(1000)
-        assertEquals(1000.bytes, outbox.maxPayload(Rig.SERVER, Rig.CLIENT_A).bytes)
+        assertEquals(PayloadLimit.of(1000), outbox.maxPayload(Rig.SERVER, Rig.CLIENT_A))
         assertEquals(first, outbox.pathEpoch(Rig.CLIENT_A), "stepping down is not a new route")
         assertFailsWith<IllegalArgumentException> { link.lowerMtu(1400) }
         link.changeRoute(1400)
         assertNotEquals(first, outbox.pathEpoch(Rig.CLIENT_A))
-        assertEquals(1400.bytes, outbox.maxPayload(Rig.SERVER, Rig.CLIENT_A).bytes)
+        assertEquals(PayloadLimit.of(1400), outbox.maxPayload(Rig.SERVER, Rig.CLIENT_A))
         link.changeRoute(9000)
-        assertEquals(1500.bytes, outbox.maxPayload(Rig.SERVER, Rig.CLIENT_A).bytes, "held to the slot")
+        assertEquals(PayloadLimit.of(1500), outbox.maxPayload(Rig.SERVER, Rig.CLIENT_A), "held to the slot")
     }
 
     @Test

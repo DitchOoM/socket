@@ -156,9 +156,9 @@ class DatagramLinkGapTests {
     fun maxPayloadIsPerPeerWhereThePathIsKnownElseTheLinkValue() {
         val link = UnconnectedLink(dead = emptySet())
         link.pathLimits = mapOf(a to PayloadLimit.of(1000))
-        assertEquals(1000.bytes, link.maxPayload(a).bytes)
-        assertEquals(1200.bytes, link.maxPayload(b).bytes)
-        assertEquals(1200.bytes, link.maxPayload(PeerKey.Unknown).bytes)
+        assertEquals(PayloadLimit.of(1000), link.maxPayload(a))
+        assertEquals(PayloadLimit.of(1200), link.maxPayload(b))
+        assertEquals(PayloadLimit.of(1200), link.maxPayload(PeerKey.Unknown))
     }
 
     @Test

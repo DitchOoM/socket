@@ -40,6 +40,8 @@ d, ecn_block = cut(d, "// File-level so the [Ecn] entry constructors", "/**\n * 
 d, hop_block = cut(d, "/**\n * A received TTL / hop limit", "/**\n * The send-side DiffServ request")
 # Datagram.kt keeps HOP_LIMIT_MAX (HopLimitPreference) and drops the consts that only the moved types used.
 d = d.replace('/** Read-side absent-state raw encoding for [HopLimit] (kept private; the type is the contract). */\nprivate const val HOP_LIMIT_UNKNOWN_RAW = -1\n\n', "")
+# HopLimitPreference (which stays in udp) still checks the octet bound.
+d = d.replace("private const val DSCP_MAX = 63\n", "private const val DSCP_MAX = 63\n\n/** Largest value of a TTL / Hop Limit octet. */\nprivate const val HOP_LIMIT_MAX = 255\n", 1)
 write(DG, d)
 
 # the consts that went with the Ecn block (they sit at its top) stay with it; HOP_LIMIT_MAX is duplicated for HopLimit.

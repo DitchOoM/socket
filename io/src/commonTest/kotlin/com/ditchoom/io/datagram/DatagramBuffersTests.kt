@@ -103,7 +103,7 @@ class DatagramBuffersTests {
         assertEquals(b, inbox.peer(1))
         assertEquals(a, inbox.arrivedOn(1))
         assertEquals(Ecn.Ce, inbox.mark(1))
-        assertEquals(64, inbox.hopLimit(1).value)
+        assertEquals(HopLimit.of(64), inbox.hopLimit(1))
         inbox.release()
         assertEquals(0, inbox.memory.position())
         assertEquals(inbox.memory.capacity, inbox.memory.limit())
