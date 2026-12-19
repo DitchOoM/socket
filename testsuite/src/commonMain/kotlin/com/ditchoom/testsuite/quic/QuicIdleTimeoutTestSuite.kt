@@ -1,5 +1,7 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
@@ -9,7 +11,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
@@ -103,11 +104,11 @@ abstract class QuicIdleTimeoutTestSuite {
                     try {
                         val connectBound = (READ_TIMEOUT + 5.seconds).scaled
                         withLiveAttempts(connectBound, reason = "idle-timeout connection never came up live") { confirmLive ->
-                            val channel = DeafenableChannel(UdpSocket.bind("127.0.0.1"))
+                            val channel = DeafenableChannel(UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)))
                             try {
-                                val server = QuicCandidate(IpAddress("127.0.0.1"), listener.port)
+                                val server = SocketAddress(IpAddress("127.0.0.1"), Port(listener.port))
                                 connectionScope {
-                                    connectQuic(Quiche, Dial(channel, server), "localhost", TEST_ALPN, opts, connectBound).fold(
+                                    connectQuic(Quiche, channel, server, Host("localhost"), TEST_ALPN, opts, connectBound).fold(
                                         { connection ->
                                             try {
                                                 idleOut(connection, channel, confirmLive)

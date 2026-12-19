@@ -1,5 +1,7 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
@@ -72,7 +74,7 @@ internal suspend fun <R> withListener(
         val caller = this
         connectionScope {
             val listener =
-                bindQuic(Quiche, BindTo.at(IpAddress(host), port), alpn, tls, options)
+                bindQuic(Quiche, BindTo.at(IpAddress(host), if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port))), alpn, tls, options)
                     .getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
             caller.block(listener)
         }

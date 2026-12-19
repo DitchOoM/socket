@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.udptoxi
 
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
@@ -85,7 +86,7 @@ object UdpToxiServer {
     ) {
         supervisorScope {
             val relayScope = this
-            bindTcp(BindTo.at(IpAddress(controlBindHost), controlPort)) {
+            bindTcp(BindTo.at(IpAddress(controlBindHost), LocalPort.At(Port(controlPort)))) {
                 println("[UdpToxiServer] control plane listening on $controlBindHost:$port")
                 // A connection's failure (hangup, malformed request, timeout) ends only that connection.
                 serve { handle(this, relayScope) }
@@ -424,8 +425,8 @@ private class Relay private constructor(
         ): Relay {
             val host = upstream.substringBeforeLast(':')
             val port = upstream.substringAfterLast(':').toInt()
-            val clientFacing = UdpSocket.bind(localHost = "0.0.0.0", localPort = listenPort)
-            val upstreamSocket = UdpSocket.bind(localHost = "0.0.0.0", localPort = 0)
+            val clientFacing = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(listenPort))))
+            val upstreamSocket = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
             val upstreamAddress = UdpSocket.resolve(Host(host), Port(port))
             println("[UdpToxiServer] relay '$name' :$listenPort → $host:$port")
             return Relay(name, clientFacing, upstreamSocket, upstreamAddress, scope).also { it.start() }

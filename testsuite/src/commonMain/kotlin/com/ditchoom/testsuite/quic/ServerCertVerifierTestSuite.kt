@@ -2,6 +2,9 @@
 
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -10,10 +13,8 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.forEach
@@ -65,7 +66,7 @@ abstract class ServerCertVerifierTestSuite {
 
     /** One connect to [endpoint] with no bound but [timeout]: the stack's own, not a runner's. */
     protected open suspend fun connectOneCandidate(
-        endpoint: QuicCandidate,
+        endpoint: SocketAddress,
         serverName: String,
         options: QuicOptions,
         transport: TransportConfig,
@@ -74,7 +75,7 @@ abstract class ServerCertVerifierTestSuite {
         connectionScope {
             connectQuic(
                 Quiche,
-                QuicPeer.Candidates(listOf(endpoint), serverName),
+                Dial.Endpoints(endpoint, emptyList(), Host(serverName)),
                 TEST_ALPN,
                 options,
                 transport.withConnectTimeout(timeout),
@@ -234,7 +235,7 @@ abstract class ServerCertVerifierTestSuite {
                         val outcome =
                             withTimeoutOrNull(budget + 10.seconds.scaled) {
                                 connectOneCandidate(
-                                    QuicCandidate(IpAddress("127.0.0.1"), listener.port),
+                                    SocketAddress(IpAddress("127.0.0.1"), Port(listener.port)),
                                     "127.0.0.1",
                                     silent,
                                     TransportConfig.Default,

@@ -161,7 +161,7 @@ class JvmHttp3EarlyDataTest {
             val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted).forHttp3Server()
             try {
                 connectionScope {
-                    val listener = bindQuic(Quiche, BindTo.anyAddress(channel), H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
+                    val listener = bindQuic(Quiche, channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
                     val serving =
                         launch {
                             listener.serve {
