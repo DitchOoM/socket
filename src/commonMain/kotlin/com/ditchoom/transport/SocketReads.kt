@@ -29,8 +29,6 @@ import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.Level
-import com.ditchoom.sansio.PassNumber
-import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
@@ -50,8 +48,7 @@ open class SocketReads(
     clock: Clock = MonotonicClock,
     private val memory: BufferFactory = BufferPool.io,
 ) : ChunkedReads(source, leases, unreadBound, clock, memory),
-    LateLoopSink,
-    HandoffSink {
+    LateLoopSink {
     private val marks = clock.asTimeSource()
 
     /** The clock this link's waits and its loop callbacks are measured on. */
@@ -134,20 +131,6 @@ open class SocketReads(
     override fun late(report: LateLoop) {
         val counted = tally
         if (counted is LinkTally.On) counted.end.tell { at -> LoopLate(report.late, report.bound, at) }
-    }
-
-    override val watching: Boolean get() = tally is LinkTally.On
-
-    /** A hand-off point of this link's loop and its callers ([kind]), told as [LoopHandoff] when the observer asks for the layer at Debug. */
-    override fun told(
-        kind: HandoffKind,
-        loopPass: Long,
-        thread: String,
-    ) {
-        val counted = tally
-        if (counted is LinkTally.On) {
-            counted.watch.tell(counted.layer, Level.Debug) { LoopHandoff(counted.at, kind, PassNumber(loopPass), Shown(thread)) }
-        }
     }
 
     /** [count] bytes of replies left through [receiveFrames]: counted as sent for the observer, as the send verbs count theirs. */

@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalSansIoApi::class)
 
-package com.ditchoom.transport
+package com.ditchoom.tcp
 
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -9,6 +9,8 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.PassNumber
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.SocketLayerFact
 
 /*
  * The hand-offs between a connection's callers and the loop that serves it, told as facts so that a trace names the order in which
@@ -136,7 +138,7 @@ data class LoopHandoff internal constructor(
     val loopPass: PassNumber,
     val thread: Shown,
 ) : Fact(),
-    SocketObserved {
+    TcpFact {
     override val level: Level get() = Level.Debug
 
     override fun write(out: FactWriter) {

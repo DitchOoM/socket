@@ -18,6 +18,8 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.PassNumber
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkCounted
@@ -38,7 +40,8 @@ open class TcpReads(
     unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     clock: Clock = MonotonicClock,
     memory: BufferFactory = BufferPool.io,
-) : SocketReads(source, leases, unreadBound, clock, memory) {
+) : SocketReads(source, leases, unreadBound, clock, memory),
+    HandoffSink {
     private val unavailable = AtomicReference<NoLimitReason?>(null)
     private val unavailableTold = AtomicBoolean(false)
 
@@ -81,6 +84,22 @@ open class TcpReads(
             unsentSeen(unsent)
             link.watch.tell(Tcp, Level.Debug) { UnsentWait(link.at, unsent.bytes, limit.bytes) }
         }
+    }
+
+    override val watching: Boolean
+        get() {
+            val link = linkWatch
+            return link is LinkWatch.Watched && link.watch.wants(Tcp, Level.Debug)
+        }
+
+    /** A hand-off point of this link's loop and its callers ([kind]): told as [LoopHandoff] at Debug when watched. */
+    override fun told(
+        kind: HandoffKind,
+        loopPass: Long,
+        thread: String,
+    ) {
+        val link = linkWatch
+        if (link is LinkWatch.Watched) link.watch.tell(Tcp, Level.Debug) { LoopHandoff(link.at, kind, PassNumber(loopPass), Shown(thread)) }
     }
 
     private val holder = AtomicReference<TcpOwnership?>(null)

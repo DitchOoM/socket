@@ -19,9 +19,9 @@ import com.ditchoom.io.loop.SeatKey
 import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.WhileDialing
-import com.ditchoom.transport.HandoffJob
-import com.ditchoom.transport.HandoffKind
-import com.ditchoom.transport.HandoffSink
+import com.ditchoom.tcp.HandoffJob
+import com.ditchoom.tcp.HandoffKind
+import com.ditchoom.tcp.HandoffSink
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException
