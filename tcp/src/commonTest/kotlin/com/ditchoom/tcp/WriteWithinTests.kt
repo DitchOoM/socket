@@ -84,7 +84,7 @@ class WriteWithinTests {
         runTestNoTimeSkipping {
             sink.mode = Sink.Mode.Fails
             val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.writeWithin(bytes("abcd"), 5.seconds) } }
-            assertTrue(write.await().exceptionOrNull() is SocketClosedException)
+            assertTrue((write.await().exceptionOrNull() as? TransportException)?.failure is TransportFailure.Closed)
         }
 
     @Test

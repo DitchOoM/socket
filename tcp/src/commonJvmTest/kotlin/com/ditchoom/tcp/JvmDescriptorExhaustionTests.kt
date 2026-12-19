@@ -15,7 +15,7 @@ import java.net.SocketException as JdkSocketException
 /**
  * The JDK reports a full descriptor table as strerror's phrase in a `TransportException` (`SocketChannel.open`,
  * `ServerSocketChannel.accept`) or an `IOException`. [wrapJvmException] names it, with the process's limit, instead of
- * an opaque [SocketIOException].
+ * an opaque [IoFault.Platform].
  */
 class JvmDescriptorExhaustionTests {
     @Test
@@ -41,7 +41,6 @@ class JvmDescriptorExhaustionTests {
     }
 
     private fun exhaustionOf(mapped: TransportException): DescriptorExhaustion {
-        val other = assertIs<TransportFailure.Resource>(assertIs<TransportException>(mapped).failure, "$mapped")
-        return assertIs<ConnectionFailureReason.DescriptorsExhausted>(other.reason).exhaustion
+        return assertIs<TransportFailure.Resource.DescriptorsExhausted>(mapped.failure, "$mapped").exhaustion
     }
 }

@@ -83,7 +83,7 @@ class SeatPeerEndsTests {
             val failure = read.getCompletionExceptionOrNull()
             assertNotNull(failure, "$where ($how): the read returned bytes")
             assertTrue(
-                failure is EndOfStream || failure is com.ditchoom.transport.SocketClosedException,
+                failure is EndOfStream || (failure as? com.ditchoom.transport.TransportException)?.failure is com.ditchoom.transport.TransportFailure.Closed,
                 "$where ($how): ended with $failure",
             )
         }

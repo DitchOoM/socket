@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.transport.ChainFault

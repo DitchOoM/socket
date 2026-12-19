@@ -67,8 +67,8 @@ class ExceptionIntegrationTests {
                 }
             val elapsed = started.elapsedNow()
             val outcome =
-                when (ex) {
-                    is SocketTimeoutException ->
+                when (ex.failure) {
+                    is TransportFailure.Timeout ->
                         "the resolver did not answer within the $DNS_FAILURE_RESOLVER_BUDGET budget (gave up after $elapsed)"
                     else -> "a ${ex::class.simpleName} after $elapsed, which is a mapping bug"
                 }
@@ -297,8 +297,9 @@ class ExceptionIntegrationTests {
                 }
             assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(ex).failure, "Expected SocketUnknownHostException but got ${ex::class.simpleName}: ${ex.message}")
             assertTrue(
-                ex.name.ascii == "nonexistent.test.invalid" || ex.message.contains("nonexistent.test.invalid"),
-                "Hostname should be preserved, got hostname=${ex.name}, message=${ex.message}",
+                (ex.failure as TransportFailure.UnknownHost).name.ascii == "nonexistent.test.invalid" ||
+                    ex.message.contains("nonexistent.test.invalid"),
+                "Hostname should be preserved, got message=${ex.message}",
             )
         }
 

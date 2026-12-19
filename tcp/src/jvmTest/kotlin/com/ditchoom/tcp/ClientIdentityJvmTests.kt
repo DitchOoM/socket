@@ -107,7 +107,7 @@ class ClientIdentityJvmTests {
                     ) { }
                         .fold({ null }, { it })
                 val reason = assertIs<Unreachable>(failure).why
-                assertIs<ConnectionFailureReason.TlsIdentityUnusable>(reason)
+                assertIs<TransportFailure.Tls.IdentityUnusable>(reason)
             }
         }
 }

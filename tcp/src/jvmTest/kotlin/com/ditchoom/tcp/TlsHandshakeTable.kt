@@ -182,12 +182,13 @@ internal object HandshakeRig {
         }
         val sni = serverNameOf(synchronized(firstFlight) { firstFlight.toByteArray() })
         val failure = outcome ?: return established(client, sni)
-        return when {
-            (failure is TransportException && failure.failure is TransportFailure.Tls.NoApplicationProtocol) -> HandshakeVerdict.NoCommonProtocol(sni, failure.offered.map { it.name })
-            (failure is TransportException && failure.failure is TransportFailure.Tls.ServerCertificateRejected) ->
-                HandshakeVerdict.CertificateRefused(sni, (failure.rejection as PeerCertificateRejection.ChainNotVerified).verdict.fault)
+        val tree = (failure as? TransportException)?.failure
+        return when (tree) {
+            is TransportFailure.Tls.NoApplicationProtocol -> HandshakeVerdict.NoCommonProtocol(sni, tree.offered.map { it.name })
+            is TransportFailure.Tls.ServerCertificateRejected ->
+                HandshakeVerdict.CertificateRefused(sni, (tree.rejection as PeerCertificateRejection.ChainNotVerified).verdict.fault)
             else ->
-                HandshakeVerdict.Failed(sni, failure.javaClass.simpleName, (failure as? SSLSocketException)?.reason?.toString() ?: "none")
+                HandshakeVerdict.Failed(sni, failure.javaClass.simpleName, tree?.let { it::class.simpleName } ?: "none")
         }
     }
 

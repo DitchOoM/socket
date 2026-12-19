@@ -182,7 +182,7 @@ internal suspend fun withLiveAttempts(
             when ((why as? Unreachable)?.why) {
                 // The handshake's own bound ran out, or the connect's before it sent anything (a loaded host): the same
                 // wedge, before any byte moved, retried the same.
-                ConnectionFailureReason.Timeout -> lastWedge = why
+                is TransportFailure.Timeout -> lastWedge = why
                 else -> throw AssertionError("$reason: $why")
             }
         } catch (e: RetryConnectionException) {

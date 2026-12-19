@@ -209,7 +209,7 @@ class WriteTimeoutContractTests {
                         client.writeAvailable("after-write-timeout".toReadBuffer(), deadline)
                     }
                 assertTrue(
-                    (second.exceptionOrNull() is TransportException && second.exceptionOrNull().failure is TransportFailure.Closed),
+                    ((second.exceptionOrNull() as? TransportException)?.failure is TransportFailure.Closed),
                     "a write after a destructive write-timeout should throw SocketClosedException, not " +
                         "${second.exceptionOrNull()?.let { it::class.simpleName } ?: "succeed"} (RFC write §4)",
                 )

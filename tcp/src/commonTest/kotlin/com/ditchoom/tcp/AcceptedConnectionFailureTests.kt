@@ -103,7 +103,7 @@ class AcceptedConnectionFailureTests {
                     TransportFailure.Connect.DescriptorsExhausted(Dialed.Target(Dial("localhost", 7000)), descriptorExhaustion(DescriptorTable.Process), PlatformDetail.Text("no descriptor left")),
                 )
             val thrown =
-                assertFailsWithFailure<TransportFailure.Connect> {
+                assertFailsWith<TransportException> {
                     config.preparingAccepted<String>(remotePort = 1, serverPort = { 7000 }) { throw exhausted }
                 }
             assertSame(exhausted, thrown)

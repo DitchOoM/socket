@@ -47,20 +47,19 @@ class WrapJvmExceptionTests {
     fun connectException_refused_mapsToSocketConnectionRefusedException() {
         val original = ConnectException("Connection refused")
         val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("localhost", 8080))))
-        assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(result).failure)
-        assertEquals("localhost", result.dialedHost())
-        assertEquals(8080, result.dialedPort())
+        val refused = assertIs<TransportFailure.Connect.Refused>(result.failure)
+        assertEquals("localhost", refused.dialedHost())
+        assertEquals(8080, refused.dialedPort())
         assertSame(original, result.cause)
-        assertNotNull(result.platform)
+        assertNotNull(refused.platform)
     }
 
     @Test
     fun connectException_timedOut_mapsToSocketTimeoutException() {
         val original = ConnectException("Connection timed out")
         val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("10.0.0.1", 443))))
-        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(result).failure)
-        assertIs<TimeoutContext.Platform>(result.context)
-        assertTrue(result.context.describe().contains("10.0.0.1:443"), result.context.describe())
+        val timeout = assertIs<TransportFailure.Timeout.Platform>(result.failure)
+        assertTrue(timeout.description.contains("10.0.0.1:443"), timeout.description)
         assertSame(original, result.cause)
     }
 
@@ -111,8 +110,8 @@ class WrapJvmExceptionTests {
     fun unknownHostException_mapsToSocketUnknownHostException() {
         val original = UnknownHostException("bad.host")
         val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("bad.host", 80))))
-        assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(result).failure)
-        assertEquals("bad.host", result.name.ascii)
+        val unknown = assertIs<TransportFailure.UnknownHost>(result.failure)
+        assertEquals("bad.host", unknown.name.ascii)
         assertSame(original, result.cause)
     }
 
@@ -178,10 +177,10 @@ class WrapJvmExceptionTests {
         // ERROR_CONNECTION_REFUSED (1225), not a ConnectException: CI run 47650379094, Windows JVM lanes.
         val original = java.io.IOException("The remote computer refused the network connection")
         val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("127.0.0.1", 9))))
-        val refused = assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(result).failure)
+        val refused = assertIs<TransportFailure.Connect.Refused>(result.failure)
         assertEquals("127.0.0.1", refused.dialedHost())
         assertEquals(9, refused.dialedPort())
-        assertSame(original, refused.cause)
+        assertSame(original, result.cause)
     }
 
     @Test
@@ -285,6 +284,6 @@ class WrapJvmExceptionTests {
         }
 }
 
-private fun SocketConnectionException.dialedHost(): String = dialed.dial.identity.toString()
+private fun TransportFailure.Connect.dialedHost(): String = dialed.dial.identity.toString()
 
-private fun SocketConnectionException.dialedPort(): Int = dialed.dial.primaryPort.number
+private fun TransportFailure.Connect.dialedPort(): Int = dialed.dial.primaryPort.number

@@ -204,7 +204,7 @@ class TlsRecordsTruncationTests {
             runBlocking {
                 repeat(2) {
                     val read = runCatching { records.unwrap(Duration.INFINITE, Whose.Callers) }
-                    assertTrue((read.exceptionOrNull() is TransportException && read.exceptionOrNull().failure is TransportFailure.Tls), "$engine, read $it: $read")
+                    assertTrue(((read.exceptionOrNull() as? TransportException)?.failure is TransportFailure.Tls), "$engine, read $it: $read")
                 }
             }
         }

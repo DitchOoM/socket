@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.CertificateCheck

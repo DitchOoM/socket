@@ -42,8 +42,8 @@ class JvmExceptionSubtypeTests {
                     if (e.failure !is TransportFailure.Connect.Refused) throw e
                     e
                 }
-            assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(ex).failure)
-            assertTrue(ex.platform is PlatformDetail.Text, "the platform detail should be set")
+            val refused = assertIs<TransportFailure.Connect.Refused>(ex.failure)
+            assertTrue(refused.platform is PlatformDetail.Text, "the platform detail should be set")
         }
 
     @Test
@@ -97,10 +97,10 @@ class JvmExceptionSubtypeTests {
                     if (e.failure !is TransportFailure.UnknownHost) throw e
                     e
                 }
-            assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(ex).failure)
+            val unknown = assertIs<TransportFailure.UnknownHost>(ex.failure)
             assertTrue(
-                ex.name.ascii == "nonexistent.jvm.test.invalid" || ex.message.contains("nonexistent.jvm.test.invalid"),
-                "Hostname should be preserved, got: hostname=${ex.name}, message=${ex.message}",
+                unknown.name.ascii == "nonexistent.jvm.test.invalid" || ex.message.contains("nonexistent.jvm.test.invalid"),
+                "Hostname should be preserved, got: hostname=${unknown.name}, message=${ex.message}",
             )
         }
 }

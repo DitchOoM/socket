@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
@@ -391,6 +392,6 @@ class ServerTlsJvmTests {
                 error("bound")
             }, { it })
         val reason = assertIs<NotBound>(why).why
-        return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(reason).fault
+        return assertIs<TransportFailure.Tls.IdentityUnusable>(reason).fault
     }
 }

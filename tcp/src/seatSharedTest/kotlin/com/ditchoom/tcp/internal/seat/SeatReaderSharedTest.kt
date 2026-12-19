@@ -26,7 +26,7 @@ class SeatReaderSharedTest {
     private class Script(
         var chunks: Int = 0,
         var end: Int = 0,
-        var failure: SocketIOException? = null,
+        var failure: TransportException? = null,
     ) : ChannelRead {
         private var taken = 0
 
@@ -91,8 +91,8 @@ class SeatReaderSharedTest {
         runTest {
             val cause = TransportException(IoFault.Platform(PlatformDetail.Text("reset")))
             val reader = SeatReader(Script(failure = cause), Chunks(), NoArms())
-            assertSame(cause, assertFailsWithFailure<TransportFailure.Io> { reader.read { error("eof") } })
-            assertSame(cause, assertFailsWithFailure<TransportFailure.Io> { reader.read { error("eof") } })
+            assertSame(cause, assertFailsWith<TransportException> { reader.read { error("eof") } })
+            assertSame(cause, assertFailsWith<TransportException> { reader.read { error("eof") } })
         }
 
     @Test

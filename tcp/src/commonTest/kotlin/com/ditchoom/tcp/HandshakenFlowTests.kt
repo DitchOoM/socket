@@ -132,7 +132,7 @@ class HandshakenFlowTests {
     @Test
     fun aHandshakeThatFailsIsReportedAndTheNextConnectionIsStillDelivered() =
         runTest {
-            val refusals = ArrayList<Pair<Int, SSLSocketException>>()
+            val refusals = ArrayList<Pair<Int, TransportException>>()
             val good = FakeTcpConnection()
             val flow =
                 handshakenFlow<Int>(
@@ -150,7 +150,7 @@ class HandshakenFlowTests {
             assertSame(good, flow.first())
             assertEquals(1, refusals.size)
             assertEquals(1, refusals.single().first)
-            assertIs<TransportFailure.Tls>(assertIs<TransportException>(refusals.single().second).failure)
+            assertIs<TransportFailure.Tls>(refusals.single().second.failure)
         }
 
     @Test

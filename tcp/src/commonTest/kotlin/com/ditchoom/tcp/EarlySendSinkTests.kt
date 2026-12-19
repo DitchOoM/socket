@@ -172,7 +172,7 @@ class EarlySendSinkTests {
         runTest {
             platform.refuse = true
             val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.write(bytes("abc")) } }
-            assertTrue(write.await().exceptionOrNull() is com.ditchoom.transport.SocketIOException)
+            assertTrue((write.await().exceptionOrNull() as? com.ditchoom.transport.TransportException)?.failure is com.ditchoom.transport.IoFault)
             assertEquals(0, sink.sendsOutstanding)
         }
 
