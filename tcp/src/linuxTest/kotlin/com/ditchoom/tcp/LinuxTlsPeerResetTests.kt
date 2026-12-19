@@ -2,10 +2,9 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
-import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.linux.SSL_CTX_free
@@ -19,6 +18,7 @@ import com.ditchoom.tcp.linux.SSL_new
 import com.ditchoom.tcp.linux.TLS_server_method
 import com.ditchoom.tcp.linux.ssl_set_fd_nosignal
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
