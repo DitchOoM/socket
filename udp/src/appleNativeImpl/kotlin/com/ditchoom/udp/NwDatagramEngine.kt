@@ -5,8 +5,8 @@ package com.ditchoom.udp
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
-import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerAddress
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.endpoint
 import com.ditchoom.transport.InterfaceKind
