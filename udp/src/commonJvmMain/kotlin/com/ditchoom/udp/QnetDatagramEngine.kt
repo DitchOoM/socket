@@ -114,7 +114,8 @@ class QnetDatagramEngine(
 }
 
 /** Whether this host has the native engine. */
-internal sealed interface QnetEngineLoad {
+@InternalDatagramLoopApi
+sealed interface QnetEngineLoad {
     data class Ready(
         val engine: QnetDatagramEngine,
     ) : QnetEngineLoad
