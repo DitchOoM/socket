@@ -75,7 +75,7 @@ A listener's `stopAccepting()` refuses new clients and leaves the port and its c
 
 ## Server
 
-`bindQuic(port, BindTo.anyAddress(alpn), tls)` binds a UDP socket and answers an `Outcome`: the `QuicListener`, or why nothing
+`bindQuic(at, alpn, tls)` binds a UDP socket and answers an `Outcome`: the `QuicListener`, or why nothing
 is served, `QuicRejected` or `NotBound(port, why)`. Pass port 0 for an OS-assigned ephemeral port (read it
 back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 

@@ -80,7 +80,7 @@ bindHttp3(
             offer.reject(404)
         }
     },
-    onRequest = { response.send(404) }
+    onRequest = { response.send(404) }, // non-WebTransport requests
 ) {
     awaitCancellation()
 }
