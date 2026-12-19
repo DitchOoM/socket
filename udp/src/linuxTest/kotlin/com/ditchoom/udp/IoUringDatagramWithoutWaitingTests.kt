@@ -44,8 +44,8 @@ class IoUringDatagramWithoutWaitingTests {
         return buf
     }
 
-    private fun DatagramReadResult.text(): String {
-        val datagram = assertIs<DatagramReadResult.Received>(this).datagram
+    private fun CopiedReceive.text(): String {
+        val datagram = assertIs<CopiedReceive.Received>(this).datagram
         return datagram.payload.readText(datagram.payload.remaining())
     }
 
@@ -62,7 +62,7 @@ class IoUringDatagramWithoutWaitingTests {
                         }
                     assertTrue(sent.isCompleted, "the send suspended although the socket had room")
                     sent.await()
-                    assertEquals("now", receiver.channel.receive().text())
+                    assertEquals("now", receiver.channel.receiveCopied().text())
                 } finally {
                     sender.channel.close()
                     receiver.channel.close()
@@ -79,7 +79,7 @@ class IoUringDatagramWithoutWaitingTests {
                 try {
                     sender.channel.send(payload("queued"), receiver.channel.localAddress, DatagramSendOptions())
                     awaitReadable(receiver.fd)
-                    val received = async(start = CoroutineStart.UNDISPATCHED) { receiver.channel.receive() }
+                    val received = async(start = CoroutineStart.UNDISPATCHED) { receiver.channel.receiveCopied() }
                     assertTrue(received.isCompleted, "the receive suspended although a datagram was queued")
                     assertEquals("queued", received.await().text())
                 } finally {
@@ -96,7 +96,7 @@ class IoUringDatagramWithoutWaitingTests {
                 val sender = boundLoopbackIoUringChannel()
                 val receiver = boundLoopbackIoUringChannel()
                 try {
-                    val received = async(start = CoroutineStart.UNDISPATCHED) { receiver.channel.receive() }
+                    val received = async(start = CoroutineStart.UNDISPATCHED) { receiver.channel.receiveCopied() }
                     // Undispatched: the receive is submitted and suspended when async returns, before the datagram is sent.
                     assertFalse(received.isCompleted, "a receive from an empty socket returned without a datagram")
                     sender.channel.send(payload("later"), receiver.channel.localAddress, DatagramSendOptions())
@@ -122,7 +122,7 @@ class IoUringDatagramWithoutWaitingTests {
                 try {
                     val expected = List(BACKLOG) { "datagram-$it" }
                     expected.forEach { sender.channel.send(payload(it), receiver.channel.localAddress, DatagramSendOptions()) }
-                    val received = List(BACKLOG) { receiver.channel.receive().text() }
+                    val received = List(BACKLOG) { receiver.channel.receiveCopied().text() }
                     assertEquals(expected.sorted(), received.sorted())
                 } finally {
                     sender.channel.close()
@@ -140,8 +140,8 @@ class IoUringDatagramWithoutWaitingTests {
                 try {
                     sender.channel.send(payload("unread"), receiver.channel.localAddress, DatagramSendOptions())
                     receiver.channel.close()
-                    val afterClose = receiver.channel.receive()
-                    assertTrue(afterClose is DatagramReadResult.Closed, "a closed channel delivered $afterClose")
+                    val afterClose = receiver.channel.receiveCopied()
+                    assertTrue(afterClose is CopiedReceive.Closed, "a closed channel delivered $afterClose")
                 } finally {
                     sender.channel.close()
                     receiver.channel.close()

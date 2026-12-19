@@ -26,7 +26,9 @@ import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.withTimeout
@@ -95,7 +97,7 @@ class CoreLentClaimTests {
                     ).ioOf(SocketRole.Client(SlabSource(BatchLimits(1, 1500), BufferPool.io))) { }
                 lent.claim.entryFailed()
                 sender.send(quicShaped(), shared.localAddress)
-                val got = assertIs<DatagramReadResult.Received>(withTimeout(LENT_WAIT) { shared.quic.receive() })
+                val got = assertIs<CopiedReceive.Received>(withTimeout(LENT_WAIT) { shared.quic.receiveCopied() })
                 assertEquals(QUIC_SHAPED, got.datagram.payload.remaining(), "the caller reads its own channel")
                 got.datagram.payload.freeIfNeeded()
                 assertTrue(claimable(shared.quic), "the claim was given back")

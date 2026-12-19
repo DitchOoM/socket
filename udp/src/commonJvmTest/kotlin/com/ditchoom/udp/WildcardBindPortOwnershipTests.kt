@@ -150,8 +150,8 @@ class WildcardBindPortOwnershipTests {
             val client = UdpSocket.connect(Dial("127.0.0.1", port)).also { opened += it }
             client.send(BufferFactory.Default.wrap("v4-loopback".encodeToByteArray()))
 
-            val received = withTimeout(5.seconds) { server.receive() }
-            val datagram = assertIs<DatagramReadResult.Received>(received).datagram
+            val received = withTimeout(5.seconds) { server.receiveCopied() }
+            val datagram = assertIs<CopiedReceive.Received>(received).datagram
             assertEquals(
                 "v4-loopback",
                 datagram.payload.readByteArray(datagram.payload.remaining()).decodeToString(),

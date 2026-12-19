@@ -43,7 +43,9 @@ import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -256,13 +258,13 @@ class CoreAllocationGates {
 
     private suspend fun echoDatagrams(channel: ConnectedDatagramChannel) {
         while (true) {
-            when (val result = channel.receive()) {
-                is DatagramReadResult.Received -> {
+            when (val result = channel.receiveCopied()) {
+                is CopiedReceive.Received -> {
                     val payload = result.datagram.payload
                     channel.send(payload)
                     payload.freeIfNeeded()
                 }
-                is DatagramReadResult.Closed -> return
+                is CopiedReceive.Closed -> return
             }
         }
     }
@@ -377,9 +379,9 @@ private suspend fun datagramRoundTrip(
 ) {
     payload.position(0)
     channel.send(payload)
-    when (val result = channel.receive()) {
-        is DatagramReadResult.Received -> result.datagram.payload.freeIfNeeded()
-        is DatagramReadResult.Closed -> fail("the echo ended early: ${result.reason}")
+    when (val result = channel.receiveCopied()) {
+        is CopiedReceive.Received -> result.datagram.payload.freeIfNeeded()
+        is CopiedReceive.Closed -> fail("the echo ended early: ${result.reason}")
     }
 }
 

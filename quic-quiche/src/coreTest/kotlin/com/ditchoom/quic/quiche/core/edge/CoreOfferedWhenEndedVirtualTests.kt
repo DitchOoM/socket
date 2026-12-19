@@ -18,7 +18,9 @@ import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -206,13 +208,13 @@ class CoreOfferedWhenEndedVirtualTests {
         while (true) {
             val result =
                 try {
-                    channel.receive()
+                    channel.receiveCopied()
                 } catch (closed: QuicCloseException) {
                     break
                 }
             when (result) {
-                is DatagramReadResult.Received -> datagrams += result.datagram.payload.remaining()
-                is DatagramReadResult.Closed -> break
+                is CopiedReceive.Received -> datagrams += result.datagram.payload.remaining()
+                is CopiedReceive.Closed -> break
             }
         }
         var bytes = 0

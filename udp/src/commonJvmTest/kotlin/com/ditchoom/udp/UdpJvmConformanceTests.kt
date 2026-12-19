@@ -55,7 +55,7 @@ class UdpJvmConformanceTests {
                 to = a.localAddress,
                 options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = HopLimitPreference.Hops(55), source = SourceAddress.From(b.localAddress)),
             )
-            val d = assertIs<DatagramReadResult.Received>(withTimeout(5_000) { a.receive() }).datagram
+            val d = assertIs<CopiedReceive.Received>(withTimeout(5_000) { a.receiveCopied() }).datagram
             assertEquals(Ecn.Unknown, d.ecn)
             assertFalse(d.hopLimit.isKnown)
             assertFalse(d.localAddress.fold({ true }, { false }))

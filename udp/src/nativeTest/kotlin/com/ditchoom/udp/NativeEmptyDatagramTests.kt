@@ -31,7 +31,7 @@ class NativeEmptyDatagramTests {
                     empty.resetForRead()
                     a.send(empty, to = b.localAddress)
                     assertEquals(0, empty.remaining())
-                    val got = assertIs<DatagramReadResult.Received>(b.receive()).datagram
+                    val got = assertIs<CopiedReceive.Received>(b.receiveCopied()).datagram
                     assertEquals(0, got.payload.remaining())
                 } finally {
                     a.close()

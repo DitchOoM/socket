@@ -22,7 +22,9 @@ import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.Ecn
 import com.ditchoom.udp.HopLimit
@@ -123,7 +125,7 @@ class ImpairedDatagramPipe(
             peer = clientAddress,
         )
 
-    /** Close both directions; parked [DatagramChannel.receive] calls then observe [DatagramReadResult.Closed]. */
+    /** Close both directions; parked [DatagramChannel.receive] calls then observe [CopiedReceive.Closed]. */
     fun close() {
         toServer.close()
         toClient.close()
@@ -141,10 +143,10 @@ class ImpairedDatagramPipe(
         override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
 
-        override suspend fun receive(): DatagramReadResult {
+        override suspend fun receive(): CopiedReceive {
             val result = inbound.receiveCatching()
-            val payload = result.getOrNull() ?: return DatagramReadResult.Closed()
-            return DatagramReadResult.Received(
+            val payload = result.getOrNull() ?: return CopiedReceive.Closed()
+            return CopiedReceive.Received(
                 Datagram(
                     payload = payload,
                     peer = peer,

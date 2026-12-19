@@ -17,7 +17,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.MAX_UDP_DATAGRAM_SIZE
 import kotlin.test.fail
@@ -106,7 +108,7 @@ internal class ScriptedProbeChannel(
     override val capabilities: DatagramCapabilities = DatagramCapabilities.None
     override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
-    override suspend fun receive(): DatagramReadResult = DatagramReadResult.Closed()
+    override suspend fun receive(): CopiedReceive = CopiedReceive.Closed()
 
     override suspend fun send(
         payload: ReadBuffer,

@@ -67,14 +67,14 @@ class UdpConformanceTests {
         return buffer
     }
 
-    private fun DatagramReadResult.text(): String {
-        val d = assertIs<DatagramReadResult.Received>(this).datagram
+    private fun CopiedReceive.text(): String {
+        val d = assertIs<CopiedReceive.Received>(this).datagram
         return d.payload.readByteArray(d.payload.remaining()).decodeToString()
     }
 
     // withTimeout so a contract violation surfaces as a fast failure instead of hanging CI on a
     // never-arriving datagram. A timed-out receive cancels select() WITHOUT closing the socket.
-    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): DatagramReadResult = withTimeout(timeoutMs) { receive() }
+    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receive() }
 
     // Outer timeout bounds every test so a hung receive fails the run instead of stalling CI.
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) =
@@ -101,7 +101,7 @@ class UdpConformanceTests {
             val a = bind()
             val b = bind()
             b.send(payload("hi"), to = a.addr())
-            val d = assertIs<DatagramReadResult.Received>(a.recv()).datagram
+            val d = assertIs<CopiedReceive.Received>(a.recv()).datagram
             assertEquals(b.addr(), d.peer)
         }
 
@@ -135,13 +135,13 @@ class UdpConformanceTests {
                     opened.add(it)
                 }
             client.send(payload("ping")) // connected: routes to the fixed peer (server)
-            val atServer = assertIs<DatagramReadResult.Received>(server.recv()).datagram
+            val atServer = assertIs<CopiedReceive.Received>(server.recv()).datagram
             assertEquals("ping", atServer.payload.readByteArray(atServer.payload.remaining()).decodeToString())
             assertEquals(client.addr(), atServer.peer)
 
             // Server replies to the client's observed source; the connected client receives it.
             server.send(payload("pong"), to = client.addr())
-            val atClient = assertIs<DatagramReadResult.Received>(client.recv()).datagram
+            val atClient = assertIs<CopiedReceive.Received>(client.recv()).datagram
             assertEquals(server.addr(), atClient.peer)
             assertEquals("pong", atClient.payload.readByteArray(atClient.payload.remaining()).decodeToString())
         }
@@ -155,7 +155,7 @@ class UdpConformanceTests {
             assertTrue(a.isOpen)
             a.close()
             assertFalse(a.isOpen)
-            assertIs<DatagramReadResult.Closed>(a.recv())
+            assertIs<CopiedReceive.Closed>(a.recv())
         }
 
     @Test

@@ -6,7 +6,9 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import kotlin.concurrent.Volatile
 
 /**
@@ -77,10 +79,10 @@ internal class UnansweredProbeDatagramChannel(
         policy = SourcePolicy.AllowAll
     }
 
-    override suspend fun receive(): DatagramReadResult {
+    override suspend fun receive(): CopiedReceive {
         while (true) {
-            val result = delegate.receive()
-            if (result !is DatagramReadResult.Received) return result
+            val result = delegate.receiveCopied()
+            if (result !is CopiedReceive.Received) return result
             val peer = result.datagram.peer
             when (val current = policy) {
                 SourcePolicy.AllowAll -> {

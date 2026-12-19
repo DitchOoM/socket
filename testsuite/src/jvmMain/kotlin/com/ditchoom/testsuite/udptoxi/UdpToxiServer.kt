@@ -32,7 +32,9 @@ import com.ditchoom.transport.asWriteException
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -373,9 +375,9 @@ private class Relay private constructor(
     }
 
     private suspend fun receiveOrNull(channel: DatagramChannel): Datagram? =
-        when (val r = channel.receive()) {
-            is DatagramReadResult.Received -> r.datagram
-            is DatagramReadResult.Closed -> null
+        when (val r = channel.receiveCopied()) {
+            is CopiedReceive.Received -> r.datagram
+            is CopiedReceive.Closed -> null
         }
 
     /**

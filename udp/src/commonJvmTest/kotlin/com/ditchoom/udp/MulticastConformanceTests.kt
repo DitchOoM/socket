@@ -157,8 +157,8 @@ class MulticastConformanceTests {
             // Conditional assertion: if a datagram arrives it MUST be the exact bytes (a real
             // corruption/misroute regression still fails); if this host doesn't route loopback multicast,
             // log a hard skip. NIO receive() is cancellable, so withTimeoutOrNull returns cleanly.
-            when (val got = withTimeoutOrNull(4_000) { receiver.receive() }) {
-                is DatagramReadResult.Received ->
+            when (val got = withTimeoutOrNull(4_000) { receiver.receiveCopied() }) {
+                is CopiedReceive.Received ->
                     assertEquals(
                         "multicast-hello",
                         got.datagram.payload
@@ -195,8 +195,8 @@ class MulticastConformanceTests {
 
             // Same conditional posture as the IPv4 e2e: exact bytes if delivered, a loud skip if the host
             // doesn't route link-local v6 multicast on loopback.
-            when (val got = withTimeoutOrNull(4_000) { receiver.receive() }) {
-                is DatagramReadResult.Received ->
+            when (val got = withTimeoutOrNull(4_000) { receiver.receiveCopied() }) {
+                is CopiedReceive.Received ->
                     assertEquals(
                         "multicast-hello-v6",
                         got.datagram.payload

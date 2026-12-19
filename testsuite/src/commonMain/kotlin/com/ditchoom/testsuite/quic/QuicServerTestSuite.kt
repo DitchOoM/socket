@@ -60,7 +60,9 @@ import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.MultiplexedProtocol
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
@@ -331,10 +333,10 @@ abstract class QuicServerTestSuite {
                         prober.send(stunProbe())
                         assertEquals(
                             MultiplexedProtocol.Stun,
-                            withTimeout(5.seconds.scaled) { seen.receive() },
+                            withTimeout(5.seconds.scaled) { seen.receiveCopied() },
                             "the probe reached the non-QUIC branch, not the QUIC stack",
                         )
-                        val answered = assertIs<DatagramReadResult.Received>(withTimeout(5.seconds.scaled) { prober.receive() })
+                        val answered = assertIs<CopiedReceive.Received>(withTimeout(5.seconds.scaled) { prober.receiveCopied() })
                         assertEquals(
                             "pong",
                             answered.datagram.payload.readText(answered.datagram.payload.remaining()),
@@ -416,7 +418,7 @@ abstract class QuicServerTestSuite {
                             prober.send(stunProbe())
                             assertEquals(
                                 MultiplexedProtocol.Stun,
-                                withTimeout(5.seconds.scaled) { seen.receive() },
+                                withTimeout(5.seconds.scaled) { seen.receiveCopied() },
                                 "the client's port still serves its owner while QUIC is on it",
                             )
                         } finally {
@@ -580,10 +582,10 @@ abstract class QuicServerTestSuite {
             val result = withTimeoutOrNull(2.seconds.scaled) { pending.await() }
             if (result == null) {
                 close()
-                (pending.await() as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded()
+                (pending.await() as? CopiedReceive.Received)?.datagram?.payload?.freeIfNeeded()
                 null
             } else {
-                (result as? DatagramReadResult.Received)?.datagram
+                (result as? CopiedReceive.Received)?.datagram
             }
         }
 
@@ -596,9 +598,9 @@ abstract class QuicServerTestSuite {
 
         suspend fun sources(): Set<String> = seen.withLock { hosts.toSet() }
 
-        override suspend fun receive(): DatagramReadResult {
-            val result = delegate.receive()
-            if (result is DatagramReadResult.Received) {
+        override suspend fun receive(): CopiedReceive {
+            val result = delegate.receiveCopied()
+            if (result is CopiedReceive.Received) {
                 seen.withLock {
                     hosts +=
                         result.datagram.peer.ip

@@ -85,12 +85,12 @@ internal class MemoryDatagramCore(
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). */
     val maxWritableSize: ByteCount = 65507.bytes
 
-    suspend fun receive(): DatagramReadResult {
+    suspend fun receive(): CopiedReceive {
         val result = inbound.receiveCatching()
         val datagram = result.getOrNull()
         return when {
-            datagram != null -> DatagramReadResult.Received(datagram)
-            else -> DatagramReadResult.Closed(closeReason)
+            datagram != null -> CopiedReceive.Received(datagram)
+            else -> CopiedReceive.Closed(closeReason)
         }
     }
 
@@ -159,7 +159,7 @@ internal class MemoryAddressedDatagramChannel(
 
     override val maxWritableSize: ByteCount get() = core.maxWritableSize
 
-    override suspend fun receive(): DatagramReadResult = core.receive()
+    override suspend fun receive(): CopiedReceive = core.receiveCopied()
 
     override suspend fun send(
         payload: ReadBuffer,
@@ -188,7 +188,7 @@ internal class MemoryConnectedDatagramChannel(
 
     override val maxWritableSize: ByteCount get() = core.maxWritableSize
 
-    override suspend fun receive(): DatagramReadResult = core.receive()
+    override suspend fun receive(): CopiedReceive = core.receiveCopied()
 
     override suspend fun send(
         payload: ReadBuffer,

@@ -81,8 +81,8 @@ internal suspend fun assertNativeMemoryRequirementMatchesSendPath() {
             )
             // ...and it must genuinely reach the peer. A send that silently dropped the datagram would
             // satisfy the assertion above while breaking the consumer just as badly.
-            val received = withTimeout(5_000) { receiver.receive() }
-            val datagram = assertIs<DatagramReadResult.Received>(received).datagram
+            val received = withTimeout(5_000) { receiver.receiveCopied() }
+            val datagram = assertIs<CopiedReceive.Received>(received).datagram
             val delivered = datagram.payload
             assertEquals("hello", delivered.readText(delivered.remaining()))
             delivered.freeNativeMemory()

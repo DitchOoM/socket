@@ -27,7 +27,9 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.CoroutineScope
@@ -225,13 +227,13 @@ class CoreLentChannelAllocationTests {
 
     private suspend fun echoDatagrams(channel: ConnectedDatagramChannel) {
         while (true) {
-            when (val result = channel.receive()) {
-                is DatagramReadResult.Received -> {
+            when (val result = channel.receiveCopied()) {
+                is CopiedReceive.Received -> {
                     val payload = result.datagram.payload
                     channel.send(payload)
                     payload.freeIfNeeded()
                 }
-                is DatagramReadResult.Closed -> return
+                is CopiedReceive.Closed -> return
             }
         }
     }

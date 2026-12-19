@@ -32,9 +32,9 @@ class NodeZeroCopyReceiveTests {
                 assertEquals(40, chunk.byteOffset as Int)
                 dgram.asDynamic().emit("message", chunk, js("({ address: '127.0.0.1', port: 9 })"))
                 chunk.fill(0x21)
-                val got = channel.receive()
+                val got = channel.receiveCopied()
                 val payload =
-                    (got as? DatagramReadResult.Received)?.datagram?.payload ?: fail("expected a datagram, got $got")
+                    (got as? CopiedReceive.Received)?.datagram?.payload ?: fail("expected a datagram, got $got")
                 assertEquals(10, payload.remaining())
                 val bytes = payload.readByteArray(10)
                 assertTrue(bytes.all { it == 0x21.toByte() }, "must alias the chunk: ${bytes.toList()}")

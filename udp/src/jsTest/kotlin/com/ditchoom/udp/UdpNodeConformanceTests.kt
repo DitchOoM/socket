@@ -65,12 +65,12 @@ class UdpNodeConformanceTests {
         return buf
     }
 
-    private fun DatagramReadResult.text(): String {
-        val d = assertIs<DatagramReadResult.Received>(this).datagram
+    private fun CopiedReceive.text(): String {
+        val d = assertIs<CopiedReceive.Received>(this).datagram
         return d.payload.readByteArray(d.payload.remaining()).decodeToString()
     }
 
-    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): DatagramReadResult = withTimeout(timeoutMs) { receive() }
+    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receive() }
 
     // Each test returns the Promise so Mocha awaits the real Node event loop.
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) = GlobalScope.promise { withTimeout(20_000) { body() } }
@@ -96,7 +96,7 @@ class UdpNodeConformanceTests {
             val a = bind()
             val b = bind()
             b.send(payload("hi"), to = a.addr())
-            val d = assertIs<DatagramReadResult.Received>(a.recv()).datagram
+            val d = assertIs<CopiedReceive.Received>(a.recv()).datagram
             assertEquals(b.addr(), d.peer)
         }
 
@@ -133,12 +133,12 @@ class UdpNodeConformanceTests {
                         opened.add(it)
                     }
             client.send(payload("ping")) // connected: no destination parameter — targets the fixed peer (server)
-            val atServer = assertIs<DatagramReadResult.Received>(server.recv()).datagram
+            val atServer = assertIs<CopiedReceive.Received>(server.recv()).datagram
             assertEquals("ping", atServer.payload.readByteArray(atServer.payload.remaining()).decodeToString())
             assertEquals(client.addr(), atServer.peer)
 
             server.send(payload("pong"), to = client.addr())
-            val atClient = assertIs<DatagramReadResult.Received>(client.recv()).datagram
+            val atClient = assertIs<CopiedReceive.Received>(client.recv()).datagram
             assertEquals(server.addr(), atClient.peer)
             assertEquals("pong", atClient.payload.readByteArray(atClient.payload.remaining()).decodeToString())
         }
@@ -152,7 +152,7 @@ class UdpNodeConformanceTests {
             assertTrue(a.isOpen)
             a.close()
             assertFalse(a.isOpen)
-            assertIs<DatagramReadResult.Closed>(a.recv())
+            assertIs<CopiedReceive.Closed>(a.recv())
         }
 
     @Test
@@ -212,7 +212,7 @@ class UdpNodeConformanceTests {
                 options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = HopLimitPreference.Hops(55), source = SourceAddress.From(b.addr())),
             )
             val caps = a.capabilities
-            val d = assertIs<DatagramReadResult.Received>(a.recv()).datagram
+            val d = assertIs<CopiedReceive.Received>(a.recv()).datagram
             if (!(caps[DatagramCapability.EcnReceive] == Support.Present)) assertEquals(Ecn.Unknown, d.ecn)
             if (!(caps[DatagramCapability.HopLimitReceive] == Support.Present)) assertFalse(d.hopLimit.isKnown)
             if (!(caps[DatagramCapability.LocalAddressReceive] == Support.Present)) assertFalse(d.localAddress.fold({ true }, { false }))

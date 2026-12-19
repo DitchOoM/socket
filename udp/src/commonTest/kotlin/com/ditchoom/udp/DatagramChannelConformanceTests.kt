@@ -34,8 +34,8 @@ class DatagramChannelConformanceTests {
 
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
-    private fun DatagramReadResult.text(): String {
-        val d = assertIs<DatagramReadResult.Received>(this).datagram
+    private fun CopiedReceive.text(): String {
+        val d = assertIs<CopiedReceive.Received>(this).datagram
         return d.payload.readByteArray(d.payload.remaining()).decodeToString()
     }
 
@@ -50,8 +50,8 @@ class DatagramChannelConformanceTests {
             b.send(payload("one"), to = addrA)
             b.send(payload("two"), to = addrA)
             // Two sends → two whole datagrams, never concatenated into "onetwo".
-            assertEquals("one", a.receive().text())
-            assertEquals("two", a.receive().text())
+            assertEquals("one", a.receiveCopied().text())
+            assertEquals("two", a.receiveCopied().text())
         }
 
     @Test
@@ -60,7 +60,7 @@ class DatagramChannelConformanceTests {
             val net = MemoryDatagramNetwork()
             val a = net.bind(addrA)
             net.bind(addrB).send(payload("hi"), to = addrA)
-            val d = assertIs<DatagramReadResult.Received>(a.receive()).datagram
+            val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
             assertEquals(addrB, d.peer)
         }
 
@@ -73,8 +73,8 @@ class DatagramChannelConformanceTests {
             val c = net.bind(addrC)
             a.send(payload("toB"), to = addrB)
             a.send(payload("toC"), to = addrC)
-            assertEquals("toB", b.receive().text())
-            assertEquals("toC", c.receive().text())
+            assertEquals("toB", b.receiveCopied().text())
+            assertEquals("toC", c.receiveCopied().text())
         }
 
     @Test
@@ -92,12 +92,12 @@ class DatagramChannelConformanceTests {
             val net = MemoryDatagramNetwork()
             val (a, b) = net.connectedPair(addrA, addrB)
             a.send(payload("ping"))
-            val atB = assertIs<DatagramReadResult.Received>(b.receive()).datagram
+            val atB = assertIs<CopiedReceive.Received>(b.receiveCopied()).datagram
             assertEquals("ping", atB.payload.readByteArray(atB.payload.remaining()).decodeToString())
             assertEquals(addrA, atB.peer)
 
             b.send(payload("pong"))
-            val atA = assertIs<DatagramReadResult.Received>(a.receive()).datagram
+            val atA = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
             assertEquals(addrB, atA.peer)
         }
 
@@ -111,7 +111,7 @@ class DatagramChannelConformanceTests {
             assertEquals(addrA, b.peer)
             repeat(2) { a.send(payload("n$it")) }
             repeat(2) {
-                val d = assertIs<DatagramReadResult.Received>(b.receive()).datagram
+                val d = assertIs<CopiedReceive.Received>(b.receiveCopied()).datagram
                 // Every received Datagram.peer on a connected source equals the channel's fixed peer.
                 assertEquals(b.peer, d.peer)
             }
@@ -139,7 +139,7 @@ class DatagramChannelConformanceTests {
             assertTrue(a.isOpen)
             a.close()
             assertFalse(a.isOpen)
-            assertIs<DatagramReadResult.Closed>(a.receive())
+            assertIs<CopiedReceive.Closed>(a.receiveCopied())
         }
 
     @Test
@@ -154,7 +154,7 @@ class DatagramChannelConformanceTests {
     @Test
     fun closedReasonDefaultsToNormal() {
         // A bare Closed() carries the shared typed Normal arm — never null, never untyped.
-        assertSame(DatagramCloseReason.Normal, DatagramReadResult.Closed().reason)
+        assertSame(DatagramCloseReason.Normal, CopiedReceive.Closed().reason)
     }
 
     @Test
@@ -163,8 +163,8 @@ class DatagramChannelConformanceTests {
             val net = MemoryDatagramNetwork()
             val a = net.bind(addrA)
             a.close(DatagramCloseReason.OsError(-9))
-            val r = a.receive()
-            assertEquals(DatagramCloseReason.OsError(-9), assertIs<DatagramReadResult.Closed>(r).reason)
+            val r = a.receiveCopied()
+            assertEquals(DatagramCloseReason.OsError(-9), assertIs<CopiedReceive.Closed>(r).reason)
         }
 
     @Test
@@ -176,7 +176,7 @@ class DatagramChannelConformanceTests {
             val net = MemoryDatagramNetwork()
             val a = net.bind(addrA)
             a.close(FakeTransportError)
-            val reason = assertIs<DatagramReadResult.Closed>(a.receive()).reason
+            val reason = assertIs<CopiedReceive.Closed>(a.receiveCopied()).reason
             assertSame(FakeTransportError, reason as? FakeTransportError)
             assertNull(reason as? DatagramCloseReason.OsError)
         }
@@ -220,7 +220,7 @@ class DatagramChannelConformanceTests {
             val before = buf.remaining()
             a.send(buf, to = addrB)
             assertEquals(before, buf.remaining(), "send must not consume the caller's payload buffer")
-            assertEquals("keep", b.receive().text())
+            assertEquals("keep", b.receiveCopied().text())
         }
 
     @Test
@@ -244,7 +244,7 @@ class DatagramChannelConformanceTests {
                     hopLimit = HopLimitPreference.Hops(55),
                     source = SourceAddress.From(addrB))
             b.send(payload("cp"), to = addrA, options = opts)
-            val d = assertIs<DatagramReadResult.Received>(a.receive()).datagram
+            val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
 
             if ((net.capabilities[DatagramCapability.EcnSend] == Support.Present) && (net.capabilities[DatagramCapability.EcnReceive] == Support.Present)) {
                 assertEquals(Ecn.Ect0, d.ecn)
@@ -270,7 +270,7 @@ class DatagramChannelConformanceTests {
                 to = addrA,
                 options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = HopLimitPreference.Hops(55), source = SourceAddress.From(addrB)),
             )
-            val d = assertIs<DatagramReadResult.Received>(a.receive()).datagram
+            val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
             // Absent read capabilities → typed absent states, never fabricated values.
             assertEquals(Ecn.Unknown, d.ecn)
             assertFalse(d.hopLimit.isKnown)
@@ -317,9 +317,9 @@ class DatagramChannelConformanceTests {
                     OutboundDatagram(payload("3"), to = addrB),
                 ),
             )
-            assertEquals("1", b.receive().text())
-            assertEquals("2", b.receive().text())
-            assertEquals("3", b.receive().text())
+            assertEquals("1", b.receiveCopied().text())
+            assertEquals("2", b.receiveCopied().text())
+            assertEquals("3", b.receiveCopied().text())
         }
 
     @Test
@@ -329,9 +329,9 @@ class DatagramChannelConformanceTests {
             val (a, b) = net.connectedPair(addrA, addrB)
             // The GSO-shaped connected batch: bare payloads, one shared options, fixed destination.
             a.sendBatch(listOf(payload("1"), payload("2"), payload("3")))
-            assertEquals("1", b.receive().text())
-            assertEquals("2", b.receive().text())
-            assertEquals("3", b.receive().text())
+            assertEquals("1", b.receiveCopied().text())
+            assertEquals("2", b.receiveCopied().text())
+            assertEquals("3", b.receiveCopied().text())
         }
 }
 

@@ -68,7 +68,7 @@ class UdpWitnessTests {
                 // as an XOR-MAPPED-ADDRESS in a Binding Success Response.
                 val serverJob =
                     launch {
-                        val req = assertIs<DatagramReadResult.Received>(withTimeout(5_000) { server.receive() }).datagram
+                        val req = assertIs<CopiedReceive.Received>(withTimeout(5_000) { server.receiveCopied() }).datagram
                         val reqBytes = req.payload.readByteArray(req.payload.remaining())
                         assertTrue(isBindingRequest(reqBytes), "expected a STUN Binding Request")
                         val peer = req.peer // per-packet source == the client's mapped address
@@ -76,7 +76,7 @@ class UdpWitnessTests {
                     }
 
                 client.send(BufferFactory.Default.wrap(bindingRequest(txId)), to = serverAddr)
-                val resp = assertIs<DatagramReadResult.Received>(withTimeout(5_000) { client.receive() }).datagram
+                val resp = assertIs<CopiedReceive.Received>(withTimeout(5_000) { client.receiveCopied() }).datagram
                 val respBytes = resp.payload.readByteArray(resp.payload.remaining())
                 val (mappedHost, mappedPort) = parseXorMappedAddress(respBytes, txId)
 

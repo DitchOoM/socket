@@ -209,9 +209,9 @@ class MulticastNativeConformanceTests {
             val job =
                 launch {
                     try {
-                        val r = receiver.receive()
+                        val r = receiver.receiveCopied()
                         got.complete(
-                            if (r is DatagramReadResult.Received) {
+                            if (r is CopiedReceive.Received) {
                                 r.datagram.payload
                                     .readByteArray(r.datagram.payload.remaining())
                                     .decodeToString()

@@ -15,7 +15,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
@@ -34,15 +36,15 @@ internal class FakeDatagramChannel private constructor(
 
     override val maxWritableSize: ByteCount get() = MAX_DATAGRAM.bytes
 
-    override suspend fun receive(): DatagramReadResult =
+    override suspend fun receive(): CopiedReceive =
         try {
-            val arrived = port.receive()
+            val arrived = port.receiveCopied()
             val bytes = BufferPool.io.allocate(arrived.payload.remaining().bytes)
             bytes.write(arrived.payload)
             bytes.resetForRead()
-            DatagramReadResult.Received(Datagram(bytes, UdpSocket.resolve(Host(net.addressOf(arrived.fromHost)), Port(arrived.fromPort))))
+            CopiedReceive.Received(Datagram(bytes, UdpSocket.resolve(Host(net.addressOf(arrived.fromHost)), Port(arrived.fromPort))))
         } catch (_: ClosedReceiveChannelException) {
-            DatagramReadResult.Closed()
+            CopiedReceive.Closed()
         }
 
     override suspend fun send(

@@ -7,7 +7,9 @@ import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
@@ -102,7 +104,7 @@ internal class HoldbackDatagramChannel(
 
     /**
      * Deliver the withheld datagram on the next `receive()`. The reader coroutine is parked in
-     * `delegate.receive()` at this point, so the handover happens when the next datagram arrives —
+     * `delegate.receiveCopied()` at this point, so the handover happens when the next datagram arrives —
      * which is what the caller's follow-up write provides.
      */
     fun release() {
@@ -130,7 +132,7 @@ internal class HoldbackDatagramChannel(
         delegate.close()
     }
 
-    override suspend fun receive(): DatagramReadResult {
+    override suspend fun receive(): CopiedReceive {
         val releasing = hold
         if (releasing is Hold.ReleaseRequested) {
             hold = Hold.Delivered
@@ -140,8 +142,8 @@ internal class HoldbackDatagramChannel(
             return releasing.datagram
         }
         while (true) {
-            val result = delegate.receive()
-            if (result is DatagramReadResult.Received) {
+            val result = delegate.receiveCopied()
+            if (result is CopiedReceive.Received) {
                 val length = result.datagram.payload.remaining()
                 val dcid = shortHeaderDcid(result.datagram.payload)
                 if (dcid == null) {
@@ -207,13 +209,13 @@ internal class HoldbackDatagramChannel(
         }
 
         class Withheld(
-            val datagram: DatagramReadResult.Received,
+            val datagram: CopiedReceive.Received,
         ) : Hold {
             override fun toString(): String = "Withheld"
         }
 
         class ReleaseRequested(
-            val datagram: DatagramReadResult.Received,
+            val datagram: CopiedReceive.Received,
         ) : Hold {
             override fun toString(): String = "ReleaseRequested"
         }

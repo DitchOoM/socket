@@ -118,14 +118,14 @@ class MulticastNodeConformanceTests {
                     sender.setLoopbackEnabled(true)
                     sender.setTimeToLive(1)
                     sender.send(payload("mc-node"), to = group)
-                    withTimeoutOrNull(2_000) { receiver.receive() }
+                    withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {
                     null
                 }
             // Conditional assertion: a delivered datagram MUST be the exact bytes (a real regression still
             // fails); a Node host that can't route loopback multicast logs a hard skip, never a silent pass.
             when (got) {
-                is DatagramReadResult.Received ->
+                is CopiedReceive.Received ->
                     assertEquals(
                         "mc-node",
                         got.datagram.payload
@@ -151,13 +151,13 @@ class MulticastNodeConformanceTests {
                     sender.setLoopbackEnabled(true)
                     sender.setTimeToLive(1)
                     sender.send(payload("mc-node-v6"), to = group)
-                    withTimeoutOrNull(2_000) { receiver.receive() }
+                    withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {
                     null
                 }
             // Conditional, like the IPv4 e2e: exact bytes if delivered, a loud skip if v6 multicast isn't routed.
             when (got) {
-                is DatagramReadResult.Received ->
+                is CopiedReceive.Received ->
                     assertEquals(
                         "mc-node-v6",
                         got.datagram.payload

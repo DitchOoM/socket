@@ -61,7 +61,7 @@ class LinuxUdpControlPlaneTests {
         return buf
     }
 
-    private suspend fun DatagramChannel.recvDatagram() = assertIs<DatagramReadResult.Received>(withTimeout(5_000) { receive() }).datagram
+    private suspend fun DatagramChannel.recvDatagram() = assertIs<CopiedReceive.Received>(withTimeout(5_000) { receive() }).datagram
 
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000) { body() } }
 

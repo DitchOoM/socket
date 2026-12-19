@@ -50,7 +50,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -95,7 +97,7 @@ class JvmHttp3EarlyDataTest {
                     status
                 }
             assertEquals(200, status)
-            assertEquals(Handled("GET", "/index", beforeConfirmation = true), withTimeout(STEP) { handled.receive() })
+            assertEquals(Handled("GET", "/index", beforeConfirmation = true), withTimeout(STEP) { handled.receiveCopied() })
         }
 
     @Test
@@ -105,13 +107,13 @@ class JvmHttp3EarlyDataTest {
                 earlyRequests(port, ticket, listOf(Request("POST", "/submit"), Request("GET", "/index"))) { streams ->
                     // The GET, written after the POST, is answered early: the server is serving early requests.
                     assertEquals(200, readStatus(streams[1]))
-                    assertEquals(Handled("GET", "/index", beforeConfirmation = true), withTimeout(STEP) { handled.receive() })
+                    assertEquals(Handled("GET", "/index", beforeConfirmation = true), withTimeout(STEP) { handled.receiveCopied() })
                     assertTrue(handled.isEmpty, "the POST ran before the handshake was confirmed: ${handled.tryReceive()}")
                     channel.release()
                     readStatus(streams[0])
                 }
             assertEquals(200, statuses, "the held POST is answered normally once the handshake is confirmed — never 425")
-            assertEquals(Handled("POST", "/submit", beforeConfirmation = false), withTimeout(STEP) { handled.receive() })
+            assertEquals(Handled("POST", "/submit", beforeConfirmation = false), withTimeout(STEP) { handled.receiveCopied() })
         }
 
     @Test
@@ -129,13 +131,13 @@ class JvmHttp3EarlyDataTest {
                     listOf(Request("GET", "/logout"), Request("POST", "/pay", listOf(QpackHeaderField("idempotency-key", "k1")))),
                 ) { streams ->
                     assertEquals(200, readStatus(streams[1]))
-                    assertEquals(Handled("POST", "/pay", beforeConfirmation = true), withTimeout(STEP) { handled.receive() })
+                    assertEquals(Handled("POST", "/pay", beforeConfirmation = true), withTimeout(STEP) { handled.receiveCopied() })
                     assertTrue(handled.isEmpty, "the GET marked unsafe ran before confirmation: ${handled.tryReceive()}")
                     channel.release()
                     readStatus(streams[0])
                 }
             assertEquals(200, logout)
-            assertEquals(Handled("GET", "/logout", beforeConfirmation = false), withTimeout(STEP) { handled.receive() })
+            assertEquals(Handled("GET", "/logout", beforeConfirmation = false), withTimeout(STEP) { handled.receiveCopied() })
         }
 
     // ---- harness --------------------------------------------------------------------------------
@@ -181,7 +183,7 @@ class JvmHttp3EarlyDataTest {
                     try {
                         val port = listener.port
                         val ticket = firstConnection(port.number)
-                        withTimeout(STEP) { handled.receive() }
+                        withTimeout(STEP) { handled.receiveCopied() }
                         channel.dropHandshakes()
                         body(port.number, ticket, channel, handled)
                     } finally {
@@ -358,10 +360,10 @@ private class HandshakeDropChannel(
         drop = Drop.Passing
     }
 
-    override suspend fun receive(): DatagramReadResult {
+    override suspend fun receive(): CopiedReceive {
         while (true) {
-            val result = delegate.receive()
-            if (result is DatagramReadResult.Received && drop is Drop.Dropping && carriesHandshake(result.datagram.payload)) {
+            val result = delegate.receiveCopied()
+            if (result is CopiedReceive.Received && drop is Drop.Dropping && carriesHandshake(result.datagram.payload)) {
                 result.datagram.payload.freeNativeMemory()
                 firstDrop.complete(Unit)
                 continue

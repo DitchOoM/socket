@@ -178,8 +178,8 @@ class AppleRequiredInterfaceConnectTests {
                 try {
                     client.send(factory.allocate(4.bytes).also { it.writeInt(PAYLOAD) }.also { it.resetForRead() })
                     val received =
-                        withTimeout(5.seconds) { withContext(Dispatchers.Default) { server.receive() } }
-                    val datagram = assertIs<DatagramReadResult.Received>(received).datagram
+                        withTimeout(5.seconds) { withContext(Dispatchers.Default) { server.receiveCopied() } }
+                    val datagram = assertIs<CopiedReceive.Received>(received).datagram
                     try {
                         assertEquals(PAYLOAD, datagram.payload.readInt())
                     } finally {

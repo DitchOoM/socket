@@ -238,10 +238,10 @@ class AppleReplySourceTests {
             val result = withTimeoutOrNull(window) { pending.await() }
             if (result == null) {
                 close()
-                (pending.await() as? DatagramReadResult.Received)?.datagram?.payload?.freeNativeMemory()
+                (pending.await() as? CopiedReceive.Received)?.datagram?.payload?.freeNativeMemory()
                 null
             } else {
-                (result as? DatagramReadResult.Received)?.datagram
+                (result as? CopiedReceive.Received)?.datagram
             }
         }
 

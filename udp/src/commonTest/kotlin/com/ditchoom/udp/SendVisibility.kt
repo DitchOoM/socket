@@ -210,8 +210,8 @@ private suspend fun probeSend(
     val reader =
         scope.launch(Dispatchers.Default) {
             runCatching {
-                val r = receiver.receive()
-                if (r is DatagramReadResult.Received) landed.complete(r.datagram.payload.remaining())
+                val r = receiver.receiveCopied()
+                if (r is CopiedReceive.Received) landed.complete(r.datagram.payload.remaining())
             }
         }
 
@@ -256,7 +256,7 @@ private class AutoCloseableChannel(
 }
 
 /**
- * **Closing a channel with a parked receive yields [DatagramReadResult.Closed] — it does not throw.**
+ * **Closing a channel with a parked receive yields [CopiedReceive.Closed] — it does not throw.**
  *
  * The contract every backend's KDoc states ("once closed, `receive` yields Closed") and which the JVM
  * path broke: `close()` sets the flag, wakes the selector and then closes it, so a receive parked in
@@ -275,8 +275,8 @@ private class AutoCloseableChannel(
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun assertCloseWithParkedReceiveYieldsClosed(scope: CoroutineScope) {
     val channel = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-    val outcome = CompletableDeferred<Result<DatagramReadResult>>()
-    scope.launch(Dispatchers.Default) { outcome.complete(runCatching { channel.receive() }) }
+    val outcome = CompletableDeferred<Result<CopiedReceive>>()
+    scope.launch(Dispatchers.Default) { outcome.complete(runCatching { channel.receiveCopied() }) }
 
     kotlinx.coroutines.delay(250) // let the receive park; the assertion below is not timing-dependent
     channel.close()
@@ -287,7 +287,7 @@ internal suspend fun assertCloseWithParkedReceiveYieldsClosed(scope: CoroutineSc
     result.exceptionOrNull()?.let { fail("a parked receive must yield Closed on close, but threw $it") }
     val value = result.getOrThrow()
     assertTrue(
-        value is DatagramReadResult.Closed,
+        value is CopiedReceive.Closed,
         "a parked receive must yield Closed on close, got $value",
     )
 }

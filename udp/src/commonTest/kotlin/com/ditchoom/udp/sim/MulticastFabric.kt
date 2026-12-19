@@ -15,7 +15,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.Ecn
 import com.ditchoom.udp.HopLimit
@@ -79,7 +81,7 @@ class MulticastFabric(
         faults: FaultSchedule = FaultSchedule.CLEAN,
     ): MulticastDatagramChannel = Endpoint(localAddress, faults).also { endpoints.add(it) }
 
-    /** Close every endpoint; parked `receive` calls then observe [DatagramReadResult.Closed]. */
+    /** Close every endpoint; parked `receive` calls then observe [CopiedReceive.Closed]. */
     fun close() = endpoints.forEach { it.close() }
 
     /** A group joined on a specific interface — the membership identity (interface-scoped). */
@@ -105,9 +107,9 @@ class MulticastFabric(
         override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
         override val capabilities: DatagramCapabilities = MULTICAST_CAPS
 
-        override suspend fun receive(): DatagramReadResult {
-            val datagram = inbound.receiveCatching().getOrNull() ?: return DatagramReadResult.Closed()
-            return DatagramReadResult.Received(datagram)
+        override suspend fun receive(): CopiedReceive {
+            val datagram = inbound.receiveCatching().getOrNull() ?: return CopiedReceive.Closed()
+            return CopiedReceive.Received(datagram)
         }
 
         override suspend fun send(

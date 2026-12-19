@@ -20,7 +20,9 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -128,10 +130,10 @@ class CoreDatagramStatsTests {
                     val read = assertIs<QuicStatsRead.Read>(connection.stats()).stats
                     val kept = read.datagramsReceived - read.datagramDrops.receiveQueue
                     repeat(kept.toInt()) {
-                        withTimeout(WAIT) { assertIs<DatagramReadResult.Received>(channel.receive()).datagram.payload.freeIfNeeded() }
+                        withTimeout(WAIT) { assertIs<CopiedReceive.Received>(channel.receiveCopied()).datagram.payload.freeIfNeeded() }
                     }
                     // Nothing more is waiting: what the queue kept is what was received less what it dropped.
-                    assertFailsWith<TimeoutCancellationException> { withTimeout(QUIET) { channel.receive() } }
+                    assertFailsWith<TimeoutCancellationException> { withTimeout(QUIET) { channel.receiveCopied() } }
                     delivered.complete(kept)
                 } catch (failed: Throwable) {
                     delivered.completeExceptionally(failed)

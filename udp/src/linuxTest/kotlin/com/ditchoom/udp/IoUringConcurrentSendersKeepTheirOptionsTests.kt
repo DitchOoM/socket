@@ -66,7 +66,7 @@ class IoUringConcurrentSendersKeepTheirOptionsTests {
                     b.await()
                     val hopLimitOf = mutableMapOf<String, Int>()
                     repeat(2) {
-                        val received = assertIs<DatagramReadResult.Received>(withTimeout(5_000) { receiver.channel.receive() })
+                        val received = assertIs<CopiedReceive.Received>(withTimeout(5_000) { receiver.channel.receiveCopied() })
                         val datagram = received.datagram
                         hopLimitOf[datagram.payload.readText(1)] = datagram.hopLimit.value
                     }

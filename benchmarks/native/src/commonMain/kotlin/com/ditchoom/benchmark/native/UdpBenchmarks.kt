@@ -27,7 +27,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +58,7 @@ internal class UdpPair(
         serverScope.launch {
             try {
                 while (true) {
-                    val got = server.receive() as? DatagramReadResult.Received ?: break
+                    val got = server.receiveCopied() as? CopiedReceive.Received ?: break
                     val d = got.datagram
                     server.send(d.payload, to = d.peer)
                     d.payload.freeIfNeeded()
@@ -74,7 +76,7 @@ internal class UdpPair(
     suspend fun roundTrip() {
         request.position(0)
         client.send(request)
-        val got = client.receive() as DatagramReadResult.Received
+        val got = client.receiveCopied() as CopiedReceive.Received
         got.datagram.payload.freeIfNeeded()
     }
 

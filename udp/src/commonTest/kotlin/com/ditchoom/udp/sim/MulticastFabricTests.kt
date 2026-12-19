@@ -15,7 +15,9 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.MulticastDatagramChannel
 import com.ditchoom.udp.MulticastException
 import com.ditchoom.udp.MulticastInterface
@@ -70,7 +72,7 @@ class MulticastFabricTests {
 
     /** Receive one datagram, decode it, and free its payload — ownership of a received payload is ours. */
     private suspend fun MulticastDatagramChannel.recvText(): String {
-        val d = (receive() as DatagramReadResult.Received).datagram
+        val d = (receive() as CopiedReceive.Received).datagram
         val text = d.payload.readByteArray(d.payload.remaining()).decodeToString()
         d.payload.freeNativeMemory()
         return text
@@ -92,7 +94,7 @@ class MulticastFabricTests {
             assertEquals("hello-group", joined.recvText())
             // notJoined never joined → nothing queued; a receive would block, so assert emptiness via close.
             notJoined.close()
-            assertTrue(notJoined.receive() is DatagramReadResult.Closed)
+            assertTrue(notJoined.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -127,7 +129,7 @@ class MulticastFabricTests {
 
             assertEquals("for-group", onGroup.recvText())
             onOther.close()
-            assertTrue(onOther.receive() is DatagramReadResult.Closed)
+            assertTrue(onOther.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -147,7 +149,7 @@ class MulticastFabricTests {
 
             member.close()
             // "second" must not have been delivered — the next read is Closed, not "second".
-            assertTrue(member.receive() is DatagramReadResult.Closed)
+            assertTrue(member.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -192,7 +194,7 @@ class MulticastFabricTests {
             // The other member still receives it; only the sender's self-copy is suppressed.
             assertEquals("no-self", other.recvText())
             sender.close()
-            assertTrue(sender.receive() is DatagramReadResult.Closed)
+            assertTrue(sender.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -207,7 +209,7 @@ class MulticastFabricTests {
 
             sender.sendText("who-sent-this", group)
 
-            val d = (member.receive() as DatagramReadResult.Received).datagram
+            val d = (member.receiveCopied() as CopiedReceive.Received).datagram
             assertEquals(senderAddr, d.peer)
             assertEquals("who-sent-this", d.payload.readByteArray(d.payload.remaining()).decodeToString())
             d.payload.freeNativeMemory()
@@ -272,7 +274,7 @@ class MulticastFabricTests {
 
             assertEquals("v6-only", onV6.recvText())
             onV4.close()
-            assertTrue(onV4.receive() is DatagramReadResult.Closed)
+            assertTrue(onV4.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -296,7 +298,7 @@ class MulticastFabricTests {
             assertEquals("scoped", onEth0.recvText()) // matching interface
             assertEquals("scoped", onDefault.recvText()) // Default acts as a wildcard on the member side
             onEth1.close()
-            assertTrue(onEth1.receive() is DatagramReadResult.Closed) // eth1 mismatch → never delivered
+            assertTrue(onEth1.receiveCopied() is CopiedReceive.Closed) // eth1 mismatch → never delivered
             fabric.close()
         }
 
@@ -373,7 +375,7 @@ class MulticastFabricTests {
 
             sender.sendText("AAAA", group)
 
-            val d = (member.receive() as DatagramReadResult.Received).datagram
+            val d = (member.receiveCopied() as CopiedReceive.Received).datagram
             val bytes = d.payload.readByteArray(d.payload.remaining())
             d.payload.freeNativeMemory()
             assertEquals('A'.code.toByte(), bytes[0]) // untouched

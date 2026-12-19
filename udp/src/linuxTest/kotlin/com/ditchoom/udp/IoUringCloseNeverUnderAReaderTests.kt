@@ -46,7 +46,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * `close()` never closes a descriptor an io_uring submission can still name (#526).
  *
- * This is Apple's #507 with a wider window. `IoUringDatagramChannelCore.receive()` read a closed flag
+ * This is Apple's #507 with a wider window. `IoUringDatagramChannelCore.receiveCopied()` read a closed flag
  * and then called `IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_recvmsg(sqe, fd, …) }` —
  * and that lambda does **not** run at the call site. It rides a `Channel` to the process-global poller
  * thread, which invokes it in its drain loop. So the descriptor number was read after a channel
@@ -55,7 +55,7 @@ import kotlin.time.Duration.Companion.seconds
  * submission read another socket's datagram — or, on the send path, write into it.
  *
  * **The obvious assertion cannot see this.** A receiver that steals a datagram still reports
- * `DatagramReadResult.Closed`, because the post-completion closed check discards whatever it read.
+ * `CopiedReceive.Closed`, because the post-completion closed check discards whatever it read.
  * The theft is only observable from the **victim**, which is quietly missing a datagram it was sent.
  * So the primary claim below is not about the receiver at all: it is that every fresh socket still
  * holds its own datagram. (#507 recorded the same lesson; this test is its Linux twin.)
@@ -85,7 +85,7 @@ class IoUringCloseNeverUnderAReaderTests {
             val channel = bound.channel
             val fresh = ArrayList<FreshSocket>()
             try {
-                val receiver = async(Dispatchers.Default) { channel.receive() }
+                val receiver = async(Dispatchers.Default) { channel.receiveCopied() }
                 withTimeout(WAIT) { parked.await() }
                 // The receiver is admitted and its submission has not reached the poller. Everything
                 // close() does happens here.
@@ -108,7 +108,7 @@ class IoUringCloseNeverUnderAReaderTests {
                             "(channel's number reused: ${bound.fd in freshFds}), receiver reported ${describe(result)}",
                     )
                 }
-                assertIs<DatagramReadResult.Closed>(
+                assertIs<CopiedReceive.Closed>(
                     result,
                     "a receiver admitted before close() is owed Closed; channel fd=${bound.fd}, fresh fds=$freshFds " +
                         "(channel's number reused: ${bound.fd in freshFds}); got ${describe(result)}",
@@ -139,7 +139,7 @@ class IoUringCloseNeverUnderAReaderTests {
             val fresh = ArrayList<FreshSocket>()
             try {
                 repeat(FRESH_SOCKETS) { fresh += FreshSocket.openWithOwnDatagram("late-$it") }
-                assertIs<DatagramReadResult.Closed>(withTimeout(WAIT) { channel.receive() })
+                assertIs<CopiedReceive.Closed>(withTimeout(WAIT) { channel.receiveCopied() })
                 for (socket in fresh) {
                     assertEquals(
                         socket.payload,
@@ -152,13 +152,13 @@ class IoUringCloseNeverUnderAReaderTests {
             }
         }
 
-    private fun describe(result: DatagramReadResult): String =
+    private fun describe(result: CopiedReceive): String =
         when (result) {
-            is DatagramReadResult.Received -> {
+            is CopiedReceive.Received -> {
                 val payload = result.datagram.payload
                 "Received(${payload.readText(payload.remaining())} from ${result.datagram.peer})"
             }
-            is DatagramReadResult.Closed -> "Closed(${result.reason})"
+            is CopiedReceive.Closed -> "Closed(${result.reason})"
         }
 
     /** A bound loopback datagram socket that has sent itself exactly one datagram carrying [payload]. */
