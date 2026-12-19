@@ -210,6 +210,44 @@ sealed interface com.ditchoom.testkit.fault/UnitSelector { // com.ditchoom.testk
     }
 }
 
+sealed interface com.ditchoom.testkit.flight/BlockingCall { // com.ditchoom.testkit.flight/BlockingCall|null[0]
+    final object BlockingRead : com.ditchoom.testkit.flight/BlockingCall { // com.ditchoom.testkit.flight/BlockingCall.BlockingRead|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/BlockingCall.BlockingRead.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/BlockingCall.BlockingRead.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/BlockingCall.BlockingRead.toString|toString(){}[0]
+    }
+
+    final object Monitor : com.ditchoom.testkit.flight/BlockingCall { // com.ditchoom.testkit.flight/BlockingCall.Monitor|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/BlockingCall.Monitor.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/BlockingCall.Monitor.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/BlockingCall.Monitor.toString|toString(){}[0]
+    }
+
+    final object Park : com.ditchoom.testkit.flight/BlockingCall { // com.ditchoom.testkit.flight/BlockingCall.Park|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/BlockingCall.Park.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/BlockingCall.Park.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/BlockingCall.Park.toString|toString(){}[0]
+    }
+
+    final object RunBlocking : com.ditchoom.testkit.flight/BlockingCall { // com.ditchoom.testkit.flight/BlockingCall.RunBlocking|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/BlockingCall.RunBlocking.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/BlockingCall.RunBlocking.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/BlockingCall.RunBlocking.toString|toString(){}[0]
+    }
+
+    final object Sleep : com.ditchoom.testkit.flight/BlockingCall { // com.ditchoom.testkit.flight/BlockingCall.Sleep|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/BlockingCall.Sleep.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/BlockingCall.Sleep.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/BlockingCall.Sleep.toString|toString(){}[0]
+    }
+
+    final object Wait : com.ditchoom.testkit.flight/BlockingCall { // com.ditchoom.testkit.flight/BlockingCall.Wait|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/BlockingCall.Wait.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/BlockingCall.Wait.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/BlockingCall.Wait.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.testkit.flight/Captured { // com.ditchoom.testkit.flight/Captured|null[0]
     final class Taken : com.ditchoom.testkit.flight/Captured { // com.ditchoom.testkit.flight/Captured.Taken|null[0]
         final val evidence // com.ditchoom.testkit.flight/Captured.Taken.evidence|{}evidence[0]
@@ -1298,6 +1336,19 @@ final class com.ditchoom.testkit.fault/ScheduledFault { // com.ditchoom.testkit.
     final fun toString(): kotlin/String // com.ditchoom.testkit.fault/ScheduledFault.toString|toString(){}[0]
 }
 
+final class com.ditchoom.testkit.flight/BlockedOnLoop { // com.ditchoom.testkit.flight/BlockedOnLoop|null[0]
+    constructor <init>(kotlin/String, com.ditchoom.testkit.flight/BlockingCall, kotlin.collections/List<kotlin/String>) // com.ditchoom.testkit.flight/BlockedOnLoop.<init>|<init>(kotlin.String;com.ditchoom.testkit.flight.BlockingCall;kotlin.collections.List<kotlin.String>){}[0]
+
+    final val call // com.ditchoom.testkit.flight/BlockedOnLoop.call|{}call[0]
+        final fun <get-call>(): com.ditchoom.testkit.flight/BlockingCall // com.ditchoom.testkit.flight/BlockedOnLoop.call.<get-call>|<get-call>(){}[0]
+    final val loop // com.ditchoom.testkit.flight/BlockedOnLoop.loop|{}loop[0]
+        final fun <get-loop>(): kotlin/String // com.ditchoom.testkit.flight/BlockedOnLoop.loop.<get-loop>|<get-loop>(){}[0]
+    final val stack // com.ditchoom.testkit.flight/BlockedOnLoop.stack|{}stack[0]
+        final fun <get-stack>(): kotlin.collections/List<kotlin/String> // com.ditchoom.testkit.flight/BlockedOnLoop.stack.<get-stack>|<get-stack>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.testkit.flight/BlockedOnLoop.toString|toString(){}[0]
+}
+
 final class com.ditchoom.testkit.flight/LoopAllocationError : kotlin/AssertionError { // com.ditchoom.testkit.flight/LoopAllocationError|null[0]
     constructor <init>(kotlin.collections/List<com.ditchoom.trace/CallbackAllocated>) // com.ditchoom.testkit.flight/LoopAllocationError.<init>|<init>(kotlin.collections.List<com.ditchoom.trace.CallbackAllocated>){}[0]
 
@@ -1310,6 +1361,13 @@ final class com.ditchoom.testkit.flight/LoopBlockedError : kotlin/AssertionError
 
     final val blocked // com.ditchoom.testkit.flight/LoopBlockedError.blocked|{}blocked[0]
         final fun <get-blocked>(): kotlin.collections/List<com.ditchoom.trace/BlockedLoop> // com.ditchoom.testkit.flight/LoopBlockedError.blocked.<get-blocked>|<get-blocked>(){}[0]
+}
+
+final class com.ditchoom.testkit.flight/LoopBlockingError : kotlin/AssertionError { // com.ditchoom.testkit.flight/LoopBlockingError|null[0]
+    constructor <init>(kotlin.collections/List<com.ditchoom.testkit.flight/BlockedOnLoop>) // com.ditchoom.testkit.flight/LoopBlockingError.<init>|<init>(kotlin.collections.List<com.ditchoom.testkit.flight.BlockedOnLoop>){}[0]
+
+    final val found // com.ditchoom.testkit.flight/LoopBlockingError.found|{}found[0]
+        final fun <get-found>(): kotlin.collections/List<com.ditchoom.testkit.flight/BlockedOnLoop> // com.ditchoom.testkit.flight/LoopBlockingError.found.<get-found>|<get-found>(){}[0]
 }
 
 final class com.ditchoom.testkit.flight/RecordedFailure : kotlin/AssertionError { // com.ditchoom.testkit.flight/RecordedFailure|null[0]
@@ -1883,6 +1941,7 @@ final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.test
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/answers(kotlin/String, kotlin/Int, com.ditchoom.transport/TransportConfig, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>>) // com.ditchoom.testkit.net/answers|answers@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;kotlin.Int;com.ditchoom.transport.TransportConfig;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){}[0]
 final fun (kotlinx.coroutines.test/TestCoroutineScheduler).com.ditchoom.testkit/virtualClocks(): com.ditchoom.io/Clocks // com.ditchoom.testkit/virtualClocks|virtualClocks@kotlinx.coroutines.test.TestCoroutineScheduler(){}[0]
 final fun <#A: com.ditchoom.sansio/Violation> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/violatingServer(kotlin/String, kotlin/Int, com.ditchoom.transport/TransportConfig, com.ditchoom.sansio/Conformance<#A>, #A, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>> = ...) // com.ditchoom.testkit.net/violatingServer|violatingServer@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;kotlin.Int;com.ditchoom.transport.TransportConfig;com.ditchoom.sansio.Conformance<0:0>;0:0;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){0§<com.ditchoom.sansio.Violation>}[0]
+final fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/holdingALoopOnPurpose(kotlin/String, kotlin/Function0<#A>): #A // com.ditchoom.testkit.flight/holdingALoopOnPurpose|holdingALoopOnPurpose(kotlin.String;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
 final fun com.ditchoom.testkit.flight/captureNow(kotlin/String): com.ditchoom.testkit.flight/Captured // com.ditchoom.testkit.flight/captureNow|captureNow(kotlin.String){}[0]
 final fun com.ditchoom.testkit.flight/noteCase(com.ditchoom.sansio.testkit.conformance/CaseId, kotlin/Long) // com.ditchoom.testkit.flight/noteCase|noteCase(com.ditchoom.sansio.testkit.conformance.CaseId;kotlin.Long){}[0]
 final fun com.ditchoom.testkit.flight/recordingFile(kotlin/String, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.sansio.testkit/RecordingSource // com.ditchoom.testkit.flight/recordingFile|recordingFile(kotlin.String;com.ditchoom.buffer.BufferFactory){}[0]
@@ -1894,6 +1953,8 @@ final fun com.ditchoom.testkit/weakestCapabilityFor(kotlin.collections/List<com.
 final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.testkit.echo/writeEcho(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.testkit.echo/writeEcho|writeEcho@com.ditchoom.io.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/failOnBlocking(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/failOnBlocking|failOnBlocking(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/failOnLoopAllocation(kotlin/Long = ..., kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/failOnLoopAllocation|failOnLoopAllocation(kotlin.Long;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/guardLoops(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/guardLoops|guardLoops(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/unguardedLoops(kotlin/String, kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/unguardedLoops|unguardedLoops(kotlin.String;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit/strictSegments(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit/strictSegments|strictSegments(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [apple]

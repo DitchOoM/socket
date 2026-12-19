@@ -98,6 +98,7 @@ public class CoreDefaultsCheck {
         for (String arg : args) {
             if (arg.equals("--selftest")) selftest = true;
             else if (arg.equals("--write-speed-baseline")) speedBaseline = true;
+            else if (arg.equals("--write-allowlist")) writeAllowlist = true;
             else if (arg.equals("--rules=all")) all = true;
             else if (arg.equals("--rules=legacy")) all = false;
             else if (root == null && !arg.startsWith("--")) root = arg;
@@ -211,6 +212,7 @@ public class CoreDefaultsCheck {
             findings.addAll(ruleFacts(facts));
             findings.addAll(ruleFailures(facts));
             findings.addAll(speedFindings(Path.of(root)));
+            findings.addAll(allowListFindings(Path.of(root)));
             findings.addAll(portFindings(Path.of(root)));
             findings.addAll(surrogateFindings(Path.of(root)));
         } else {
@@ -266,6 +268,350 @@ public class CoreDefaultsCheck {
             + loopFiles.size() + " io-loop files, " + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
             + findings.size() + " violations");
         if (!findings.isEmpty()) System.exit(1);
+    }
+
+    // ─── Rules S, U and Z: the allow-list rules ───────────────────────────────────────────────────────────────────
+    //
+    // S: no test is skipped per platform (an early return guarded by a platform check; an `expect` value or function a test
+    //    switches on). U: one implementation per job: a platform UDP or TCP call appears only in that job's engine. Z: the strict
+    //    text rules (LINE_RULES) hold in every published module's production source. All three share scripts/rule-allowlist.txt,
+    //    one line per file and rule: `file|rule|count|reason`. A file may hold at most `count` hits of the rule, and holding fewer
+    //    fails too, so the list only shrinks. A line without a written reason fails.
+
+    static final String ALLOWLIST = "scripts/rule-allowlist.txt";
+    static boolean writeAllowlist = false;
+
+    record Allowed(String file, String rule, int count, String reason) {}
+
+    static Map<String, Allowed> readAllowlist(Path root, List<Finding> problems) throws IOException {
+        Map<String, Allowed> out = new LinkedHashMap<>();
+        Path file = root.resolve(ALLOWLIST);
+        if (!Files.isRegularFile(file)) return out;
+        int n = 0;
+        for (String line : Files.readAllLines(file)) {
+            n++;
+            if (line.isBlank() || line.startsWith("#")) continue;
+            String[] parts = line.split("\\|", 4);
+            if (parts.length < 4 || parts[3].isBlank() || !parts[2].strip().matches("\\d+")) {
+                problems.add(new Finding(ALLOWLIST, n, "allowlist", "an entry needs file|rule|count|reason, with a written reason: " + line));
+                continue;
+            }
+            out.put(parts[0].strip() + "|" + parts[1].strip(), new Allowed(parts[0].strip(), parts[1].strip(), Integer.parseInt(parts[2].strip()), parts[3].strip()));
+        }
+        return out;
+    }
+
+    /** Why a seeded hit stands: the first reason whose piece the finding's text or file holds. */
+    static String seedReason(String rule, String file, String text) {
+        if (rule.equals("U")) {
+            if (file.startsWith("quic-quiche/")) return "the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)";
+            if (file.startsWith("network-monitor/")) return "a route probe opens a datagram socket to ask the OS which interface it would use; it carries no data";
+            return "named by the coordinator's seed; moves into the engine or goes";
+        }
+        if (rule.equals("S")) {
+            if (text.contains("isWindowsJvm")) return "Windows JVM refused-connect mapping is not done (a TODO in TestUtils): a real divergence to fix, then delete";
+            if (text.contains("nonDrainingPeerIsReliable")) return "a browser cannot hold a peer that never drains; Node has its own tests (jsTest NodeWriteBackpressureTests)";
+            if (text.contains("hostHasIpv6Loopback")) return "a host without an IPv6 loopback cannot run the IPv6 datagram contract; should become a typed skip (recordSkip)";
+            if (text.contains("expect")) return "a test switch: a platform divergence the common test works around; make the divergence a contract or fix it";
+            return "a bare early return per platform: make it a typed skip (recordSkip) or remove the divergence";
+        }
+        return "burn-down: predates the rule, not a measured performance exception";
+    }
+
+    /** Applies the allow-list to [hits] of the rules in [rules]; answers the findings that remain, and prints the counts. */
+    static List<Finding> allowListed(Path root, Set<String> rules, List<Finding> hits, List<Finding> problems, Map<String, Allowed> allowed, int[] counted) throws IOException {
+        Map<String, List<Finding>> byKey = new TreeMap<>();
+        for (Finding f : hits) byKey.computeIfAbsent(f.file() + "|" + f.rule(), k -> new ArrayList<>()).add(f);
+        List<Finding> out = new ArrayList<>(problems);
+        for (var entry : byKey.entrySet()) {
+            Allowed a = allowed.get(entry.getKey());
+            int seen = entry.getValue().size();
+            if (a == null) {
+                for (Finding f : entry.getValue()) out.add(new Finding(f.file(), f.line(), f.rule(), f.text() + "  (new: fix it, or list the file in " + ALLOWLIST + " with a reason)"));
+            } else if (seen > a.count()) {
+                for (Finding f : entry.getValue().subList(a.count(), seen)) out.add(new Finding(f.file(), f.line(), f.rule(), f.text() + "  (over the allow-listed " + a.count() + " in this file)"));
+                counted[0] += a.count();
+            } else if (seen < a.count()) {
+                out.add(new Finding(ALLOWLIST, 0, f(entry.getKey()), "stale: " + entry.getKey() + " has " + seen + " hits, the list says " + a.count() + "; lower it"));
+                counted[0] += seen;
+            } else {
+                counted[0] += seen;
+            }
+        }
+        for (var entry : allowed.entrySet()) {
+            if (rules.contains(entry.getValue().rule()) && !byKey.containsKey(entry.getKey())) {
+                out.add(new Finding(ALLOWLIST, 0, entry.getValue().rule(), "stale: " + entry.getKey() + " has no hit any more; delete the line"));
+            }
+        }
+        return out;
+    }
+
+    private static String f(String key) {
+        return key.substring(key.indexOf('|') + 1);
+    }
+
+    static final Set<String> ALLOWLISTED_RULES;
+    static {
+        Set<String> names = new java.util.TreeSet<>();
+        names.add("S");
+        names.add("U");
+        for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
+        ALLOWLISTED_RULES = names;
+    }
+
+    /** The modules that publish: those whose build applies the maven publish plugin. */
+    static List<String> publishedModules(Path root) throws IOException {
+        List<String> modules = new ArrayList<>();
+        modules.add("");
+        try (Stream<Path> dirs = Files.list(root)) {
+            for (Path dir : dirs.filter(Files::isDirectory).sorted().toList()) {
+                Path build = dir.resolve("build.gradle.kts");
+                if (!Files.isRegularFile(build)) continue;
+                String text = Files.readString(build);
+                if (text.contains("maven.publish") || text.contains("mavenPublish")) modules.add(dir.getFileName().toString());
+            }
+        }
+        return modules;
+    }
+
+    // ── U ──
+    static final Pattern UDP_CALL = Pattern.compile(
+        "\\b(recvmmsg|sendmmsg|recvmsg|sendmsg|sendmsg_x|recvmsg_x|recvfrom|sendto)\\s*\\(|\\bjava\\.nio\\.channels\\.DatagramChannel\\b"
+            + "|\\bjava\\.net\\.(DatagramSocket|DatagramPacket|MulticastSocket)\\b|\\bnw_connection_(send|receive|receive_message)\\b|\\bnw_udp_(send|receive)\\b");
+    static final Pattern TCP_CALL = Pattern.compile(
+        "\\bjava\\.nio\\.channels\\.(SocketChannel|ServerSocketChannel|AsynchronousSocketChannel|AsynchronousServerSocketChannel)\\b"
+            + "|\\bjava\\.net\\.(Socket|ServerSocket)\\b|\\bnw_listener_create\\b");
+    static final Pattern NODE_NET = Pattern.compile("require\\(\\s*[\"'](dgram|net)[\"']\\s*\\)|@JsModule\\(\\s*[\"'](dgram|net)[\"']\\s*\\)");
+    static final Pattern UDP_ENGINE = Pattern.compile("^(io|udp|udp-natives)/src/.*");
+    static final Pattern TCP_ENGINE = Pattern.compile("^(tcp|tcp-natives|io-loop)/src/.*");
+
+    static List<Finding> ruleOneImplementation(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (path.matches("quic-quiche/src/[^/]+/kotlin/com/ditchoom/quic/quiche/core/udp/.*")) {
+            out.add(new Finding(path, 1, "U", "QUIC's own UDP I/O (the direct path) outside the DatagramLink engines"));
+        }
+        boolean udpHome = UDP_ENGINE.matcher(path).matches();
+        boolean tcpHome = TCP_ENGINE.matcher(path).matches();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            String line = code[i];
+            boolean comment = raw[i].strip().startsWith("//") || raw[i].strip().startsWith("*") || raw[i].strip().startsWith("/*");
+            if (!udpHome && UDP_CALL.matcher(line).find()) out.add(new Finding(path, i + 1, "U", "a platform UDP call outside the DatagramLink engines: " + raw[i].strip()));
+            else if (!tcpHome && TCP_CALL.matcher(line).find()) out.add(new Finding(path, i + 1, "U", "a platform TCP socket call outside the tcp engines: " + raw[i].strip()));
+            else if (!comment && !udpHome && !tcpHome && NODE_NET.matcher(raw[i]).find()) out.add(new Finding(path, i + 1, "U", "Node dgram/net outside the engines: " + raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ── S ──
+    static final Pattern PLATFORM_GUARD = Pattern.compile(
+        "networkCapabilities|isWindowsJvm|isAndroidRuntime|nonDrainingPeerIsReliable|supportsIPv6|hostHasIpv6Loopback|isRunningInSimulator"
+            + "|isKotlinNative|isAppleKNative|\\bisJs\\b|\\bisNode\\b|\\bisBrowser\\b|\\bisWasm\\b|\\bplatform\\w*\\s*(==|!=)|\\bPlatform\\."
+            + "|os\\.name|\\btcpAvailable\\b|\\btcp\\(\\)|hostLacks|\\bsupports[A-Z]\\w*\\(\\)");
+    static final Pattern GUARD_RETURN = Pattern.compile("\\bif\\s*\\((.*)\\)\\s*(\\{\\s*)?return(@\\w+)?\\b");
+    static final Pattern GUARD_OPEN = Pattern.compile("\\bif\\s*\\((.*)\\)\\s*\\{\\s*$");
+    static final Pattern TEST_EXPECT = Pattern.compile("^\\s*(internal\\s+|public\\s+)?expect\\s+(val|fun)\\s+\\w+");
+    // Named, narrow exemption: a browser has no raw TCP, so the TCP tests return there; Node and every native target run them.
+    static final Pattern BROWSER_HAS_NO_TCP = Pattern.compile("networkCapabilities|\\btcpAvailable\\b|\\btcp\\(\\)");
+
+    static boolean inSkipScope(String path) {
+        if (path.contains("/build/")) return false;
+        return path.matches(".*/src/(commonTest|commonJvmTest|linkContractTest|quicheTest|coreTest)/.*\\.kt")
+            || path.matches("(io-testkit|sans-io-testkit|testkit|testsuite|io-loop-testkit)/src/commonMain/.*\\.kt")
+            || path.matches("test-shared/.*\\.kt");
+    }
+
+    static List<Finding> ruleSilentSkip(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            String line = code[i];
+            if (TEST_EXPECT.matcher(line).find() && !path.matches("(io-testkit|sans-io-testkit|testkit|io-loop-testkit)/src/commonMain/.*")) {
+                out.add(new Finding(path, i + 1, "S", "a test switch per platform (`expect`): " + raw[i].strip()));
+                continue;
+            }
+            Matcher m = GUARD_RETURN.matcher(line);
+            String cond = null;
+            if (m.find()) cond = m.group(1);
+            else {
+                Matcher open = GUARD_OPEN.matcher(line);
+                if (open.find() && i + 1 < code.length && code[i + 1].strip().matches("return(@\\w+)?\\b.*")) cond = open.group(1);
+            }
+            if (cond == null || !PLATFORM_GUARD.matcher(cond).find()) continue;
+            if (BROWSER_HAS_NO_TCP.matcher(cond).find()) continue;
+            StringBuilder around = new StringBuilder();
+            for (int j = Math.max(0, i - 2); j <= Math.min(code.length - 1, i + 3); j++) around.append(code[j]).append('\n');
+            if (around.indexOf("recordSkip(") >= 0 || around.indexOf("cannotRunHere") >= 0 || around.indexOf("skippedOnArt") >= 0) continue;
+            out.add(new Finding(path, i + 1, "S", "an untyped skip per platform: " + raw[i].strip()));
+        }
+        return out;
+    }
+
+    // ── Z ──
+    static boolean zCovered(String path) {
+        return path.startsWith("sans-io/") || path.startsWith("sans-io-testkit/") || path.startsWith("io-loop/")
+            || (path.startsWith("quic-quiche/src/") && path.contains("/kotlin/com/ditchoom/quic/quiche/core/"));
+    }
+
+    /**
+     * Rule Z is the general strictness: no locks, nullables, stored Booleans, message-only exceptions or throwing timeouts. The
+     * throw-outside-edge and suspend-outside-edge rules are the QUIC core's architecture (the core has an edge); a public suspend
+     * or throwing API elsewhere is correct, so they stay on the core only. The other two are checked by their own rules.
+     */
+    static final Set<String> Z_SKIPPED = Set.of("own-buffer-factory", "thread-in-initializer", "throw-outside-edge", "suspend-outside-edge");
+
+    /** Named exemptions the platform forces: an `equals(other: Any?)` override, and a Kotlin/JS `external` declaration (what JS hands back is nullable). */
+    static List<Finding> ruleStrict(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        boolean jsFile = path.contains("/jsMain/") || path.contains("/wasmJsMain/");
+        for (int i = 0; i < code.length; i++) {
+            String line = code[i];
+            for (Rule rule : LINE_RULES) {
+                if (Z_SKIPPED.contains(rule.name())) continue;
+                String seen = line;
+                if (rule.name().equals("nullable")) {
+                    seen = line.replace("<Any?>", "<Any>").replace("fun equals(other: Any?)", "fun equals(other: Any)");
+                    if (jsFile && (line.contains("external ") || line.contains("dynamic"))) continue;
+                }
+                if (rule.exemptPieces().stream().anyMatch(p -> path.contains("/" + p + "/"))) continue;
+                if (rule.pattern().matcher(seen).find()) out.add(new Finding(path, i + 1, "Z:" + rule.name(), raw[i].strip()));
+            }
+        }
+        return out;
+    }
+
+    static List<Finding> allowListFindings(Path root) throws IOException {
+        List<Finding> problems = new ArrayList<>();
+        Map<String, Allowed> allowed = readAllowlist(root, problems);
+        List<Finding> hits = new ArrayList<>();
+        Map<String, Map<String, Integer>> table = new TreeMap<>();
+        int udpFiles = 0;
+        // U and Z: every published module's production source.
+        List<String> modules = publishedModules(root);
+        int scanned = 0;
+        for (String module : modules) {
+            for (Path file : mainSources(root, module)) {
+                String path = root.relativize(file).toString().replace('\\', '/');
+                if (path.contains("/build/")) continue;
+                scanned++;
+                String text = Files.readString(file);
+                hits.addAll(ruleOneImplementation(path, text));
+                if (!zCovered(path)) {
+                    for (Finding hit : ruleStrict(path, text)) {
+                        hits.add(hit);
+                        table.computeIfAbsent(module.isEmpty() ? "(root)" : module, k -> new TreeMap<>()).merge(hit.rule().substring(2), 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        if (scanned == 0) {
+            System.err.println("CoreDefaultsCheck: rules U and Z found no production source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        // S: the test sources.
+        int skipScanned = 0;
+        List<Path> kotlinFiles = new ArrayList<>();
+        Files.walkFileTree(root, new java.nio.file.SimpleFileVisitor<>() {
+            @Override
+            public java.nio.file.FileVisitResult preVisitDirectory(Path dir, java.nio.file.attribute.BasicFileAttributes attrs) {
+                String name = dir.getFileName() == null ? "" : dir.getFileName().toString();
+                return name.equals("build") || name.equals(".git") || name.equals(".gradle") || name.equals("node_modules") || name.equals(".claude")
+                    ? java.nio.file.FileVisitResult.SKIP_SUBTREE : java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
+                if (file.toString().endsWith(".kt")) kotlinFiles.add(file);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+        for (Path file : kotlinFiles.stream().sorted().toList()) {
+            String path = root.relativize(file).toString().replace('\\', '/');
+            if (!inSkipScope(path)) continue;
+            skipScanned++;
+            hits.addAll(ruleSilentSkip(path, Files.readString(file)));
+        }
+        if (skipScanned == 0) {
+            System.err.println("CoreDefaultsCheck: rule S found no test source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        if (writeAllowlist) {
+            Map<String, List<Finding>> byKey = new TreeMap<>();
+            for (Finding h : hits) byKey.computeIfAbsent(h.file() + "|" + h.rule(), k -> new ArrayList<>()).add(h);
+            List<String> lines = new ArrayList<>();
+            lines.add("# One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),");
+            lines.add("# so the list only shrinks. Rules: S (a test skipped per platform), U (a platform UDP/TCP call outside its engine),");
+            lines.add("# Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.");
+            for (var e : byKey.entrySet()) {
+                Finding first = e.getValue().get(0);
+                Allowed kept = allowed.get(e.getKey());
+                String reasons = kept != null ? kept.reason()
+                    : e.getValue().stream().map(h -> seedReason(h.rule(), h.file(), h.text())).distinct().collect(java.util.stream.Collectors.joining("; "));
+                lines.add(first.file() + "|" + first.rule() + "|" + e.getValue().size() + "|" + reasons);
+            }
+            Files.write(root.resolve(ALLOWLIST), lines);
+            System.out.println("CoreDefaultsCheck: wrote " + byKey.size() + " allow-list lines (" + hits.size() + " hits) to " + ALLOWLIST);
+            System.exit(0);
+        }
+        int[] counted = new int[1];
+        List<Finding> out = allowListed(root, ALLOWLISTED_RULES, hits, problems, allowed, counted);
+        long uFiles = allowed.values().stream().filter(a -> a.rule().equals("U")).count();
+        long sFiles = allowed.values().stream().filter(a -> a.rule().equals("S")).count();
+        long zFiles = allowed.values().stream().filter(a -> a.rule().startsWith("Z:")).count();
+        System.out.println("  rules S, U, Z: " + scanned + " production and " + skipScanned + " test sources; allow-listed files: U " + uFiles + ", S " + sFiles
+            + ", Z (file and rule) " + zFiles + "; " + counted[0] + " allow-listed hits (the list only shrinks); " + out.size() + " new or stale");
+        return out;
+    }
+
+    static int selfTestAllowList() {
+        int failures = 0;
+        String prod = "tcp/src/commonMain/kotlin/A.kt";
+        if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {
+            System.err.println("SELFTEST: U missed a DatagramChannel outside the engines");
+            failures++;
+        }
+        if (!ruleOneImplementation("udp/src/commonJvmMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {
+            System.err.println("SELFTEST: U flagged a DatagramChannel inside the udp engine");
+            failures++;
+        }
+        if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.SocketChannel\n").isEmpty()) {
+            System.err.println("SELFTEST: U missed a SocketChannel outside the tcp engines");
+            failures++;
+        }
+        String t = "tcp/src/commonTest/kotlin/B.kt";
+        if (ruleSilentSkip(t, "fun t() {\n    if (isWindowsJvm()) return\n}\n").isEmpty()) {
+            System.err.println("SELFTEST: S missed an early return per platform");
+            failures++;
+        }
+        if (ruleSilentSkip(t, "fun t() {\n    if (isWindowsJvm()) {\n        return\n    }\n}\n").isEmpty()) {
+            System.err.println("SELFTEST: S missed a braced early return per platform");
+            failures++;
+        }
+        if (ruleSilentSkip(t, "expect val serverCloseEndsAccepted: Boolean\n").isEmpty()) {
+            System.err.println("SELFTEST: S missed an expect test switch");
+            failures++;
+        }
+        if (!ruleSilentSkip(t, "fun t() {\n    if (isWindowsJvm()) {\n        recordSkip(x)\n        return\n    }\n}\n").isEmpty()) {
+            System.err.println("SELFTEST: S flagged a typed skip");
+            failures++;
+        }
+        if (!ruleSilentSkip(t, "fun t() {\n    if (!networkCapabilities().transports.contains(TransportKind.TCP)) return\n}\n").isEmpty()) {
+            System.err.println("SELFTEST: S flagged the browser-has-no-TCP exemption");
+            failures++;
+        }
+        if (ruleStrict(prod, "val x: String? = null\nfun f() { synchronized(a) { } }\n").size() < 2) {
+            System.err.println("SELFTEST: Z missed a nullable or a lock");
+            failures++;
+        }
+        if (!ruleStrict(prod, "override fun equals(other: Any?): Boolean = true\n").isEmpty()) {
+            System.err.println("SELFTEST: Z flagged equals(other: Any?)");
+            failures++;
+        }
+        return failures;
     }
 
     static String pieceOf(Path file) {
@@ -2703,6 +3049,7 @@ public class CoreDefaultsCheck {
         failures += selfTestFacts();
         failures += selfTestFailures();
         failures += selfTestSpeed();
+        failures += selfTestAllowList();
         failures += selfTestPort();
         failures += selfTestSurrogate();
         if (failures > 0) System.exit(1);

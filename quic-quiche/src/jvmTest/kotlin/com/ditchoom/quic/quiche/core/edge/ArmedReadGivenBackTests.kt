@@ -7,6 +7,7 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -45,7 +46,9 @@ class ArmedReadGivenBackTests {
 
         override fun run(port: LoopPort<LoopWork, ConnEnd>) {
             entered.countDown()
-            release.await(30, TimeUnit.SECONDS)
+            holdingALoopOnPurpose("the loop's pass is held so the caller leaves before the loop runs the armed read") {
+                release.await(30, TimeUnit.SECONDS)
+            }
             if (thenThrow) throw IllegalStateException("planted in a pass")
         }
 

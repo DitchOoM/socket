@@ -361,6 +361,59 @@ public final class com/ditchoom/testkit/fault/UnitSelector$Range : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/testkit/flight/BlockedOnLoop {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/testkit/flight/BlockingCall;Ljava/util/List;)V
+	public final fun getCall ()Lcom/ditchoom/testkit/flight/BlockingCall;
+	public final fun getLoop ()Ljava/lang/String;
+	public final fun getStack ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/testkit/flight/BlockingCall {
+}
+
+public final class com/ditchoom/testkit/flight/BlockingCall$BlockingRead : com/ditchoom/testkit/flight/BlockingCall {
+	public static final field INSTANCE Lcom/ditchoom/testkit/flight/BlockingCall$BlockingRead;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/BlockingCall$Monitor : com/ditchoom/testkit/flight/BlockingCall {
+	public static final field INSTANCE Lcom/ditchoom/testkit/flight/BlockingCall$Monitor;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/BlockingCall$Park : com/ditchoom/testkit/flight/BlockingCall {
+	public static final field INSTANCE Lcom/ditchoom/testkit/flight/BlockingCall$Park;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/BlockingCall$RunBlocking : com/ditchoom/testkit/flight/BlockingCall {
+	public static final field INSTANCE Lcom/ditchoom/testkit/flight/BlockingCall$RunBlocking;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/BlockingCall$Sleep : com/ditchoom/testkit/flight/BlockingCall {
+	public static final field INSTANCE Lcom/ditchoom/testkit/flight/BlockingCall$Sleep;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/BlockingCall$Wait : com/ditchoom/testkit/flight/BlockingCall {
+	public static final field INSTANCE Lcom/ditchoom/testkit/flight/BlockingCall$Wait;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/testkit/flight/BodyCaptureKt {
 	public static final fun captureNow (Ljava/lang/String;)Lcom/ditchoom/testkit/flight/Captured;
 }
@@ -440,6 +493,17 @@ public final class com/ditchoom/testkit/flight/LoopAllocationError : java/lang/A
 public final class com/ditchoom/testkit/flight/LoopBlockedError : java/lang/AssertionError {
 	public fun <init> (Ljava/util/List;)V
 	public final fun getBlocked ()Ljava/util/List;
+}
+
+public final class com/ditchoom/testkit/flight/LoopBlockingError : java/lang/AssertionError {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getFound ()Ljava/util/List;
+}
+
+public final class com/ditchoom/testkit/flight/LoopGuardKt {
+	public static final fun guardLoops (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun holdingALoopOnPurpose (Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public static final fun unguardedLoops (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/testkit/flight/RecordedBlockingKt {

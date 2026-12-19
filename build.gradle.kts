@@ -2213,6 +2213,9 @@ allprojects {
         if (name in probeFreeTasks || name == "lincheckTest" || name == "mainThreadSafetyTest") systemProperty("core.flight.spill", "off")
         // A failed recorded test dumps every coroutine (DebugProbes, which allocates per coroutine) and the JVM names
         // threads after their coroutine. The allocation and timing gates stay off both: they measure the production path.
+        // A loop's thread found blocked (a sleep, a latch, runBlocking, a contended monitor) fails the recorded test that ran it, with
+        // the loop's name and stack. Off where a timing or allocation gate measures the production path, and under Lincheck.
+        if (name !in probeFreeTasks && name != "lincheckTest") systemProperty("core.loop.guard", "on")
         if (name !in probeFreeTasks && coroutineDump != "off") {
             systemProperty("core.coroutines.dump", "on")
             systemProperty("kotlinx.coroutines.debug", "on")

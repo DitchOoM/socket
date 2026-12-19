@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Nobody
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CancellationException
@@ -174,7 +175,7 @@ class WriteCancellationTests {
 
         override fun run(inside: Inside) {
             entered.countDown()
-            release.await(30, TimeUnit.SECONDS)
+            holdingALoopOnPurpose("the loop is held on purpose to force the order the test proves") { release.await(30, TimeUnit.SECONDS) }
         }
 
         override fun gone(end: ConnEnd) = entered.countDown()

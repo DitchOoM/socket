@@ -33,6 +33,9 @@ import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.receiveEach
+import com.ditchoom.sansio.testkit.CountLaw
+import com.ditchoom.sansio.testkit.CountLaws
+import com.ditchoom.sansio.testkit.violations
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
@@ -323,44 +326,44 @@ class CoreNativeCrossingTests {
             val sendSteps = n("connStreamSendStep")
             val laws =
                 listOf(
-                    Law.atMost("connStreamRecvStep", recvSteps, RECV_STEPS_PER_ECHO * echoes, slack),
-                    Law.atMost("connStreamSendStep", sendSteps, SEND_STEPS_PER_ECHO * echoes, slack),
-                    Law.atMost("connStreamCapacity", n("connStreamCapacity"), CAPACITY_CALLS_PER_ECHO * echoes, slack),
+                    CountLaws.atMost("connStreamRecvStep", recvSteps, RECV_STEPS_PER_ECHO * echoes, slack),
+                    CountLaws.atMost("connStreamSendStep", sendSteps, SEND_STEPS_PER_ECHO * echoes, slack),
+                    CountLaws.atMost("connStreamCapacity", n("connStreamCapacity"), CAPACITY_CALLS_PER_ECHO * echoes, slack),
                     // One turn makes these together: each is bounded by the others.
-                    Law.atMost("connReadable", turns, n("connIsClosed"), slack),
-                    Law.atMost("connIsClosed", n("connIsClosed"), turns, slack),
-                    Law.atMost("streamIterFree", n("streamIterFree"), turns, slack),
+                    CountLaws.atMost("connReadable", turns, n("connIsClosed"), slack),
+                    CountLaws.atMost("connIsClosed", n("connIsClosed"), turns, slack),
+                    CountLaws.atMost("streamIterFree", n("streamIterFree"), turns, slack),
                     // One per turn, plus at most one per stream read (a readable stream is read at least once).
-                    Law.atMost("streamIterNextId", n("streamIterNextId"), turns + recvSteps, slack),
+                    CountLaws.atMost("streamIterNextId", n("streamIterNextId"), turns + recvSteps, slack),
                     // One per turn, plus at most one per stream write.
-                    Law.atMost("connStreamWritableNext", n("connStreamWritableNext"), turns + sendSteps, slack),
+                    CountLaws.atMost("connStreamWritableNext", n("connStreamWritableNext"), turns + sendSteps, slack),
                     // One per datagram received: both calls serve the same datagram.
-                    Law.atMost("sendInfoAtNanos", n("sendInfoAtNanos"), datagrams, slack),
-                    Law.atMost("connRecv", datagrams, n("sendInfoAtNanos"), slack),
+                    CountLaws.atMost("sendInfoAtNanos", n("sendInfoAtNanos"), datagrams, slack),
+                    CountLaws.atMost("connRecv", datagrams, n("sendInfoAtNanos"), slack),
                     // At most one per turn.
-                    Law.atMost("connTimeoutNanos", n("connTimeoutNanos"), turns, slack),
-                    Law.atMost("connOnTimeout", n("connOnTimeout"), turns, slack),
+                    CountLaws.atMost("connTimeoutNanos", n("connTimeoutNanos"), turns, slack),
+                    CountLaws.atMost("connOnTimeout", n("connOnTimeout"), turns, slack),
                     // One per quiche timer firing on a client that judges its path's silence; a server reads none.
-                    Law.atMost("connActivePathProbes", n("connActivePathProbes"), n("connOnTimeout"), slack),
+                    CountLaws.atMost("connActivePathProbes", n("connActivePathProbes"), n("connOnTimeout"), slack),
                     // Whether a client still sends 0-RTT: asked by its pacer until quiche says not, then never again; once
                     // per connection, at its first held datagram.
-                    Law.atMost("connIsInEarlyData", n("connIsInEarlyData"), CONNECTIONS, slack),
+                    CountLaws.atMost("connIsInEarlyData", n("connIsInEarlyData"), CONNECTIONS, slack),
                     // How a connection ended: asked once, after quiche answered closed.
-                    Law.atMost("connIsTimedOut", n("connIsTimedOut"), n("connIsClosed"), slack),
+                    CountLaws.atMost("connIsTimedOut", n("connIsTimedOut"), n("connIsClosed"), slack),
                     // A connection is freed once, after its end was read, with its send info and one receive info per path it made.
-                    Law.atMost("connFree", n("connFree"), n("connIsTimedOut"), slack),
-                    Law.atMost("sendInfoFree", n("sendInfoFree"), n("connFree"), slack),
-                    Law.atMost("recvInfoFree", n("recvInfoFree"), n("connFree"), slack),
+                    CountLaws.atMost("connFree", n("connFree"), n("connIsTimedOut"), slack),
+                    CountLaws.atMost("sendInfoFree", n("sendInfoFree"), n("connFree"), slack),
+                    CountLaws.atMost("recvInfoFree", n("recvInfoFree"), n("connFree"), slack),
                     // What each stream still owed when the connection ended: its written, sent and acknowledged counts, read once
                     // in the turn that ends the connection (a stream with nothing written is not asked), never while it runs.
-                    Law.atMost("connStreamSendCount", n("connStreamSendCount"), 3L * CONNECTIONS * maxOf(echoes, 1), slack),
+                    CountLaws.atMost("connStreamSendCount", n("connStreamSendCount"), 3L * CONNECTIONS * maxOf(echoes, 1), slack),
                     // Whether the peer's close arrived: asked once in a turn that handed quiche a datagram.
-                    Law.atMost("connIsDraining", n("connIsDraining"), minOf(turns, datagrams), slack),
+                    CountLaws.atMost("connIsDraining", n("connIsDraining"), minOf(turns, datagrams), slack),
                     // Whether the peer retired an id of ours: asked once in a turn after datagrams arrived (nothing retired here).
-                    Law.atMost("connRetiredScids", n("connRetiredScids"), minOf(turns, datagrams), slack),
+                    CountLaws.atMost("connRetiredScids", n("connRetiredScids"), minOf(turns, datagrams), slack),
                     // One per packet written, and one that finds quiche dry per turn and per full hand-off refilled into
                     // its emptied queue; a quiche held back by the path with datagrams queued is not called again.
-                    Law.atMost(
+                    CountLaws.atMost(
                         "connSend",
                         n("connSend"),
                         turns +
@@ -371,8 +374,7 @@ class CoreNativeCrossingTests {
                         slack,
                     ),
                 ) + datagramLaws(::n, turns, datagrams, datagramsDelivered, slack)
-            val known = laws.map { it.name }.toSet()
-            return laws.mapNotNull { it.violation() } + c.keys.filter { it !in known }.map { "$it: no law, a new crossing" }
+            return laws.violations(c.keys)
         }
 
         /**
@@ -389,34 +391,15 @@ class CoreNativeCrossingTests {
             reads: Long,
             delivered: Long,
             slack: Long,
-        ): List<Law> =
+        ): List<CountLaw> =
             listOf(
-                Law.atMost("connDgramRecvStep", n("connDgramRecvStep"), delivered, slack),
-                Law.atMost("connDgramRecvQueueLen", n("connDgramRecvQueueLen"), turns + n("hasReadableDgram"), slack),
-                Law.atMost("hasReadableDgram", n("hasReadableDgram"), reads + turns, slack),
-                Law.atMost("connDgramSend", n("connDgramSend"), delivered + turns, slack),
-                Law.atMost("connDgramMaxWritableBytes", n("connDgramMaxWritableBytes"), turns, slack),
-                Law.atMost("connDgramSendQueueLen", n("connDgramSendQueueLen"), n("connSend"), slack),
-                Law.atMost("connStats", n("connStats"), n("connDgramRecvQueueLen"), slack),
+                CountLaws.atMost("connDgramRecvStep", n("connDgramRecvStep"), delivered, slack),
+                CountLaws.atMost("connDgramRecvQueueLen", n("connDgramRecvQueueLen"), turns + n("hasReadableDgram"), slack),
+                CountLaws.atMost("hasReadableDgram", n("hasReadableDgram"), reads + turns, slack),
+                CountLaws.atMost("connDgramSend", n("connDgramSend"), delivered + turns, slack),
+                CountLaws.atMost("connDgramMaxWritableBytes", n("connDgramMaxWritableBytes"), turns, slack),
+                CountLaws.atMost("connDgramSendQueueLen", n("connDgramSendQueueLen"), n("connSend"), slack),
+                CountLaws.atMost("connStats", n("connStats"), n("connDgramRecvQueueLen"), slack),
             )
-    }
-
-    /** What one function's count must satisfy. */
-    private class Law private constructor(
-        val name: String,
-        private val counted: Long,
-        private val bound: Long,
-    ) {
-        fun violation(): String? = if (counted > bound) "$name: counted $counted, bound $bound" else null
-
-        companion object {
-            /** [counted] is at most [bound] plus [slack]: counting starts and stops while work is in flight. */
-            fun atMost(
-                name: String,
-                counted: Long,
-                bound: Long,
-                slack: Long,
-            ) = Law(name, counted, bound + slack)
-        }
     }
 }

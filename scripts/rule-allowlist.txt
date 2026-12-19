@@ -1,0 +1,604 @@
+# One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),
+# so the list only shrinks. Rules: S (a test skipped per platform), U (a platform UDP/TCP call outside its engine),
+# Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.
+file/src/commonMain/kotlin/com/ditchoom/file/FileLink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+file/src/commonMain/kotlin/com/ditchoom/file/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+file/src/commonMain/kotlin/com/ditchoom/file/FileReader.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+file/src/commonMain/kotlin/com/ditchoom/file/Files.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/CriticalStreamGuard.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3Layer.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3MessageRules.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3MessageRules.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamReader.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamReader.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamWriter.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3Violation.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3Violation.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackAcknowledgments.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackDecoder.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackDecoder.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackDecoderDriver.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackDecoderDriver.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackDecoderStream.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackDynamicTable.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackEncoder.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackEncoder.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackEncoderDriver.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackFieldSectionCodec.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackHuffman.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackInsertCount.kt|Z:message-exception|3|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackInsertCount.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackInstructionReader.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackInstructions.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackInstructions.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackPrefixedInteger.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackPrefixedInteger.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackStaticTable.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackStaticTable.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QpackStringLiteral.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QuicSeam.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/QuicSeam.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/RequestsInFlight.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:lock|4|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Interception.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Request.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Response.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Settings.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:lock|4|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerRequest.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerResponse.kt|Z:message-exception|7|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerResponse.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportBlockRun.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportBlockRun.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagramDemux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagrams.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportOffer.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportOffer.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportPeerSupport.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportSessionEnd.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportSessions.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreamResults.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreams.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportSubprotocol.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/ByteLinkContract.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/ByteLinkContract.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FileContract.kt|Z:message-exception|53|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FileContract.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryByteLink.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryByteLink.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryByteStreams.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/ReadOutcomes.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/datagram/VirtualDatagramNet.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/datagram/VirtualDatagramNet.kt|Z:message-exception|5|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/echo/LaneGauge.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/echo/MotionDebounce.kt|Z:boolean-property|3|burn-down: predates the rule, not a measured performance exception
+io/src/androidMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.android.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonJvmMain/kotlin/com/ditchoom/io/DescriptorLimit.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/ByteOutVerbs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/ByteStreams.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/ChunkedReads.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/ChunkedReads.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/ChunkedSends.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/DescriptorLimitRaise.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/Driver.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/DriverLane.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/InPlaceReads.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/LateLoops.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/OutcomeWrites.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/ScopedReads.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/SystemClocks.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/ChunkReads.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/ChunkReads.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/ChunkReads.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/GapZeroingWriter.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/HeldChunk.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/HeldFrames.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/Leases.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/NowWrite.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:nullable|19|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:nullable|11|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/Staging.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramFacts.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramInbox.kt|Z:message-exception|5|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramLink.kt|Z:message-exception|6|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramMachine.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramOutbox.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/HostedWatch.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/PeerKey.kt|Z:message-exception|6|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/decode/DecodePlacement.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/decode/FrameLook.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/decode/LoopFrameAsk.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/decode/LoopFrameAsk.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io/src/jsMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.js.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io/src/jvmMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.jvm.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+io/src/jvmMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.jvm.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io/src/wasmJsMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.wasmJs.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/androidMain/kotlin/com/ditchoom/network/AndroidApplicationContext.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/androidMain/kotlin/com/ditchoom/network/AndroidNetworkMonitor.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/androidMain/kotlin/com/ditchoom/network/AndroidNetworkMonitor.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/androidMain/kotlin/com/ditchoom/network/CellularStandby.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/androidMain/kotlin/com/ditchoom/network/CellularStandby.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/androidMain/kotlin/com/ditchoom/network/NetworkMonitorPermissionException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/androidMain/kotlin/com/ditchoom/network/RadioNetworkRequest.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/androidMain/kotlin/com/ditchoom/network/RadioNetworkRequest.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/JvmNetworkState.kt|U|1|a route probe opens a datagram socket to ask the OS which interface it would use; it carries no data
+network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetworkId.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetworkId.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonMain/kotlin/com/ditchoom/network/LinkAddresses.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkInterfaceInfo.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitor.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitorScript.kt|Z:message-exception|8|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonMain/kotlin/com/ditchoom/network/ObservationRelay.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonMain/kotlin/com/ditchoom/network/ScriptedNetworkMonitor.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonMain/kotlin/com/ditchoom/network/internal/BlockingWork.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/jsMain/kotlin/com/ditchoom/network/EnumerateInterfaces.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/jsMain/kotlin/com/ditchoom/network/JsNetworkMonitor.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/jsMain/kotlin/com/ditchoom/network/internal/JsRuntime.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/jvm21Main/kotlin/com/ditchoom/network/FfmRoutingSocketNetworkMonitor.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/jvmMain/kotlin/com/ditchoom/network/JvmNetworkMonitorSelector.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/linuxMain/kotlin/com/ditchoom/network/LinuxNetworkMonitor.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+outcome/src/commonMain/kotlin/com/ditchoom/outcome/Outcome.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/androidMain/kotlin/com/ditchoom/quic/quiche/core/udp/NetworkPin.android.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/Ipv4Half.jvm.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/NativeLibLoader.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/PeerTrust.jvm.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/PinnedLeafFields.jvm.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.commonJvm.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/QuicheMemory.commonJvm.kt|Z:lock|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/RecvInfoLifecycleGuard.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/Sha256.commonJvm.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/SockAddrUtil.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/TrustAnchors.commonJvm.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/edge/JdkSockets.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChannelCell.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChannelConnect.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/DontFragmentJdk.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/InterfaceMtus.jvm.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/JdkBytes.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/JdkErrors.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/JdkInterfaces.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/NioOneByOne.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/PinHandle.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/SiblingRef.jvm.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketBuffers.jvm.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketReport.jvm.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/link/JdkLinks.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/jvm21Main/kotlin/com/ditchoom/quic/quiche/FfmQuicheApi.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/jvm21Main/kotlin/com/ditchoom/quic/quiche/FfmQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/BoringSslPeerCertificateBackend.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/PeerTrust.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/PinnedLeafFields.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/qnetMain/kotlin/com/ditchoom/quic/quiche/core/udp/InterfaceMtus.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/AppleSystemChainTrust.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/NwConnection.kt|U|4|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/NwConnection.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/PeerTrust.apple.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.apple.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/SecurityFrameworkPeerCertificateBackend.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/Sha256.apple.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/core/udp/NwArrivals.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/core/udp/NwIo.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/core/udp/NwLife.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/core/udp/NwWire.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/ConnectionStatsReading.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/LegacyStreamDeadline.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/PeerTransportParams.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/PinnedLeafFieldsDer.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicCoreEntry.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicheApi.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicheHandles.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicheMemory.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicheSendStop.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/RouteSource.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/ServerCertificateHashVerifier.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/ServerVerificationAfterHandshake.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/StreamRecvResult.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/StreamRecvStep.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/StreamSendResult.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/StreamSendStep.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/UdpSocketChannelFactory.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/AddressReach.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/BatchLimits.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/CapabilityCell.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChainLinks.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChainWriter.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ConnectErrors.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/DatagramBatchIo.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/DescriptorCell.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/FactoryMemory.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/InterfaceMtus.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/LentDrops.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeBytes.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeErrors.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeIo.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativePair.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeReceive.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeResult.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeSend.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeSocket.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PastEndWriter.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PathSockets.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PeerKeys.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PerLocalAddress.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/QuietClose.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ReceiveBatch.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ReceiveBuffer.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ReceiveSlots.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SendBatch.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SendCalls.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SiblingMaker.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/Siblings.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SockAddr.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketBuffers.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketErrors.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketMaker.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketOpening.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketOptions.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketPin.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketPlanner.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketReport.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketScope.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketTable.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketTicket.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SpecLayout.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/Thrown.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/UdpError.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ValueWriter.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/link/LinkBatchIo.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/QuicTraceRecorder.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/QuicTraceRecorder.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/CinteropQuicheApi.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/CinteropQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/TrustAnchors.native.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/AddressReach.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/PinHandle.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/SiblingRef.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketReport.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
+quic-quiche/src/quicheTest/kotlin/com/ditchoom/quic/quiche/OpenFaultTests.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+quic/src/commonMain/kotlin/com/ditchoom/quic/BlockingWork.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/NextFrame.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicAppErrorCode.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicCandidate.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicCloseException.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicConnectionEnd.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicDialFailures.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicOptions.kt|Z:message-exception|3|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicOwned.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicPacketFacts.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamFacts.kt|Z:boolean-property|4|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamFacts.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamId.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/ScopedRead.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/StreamOpen.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/StreamOpenPolicy.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/trace/QuicTraceCapture.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/trust/CertificateHash.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/trust/PeerCertificateException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/tuning/CongestionControl.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/tuning/FlowControl.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+quic/src/commonMain/kotlin/com/ditchoom/quic/tuning/Pacing.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+src/androidMain/kotlin/com/ditchoom/transport/PlatformHostResolver.android.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/appleMain/kotlin/com/ditchoom/transport/PlatformIOException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonJvmMain/kotlin/com/ditchoom/transport/HandlerStart.jvm.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonJvmMain/kotlin/com/ditchoom/transport/PlatformIOException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/AdaptiveReadSize.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/ApplicationProtocol.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/BufferSeat.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/DescriptorLimitRaise.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/FrameFeed.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/HostResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/Interception.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/LocalAddress.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/MemoryLink.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/MemoryLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/ObserverRuntime.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/ObserverRuntime.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/PlatformIOException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/PlatformTcpListener.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/SocketAddress.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/SocketAddress.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/SocketException.kt|Z:nullable|28|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/SocketObserved.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/SocketReads.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/StagedMemory.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/TcpClientConnection.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/TcpConnection.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/TcpFrameHandler.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/TcpFrameHandler.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/TcpFrameReceive.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/TcpReplyQueue.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/TlsConfig.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/TlsServerName.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/TransportConfig.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/io/OrderedWrites.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/io/OrderedWrites.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/scope/ConnectionScope.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/scope/ScopeFacts.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/scope/SlotTable.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/trace/TraceEvent.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/trace/TraceEvent.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/trace/TraceEvent.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/trace/TraceFormat.kt|Z:message-exception|16|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/trace/TraceFormat.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/trace/osnet/OsNetworkCodec.kt|Z:message-exception|6|burn-down: predates the rule, not a measured performance exception
+src/jsMain/kotlin/com/ditchoom/transport/HandlerStart.js.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/jsMain/kotlin/com/ditchoom/transport/NodeHostResolver.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+src/jsMain/kotlin/com/ditchoom/transport/ObserverUncaught.js.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+src/jsMain/kotlin/com/ditchoom/transport/PlatformIOException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/linuxMain/kotlin/com/ditchoom/transport/PlatformIOException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/wasmJsMain/kotlin/com/ditchoom/transport/HandlerStart.wasmJs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/wasmJsMain/kotlin/com/ditchoom/transport/PlatformIOException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+tcp-natives/src/jvmMain/kotlin/com/ditchoom/tcp/natives/TcpNatLoadRefusal.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/androidMain/kotlin/com/ditchoom/tcp/internal/seat/UnsentOpen.android.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/AndroidMainThread.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmChainRejection.kt|Z:nullable|23|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmExceptionMapping.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmTlsHandler.kt|Z:nullable|15|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsClientContexts.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsIdentityKeys.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsRecords.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsServerContexts.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/nio/util/NetworkChannelExtensions.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/nio/util/SocketChannelExtensions.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/NioSeatChannel.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatSockets.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatSockets.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatTcpConnection.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatTcpConnection.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatTcpConnection.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/UnsentOpen.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/nio/ByteBufferTcpConnection.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/nio/ByteBufferTcpConnection.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/nio/SelectorTcpListener.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/AcceptedHandOff.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/AcceptedHandOff.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/Bind.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/ClientIdentitySupport.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/DeadlineWait.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/EarlySendSink.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/SocketTransport.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/SuspendingSocketInputStream.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpListener.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOpen.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/WithinDeadline.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbPlatform.kt|S|2|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/AcceptedConnectionOptionsTests.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/AlpnTlsServer.kt|S|3|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ArrivalThread.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ExceptionIntegrationTests.kt|S|3|Windows JVM refused-connect mapping is not done (a TODO in TestUtils): a real divergence to fix, then delete
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/RefusedPortTests.kt|S|1|Windows JVM refused-connect mapping is not done (a TODO in TestUtils): a real divergence to fix, then delete
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ResourceCleanupTests.kt|S|3|Windows JVM refused-connect mapping is not done (a TODO in TestUtils): a real divergence to fix, then delete
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SessionTlsServer.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/SimpleSocketTests.kt|S|2|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TestUtils.kt|S|7|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; Windows JVM refused-connect mapping is not done (a TODO in TestUtils): a real divergence to fix, then delete; a browser cannot hold a peer that never drains; Node has its own tests (jsTest NodeWriteBackpressureTests)
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NetSocket.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NetSocket.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeGatherSink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeIdentity.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerTls.kt|Z:nullable|13|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketExtensions.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTrust.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/CloseDrain.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/HandshakeWitness.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/IoUringGatherSink.kt|U|1|named by the coordinator's seed; moves into the engine or goes
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/IoUringGatherSink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/IoUringUtils.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxServerTls.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxSocketWrapper.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpConnection.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpConnection.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpConnection.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpListener.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTlsContexts.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTlsIdentity.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/RecvSalvage.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/RecvSalvage.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/SocketDescriptor.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/SocketDescriptor.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/androidMain/kotlin/com/ditchoom/testkit/flight/LateLoopStacks.android.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/androidMain/kotlin/com/ditchoom/testkit/flight/TestFlights.android.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/androidMain/kotlin/com/ditchoom/testkit/skip/TestSkip.android.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/appleMain/kotlin/com/ditchoom/testkit/DescriptorLimit.apple.kt|Z:message-exception|3|burn-down: predates the rule, not a measured performance exception
+testkit/src/appleMain/kotlin/com/ditchoom/testkit/skip/TestSkip.apple.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmKernelCounters.kt|Z:lock|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmLoopWatch.kt|Z:lock|1|new in b3: the JVM sampler thread holds its state in a synchronized list and a volatile thread; to burn down with atomics (no perf reason)
+testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmLoopWatch.kt|Z:nullable|3|new in b3: the JVM sampler thread holds its state in a synchronized list and a volatile thread; to burn down with atomics (no perf reason)
+testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/LateLoopStacks.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/TestTimeScale.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/echo/EchoWriteFully.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultSchedule.kt|Z:message-exception|13|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultScheduleCodec.kt|Z:message-exception|8|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultScheduleCodec.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/ImpairmentEngine.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/ImpairmentEngine.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/HeavyCapture.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/JobTree.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/KernelCounters.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LateLoopCapture.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LoopGuard.kt|Z:nullable|1|new in b3: the JVM sampler thread holds its state in a synchronized list and a volatile thread; to burn down with atomics (no perf reason)
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/TestFlights.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/net/FakeNetwork.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/net/FakeNetworkDatagrams.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/net/FakeNetworkLinks.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/osnet/NetworkLabel.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/osnet/OsNetWatch.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/skip/TestSkip.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/walk/WalkTargets.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/jsMain/kotlin/com/ditchoom/testkit/flight/TestFlights.js.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/jsMain/kotlin/com/ditchoom/testkit/skip/TestSkip.js.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/jvmMain/kotlin/com/ditchoom/testkit/evidence/PerfEvidence.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/jvmMain/kotlin/com/ditchoom/testkit/flight/LateLoopStacks.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+testkit/src/jvmMain/kotlin/com/ditchoom/testkit/flight/LeakFlights.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
+testkit/src/jvmMain/kotlin/com/ditchoom/testkit/flight/LeakFlights.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/jvmMain/kotlin/com/ditchoom/testkit/flight/TestFlights.jvm.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/jvmMain/kotlin/com/ditchoom/testkit/skip/TestSkip.jvm.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/linuxMain/kotlin/com/ditchoom/testkit/DescriptorLimit.linux.kt|Z:message-exception|3|burn-down: predates the rule, not a measured performance exception
+testkit/src/linuxMain/kotlin/com/ditchoom/testkit/skip/TestSkip.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/nativeMain/kotlin/com/ditchoom/testkit/DescriptorLimit.native.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/nativeMain/kotlin/com/ditchoom/testkit/flight/TestFlights.native.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/wasmJsMain/kotlin/com/ditchoom/testkit/flight/TestFlights.wasmJs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/wasmJsMain/kotlin/com/ditchoom/testkit/skip/TestSkip.wasmJs.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testsuite/src/appleMain/kotlin/com/ditchoom/testsuite/quic/PlatformActuals.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonJvmMain/kotlin/com/ditchoom/testsuite/quic/PlatformActuals.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/HarnessHttp.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/HarnessHttp.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/HarnessJson.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/HarnessManifest.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarness.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarnessTestSuite.kt|Z:message-exception|3|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/NetworkHarnessTestSuite.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/ToxiproxyClient.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/ToxiproxyClient.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/UdpToxiClient.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/harness/UdpToxiClient.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicCertificateHashPinningTestSuite.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicIdleTimeoutTestSuite.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicImpairmentTestSuite.kt|Z:throwing-timeout|3|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerLifecycleTestSuite.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerLifecycleTestSuite.kt|Z:throwing-timeout|5|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerTestSuite.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerTestSuite.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerTestSuite.kt|Z:throwing-timeout|13|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/StallDump.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/SuiteEntry.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TestHelpers.kt|S|4|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TestHelpers.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TestHelpers.kt|Z:throwing-timeout|4|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TraceRing.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TraceRing.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TrackingBufferFactory.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TrackingBufferFactory.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/controller/HarnessController.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/controller/HarnessController.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testsuite/src/jvmMain/kotlin/com/ditchoom/testsuite/udptoxi/UdpToxiServer.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+testsuite/src/linuxMain/kotlin/com/ditchoom/testsuite/quic/PlatformActuals.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+trace/src/commonMain/kotlin/com/ditchoom/trace/FlightEvidence.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+trace/src/commonMain/kotlin/com/ditchoom/trace/FlightEvidence.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+trace/src/commonMain/kotlin/com/ditchoom/trace/FlightLedger.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+trace/src/commonMain/kotlin/com/ditchoom/trace/FlightLedger.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+transport-network/src/commonMain/kotlin/com/ditchoom/transport/network/NetworkBindings.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+transport-network/src/commonMain/kotlin/com/ditchoom/transport/network/NetworkRedial.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+transport-network/src/commonMain/kotlin/com/ditchoom/transport/network/NetworkRedial.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp-natives/src/commonJvmMain/kotlin/com/ditchoom/udp/natives/QnetLoadRefusal.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/appleMain/kotlin/com/ditchoom/udp/NwRequiredInterface.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/AndroidMainThread.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/InternedJvmSocketAddress.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramEngine.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkPeerKeys.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JvmSocketAddressResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/QnetDatagramEngine.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/QnetDatagramLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/UdpSocket.jvm.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramCapabilities.kt|Z:boolean-property|10|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramChannel.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramSendError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/LastOutHandoff.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOpen.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOwned.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/MulticastDatagramChannel.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedProtocol.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedProtocol.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedUdpSocket.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedUdpSocket.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/SocketAddressCodec.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/SocketAddressCodec.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/UdpBindError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/UdpConnectError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/UdpOpen.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/UdpSocket.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+udp/src/commonTest/kotlin/com/ditchoom/udp/HostLoopback.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
+udp/src/jsMain/kotlin/com/ditchoom/udp/Dgram.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+udp/src/jsMain/kotlin/com/ditchoom/udp/NodeSocketAddressResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
+udp/src/linkContractTest/kotlin/com/ditchoom/udp/LinkRig.kt|S|3|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; a host without an IPv6 loopback cannot run the IPv6 datagram contract; should become a typed skip (recordSkip)
+udp/src/linkContractTest/kotlin/com/ditchoom/udp/SocketLinkContract.kt|S|4|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; a host without an IPv6 loopback cannot run the IPv6 datagram contract; should become a typed skip (recordSkip)
+udp/src/linuxMain/kotlin/com/ditchoom/udp/EpollDatagramEngine.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/EpollDatagramLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/MulticastIoUringDatagramChannel.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/MulticastIoUringDatagramChannel.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/SendOptionGate.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/UdpSocket.linux.kt|Z:message-exception|3|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/UdpSocket.linux.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
+udp/src/nativeMain/kotlin/com/ditchoom/udp/NativeSendWindow.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+udp/src/wasmJsMain/kotlin/com/ditchoom/udp/UdpSocket.wasmJs.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserEnds.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
+webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportCertificateHash.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportFailure.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportOptions.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportSession.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportSession.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+webtransport/src/http3Main/kotlin/com/ditchoom/webtransport/ConnectWebTransportHttp3.kt|Z:message-exception|3|burn-down: predates the rule, not a measured performance exception
+webtransport/src/http3Main/kotlin/com/ditchoom/webtransport/Http3WebTransportConfig.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+webtransport/src/http3Main/kotlin/com/ditchoom/webtransport/NativeWebTransportSession.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+webtransport/src/http3Main/kotlin/com/ditchoom/webtransport/NativeWebTransportSession.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
+webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransportStreams.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransportStreams.kt|Z:throwing-timeout|3|burn-down: predates the rule, not a measured performance exception
+webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/WebTransportJsExternals.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.js.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransportStreams.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransportStreams.kt|Z:throwing-timeout|3|burn-down: predates the rule, not a measured performance exception
+webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.wasmJs.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
+webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
