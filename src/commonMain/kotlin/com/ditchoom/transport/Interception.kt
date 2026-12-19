@@ -12,6 +12,8 @@ import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.sansio.call.Resume
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -21,15 +23,41 @@ import kotlin.concurrent.atomics.incrementAndFetch
 @InternalSocketApi
 enum class OpenKind { Dial, StreamOpen, SessionOpen, Request }
 
+/** What an [OpenCall] opens. */
+@InternalSocketApi
+sealed interface OpenTarget {
+    /** A dial to [dial]. */
+    data class Dialing(
+        val dial: Dial,
+    ) : OpenTarget {
+        override fun toString(): String = "dial $dial"
+    }
+
+    /** A bind at [at]. */
+    data class Binding(
+        val at: BindTo,
+    ) : OpenTarget {
+        override fun toString(): String = "bind $at"
+    }
+
+    /** A stream, session or request, in the words a log line shows. */
+    data class Named(
+        val what: String,
+    ) : OpenTarget {
+        override fun toString(): String = what
+    }
+}
+
 /**
  * One dial, stream open, session open or request as the config's interceptors see it ([CallInfo]): made only when the
- * config has an interceptor, so a config with none builds none. [target] is what it opens, for a log line.
+ * config has an interceptor, so a config with none builds none. [target] is what it opens: a dial's [Dial], a bind's
+ * [BindTo], or the words that say what a stream, session or request opens.
  */
 @InternalSocketApi
 @OptIn(ExperimentalAtomicApi::class)
 class OpenCall(
     val kind: OpenKind,
-    val target: String,
+    val target: OpenTarget,
     override val replay: ReplaySafety,
 ) : CallInfo {
     override val id: CallId = CallId(counter.incrementAndFetch())
