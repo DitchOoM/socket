@@ -19,7 +19,17 @@ import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.Datagram
+import com.ditchoom.udp.CopiedDatagram
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.DatagramCapability
+import com.ditchoom.udp.HopLimitPreference
+import com.ditchoom.udp.MulticastLoopback
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.Support
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.lendAndFree
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.CopiedReceive
@@ -142,18 +152,17 @@ class ImpairedDatagramPipe(
         override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
 
-        override suspend fun receive(): CopiedReceive {
+        private val lender = DatagramLender()
+
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val result = inbound.receiveCatching()
-            val payload = result.getOrNull() ?: return CopiedReceive.Closed()
-            return CopiedReceive.Received(
-                Datagram(
-                    payload = payload,
-                    peer = peer,
-                    ecn = Ecn.Unknown,
-                    localAddress = LocalAddress.Unknown,
-                    hopLimit = HopLimit.Unknown,
-                ),
-            )
+            if (!result.isSuccess) return UdpReceive.Closed()
+            val payload = result.getOrThrow()
+            try {
+                return lender.lend(payload, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+            } finally {
+                payload.freeIfNeeded()
+            }
         }
 
         override suspend fun send(

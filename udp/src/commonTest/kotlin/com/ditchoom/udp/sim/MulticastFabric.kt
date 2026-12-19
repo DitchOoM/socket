@@ -13,7 +13,16 @@ import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.Datagram
+import com.ditchoom.udp.CopiedDatagram
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.DatagramCapability
+import com.ditchoom.udp.HopLimitPreference
+import com.ditchoom.udp.MulticastLoopback
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.Support
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.lendAndFree
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.receiveCopied
@@ -100,15 +109,17 @@ class MulticastFabric(
 
         // The inbound queue is the ONE source of truth for this endpoint's lifetime: open == still
         // send-able. UNLIMITED so a send never suspends on a slow reader; FIFO is the ordering guarantee.
-        private val inbound = Channel<Datagram>(Channel.UNLIMITED)
+        private val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
 
         override val isOpen: Boolean get() = !inbound.isClosedForSend
         override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
         override val capabilities: DatagramCapabilities = MULTICAST_CAPS
 
-        override suspend fun receive(): CopiedReceive {
-            val datagram = inbound.receiveCatching().getOrNull() ?: return CopiedReceive.Closed()
-            return CopiedReceive.Received(datagram)
+        private val lender = DatagramLender()
+
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+            val took = inbound.receiveCatching()
+            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else UdpReceive.Closed()
         }
 
         override suspend fun send(
@@ -170,7 +181,7 @@ class MulticastFabric(
             }
             payload.resetForRead()
             val datagram =
-                Datagram(
+                CopiedDatagram(
                     payload = payload,
                     peer = sender,
                     ecn = Ecn.Unknown,
@@ -192,7 +203,7 @@ class MulticastFabric(
          * will never read it — [Channel.trySend] then fails, so the payload (allocated from the injected
          * factory) is freed here rather than leaked. This mirrors the real channels' free-on-non-delivery.
          */
-        private fun enqueue(datagram: Datagram) {
+        private fun enqueue(datagram: CopiedDatagram) {
             if (inbound.trySend(datagram).isFailure) datagram.payload.freeNativeMemory()
         }
 
@@ -244,16 +255,6 @@ class MulticastFabric(
             this == other || this == MulticastInterface.Default || other == MulticastInterface.Default
 
         private val MULTICAST_CAPS =
-            DatagramCapabilities(
-                ecnSend = false,
-                ecnReceive = false,
-                dscpSend = false,
-                dontFragment = false,
-                hopLimitSend = false,
-                hopLimitReceive = false,
-                localAddressReceive = false,
-                sourceAddressSelect = false,
-                multicast = true,
-            )
+            DatagramCapabilities { present(DatagramCapability.Multicast) }
     }
 }

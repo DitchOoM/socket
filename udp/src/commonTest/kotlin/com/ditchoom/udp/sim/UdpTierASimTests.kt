@@ -29,7 +29,7 @@ class UdpTierASimTests {
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
     private suspend fun DatagramChannel.recvBytes(): ByteArray {
-        val datagram = (receive() as CopiedReceive.Received).datagram
+        val datagram = (receiveCopied() as CopiedReceive.Received).datagram
         return datagram.payload.readByteArray(datagram.payload.remaining())
     }
 

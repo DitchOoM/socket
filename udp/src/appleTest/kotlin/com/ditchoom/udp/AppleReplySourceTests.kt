@@ -234,7 +234,7 @@ class AppleReplySourceTests {
     /** The next datagram, or `null` after [window] — closing the socket to end the wait. */
     private suspend fun AddressedDatagramChannel.receiveWithin(window: Duration): Datagram? =
         coroutineScope {
-            val pending = async(Dispatchers.Default) { receive() }
+            val pending = async(Dispatchers.Default) { receiveCopied() }
             val result = withTimeoutOrNull(window) { pending.await() }
             if (result == null) {
                 close()

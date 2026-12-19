@@ -578,7 +578,7 @@ abstract class QuicServerTestSuite {
     /** The next datagram, or `null` after two seconds — closing the socket to end the wait. */
     private suspend fun AddressedDatagramChannel.receiveWithin(): Datagram? =
         coroutineScope {
-            val pending = async { receive() }
+            val pending = async { receiveCopied() }
             val result = withTimeoutOrNull(2.seconds.scaled) { pending.await() }
             if (result == null) {
                 close()

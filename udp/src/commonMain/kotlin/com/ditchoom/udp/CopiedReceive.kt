@@ -4,6 +4,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
@@ -37,6 +38,19 @@ sealed interface CopiedReceive {
         val reason: DatagramCloseReason = DatagramCloseReason.Normal,
     ) : CopiedReceive
 }
+
+/** Lends [datagram] to [handler] as a received one, then frees its payload: a test double's queue delivers through this. */
+@InternalDatagramLoopApi
+@ExperimentalDatagramApi
+fun DatagramLender.lendAndFree(
+    datagram: CopiedDatagram,
+    handler: DatagramHandler,
+): ReceiveStep =
+    try {
+        lend(datagram.payload, datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit, handler)
+    } finally {
+        datagram.payload.freeIfNeeded()
+    }
 
 /** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
 @InternalDatagramLoopApi

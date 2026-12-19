@@ -26,7 +26,7 @@ import kotlin.time.TimeSource
  * `recv_pkt_num` also precedes the CID lookup and returns `Done` with or without the fix. Only a
  * genuine packet the peer really sent, that quiche has never seen, reaches
  * `get_or_create_recv_path_id`. This holds exactly that packet aside and hands it over on a later
- * `receive()`, with its original source address, so it arrives as the network would have delivered it.
+ * `receiveCopied()`, with its original source address, so it arrives as the network would have delivered it.
  *
  * Handed to `serveQuic`, the same production seam a demultiplexed port uses, so
  * nothing about the server under test is test-only.
@@ -103,7 +103,7 @@ internal class HoldbackDatagramChannel(
     suspend fun awaitDelivered(): Unit = deliveredSignal.await()
 
     /**
-     * Deliver the withheld datagram on the next `receive()`. The reader coroutine is parked in
+     * Deliver the withheld datagram on the next `receiveCopied()`. The reader coroutine is parked in
      * `delegate.receiveCopied()` at this point, so the handover happens when the next datagram arrives —
      * which is what the caller's follow-up write provides.
      */

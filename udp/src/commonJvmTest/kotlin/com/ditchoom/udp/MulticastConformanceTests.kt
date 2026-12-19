@@ -156,7 +156,7 @@ class MulticastConformanceTests {
 
             // Conditional assertion: if a datagram arrives it MUST be the exact bytes (a real
             // corruption/misroute regression still fails); if this host doesn't route loopback multicast,
-            // log a hard skip. NIO receive() is cancellable, so withTimeoutOrNull returns cleanly.
+            // log a hard skip. NIO receiveCopied() is cancellable, so withTimeoutOrNull returns cleanly.
             when (val got = withTimeoutOrNull(4_000) { receiver.receiveCopied() }) {
                 is CopiedReceive.Received ->
                     assertEquals(

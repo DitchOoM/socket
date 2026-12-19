@@ -28,10 +28,7 @@ internal suspend fun assertConnectOnAHeldLocalPortReportsAddressInUse() {
     val held = UdpSocket.connect(Dial(LOOPBACK, DISCARD_PORT), BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral))
     try {
         val port =
-            held.localAddress
-                .orNull()
-                ?.port
-                ?.number ?: fail("the held socket reports no local port")
+            held.localAddress.fold(known = { it.port.number }, unknown = { fail("the held socket reports no local port") })
         val refusal =
             try {
                 UdpSocket

@@ -144,7 +144,7 @@ class IoUringCloseNeverUnderAReaderTests {
                     assertEquals(
                         socket.payload,
                         socket.readOwnDatagram(),
-                        "fresh socket fd=${socket.fd} lost its datagram to a receive() on a closed channel",
+                        "fresh socket fd=${socket.fd} lost its datagram to a receiveCopied() on a closed channel",
                     )
                 }
             } finally {

@@ -56,7 +56,7 @@ class UdpConformanceTests {
 
     private fun AddressedDatagramChannel.addr(): SocketAddress = localAddress
 
-    private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.orNull()!!
+    private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
 
     // The factory a caller reaches for by default: every platform's send takes it.
     private fun payload(text: String): ReadBuffer {
@@ -74,7 +74,7 @@ class UdpConformanceTests {
 
     // withTimeout so a contract violation surfaces as a fast failure instead of hanging CI on a
     // never-arriving datagram. A timed-out receive cancels select() WITHOUT closing the socket.
-    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receive() }
+    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receiveCopied() }
 
     // Outer timeout bounds every test so a hung receive fails the run instead of stalling CI.
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) =

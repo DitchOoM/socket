@@ -21,6 +21,11 @@ import com.ditchoom.udp.MulticastDatagramChannel
 import com.ditchoom.udp.MulticastException
 import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastMembership
+import com.ditchoom.udp.DatagramCapability
+import com.ditchoom.udp.HopLimitPreference
+import com.ditchoom.udp.MulticastLoopback
+import com.ditchoom.udp.Support
+import com.ditchoom.udp.receiveEach
 import com.ditchoom.udp.OutboundDatagram
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -71,7 +76,7 @@ class MulticastFabricTests {
 
     /** Receive one datagram, decode it, and free its payload — ownership of a received payload is ours. */
     private suspend fun MulticastDatagramChannel.recvText(): String {
-        val d = (receive() as CopiedReceive.Received).datagram
+        val d = (receiveCopied() as CopiedReceive.Received).datagram
         val text = d.payload.readByteArray(d.payload.remaining()).decodeToString()
         d.payload.freeNativeMemory()
         return text
@@ -357,7 +362,7 @@ class MulticastFabricTests {
             member.joinGroup(membership(group))
 
             sender.sendText("later", group)
-            // receive() suspends; the test scheduler auto-advances virtual time to fire the held delivery.
+            // receiveCopied() suspends; the test scheduler auto-advances virtual time to fire the held delivery.
             assertEquals("later", member.recvText())
             assertEquals(50L, testScheduler.currentTime) // proves the 50 ms hold was actually applied
             fabric.close()

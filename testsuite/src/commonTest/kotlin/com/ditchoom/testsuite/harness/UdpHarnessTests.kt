@@ -48,7 +48,7 @@ class UdpHarnessTests {
     }
 
     private suspend fun DatagramChannel.recvText(timeoutMs: Long): String {
-        val received = withTimeout(timeoutMs) { receive() } as CopiedReceive.Received
+        val received = withTimeout(timeoutMs) { receiveCopied() } as CopiedReceive.Received
         val payload = received.datagram.payload
         return payload.readByteArray(payload.remaining()).decodeToString()
     }
@@ -61,7 +61,7 @@ class UdpHarnessTests {
         val out = mutableListOf<String>()
         withTimeoutOrNull(budgetMs) {
             while (out.size < expected) {
-                val received = receive() as CopiedReceive.Received
+                val received = receiveCopied() as CopiedReceive.Received
                 val payload = received.datagram.payload
                 out += payload.readByteArray(payload.remaining()).decodeToString()
             }

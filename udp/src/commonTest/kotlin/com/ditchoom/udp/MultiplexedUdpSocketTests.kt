@@ -51,12 +51,12 @@ class MultiplexedUdpSocketTests {
     private class FakeChannel(
         override val localAddress: SocketAddress,
     ) : AddressedDatagramChannel {
-        private val inbound = Channel<Datagram>(Channel.UNLIMITED)
+        private val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
         val sent = mutableListOf<SentDatagram>()
         private var open = true
 
         override val isOpen: Boolean get() = open
-        override val capabilities: DatagramCapabilities = DatagramCapabilities()
+        override val capabilities: DatagramCapabilities = DatagramCapabilities.None
         override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
         fun deliver(
@@ -67,7 +67,7 @@ class MultiplexedUdpSocketTests {
             val payload = BufferFactory.deterministic().allocate(payloadSize.bytes)
             repeat(payloadSize) { i -> payload.writeByte(if (i == 0) firstByte else i.toByte()) }
             payload.resetForRead()
-            inbound.trySend(Datagram(payload, from))
+            inbound.trySend(CopiedCopiedDatagram(payload, from))
         }
 
         /** A zero-length datagram — legal UDP, and classifiable by nothing. */
@@ -75,12 +75,15 @@ class MultiplexedUdpSocketTests {
             val payload = BufferFactory.deterministic().allocate(1.bytes)
             payload.resetForRead()
             payload.setLimit(0)
-            inbound.trySend(Datagram(payload, from))
+            inbound.trySend(CopiedCopiedDatagram(payload, from))
         }
 
-        override suspend fun receive(): CopiedReceive =
-            inbound.receiveCatching().getOrNull()?.let { CopiedReceive.Received(it) }
-                ?: CopiedReceive.Closed()
+        private val lender = DatagramLender()
+
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+            val took = inbound.receiveCatching()
+            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else UdpReceive.Closed()
+        }
 
         override suspend fun send(
             payload: ReadBuffer,
@@ -88,7 +91,7 @@ class MultiplexedUdpSocketTests {
             options: DatagramSendOptions,
         ) {
             val start = payload.position()
-            sent += SentDatagram(payload.readByte(), to)
+            sent += SentCopiedDatagram(payload.readByte(), to)
             payload.position(start) // a send must not consume the caller's buffer
         }
 

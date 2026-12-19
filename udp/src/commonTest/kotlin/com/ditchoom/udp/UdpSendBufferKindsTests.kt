@@ -60,7 +60,7 @@ class UdpSendBufferKindsTests {
         }
 
     private suspend fun AddressedDatagramChannel.arrived(): String {
-        val d = assertIs<CopiedReceive.Received>(receive()).datagram
+        val d = assertIs<CopiedReceive.Received>(receiveCopied()).datagram
         return d.payload.readText(d.payload.remaining())
     }
 

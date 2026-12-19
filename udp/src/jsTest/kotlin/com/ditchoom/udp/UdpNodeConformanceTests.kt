@@ -70,7 +70,7 @@ class UdpNodeConformanceTests {
         return d.payload.readByteArray(d.payload.remaining()).decodeToString()
     }
 
-    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receive() }
+    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receiveCopied() }
 
     // Each test returns the Promise so Mocha awaits the real Node event loop.
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) = GlobalScope.promise { withTimeout(20_000) { body() } }

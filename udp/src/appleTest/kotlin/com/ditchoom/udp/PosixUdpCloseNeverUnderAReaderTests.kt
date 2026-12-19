@@ -45,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * `close()` never closes a descriptor a reader can still reach (#507).
  *
- * After #506, `close()` and a concurrent `receive()` agreed on who closes the dispatcher — but
+ * After #506, `close()` and a concurrent `receiveCopied()` agreed on who closes the dispatcher — but
  * `close()` still closed the fd first, because closing it was what unblocked an in-flight `recvfrom`.
  * A receiver admitted just before `close()` and not yet inside the syscall then called `recvfrom` on a
  * descriptor *number* that was already closed: `EBADF` while the number is free, and — once any
