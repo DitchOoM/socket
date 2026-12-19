@@ -205,11 +205,7 @@ internal fun wrapNodeError(
                     when (val target = context.dialed.dial.identity) {
                         is Host.Name -> TransportException(TransportFailure.UnknownHost.NoAddress(target))
                         is Host.Literal ->
-                            SocketConnectionException.Other(
-                                ConnectionFailureReason.UnknownHost,
-                                context.dialed,
-                                PlatformDetail.Text(errorStr),
-                            )
+                            TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.Text(errorStr)))
                     }
                 WhileDialing.Not -> TransportException(IoFault.Platform(PlatformDetail.Text(errorStr)))
             }

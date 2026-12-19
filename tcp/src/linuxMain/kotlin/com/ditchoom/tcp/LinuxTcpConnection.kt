@@ -258,20 +258,17 @@ class LinuxTcpConnection internal constructor(
                     context,
                     PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString()}"),
                 ) {
-                    SocketConnectionException.Other(
-                        ConnectionFailureReason.UnknownHost,
-                        it,
-                        PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}"),
+                    TransportException(
+                        TransportFailure.Connect.Unclassified(
+                            it,
+                            PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}"),
+                        ),
                     )
                 }
             }
             val entry =
                 result.value?.pointed ?: throw connectFailure(context, PlatformDetail.Text("No address found for ${candidate.ip}")) {
-                    SocketConnectionException.Other(
-                        ConnectionFailureReason.UnknownHost,
-                        it,
-                        PlatformDetail.Text("No address found for ${candidate.ip}"),
-                    )
+                    TransportException(TransportFailure.Connect.Unclassified(it, PlatformDetail.Text("No address found for ${candidate.ip}")))
                 }
             try {
                 val fd = socket(entry.ai_family, SOCK_STREAM, 0)

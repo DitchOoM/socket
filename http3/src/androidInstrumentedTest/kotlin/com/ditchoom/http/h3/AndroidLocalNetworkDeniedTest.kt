@@ -59,7 +59,7 @@ class AndroidLocalNetworkDeniedTest {
                 }
             }
 
-        val denied = assertIs<ConnectionFailureReason.AccessDenied>(assertIs<Unreachable>(answer.fold({ null }, { it })).why)
+        val denied = assertIs<TransportFailure.Connect.AccessDenied>(assertIs<Unreachable>(answer.fold({ null }, { it })).why)
         assertEquals(NetworkAccess.LocalNetwork, denied.access, "the denial names the access the permission grants")
         assertTrue(took < 2.seconds, "the denial took $took, so the connect waited instead of failing on the refused send")
     }

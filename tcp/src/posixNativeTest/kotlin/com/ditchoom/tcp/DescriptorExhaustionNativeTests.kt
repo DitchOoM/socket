@@ -58,7 +58,7 @@ class DescriptorExhaustionNativeTests {
                         fillers.forEach { close(it) }
                     }
                 }
-            val reason = assertIs<ConnectionFailureReason.DescriptorsExhausted>((refused as? ConnectionFailure)?.reason, "$refused")
+            val reason = assertIs<TransportFailure.Connect.DescriptorsExhausted>((refused as? TransportException)?.failure, "$refused")
             assertEquals(DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Soft(limit)), reason.exhaustion)
         }
 

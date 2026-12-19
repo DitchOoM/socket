@@ -146,9 +146,9 @@ private fun descriptorsExhausted(
     context: WhileDialing,
 ): TransportException {
     val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
-    val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
-    return reasonFailure(context, reason, PlatformDetail.Text(message)) {
-        SocketConnectionException.Other(reason, it, PlatformDetail.Text(message))
+    val detail = PlatformDetail.Text(message)
+    return reasonFailure(context, TransportFailure.Resource.DescriptorsExhausted(exhaustion, detail)) {
+        TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail))
     }
 }
 

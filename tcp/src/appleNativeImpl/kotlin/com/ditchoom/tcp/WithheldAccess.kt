@@ -13,7 +13,7 @@ internal sealed interface WithheldAccess {
     data class Known(
         val access: NetworkAccess,
     ) : WithheldAccess {
-        fun connectFailure(dialed: Dialed): SocketConnectionException =
+        fun connectFailure(dialed: Dialed): TransportException =
             TransportException(TransportFailure.Connect.AccessDenied(dialed, access))
     }
 }

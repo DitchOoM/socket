@@ -124,7 +124,7 @@ internal class NWTcpConnection internal constructor(
     private fun alpnRefusal(
         errorDomain: Int,
         errorCode: Int,
-    ): NoApplicationProtocolException? {
+    ): TransportException? {
         val offered = config.tls?.applicationProtocols.orEmpty()
         return if (errorDomain == SocketErrorTypeTls && errorCode == ERR_SSL_FATAL_ALERT && offered.isNotEmpty()) {
             TransportException(TransportFailure.Tls.NoApplicationProtocol(offered))

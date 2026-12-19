@@ -24,6 +24,6 @@ class AppleWithheldAccessTests {
     @Test
     fun aDeniedLocalNetworkIsATypedConnectFailure() {
         val failure = WithheldAccess.Known(NetworkAccess.LocalNetwork).connectFailure(Dialed.Target(Dial("printer.local", 9100)))
-        assertEquals(ConnectionFailureReason.AccessDenied(NetworkAccess.LocalNetwork), failure.reason)
+        assertEquals(NetworkAccess.LocalNetwork, assertIs<TransportFailure.Connect.AccessDenied>(failure.failure).access)
     }
 }

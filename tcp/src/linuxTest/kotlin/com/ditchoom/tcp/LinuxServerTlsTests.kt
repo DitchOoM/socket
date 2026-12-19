@@ -192,7 +192,7 @@ class LinuxServerTlsTests {
             suspend fun fault(identity: TlsIdentity): TlsIdentityFault {
                 val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = TlsServerConfig.of(identity))
                 val why = assertIs<NotBound>(bound.fold({ error("bound") }, { it })).why
-                return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
+                return assertIs<TransportFailure.Tls.IdentityUnusable>(why).fault
             }
             val serverCert = text(AlpnTestCertificate.CERT_PEM)
             assertEquals(TlsIdentityFault.KeyDoesNotMatch, fault(TlsIdentity.pem(serverCert, text(LinuxTestIdentities.CLIENT_KEY_PEM))))

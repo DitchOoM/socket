@@ -12,6 +12,8 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.read
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.FailureException
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import kotlin.time.Duration
@@ -27,7 +29,10 @@ private fun policyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) 
  */
 class LocalCloseEndedRead(
     val end: End.WeClosed,
-) : Exception() {
+) : Exception(),
+    FailureException {
+    override val failure: FailureFacts get() = ClosedFault.Closed
+
     override val message: String get() = "A read answered $end"
 }
 

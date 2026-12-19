@@ -69,7 +69,7 @@ class LinuxAcceptDescriptorExhaustionTests {
                             second.close()
                         }
                     }
-                val reason = assertIs<ConnectionFailureReason.DescriptorsExhausted>((thrown as? ConnectionFailure)?.reason, "$thrown")
+                val reason = assertIs<TransportFailure.Connect.DescriptorsExhausted>((thrown as? TransportException)?.failure, "$thrown")
                 assertEquals(DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Soft(limit)), reason.exhaustion)
             } finally {
                 server.close()

@@ -311,7 +311,7 @@ class NodeServerTlsTests {
         runTestNoTimeSkipping {
             val junk = TlsIdentity.pem(pem("not a certificate"), pem(NodeTlsFixtures.CLIENT_KEY_PEM))
             val failure = TcpConnection.connect(Dial("127.0.0.1", 1), client(junk)).fold({ null }, { it })
-            assertIs<ConnectionFailureReason.TlsIdentityUnusable>(assertIs<Unreachable>(failure).why)
+            assertIs<TransportFailure.Tls.IdentityUnusable>(assertIs<Unreachable>(failure).why)
         }
 
     @Test
@@ -330,6 +330,6 @@ class NodeServerTlsTests {
                 error("bound")
             }, { it })
         val reason = assertIs<NotBound>(why).why
-        return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(reason).fault
+        return assertIs<TransportFailure.Tls.IdentityUnusable>(reason).fault
     }
 }

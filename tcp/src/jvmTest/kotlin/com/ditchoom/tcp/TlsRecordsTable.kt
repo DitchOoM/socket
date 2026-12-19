@@ -126,7 +126,7 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
                                 Shape.Reset -> StreamReads(FIRST + SECOND, listOf("ConnectionReset", "ConnectionReset"))
                                 Shape.CutRecord -> StreamReads(FIRST, listOf("EndUnconfirmed", "EndUnconfirmed"))
                                 Shape.CutHeader -> StreamReads("", listOf("EndUnconfirmed", "EndUnconfirmed"))
-                                Shape.Corrupt -> StreamReads(FIRST, listOf("SSLProtocolException", "SSLProtocolException"))
+                                Shape.Corrupt -> StreamReads(FIRST, listOf("Platform", "Platform"))
                             }
                         val steps =
                             script {
@@ -224,14 +224,11 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
                         text.append(read.readText(read.remaining()))
                     }
                 } catch (thrown: TransportException) {
-                    if (thrown.failure !is TransportFailure.Timeout) throw thrown
-                    // nothing yet: read on
-                } catch (e: TransportException) {
-                    if (e.failure !is TransportFailure.Closed) throw e
-                    ends += e.javaClass.simpleName
-                } catch (e: TransportException) {
-                    if (e.failure !is TransportFailure.Tls) throw e
-                    ends += e.javaClass.simpleName
+                    when (thrown.failure) {
+                        is TransportFailure.Timeout -> Unit // nothing yet: read on
+                        is TransportFailure.Closed, is TransportFailure.Tls -> ends += thrown.failure::class.simpleName.orEmpty()
+                        else -> throw thrown
+                    }
                 }
             }
             StreamReads(text.toString(), ends)

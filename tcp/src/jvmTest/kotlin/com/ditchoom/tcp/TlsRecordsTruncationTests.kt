@@ -107,11 +107,11 @@ class TlsRecordsTruncationTests {
                         text.append(read.readText(read.remaining()))
                     }
                 } catch (thrown: TransportException) {
-                    if (thrown.failure !is TransportFailure.Timeout) throw thrown
-                    // Nothing yet: read on.
-                } catch (e: TransportException) {
-                    if (e.failure !is TransportFailure.Closed) throw e
-                    ends += e.javaClass.simpleName
+                    when (thrown.failure) {
+                        is TransportFailure.Timeout -> Unit // Nothing yet: read on.
+                        is TransportFailure.Closed -> ends += thrown.failure::class.simpleName.orEmpty()
+                        else -> throw thrown
+                    }
                 }
             }
             listOf(text.toString()) + ends
@@ -158,7 +158,7 @@ class TlsRecordsTruncationTests {
             val cases =
                 listOf(
                     TransportException(TransportFailure.Closed.EndOfStream) to "EndUnconfirmed",
-                    TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)) to "General",
+                    TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)) to "ClosedDuring",
                 )
             for ((raw, end) in cases) {
                 val w = wire()

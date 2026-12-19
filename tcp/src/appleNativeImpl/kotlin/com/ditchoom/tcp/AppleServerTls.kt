@@ -216,7 +216,7 @@ internal class AppleServerHandshakes(
 
     private fun refused(
         remote: Int,
-        failure: SSLSocketException,
+        failure: TransportException,
     ) {
         config.watch.tell { HandshakeRefused(remote, failure, Where.Server(serverPort())) }
     }
@@ -227,7 +227,7 @@ internal class AppleServerHandshakes(
         errorDomain: Int,
         errorCode: Int,
         errorDesc: String?,
-    ): SSLSocketException {
+    ): TransportException {
         val message = errorDesc ?: "TLS handshake failed"
         if (errorDomain != SocketErrorTypeTls ||
             !tls.requiresClientCertificate

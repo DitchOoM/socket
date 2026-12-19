@@ -38,12 +38,12 @@ internal fun pinnedTo(radio: NetworkKind.Radio): ConnectedUdpOpener {
 
 /**
  * The typed connect failure for a primary socket NW would not open. Only [UdpConnectError] says why,
- * so it decides the [ConnectionFailureReason]: no route and a user's denial are not a refusal.
+ * so it decides the [TransportFailure] leaf: no route and a user's denial are not a refusal.
  */
 internal fun connectFailure(
     endpoint: SocketAddress,
     refusal: UdpConnectException,
-): SocketConnectionException {
+): TransportException {
     val dialed = Dialed.Endpoint(endpoint, Dial.Endpoints(endpoint, emptyList(), Host.Literal(endpoint.ip)))
     return when (val error = refusal.error) {
         is UdpConnectError.Unreachable ->

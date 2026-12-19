@@ -55,7 +55,7 @@ class AppleConnectTimeoutTests {
                         if (e.failure !is TransportFailure.Timeout) throw e
                         e
                     }
-                val context = assertIs<TimeoutContext.Connect>(error.context)
+                val context = assertIs<TransportFailure.Timeout.Connect>(error.failure)
                 assertEquals(connectTimeout, context.deadline)
                 assertEquals(Dialed.Target(Dial("127.0.0.1", server.port().number)), context.dialed)
                 // The server stays silent until the test ends, so only the connect's own bound can end it: the typed timeout above

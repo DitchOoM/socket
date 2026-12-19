@@ -503,9 +503,9 @@ internal open class NWSocketWrapper(
                     EPIPE -> return TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)))
                     EMFILE, ENFILE -> {
                         val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
-                        val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
-                        return reasonFailure(context, reason, PlatformDetail.Text(message)) {
-                            SocketConnectionException.Other(reason, it, PlatformDetail.Text(message))
+                        val detail = PlatformDetail.Text(message)
+                        return reasonFailure(context, TransportFailure.Resource.DescriptorsExhausted(exhaustion, detail)) {
+                            TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail))
                         }
                     }
                 }
@@ -618,11 +618,7 @@ internal open class NWSocketWrapper(
                                 SocketIOException(IoFault.Platform(PlatformDetail.Text(message))),
                             )
                         is Host.Literal ->
-                            SocketConnectionException.Other(
-                                ConnectionFailureReason.UnknownHost,
-                                context.dialed,
-                                PlatformDetail.Text(message),
-                            )
+                            TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.Text(message)))
                     }
                 WhileDialing.Not -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
             }
