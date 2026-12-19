@@ -3,6 +3,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -45,7 +47,6 @@ import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -238,12 +239,12 @@ class TcpOwnerTests {
             val pair =
                 pairOn(owner, handler = {
                     val line = readString(deadline = 10.seconds)
-                    writeString(line)
+                    write { writeText(line) }.getOrElse { error("not written: $it") }
                     awaitCancellation()
                 })
             pair.server.stopAccepting()
             // The connection the server had goes on, after the server stopped.
-            pair.peer.writeString("still here")
+            pair.peer.write { writeText("still here") }.getOrElse { error("not written: $it") }
             assertEquals("still here", pair.peer.readString(deadline = 10.seconds))
             // A new one is refused: nothing listens.
             TcpConnection

@@ -3,6 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Backlog
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
@@ -24,7 +27,6 @@ import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,7 +132,7 @@ class AcceptedConnectionFailureTests {
                 val keeper = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
                 // The flow is cold: nothing was accepted before this, so the reset connection waited in the backlog.
                 val serving = scope.launch { serveEchoing(server, accepted) }
-                keeper.writeString("still served")
+                keeper.write { writeText("still served") }.getOrElse { error("not written: $it") }
                 assertEquals("still served", keeper.readString(deadline = 10.seconds))
                 keeper.close()
                 serving.cancelAndJoin()

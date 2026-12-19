@@ -3,6 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
@@ -18,7 +21,6 @@ import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -50,7 +52,7 @@ class ClientIdentityJvmTests {
                 echoUntilEnd()
             }) { port ->
                 connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure.withClientIdentity(clientKeys.pemIdentity()))) {
-                    writeString("mtls")
+                    write { writeText("mtls") }.getOrElse { error("not written: $it") }
                     assertEquals("mtls", readString(deadline = 5.seconds))
                 }.orReturn { error("no connection: $it") }
                 val peer = assertIs<PeerCertificates.Presented>(withTimeout(10.seconds) { seen.await() })
@@ -64,7 +66,7 @@ class ClientIdentityJvmTests {
         runBlocking {
             withTlsServer(ClientIdentityJvmTests::class, tls()) { port ->
                 connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure.withClientIdentity(clientKeys.pkcs12Identity()))) {
-                    writeString("p12")
+                    write { writeText("p12") }.getOrElse { error("not written: $it") }
                     assertEquals("p12", readString(deadline = 5.seconds))
                 }.orReturn { error("no connection: $it") }
             }
@@ -83,7 +85,7 @@ class ClientIdentityJvmTests {
                 // its first read, and the server's observer hears it whatever the client saw.
                 assertFails {
                     connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure)) {
-                        writeString("x")
+                        write { writeText("x") }.getOrElse { error("not written: $it") }
                         readString(deadline = 5.seconds)
                     }.orReturn { error("no connection: $it") }
                 }

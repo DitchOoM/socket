@@ -1,6 +1,9 @@
 package com.ditchoom.testsuite.mainthread
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -9,7 +12,6 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connectTcp
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -32,14 +34,14 @@ abstract class TcpMainThreadSafetyScenarios {
                     server.serve {
                         assertOnMainLike("accept")
                         val request = read { readString() }.orReturn { error("no request: $it") }
-                        writeString("echo:$request")
+                        write { writeText("echo:$request") }.getOrElse { error("not written: $it") }
                         served.complete(Unit)
                     }
                 }
             connectTcp(Dial("localhost", server.port)) {
                 val socket = this
                 assertOnMainLike("TcpConnection.connect")
-                socket.writeString("hello")
+                socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
                 assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
                 assertOnMainLike("read")
             }.orReturn { error("no connection: $it") }

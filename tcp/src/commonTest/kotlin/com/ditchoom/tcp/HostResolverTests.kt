@@ -3,6 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -20,7 +23,6 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.happyEyeballsOrder
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.resolvedInOrder
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -102,7 +104,7 @@ class HostResolverTests {
             val serverJob =
                 launch(Dispatchers.Default) {
                     accepted.serveEach { client ->
-                        client.writeString(client.readString())
+                        client.write { writeText(client.readString()) }.getOrElse { error("not written: $it") }
                     }
                 }
             // The connect's own timeout is far past this test's 60 s guard, and so is the OS's for an address that never answers:
@@ -116,7 +118,7 @@ class HostResolverTests {
                 )
             try {
                 connectTcp(Dial("echo.example", server.port()), config) {
-                    writeString("fallback")
+                    write { writeText("fallback") }.getOrElse { error("not written: $it") }
                     assertEquals("fallback", readString())
                 }.orReturn { error("no connection: $it") }
             } finally {

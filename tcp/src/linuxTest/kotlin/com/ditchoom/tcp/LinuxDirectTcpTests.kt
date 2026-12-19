@@ -3,6 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -22,7 +25,6 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
-import com.ditchoom.transport.writeString
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.ptr
@@ -299,7 +301,7 @@ class LinuxDirectTcpTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withPair { client, peer ->
                 assertFailsWith<SocketTimeoutException> { client.readBuffer(100.milliseconds) }
-                peer.writeString("after-the-timeout")
+                peer.write { writeText("after-the-timeout") }.getOrElse { error("not written: $it") }
                 val data = client.readBuffer(5.seconds)
                 assertEquals(17, data.remaining())
                 data.freeIfNeeded()
@@ -311,7 +313,7 @@ class LinuxDirectTcpTests {
     fun bufferedBytesComeBeforeTheEndOfStream() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withPair { client, peer ->
-                peer.writeString("last-words")
+                peer.write { writeText("last-words") }.getOrElse { error("not written: $it") }
                 peer.close()
                 client.readBuffer(5.seconds).freeIfNeeded() // the buffered bytes first
                 assertFailsWith<SocketClosedException.EndOfStream> { client.readBuffer(5.seconds) }

@@ -1,6 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
@@ -14,7 +17,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -112,7 +114,7 @@ class ExceptionIntegrationTests {
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { serverClient ->
                         serverReady.unlock()
-                        serverClient.writeString("hello")
+                        serverClient.write { writeText("hello") }.getOrElse { error("not written: $it") }
                     }
                 }
 
@@ -203,7 +205,7 @@ class ExceptionIntegrationTests {
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach(accepts) { serverClient ->
                         // Send non-TLS data — client expects ServerHello, gets garbage → immediate TLS error
-                        serverClient.writeString("NOT A TLS RESPONSE\r\n")
+                        serverClient.write { writeText("NOT A TLS RESPONSE\r\n") }.getOrElse { error("not written: $it") }
                         accepts.note("server wrote its 20-byte non-TLS reply")
                         // Hold the connection open as before (200 ms), noting what the client sent meanwhile:
                         // a ClientHello starts with 0x16, the TLS handshake record type.

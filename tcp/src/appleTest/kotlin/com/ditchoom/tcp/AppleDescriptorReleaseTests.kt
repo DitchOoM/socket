@@ -1,6 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -16,7 +19,6 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -238,7 +240,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             val farewell =
                 Handler { peer ->
-                    peer.writeString("bye")
+                    peer.write { writeText("bye") }.getOrElse { error("not written: $it") }
                     peer.close()
                 }
             withServer(farewell) { port ->

@@ -1,6 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.leakkit.leaked
@@ -18,7 +21,6 @@ import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -260,7 +262,7 @@ class WrapJvmExceptionTests {
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { client ->
                         clientConnected.unlock()
-                        client.writeString("hello")
+                        client.write { writeText("hello") }.getOrElse { error("not written: $it") }
                     }
                 }
 

@@ -3,6 +3,10 @@
 package com.ditchoom.testsuite.udptoxi
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -26,7 +30,6 @@ import com.ditchoom.testsuite.harness.HarnessJson
 import com.ditchoom.testsuite.harness.RelayDirection
 import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.writeString
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramChannel
@@ -115,7 +118,7 @@ object UdpToxiServer {
                     handleClearSchedule(request.path)
                 else -> status("404 Not Found", "not found")
             }
-        socket.writeString(response, Charset.UTF8, 5.seconds)
+        socket.write(Deadline.Within(5.seconds)) { writeText(response) }.getOrElse { error("not written: $it") }
     }
 
     private suspend fun handleStats(path: String): String {

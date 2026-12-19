@@ -3,6 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -29,7 +32,6 @@ import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.transport.writeString
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
@@ -87,7 +89,7 @@ class AppleServerTlsTests {
         port: Int,
     ) {
         connectTcp(Dial(LOOPBACK, port), client(identity)) {
-            writeString("mtls")
+            write { writeText("mtls") }.getOrElse { error("not written: $it") }
             assertEquals("mtls", readString(deadline = 5.seconds))
         }.orReturn { error("no connection: $it") }
     }

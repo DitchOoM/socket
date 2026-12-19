@@ -1,12 +1,15 @@
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.address.Dial
+import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.writeString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -63,7 +66,7 @@ internal suspend fun harnessHttpExchange(
     return try {
         connectTcp(Dial(host, port), TransportConfig.Default.withConnectTimeout(connectTimeout)) {
             val socket = this
-            socket.writeString(request, Charset.UTF8, ioTimeout)
+            socket.write(Deadline.Within(ioTimeout)) { writeText(request) }.getOrElse { error("not written: $it") }
             val full = StringBuilder()
             try {
                 while (true) {

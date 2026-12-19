@@ -1,13 +1,15 @@
 package com.ditchoom.testsuite.mainthread
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.writeString
 import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files
@@ -43,7 +45,7 @@ abstract class TlsMainThreadSafetyScenarios(
                             options = TcpOptions.Default.withNoDelay(),
                         ) {
                             val socket = this
-                            socket.writeString("hello")
+                            socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
                             socket.read { readString() }.orReturn { error("no reply: $it") }
                         }.orReturn { error("no connection: $it") }
                     }
@@ -57,7 +59,7 @@ abstract class TlsMainThreadSafetyScenarios(
                     ) {
                         val socket = this
                         assertOnMainLike("TLS connect")
-                        socket.writeString("hello")
+                        socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
                         assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
                         assertOnMainLike("TLS read")
                     }.orReturn { error("no connection: $it") }

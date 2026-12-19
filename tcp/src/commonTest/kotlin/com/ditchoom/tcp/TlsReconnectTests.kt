@@ -1,6 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -16,7 +19,6 @@ import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
-import com.ditchoom.transport.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -155,7 +157,7 @@ internal suspend fun handshakeWith(
 ): Pair<HandshakeSeen, ProtocolNegotiation> =
     connectTcp(Dial("127.0.0.1", port), (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)), tls = tls) {
         val socket = this
-        socket.writeString("hi")
+        socket.write { writeText("hi") }.getOrElse { error("not written: $it") }
         HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
     }.orReturn { error("no connection: $it") }
 
@@ -168,7 +170,7 @@ private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption
             .withConnectTimeout(10.seconds),
         tls = TlsConfig.Insecure,
     ) {
-        writeString("hi")
+        write { writeText("hi") }.getOrElse { error("not written: $it") }
         HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption
     }.orReturn { error("no connection: $it") }
 
@@ -179,7 +181,7 @@ internal suspend fun TcpClientConnection.handshakeAs(
 ): HandshakeSeen =
     try {
         open(loopbackDialAs(host, port))
-        writeString("hi")
+        write { writeText("hi") }.getOrElse { error("not written: $it") }
         HandshakeSeen.valueOf(readString(deadline = 10.seconds))
     } finally {
         close()

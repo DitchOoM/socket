@@ -1,6 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformDetail
@@ -10,7 +13,6 @@ import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -55,7 +57,7 @@ class LinuxExceptionSubtypeTests {
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { serverClient ->
                         serverReady.unlock()
-                        serverClient.writeString("data")
+                        serverClient.write { writeText("data") }.getOrElse { error("not written: $it") }
                     }
                 }
 

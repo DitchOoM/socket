@@ -3,6 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.ConnectionFailureReason
@@ -11,7 +14,6 @@ import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.transport.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -33,7 +35,7 @@ class LinuxIpLiteralNameTests {
         val socket = LinuxTcpConnection(anyNameIsLoopback(tls), trust.contexts)
         try {
             socket.open(Dial(host, port))
-            socket.writeString("hi")
+            socket.write { writeText("hi") }.getOrElse { error("not written: $it") }
             return socket.readString(deadline = 10.seconds)
         } finally {
             socket.close()

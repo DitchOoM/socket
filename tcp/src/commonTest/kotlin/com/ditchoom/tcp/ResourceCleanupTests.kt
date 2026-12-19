@@ -1,13 +1,15 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +48,7 @@ class ResourceCleanupTests {
             val serverJob =
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { client ->
-                        client.writeString("hello")
+                        client.write { writeText("hello") }.getOrElse { error("not written: $it") }
                     }
                 }
 
@@ -78,7 +80,7 @@ class ResourceCleanupTests {
                         // Just echo back data if received
                         try {
                             val data = client.readString(deadline = 500.milliseconds)
-                            client.writeString(data)
+                            client.write { writeText(data) }.getOrElse { error("not written: $it") }
                         } catch (_: Exception) {
                             // Client may close before sending
                         }
@@ -137,7 +139,7 @@ class ResourceCleanupTests {
             val serverJob =
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { client ->
-                        client.writeString("pong")
+                        client.write { writeText("pong") }.getOrElse { error("not written: $it") }
                     }
                 }
 
@@ -147,7 +149,7 @@ class ResourceCleanupTests {
                 client.open(Dial("127.0.0.1", server.port()))
                 assertTrue(client.isOpen, "Client $i should be open")
 
-                client.writeString("ping")
+                client.write { writeText("ping") }.getOrElse { error("not written: $it") }
                 val response = client.readString(deadline = 1.seconds)
                 assertTrue(response == "pong", "Should receive response for client $i")
 
@@ -222,7 +224,7 @@ class ResourceCleanupTests {
                     try {
                         serverFlow.collect { client ->
                             client.closeAfter {
-                                client.writeString("hello")
+                                client.write { writeText("hello") }.getOrElse { error("not written: $it") }
                             }
                             firstClientHandled.complete(Unit)
 
@@ -310,7 +312,7 @@ class ResourceCleanupTests {
             assertFalse(client.isOpen, "Socket should be closed")
 
             assertFailsWith<SocketClosedException>("Write after close should throw") {
-                client.writeString("should fail")
+                client.write { writeText("should fail") }.getOrElse { error("not written: $it") }
             }
 
             assertFailsWith<SocketClosedException>("Read after close should throw") {
@@ -369,7 +371,7 @@ class ResourceCleanupTests {
             // proves it kept accepting after the first client's error.
             val client2 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client2.open(Dial("127.0.0.1", server.port()))
-            client2.writeString("hello")
+            client2.write { writeText("hello") }.getOrElse { error("not written: $it") }
             client2.close()
 
             assertEquals(
@@ -381,7 +383,7 @@ class ResourceCleanupTests {
             // Third client - should also work
             val client3 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client3.open(Dial("127.0.0.1", server.port()))
-            client3.writeString("world")
+            client3.write { writeText("world") }.getOrElse { error("not written: $it") }
             client3.close()
 
             assertEquals(

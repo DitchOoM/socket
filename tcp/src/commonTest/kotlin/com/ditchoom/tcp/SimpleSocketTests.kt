@@ -1,6 +1,10 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -24,7 +28,6 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readInto
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -130,7 +133,7 @@ class SimpleSocketTests {
                             serverToClient.closeAfter {
                                 val s = serverToClient.readString()
                                 val indexReceived = s.toInt()
-                                serverToClient.writeString("ack $indexReceived")
+                                serverToClient.write { writeText("ack $indexReceived") }.getOrElse { error("not written: $it") }
                             }
                             countMutex.withLock {
                                 clientsHandled++
@@ -144,7 +147,7 @@ class SimpleSocketTests {
             repeat(clientCount) { index ->
                 connectTcp(Dial(LOOPBACK_V4, server.port())) {
                     val clientToServer = this
-                    clientToServer.writeString(index.toString())
+                    clientToServer.write { writeText(index.toString()) }.getOrElse { error("not written: $it") }
                     val read = clientToServer.readString()
                     assertEquals("ack $index", read)
                     clientToServer.close()
@@ -220,7 +223,7 @@ class SimpleSocketTests {
                             acceptedSocket = serverToClient
                             serverToClientPort = serverToClient.localPort()
                             assertTrue { serverToClientPort > 0 }
-                            serverToClient.writeString(text, Charset.UTF8, 5.seconds)
+                            serverToClient.write(Deadline.Within(5.seconds)) { writeText(text) }.getOrElse { error("not written: $it") }
                         }
                     }
                     serverToClientMutex.unlock()
@@ -268,9 +271,9 @@ class SimpleSocketTests {
                     acceptedSocket = serverToClient
                     serverToClientPort = serverToClient.localPort()
                     assertTrue(serverToClientPort > 0, "No port number: serverToClientPort")
-                    serverToClient.writeString(text, Charset.UTF8, 1.seconds)
+                    serverToClient.write(Deadline.Within(1.seconds)) { writeText(text) }.getOrElse { error("not written: $it") }
                     delay(5)
-                    serverToClient.writeString(text2, Charset.UTF8, 1.seconds)
+                    serverToClient.write(Deadline.Within(1.seconds)) { writeText(text2) }.getOrElse { error("not written: $it") }
                 }
                 serverToClientMutex.unlock()
                 return@collect
@@ -354,7 +357,7 @@ class IPv6SocketTests {
             // macOS another process's 127.0.0.1-only listener can hold the same port and take the connect.
             val client = TcpConnection.allocate()
             client.open(Dial("::1", server.port()))
-            client.writeString(text)
+            client.write { writeText(text) }.getOrElse { error("not written: $it") }
             client.close()
 
             assertEquals(text, serverReceived.awaitOrFail("the '::'-bound server to read the client's message"))
@@ -399,7 +402,7 @@ class IPv6SocketTests {
                 val client1 = TcpConnection.allocate()
                 runCatching {
                     client1.open(Dial("127.0.0.1", server.port()))
-                    client1.writeString("ipv4")
+                    client1.write { writeText("ipv4") }.getOrElse { error("not written: $it") }
                     client1.close()
                 }
                 if (withTimeoutOrNull(5.seconds.scaled) { handled[0].await() } != null || attempt == 3) break
@@ -418,7 +421,7 @@ class IPv6SocketTests {
             // silently IPv4-only would have passed it.
             val client2 = TcpConnection.allocate()
             client2.open(Dial("::1", server.port()))
-            client2.writeString("ipv6")
+            client2.write { writeText("ipv6") }.getOrElse { error("not written: $it") }
             client2.close()
 
             assertEquals(

@@ -3,6 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Host
 import com.ditchoom.address.Sni
 import com.ditchoom.buffer.freeIfNeeded
@@ -17,7 +20,6 @@ import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsVersion
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -96,7 +98,7 @@ class IpLiteralTlsTests {
                         tls = TlsConfig.Insecure,
                     )
                 connectTcp(Dial("127.0.0.1", server.port), config) {
-                    writeString("hi")
+                    write { writeText("hi") }.getOrElse { error("not written: $it") }
                 }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()

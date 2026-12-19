@@ -3,6 +3,9 @@
 package com.ditchoom.tcp.retained
 
 import com.ditchoom.address.Backlog
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -22,7 +25,6 @@ import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -165,7 +167,7 @@ class RetainedMemoryTest {
             suspend fun open(count: Int) {
                 repeat(count) {
                     val socket = TcpConnection.connect(Dial("127.0.0.1", port), config, clientTls).orReturn { fail("no connection: $it") }
-                    socket.writeString("x")
+                    socket.write { writeText("x") }.getOrElse { error("not written: $it") }
                     assertEquals("x", socket.readString(deadline = 30.seconds))
                     held += socket
                     if (parkedRead) reads += scope.launch { runCatching { socket.readString(deadline = 30.minutes) } }
@@ -176,7 +178,7 @@ class RetainedMemoryTest {
                 val warm = ArrayList<TcpConnection>()
                 repeat(WARM_UP) {
                     val socket = TcpConnection.connect(Dial("127.0.0.1", port), config, clientTls).orReturn { fail("no connection: $it") }
-                    socket.writeString("x")
+                    socket.write { writeText("x") }.getOrElse { error("not written: $it") }
                     socket.readString(deadline = 30.seconds)
                     warm += socket
                 }
@@ -204,7 +206,7 @@ class RetainedMemoryTest {
         val serving =
             scope.launch {
                 server.serve {
-                    writeString(readString(deadline = 30.seconds))
+                    write { writeText(readString(deadline = 30.seconds)) }.getOrElse { error("not written: $it") }
                     if (parkedRead) runCatching { readString(deadline = 30.minutes) } else kotlinx.coroutines.awaitCancellation()
                 }
             }

@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -40,7 +41,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.sansio.Frames
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -159,7 +159,7 @@ class DialInterceptorTests {
                             .withInterceptor(probe),
                         tls = TlsConfig.Insecure,
                     ) {
-                        writeString("hello")
+                        write { writeText("hello") }.getOrElse { error("not written: $it") }
                     }.orReturn { fail("not connected: $it") }
                     serving.cancelAndJoin()
                 }

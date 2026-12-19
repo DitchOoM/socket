@@ -3,6 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -33,7 +36,6 @@ import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -77,7 +79,7 @@ class NodeServerTlsTests {
         )
 
     private suspend fun TcpConnection.echoOnce(text: String) {
-        writeString(text)
+        write { writeText(text) }.getOrElse { error("not written: $it") }
         assertEquals(text, readString(deadline = 5.seconds))
     }
 

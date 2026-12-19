@@ -1,6 +1,10 @@
 package com.ditchoom.testsuite.controller
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
@@ -9,7 +13,6 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.testsuite.harness.readText
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.seconds
 
@@ -128,7 +131,7 @@ object HarnessController {
                 method == "GET" && path == "/describe" -> response("200 OK", "application/json", manifest)
                 else -> response("404 Not Found", "text/plain", "not found")
             }
-        socket.writeString(response, Charset.UTF8, 5.seconds)
+        socket.write(Deadline.Within(5.seconds)) { writeText(response) }.getOrElse { error("not written: $it") }
     }
 
     /**
