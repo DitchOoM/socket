@@ -1030,7 +1030,7 @@ internal class ConnectedIoUringDatagramChannel(
     clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-) : IoUringDatagramChannelCore(fd, peer, localAddress.orNull()?.port?.number ?: 0, ipv6, clocks, receiveBufferSize, bufferFactory),
+) : IoUringDatagramChannelCore(fd, peer, localAddress.fold(known = { it.port.number }, unknown = { 0 }), ipv6, clocks, receiveBufferSize, bufferFactory),
     ConnectedDatagramChannel {
     override val peer: SocketAddress = peer
 

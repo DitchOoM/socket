@@ -23,19 +23,19 @@ import kotlin.jvm.JvmInline
 @ExperimentalDatagramApi
 @JvmInline
 value class LocalAddress private constructor(
-    private val ref: SocketAddress?,
+    @PublishedApi internal val ref: SocketAddress?,
 ) {
-    /** Whether the local address is known. */
-    val isKnown: Boolean get() = ref != null
-
-    /** The known local address, or `null` — the single explicit escape hatch to nullable-land. */
-    fun orNull(): SocketAddress? = ref
-
-    /** [known] with the address when it is known, [unknown] otherwise. */
-    fun <R> fold(
+    /**
+     * [known] with the address when it is known, [unknown] otherwise: the one way out, exhaustive by construction (there is
+     * no nullable to forget a branch on). Inline, so neither lambda is allocated.
+     */
+    inline fun <R> fold(
         known: (SocketAddress) -> R,
         unknown: () -> R,
-    ): R = if (ref == null) unknown() else known(ref)
+    ): R {
+        val address = ref
+        return if (address == null) unknown() else known(address)
+    }
 
     @ExperimentalDatagramApi
     companion object {

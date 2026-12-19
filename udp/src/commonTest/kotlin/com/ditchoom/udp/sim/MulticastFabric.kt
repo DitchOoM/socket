@@ -93,7 +93,7 @@ class MulticastFabric(
         faults: FaultSchedule,
     ) : MulticastDatagramChannel {
         private val joined = mutableSetOf<GroupOnInterface>()
-        private var loopback = true
+        private var loopback = MulticastLoopback.Delivered
         private var outboundInterface: MulticastInterface = MulticastInterface.Default
         private val engine = ImpairmentEngine(faults)
 
@@ -122,7 +122,7 @@ class MulticastFabric(
             for (member in endpoints) {
                 if (!member.isOpen) continue // a closed endpoint has no live receive link
                 if (!member.receives(to.ip.toString(), egress)) continue // not joined on a matching interface
-                if (member === this && !loopback) continue // sender's own copy, loopback disabled
+                if (member === this && loopback == MulticastLoopback.Suppressed) continue // sender's own copy, loopback disabled
                 when (val decision = member.engine.decide()) {
                     UnitDecision.Dropped -> {} // this member's link dropped it
                     is UnitDecision.Delivered ->
@@ -212,12 +212,10 @@ class MulticastFabric(
             }
         }
 
-        override suspend fun setTimeToLive(ttl: Int) {
-            require(ttl in 0..255) { "ttl out of range: $ttl" }
-        }
+        override suspend fun setTimeToLive(hops: HopLimitPreference.Hops) = Unit
 
-        override suspend fun setLoopbackEnabled(enabled: Boolean) {
-            loopback = enabled
+        override suspend fun setLoopback(loopback: MulticastLoopback) {
+            this.loopback = loopback
         }
 
         override suspend fun setOutboundInterface(networkInterface: MulticastInterface) {

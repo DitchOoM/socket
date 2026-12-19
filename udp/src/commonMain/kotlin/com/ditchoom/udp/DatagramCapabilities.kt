@@ -4,9 +4,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 
 /**
- * The capabilities a datagram endpoint actually supports on its platform: the control-plane fields it
+ * The capabilities a datagram endpoint actually supports (a keyed context, built once when the endpoint opens) on its platform: the control-plane fields it
  * can set or report, plus the one data-plane requirement its send path imposes
- * ([requiresNativeMemoryBuffers]).
+ * ([DatagramCapability.SendBuffers]).
  *
  * Decision §10.2: the full control-plane **surface** ships everywhere ([Datagram] read fields,
  * [DatagramSendOptions] send fields), but each field is implemented to the platform's real ceiling
@@ -15,17 +15,17 @@ import com.ditchoom.transport.LocalAddress
  * differs. There is no per-platform consumer code.
  *
  * Each flag's absence degrades to a **correct** mode (§7.2):
- * - **Advisory** ([dscpSend], [hopLimitSend]) absent → the send field is a documented no-op
+ * - **Advisory** ([DatagramCapability.DscpSend], [DatagramCapability.HopLimitSend]) absent → the send field is a documented no-op
  *   (unmarked traffic), never wrong bytes.
- * - **Correctness-critical** ([dontFragment]) absent → advertised absent here, **never silently
+ * - **Correctness-critical** ([DatagramCapability.DontFragment]) absent → advertised absent here, **never silently
  *   no-op'd**; quiche only grows datagram size past the 1200-byte floor when DF is truly present.
- * - **Read fields** ([ecnReceive], [hopLimitReceive], [localAddressReceive]) absent → the
+ * - **Read fields** ([DatagramCapability.EcnReceive], [DatagramCapability.HopLimitReceive], [DatagramCapability.LocalAddressReceive]) absent → the
  *   [Datagram] carries the typed absent state ([Ecn.Unknown] / [HopLimit.Unknown] / [LocalAddress.Unknown]).
- * - [localAddressReceive] / [sourceAddressSelect] (IP_PKTINFO) absence is the only *functional*
+ * - [DatagramCapability.LocalAddressReceive] / [DatagramCapability.SourceAddressSelect] (IP_PKTINFO) absence is the only *functional*
  *   limit, and only for a multi-homed single-socket server; single-homed servers and ICE
  *   (socket-per-candidate) don't need it, and high-scale relays deploy where it exists.
  *
- * [requiresNativeMemoryBuffers] inverts that reading: it is the one field whose **presence**
+ * [DatagramCapability.SendBuffers] inverts that reading: it is the one field whose **presence**
  * constrains the caller rather than whose absence degrades a feature. It is not a control-plane
  * feature at all — see its own doc.
  *
@@ -43,65 +43,135 @@ import com.ditchoom.transport.LocalAddress
  * | sourceAddressSelect | ✅ | ❌ | ⚠️ | ❌ | ❌ |
  */
 @ExperimentalDatagramApi
-class DatagramCapabilities(
-    /** Can stamp an ECN codepoint on outgoing datagrams ([DatagramSendOptions.ecn]). */
-    val ecnSend: Boolean = false,
-    /** Can report the received ECN codepoint ([Datagram.ecn]). */
-    val ecnReceive: Boolean = false,
-    /** Can set the DiffServ codepoint on outgoing datagrams ([DatagramSendOptions.dscp]). Advisory. */
-    val dscpSend: Boolean = false,
-    /**
-     * Can set the IP Don't-Fragment bit ([DatagramSendOptions.dontFragment]). **Correctness-critical:**
-     * when `false`, a consumer must assume DF is unavailable and hold a conservative MTU floor.
-     */
-    val dontFragment: Boolean = false,
-    /** Can set the outgoing TTL / hop limit ([DatagramSendOptions.hopLimit]). Advisory. */
-    val hopLimitSend: Boolean = false,
-    /** Can report the received TTL / hop limit ([Datagram.hopLimit]). */
-    val hopLimitReceive: Boolean = false,
-    /** Can report which local IP received a datagram ([Datagram.localAddress], IP_PKTINFO). */
-    val localAddressReceive: Boolean = false,
-    /** Can pin the source local IP per send ([DatagramSendOptions.fromLocal], IP_PKTINFO). */
-    val sourceAddressSelect: Boolean = false,
-    /**
-     * Multicast join/leave is available. Decision §10.3 is **design-for, defer impl** — no signature
-     * precludes multicast, but the shipped default is `false` until a later additive minor.
-     */
-    val multicast: Boolean = false,
-    /**
-     * Sends require the payload to be backed by native memory (a raw address), because the send path
-     * hands that address straight to the OS — io_uring `sendmsg`, `NWConnection`. When `false`, a
-     * heap-backed buffer is accepted too (JVM NIO copies internally; an in-memory endpoint's "send"
-     * is itself a copy).
-     *
-     * **Correctness-critical, and a *data*-plane property, not a control-plane one:** a consumer that
-     * allocates its own outbound datagrams must honour this when choosing its
-     * [com.ditchoom.buffer.BufferFactory], or the send fails at transmit time — long after the
-     * endpoint was constructed and the application believed it had a working session. Reading it at
-     * construction lets that be rejected while the caller can still pick a different factory.
-     *
-     * **Only the channel can answer this.** It is deliberately not an `expect val`: one process can
-     * run both an in-memory endpoint (heap fine) and a real socket (heap fatal) on the same platform,
-     * so a platform-level flag would over-reject. Nor is it the same question as "is this buffer
-     * native" — the NIO path accepts a heap `ByteBuffer` quite happily, so a check phrased that way
-     * would reject a configuration that works. This is about the channel's requirement.
-     *
-     * Conservative default `false`: every endpoint that does not genuinely need a raw address stays
-     * correct without saying anything.
-     */
-    val requiresNativeMemoryBuffers: Boolean = false,
+class DatagramCapabilities private constructor(
+    private val values: Array<Any>,
 ) {
+    /**
+     * What this endpoint says about [key]. Total: a key the endpoint never set answers its [DatagramCapability.absent],
+     * which is the conservative, correct mode. Read once when the consumer is built, never per datagram.
+     */
+    @Suppress("UNCHECKED_CAST")
+    operator fun <T : Any> get(key: DatagramCapability<T>): T = values[key.index] as T
+
+    /** These capabilities with [key] answering [value]; this instance is unchanged. */
+    fun <T : Any> with(
+        key: DatagramCapability<T>,
+        value: T,
+    ): DatagramCapabilities {
+        val next = values.copyOf()
+        next[key.index] = value
+        return DatagramCapabilities(next)
+    }
+
+    override fun toString(): String = DatagramCapability.all.joinToString(prefix = "DatagramCapabilities(", postfix = ")") { "${it.name}=${values[it.index]}" }
+
+    /** Builds a [DatagramCapabilities] when an endpoint opens: every key not [set] answers its absent state. */
+    @ExperimentalDatagramApi
+    class Builder internal constructor() {
+        private val values: Array<Any> = Array(DatagramCapability.all.size) { DatagramCapability.all[it].absent }
+
+        /** [key] answers [value]. */
+        fun <T : Any> set(
+            key: DatagramCapability<T>,
+            value: T,
+        ) {
+            values[key.index] = value
+        }
+
+        /** [key] is [Support.Present]. */
+        fun present(key: DatagramCapability<Support>) = set(key, Support.Present)
+
+        internal fun build(): DatagramCapabilities = DatagramCapabilities(values.copyOf())
+    }
+
     @ExperimentalDatagramApi
     companion object {
         /**
-         * No control-plane capabilities — the conservative default. A minimal or in-memory endpoint
-         * advertises this; every control-plane read yields a sentinel and every advisory send field
-         * is a no-op. Correct on every platform.
-         *
-         * [requiresNativeMemoryBuffers] is `false` here, which is a real claim rather than an absent
-         * one: a capability-less endpoint accepts any buffer. A channel whose send path does need a
-         * raw address must say so, even if it advertises nothing else.
+         * No control-plane capabilities: the conservative default. A minimal or in-memory endpoint advertises this; every
+         * control-plane read yields its typed absent state and every advisory send field is a no-op. Correct on every
+         * platform. [DatagramCapability.SendBuffers] is [BufferMemory.AnyBuffer] here, a real claim rather than an absent
+         * one: a capability-less endpoint accepts any buffer.
          */
-        val None: DatagramCapabilities = DatagramCapabilities()
+        val None: DatagramCapabilities = DatagramCapabilities { }
+
+        /** Builds the capabilities of one endpoint: `DatagramCapabilities { present(DatagramCapability.EcnSend) }`. */
+        operator fun invoke(build: Builder.() -> Unit): DatagramCapabilities = Builder().apply(build).build()
+    }
+}
+
+/** Whether a platform can do one thing. A two-state type, not a Boolean: each capability names what its absence costs. */
+@ExperimentalDatagramApi
+enum class Support {
+    /** The platform cannot: an advisory send field is a no-op, a read field is its typed absent state. */
+    Absent,
+
+    /** The platform does it. */
+    Present,
+}
+
+/** What an endpoint's send path needs of a payload's memory (see [DatagramCapability.SendBuffers]). */
+@ExperimentalDatagramApi
+enum class BufferMemory {
+    /** A heap-backed buffer is accepted too (JVM NIO copies internally; an in-memory endpoint's send is itself a copy). */
+    AnyBuffer,
+
+    /** The payload must be backed by native memory: the send hands that address straight to the OS. */
+    NativeOnly,
+}
+
+/**
+ * One key of a [DatagramCapabilities] context; the value type is the key's. Keys are a closed set: an endpoint answers each
+ * one, or its [absent] state.
+ */
+@ExperimentalDatagramApi
+sealed class DatagramCapability<T : Any>(
+    internal val index: Int,
+    val name: String,
+    /** What an endpoint that does not set this key answers. */
+    val absent: T,
+) {
+    /** Can stamp an ECN codepoint on outgoing datagrams ([DatagramSendOptions.ecn]). */
+    data object EcnSend : DatagramCapability<Support>(0, "ecnSend", Support.Absent)
+
+    /** Can report the received ECN codepoint ([Datagram.ecn]). */
+    data object EcnReceive : DatagramCapability<Support>(1, "ecnReceive", Support.Absent)
+
+    /** Can set the DiffServ codepoint on outgoing datagrams ([DatagramSendOptions.dscp]). Advisory. */
+    data object DscpSend : DatagramCapability<Support>(2, "dscpSend", Support.Absent)
+
+    /**
+     * Can set the IP Don't-Fragment bit ([DatagramSendOptions.fragmentation]). **Correctness-critical:** when absent, a
+     * consumer must assume DF is unavailable and hold a conservative MTU floor.
+     */
+    data object DontFragment : DatagramCapability<Support>(3, "dontFragment", Support.Absent)
+
+    /** Can set the outgoing TTL / hop limit ([DatagramSendOptions.hopLimit]). Advisory. */
+    data object HopLimitSend : DatagramCapability<Support>(4, "hopLimitSend", Support.Absent)
+
+    /** Can report the received TTL / hop limit ([Datagram.hopLimit]). */
+    data object HopLimitReceive : DatagramCapability<Support>(5, "hopLimitReceive", Support.Absent)
+
+    /** Can report which local IP received a datagram ([Datagram.localAddress], IP_PKTINFO). */
+    data object LocalAddressReceive : DatagramCapability<Support>(6, "localAddressReceive", Support.Absent)
+
+    /** Can pin the source local IP per send ([DatagramSendOptions.source], IP_PKTINFO). */
+    data object SourceAddressSelect : DatagramCapability<Support>(7, "sourceAddressSelect", Support.Absent)
+
+    /** Multicast join/leave is available. */
+    data object Multicast : DatagramCapability<Support>(8, "multicast", Support.Absent)
+
+    /**
+     * What the send path needs of a payload's memory. **Correctness-critical, and a data-plane property**: a consumer that
+     * allocates its own outbound datagrams must honour [BufferMemory.NativeOnly] when choosing its
+     * [com.ditchoom.buffer.BufferFactory], or the send fails at transmit time. Only the channel can answer this (one process
+     * can run an in-memory endpoint and a real socket on the same platform), so it is not a platform-level value. The
+     * absent state is [BufferMemory.AnyBuffer]: every endpoint that does not need a raw address stays correct without
+     * saying anything.
+     */
+    data object SendBuffers : DatagramCapability<BufferMemory>(9, "sendBuffers", BufferMemory.AnyBuffer)
+
+    internal companion object {
+        val all: List<DatagramCapability<*>> =
+            listOf(EcnSend, EcnReceive, DscpSend, DontFragment, HopLimitSend, HopLimitReceive, LocalAddressReceive, SourceAddressSelect, Multicast, SendBuffers)
     }
 }

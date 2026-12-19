@@ -25,4 +25,4 @@ import platform.posix.AF_INET6
  */
 @ExperimentalDatagramApi
 @InternalDatagramLoopApi
-val appleSockAddrLayout: SockAddrLayout = SockAddrLayout(hasLenByte = true, afInet = AF_INET, afInet6 = AF_INET6)
+val appleSockAddrLayout: SockAddrLayout = SockAddrLayout(header = SockAddrHeader.LengthByte, afInet = AF_INET, afInet6 = AF_INET6)

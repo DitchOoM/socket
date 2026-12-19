@@ -225,15 +225,17 @@ internal open class UdpSocketChannelFactory(
         // the path draws against.
         val local =
             try {
-                probe.localAddress.orNull()
+                probe.localAddress
             } finally {
                 probe.close()
             }
-        return when {
-            local == null -> RouteSource.Unresolved(RouteProbeFailure.SourceAddressUnknown)
-            namesNoInterface(local.ip.toString()) -> RouteSource.Unresolved(RouteProbeFailure.SourceAddressUnnamed(local.ip.toString()))
-            else -> RouteSource.Resolved(local.ip.toString())
-        }
+        return local.fold(
+            known = { address ->
+                val ip = address.ip.toString()
+                if (namesNoInterface(ip)) RouteSource.Unresolved(RouteProbeFailure.SourceAddressUnnamed(ip)) else RouteSource.Resolved(ip)
+            },
+            unknown = { RouteSource.Unresolved(RouteProbeFailure.SourceAddressUnknown) },
+        )
     }
 
     private companion object {

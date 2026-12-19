@@ -97,13 +97,13 @@ internal class MulticastPosixUdpDatagramChannel(
         }
     }
 
-    override suspend fun setTimeToLive(ttl: Int) {
-        require(ttl in 0..255) { "ttl out of range: $ttl" }
+    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops) {
+        val ttl = hops.value
         option("setTimeToLive($ttl)") { fd -> socket_mc_set_ttl(fd, v6, ttl) }
     }
 
-    override suspend fun setLoopbackEnabled(enabled: Boolean) =
-        option("setLoopbackEnabled($enabled)") { fd -> socket_mc_set_loop(fd, v6, if (enabled) 1 else 0) }
+    override suspend fun setLoopback(loopback: MulticastLoopback) =
+        option("setLoopback($loopback)") { fd -> socket_mc_set_loop(fd, v6, if (loopback == MulticastLoopback.Delivered) 1 else 0) }
 
     override suspend fun setOutboundInterface(networkInterface: MulticastInterface) =
         option("setOutboundInterface") { fd ->

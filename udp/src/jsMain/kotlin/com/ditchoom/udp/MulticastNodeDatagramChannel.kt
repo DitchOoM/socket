@@ -41,8 +41,8 @@ internal class MulticastNodeDatagramChannel(
         }
     }
 
-    override suspend fun setTimeToLive(ttl: Int) {
-        require(ttl in 0..255) { "ttl out of range: $ttl" }
+    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops) {
+        val ttl = hops.value
         try {
             socket.setMulticastTTL(ttl)
         } catch (t: Throwable) {
@@ -50,11 +50,11 @@ internal class MulticastNodeDatagramChannel(
         }
     }
 
-    override suspend fun setLoopbackEnabled(enabled: Boolean) {
+    override suspend fun setLoopback(loopback: MulticastLoopback) {
         try {
-            socket.setMulticastLoopback(enabled)
+            socket.setMulticastLoopback(loopback == MulticastLoopback.Delivered)
         } catch (t: Throwable) {
-            throw MulticastException.OptionFailed("setLoopbackEnabled($enabled)", t.message ?: "$t", t)
+            throw MulticastException.OptionFailed("setLoopback($loopback)", t.message ?: "$t", t)
         }
     }
 

@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -35,9 +36,9 @@ internal fun PathKey.toIpAddress(): IpAddress = if (family == 6) IpAddress.V6(hi
  * connection's peer and local addresses are handed as. A key of no family is written as IPv4.
  */
 internal fun PathKey.encodeToNative(factory: BufferFactory): EncodedSockAddr {
-    val v6 = family == 6
-    val buffer = factory.allocate(SockAddrWire.sizeOf(v6).bytes)
-    val size = SockAddrWire.write(buffer, hostSockAddrLayout, v6, port, hi, lo)
+    val ipFamily = if (family == 6) IpFamily.V6 else IpFamily.V4
+    val buffer = factory.allocate(SockAddrWire.sizeOf(ipFamily).bytes)
+    val size = SockAddrWire.write(buffer, hostSockAddrLayout, ipFamily, port, hi, lo)
     buffer.resetForRead()
     val address = buffer.nativeMemoryAccess!!.nativeAddress.toLong()
     return EncodedSockAddr(buffer, address, size)

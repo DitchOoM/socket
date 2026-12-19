@@ -129,7 +129,7 @@ private const val IPV4_MASK = 0xFFFFFFFFL
  */
 @ExperimentalDatagramApi
 @InternalDatagramLoopApi
-val linuxSockAddrLayout: SockAddrLayout = SockAddrLayout(hasLenByte = false, afInet = AF_INET, afInet6 = AF_INET6)
+val linuxSockAddrLayout: SockAddrLayout = SockAddrLayout(header = SockAddrHeader.FamilyU16, afInet = AF_INET, afInet6 = AF_INET6)
 
 /**
  * Materialize [this] address into [storage] as network-order `sockaddr` bytes and return its length —
@@ -147,7 +147,6 @@ internal fun LinuxEndpoint.writeSockaddr(storage: sockaddr_storage): socklen_t {
     val bytes = storage.ptr.reinterpret<ByteVar>()
     // zero the whole storage so the bytes past the sockaddr are 0
     for (i in 0 until sizeOf<sockaddr_storage>().toInt()) bytes[i] = 0
-    val v6 = family == IpFamily.V6
     val hi =
         when (val address = ip) {
             is IpAddress.V4 -> 0L
@@ -167,7 +166,7 @@ internal fun LinuxEndpoint.writeSockaddr(storage: sockaddr_storage): socklen_t {
                     Zone.None, is Zone.Named -> 0
                 }
         }
-    val size = SockAddrWire.write(linuxSockAddrLayout, v6, portNumber, hi, lo, scopeId) { at, byte -> bytes[at] = byte }
+    val size = SockAddrWire.write(linuxSockAddrLayout, family, portNumber, hi, lo, scopeId) { at, byte -> bytes[at] = byte }
     return size.convert()
 }
 
