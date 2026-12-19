@@ -82,6 +82,8 @@ kotlin {
         commonMain.dependencies {
             api(project(":"))
             api(project(":network-monitor"))
+            // TracedNetworkConversions: the trace model's Traced* projections of a network.
+            api(project(":trace"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

@@ -98,6 +98,8 @@ kotlin {
             // production modules can use it without this harness. `api`: testkit users keep seeing
             // those types exactly as before.
             api(project(":trace"))
+            // FakeNetwork and FakeTcpConnection stand in for the TCP engine's sockets: :tcp's own types.
+            api(project(":tcp"))
             // The fixtures that need no network (the echo harness, ReadOutcomes) live in :io-testkit; testkit users keep them
             // on their classpath, under package com.ditchoom.io.testkit.
             api(project(":io-testkit"))

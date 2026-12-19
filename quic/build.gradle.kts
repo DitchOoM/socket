@@ -90,6 +90,8 @@ kotlin {
             api(project(":"))
             // api: MigrationPolicy, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId.
             api(project(":transport-network"))
+            // QuicObserved facts and the trace sink a connection tells: the trace model.
+            api(project(":trace"))
             implementation(libs.kotlinx.coroutines.core)
             // secure(): buffers that wipe their whole backing on free (the session ticket key).
             implementation(libs.buffer.crypto)
