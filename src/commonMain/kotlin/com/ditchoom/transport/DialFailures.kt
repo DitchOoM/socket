@@ -9,6 +9,7 @@ import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Shown
 
 /**
  * No link was made, for [why]: refused, no route, no such host, no answer in time, a handshake that failed. [dialed] says where the
@@ -23,7 +24,7 @@ class Unreachable
         Described {
         override fun describe(out: FactWriter) {
             out.put("why", why)
-            out.put("dialed", dialed.toString())
+            out.put("dialed", Shown(dialed.toString()))
         }
 
         override fun equals(other: Any?): Boolean = other is Unreachable && why == other.why && dialed == other.dialed
@@ -103,7 +104,7 @@ class NotBound
     ) : Unavailable,
         Described {
         override fun describe(out: FactWriter) {
-            out.put("at", at.toString())
+            out.put("at", Shown(at.toString()))
             out.put("why", why)
         }
 

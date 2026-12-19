@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.Dialed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,7 +81,7 @@ sealed interface AttemptVerdict {
 }
 
 /**
- * One connect over [candidates] under [pacing]. [attempt] opens one connection to one candidate and
+ * One connect over [candidates] under [pacing]; [dialedOf] says where a candidate's failure happened. [attempt] opens one connection to one candidate and
  * owns its own cleanup on failure or cancellation; [verdict] says whether a failure ends the race;
  * [close] releases a connection that completed after the race was decided, and its own failure
  * never costs the winner. The first success is the answer; the last failure is the error.
@@ -94,6 +95,7 @@ sealed interface AttemptVerdict {
  */
 suspend fun <C, T> connectRace(
     candidates: List<C>,
+    dialedOf: (C) -> Dialed,
     pacing: ConnectPacing,
     verdict: (Throwable) -> AttemptVerdict,
     close: suspend (T) -> Unit,
@@ -101,11 +103,11 @@ suspend fun <C, T> connectRace(
 ): T {
     require(candidates.isNotEmpty()) { "a connect needs at least one address" }
     return when (pacing) {
-        ConnectPacing.Sequential -> firstReachable(candidates, verdict, attempt)
+        ConnectPacing.Sequential -> firstReachable(candidates, dialedOf, verdict, attempt)
         // Zero delay is the simultaneous case exactly: the pacer's per-attempt wait returns at once,
         // so the loop launches every candidate in one pass without any of them having started.
-        ConnectPacing.Simultaneous -> staggered(candidates, Duration.ZERO, verdict, close, attempt)
-        is ConnectPacing.Staggered -> staggered(candidates, pacing.attemptDelay, verdict, close, attempt)
+        ConnectPacing.Simultaneous -> staggered(candidates, dialedOf, Duration.ZERO, verdict, close, attempt)
+        is ConnectPacing.Staggered -> staggered(candidates, dialedOf, pacing.attemptDelay, verdict, close, attempt)
     }
 }
 
@@ -116,6 +118,7 @@ suspend fun <C, T> connectRace(
 @OptIn(InternalSocketApi::class)
 internal suspend fun <C, T> firstReachable(
     candidates: List<C>,
+    dialedOf: (C) -> Dialed,
     verdict: (Throwable) -> AttemptVerdict,
     attempt: suspend (C) -> T,
 ): T {
@@ -127,7 +130,7 @@ internal suspend fun <C, T> firstReachable(
         try {
             return attempt(candidate).also { log.ended(candidate, AttemptResult.Won) }
         } catch (e: Throwable) {
-            log.ended(candidate, lostOrCancelled(e))
+            log.ended(candidate, lostOrCancelled(e, dialedOf(candidate)))
             currentCoroutineContext().ensureActive()
             if (verdict(e) is AttemptVerdict.Fatal || !attempts.hasNext()) throw e
         }
@@ -135,8 +138,10 @@ internal suspend fun <C, T> firstReachable(
 }
 
 /** What an attempt that threw [e] came to: cancelled when its coroutine was, else lost with the dial's failure. */
-private suspend fun lostOrCancelled(e: Throwable): AttemptResult =
-    if (!currentCoroutineContext().isActive) AttemptResult.Cancelled else AttemptResult.Lost(dialEnd(e))
+private suspend fun lostOrCancelled(
+    e: Throwable,
+    dialed: Dialed,
+): AttemptResult = if (!currentCoroutineContext().isActive) AttemptResult.Cancelled else AttemptResult.Lost(dialEnd(e, dialed))
 
 private sealed interface Outcome<out T> {
     data class Connected<T>(
@@ -151,6 +156,7 @@ private sealed interface Outcome<out T> {
 @OptIn(InternalSocketApi::class)
 private suspend fun <C, T> staggered(
     candidates: List<C>,
+    dialedOf: (C) -> Dialed,
     attemptDelay: Duration,
     verdict: (Throwable) -> AttemptVerdict,
     close: suspend (T) -> Unit,
@@ -158,7 +164,7 @@ private suspend fun <C, T> staggered(
 ): T {
     val winner = CompletableDeferred<T>()
     return try {
-        decided(winner, candidates, attemptDelay, verdict, close, attempt)
+        decided(winner, candidates, dialedOf, attemptDelay, verdict, close, attempt)
     } catch (e: CancellationException) {
         // The race was decided and then its caller cancelled: the scope throws and drops the answer, so the connection that won
         // is closed here, or nobody would.
@@ -175,6 +181,7 @@ private suspend fun <C, T> staggered(
 private suspend fun <C, T> decided(
     winner: CompletableDeferred<T>,
     candidates: List<C>,
+    dialedOf: (C) -> Dialed,
     attemptDelay: Duration,
     verdict: (Throwable) -> AttemptVerdict,
     close: suspend (T) -> Unit,
@@ -195,7 +202,7 @@ private suspend fun <C, T> decided(
                         try {
                             Outcome.Connected(attempt(candidate))
                         } catch (e: Throwable) {
-                            log.ended(candidate, lostOrCancelled(e))
+                            log.ended(candidate, lostOrCancelled(e, dialedOf(candidate)))
                             currentCoroutineContext().ensureActive()
                             Outcome.Failed(e)
                         }

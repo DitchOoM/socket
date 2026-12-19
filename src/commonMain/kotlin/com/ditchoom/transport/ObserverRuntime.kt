@@ -3,6 +3,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.End
@@ -136,6 +137,7 @@ class ConnectRecorder(
                 port: Int,
             ): Dialled? =
                 when (candidate) {
+                    is SocketAddress -> Dialled(candidate.ip, candidate.port.number)
                     is DialTarget -> Dialled(candidate.dialAddress, candidate.dialPort)
                     is IpAddress -> Dialled(candidate, port)
                     else -> null

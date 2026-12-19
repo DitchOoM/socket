@@ -103,7 +103,7 @@ internal fun ipAddressesOf(literals: Iterable<String>): List<IpAddress> =
 @InternalSocketApi
 fun resolvedInOrder(
     records: List<IpAddress>,
-    host: String,
+    name: Host.Name,
 ): Resolution = if (records.isEmpty()) Resolution.NoAddress(name) else Resolution.Resolved(happyEyeballsOrder(records))
 
 /** How a connect turns a name into the addresses it tries. */
