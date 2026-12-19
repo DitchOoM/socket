@@ -25,9 +25,11 @@ package com.ditchoom.network
  * at runtime, so this either always throws for a given app or never does.
  */
 class NetworkMonitorPermissionException(
-    message: String =
-        "ACCESS_NETWORK_STATE is required to observe network changes. com.ditchoom:network-monitor " +
-            "declares it, so this app removed it from the merged manifest. Restore it, or use " +
-            "PollingNetworkMonitor(), which needs no permission.",
     cause: Throwable? = null,
-) : IllegalStateException(message, cause)
+) : IllegalStateException("", cause) {
+    override val message: String
+        get() =
+            "ACCESS_NETWORK_STATE is required to observe network changes. com.ditchoom:network-monitor " +
+                "declares it, so this app removed it from the merged manifest. Restore it, or use " +
+                "PollingNetworkMonitor(), which needs no permission."
+}

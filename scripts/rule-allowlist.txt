@@ -551,10 +551,9 @@ udp/src/wasmJsMain/kotlin/com/ditchoom/udp/UdpSocket.wasmJs.kt|Z:bare-exception|
 udp/src/wasmJsMain/kotlin/com/ditchoom/udp/UdpSocket.wasmJs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserEnds.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
 webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportCertificateHash.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
-webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportFailure.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportOptions.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportSession.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportSession.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+webtransport/src/commonMain/kotlin/com/ditchoom/webtransport/WebTransportSession.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 webtransport/src/http3Main/kotlin/com/ditchoom/webtransport/Http3WebTransportConfig.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 webtransport/src/http3Main/kotlin/com/ditchoom/webtransport/NativeWebTransportSession.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 webtransport/src/http3Main/kotlin/com/ditchoom/webtransport/NativeWebTransportSession.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception

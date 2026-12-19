@@ -560,6 +560,97 @@ public class CoreDefaultsCheck {
                 out.add(new Finding(path, i + 1, "Z:bare-exception", raw[i].strip()));
             }
         }
+        out.addAll(ruleStringExceptionCtor(path, source));
+        return out;
+    }
+
+    // ── Z:string-exception-ctor ──
+    /**
+     * A public exception class whose constructor takes a message-like String is stringly: the typed facts belong in fields and the
+     * message is derived from them (the SocketTimeoutException pattern). Flags a non-private, non-internal class whose supertype call
+     * is an `...Exception(` or `Throwable(` and whose primary constructor, or any `constructor(..)` in its body, has a parameter
+     * of type String named message, msg, detail, details, reason, description, why or explanation.
+     */
+    static final Pattern CLASS_HEAD = Pattern.compile("(?<![\\w.])class\\s+(\\w+)\\s*(<[^>]*>)?\\s*");
+    static final Pattern EXCEPTION_SUPER = Pattern.compile("\\b\\w*(Exception|Throwable)\\s*\\(");
+    static final Pattern MESSAGE_STRING_PARAM = Pattern.compile("\\b(message|msg|detail|details|reason|description|why|explanation)\\s*:\\s*String\\b");
+
+    static int balancedEnd(String code, int open, char left, char right) {
+        int depth = 0;
+        for (int i = open; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == left) depth++;
+            else if (c == right && --depth == 0) return i;
+        }
+        return -1;
+    }
+
+    static List<Finding> ruleStringExceptionCtor(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = CLASS_HEAD.matcher(code);
+        while (m.find()) {
+            int lineStart = code.lastIndexOf('\n', m.start()) + 1;
+            String before = code.substring(lineStart, m.start());
+            if (before.matches(".*\\b(private|internal|protected)\\b.*")) continue;
+            int at = m.end();
+            // An optional `private constructor` / `@Annotation constructor` before the parameter list.
+            Matcher ctor = Pattern.compile("\\G(?:@[\\w.]+(?:\\([^)]*\\))?\\s*)*(?:(private|internal|protected|public)\\s+)?(?:constructor\\s*)?\\(").matcher(code);
+            ctor.region(at, code.length());
+            String params = "";
+            int afterParams = at;
+            if (ctor.lookingAt()) {
+                if (ctor.group(1) != null && !ctor.group(1).equals("public")) continue;
+                int open = ctor.end() - 1;
+                int close = balancedEnd(code, open, '(', ')');
+                if (close < 0) continue;
+                params = code.substring(open + 1, close);
+                afterParams = close + 1;
+            }
+            // The header runs to the body's brace, or to the first line break not followed by a continuation (`:` or `,`).
+            int bodyOpen = -1;
+            int headEnd = code.length();
+            for (int i = afterParams; i < code.length(); i++) {
+                char c = code.charAt(i);
+                if (c == '{') {
+                    bodyOpen = i;
+                    headEnd = i;
+                    break;
+                }
+                if (c == '(') {
+                    int e = balancedEnd(code, i, '(', ')');
+                    if (e < 0) break;
+                    i = e;
+                    continue;
+                }
+                if (c == '\n') {
+                    int next = i + 1;
+                    while (next < code.length() && (code.charAt(next) == ' ' || code.charAt(next) == '\t' || code.charAt(next) == '\n')) next++;
+                    if (next >= code.length() || (code.charAt(next) != ':' && code.charAt(next) != ',')) {
+                        headEnd = i;
+                        break;
+                    }
+                }
+            }
+            String supers = code.substring(afterParams, headEnd);
+            if (!supers.contains(":") || !EXCEPTION_SUPER.matcher(supers).find()) continue;
+            boolean flagged = MESSAGE_STRING_PARAM.matcher(params).find();
+            if (!flagged && bodyOpen >= 0) {
+                int bodyClose = balancedEnd(code, bodyOpen, '{', '}');
+                String body = code.substring(bodyOpen, bodyClose < 0 ? code.length() : bodyClose);
+                Matcher sec = Pattern.compile("\\bconstructor\\s*\\(").matcher(body);
+                while (sec.find() && !flagged) {
+                    int open = bodyOpen + sec.end() - 1;
+                    int close = balancedEnd(code, open, '(', ')');
+                    if (close > 0 && MESSAGE_STRING_PARAM.matcher(code.substring(open + 1, close)).find()) flagged = true;
+                }
+            }
+            if (flagged) {
+                int line = (int) code.substring(0, m.start()).chars().filter(ch -> ch == '\n').count();
+                out.add(new Finding(path, line + 1, "Z:string-exception-ctor", raw[line].strip()));
+            }
+        }
         return out;
     }
 
@@ -751,6 +842,28 @@ public class CoreDefaultsCheck {
         if (!ruleStrict(prod, "override fun equals(other: Any?): Boolean = true\n").isEmpty()) {
             System.err.println("SELFTEST: Z flagged equals(other: Any?)");
             failures++;
+        }
+        List<String> stringCtors = List.of(
+            "class Failed(message: String, cause: Throwable? = null) : SocketException(message, cause)\n",
+            "class Failed(val fault: Fault) : Exception(\"\") {\n    constructor(message: String) : this(Fault.Text(message))\n}\n",
+            "class Failed(\n    val detail: String,\n) : IllegalStateException(detail)\n");
+        for (String planted : stringCtors) {
+            if (ruleStringExceptionCtor("planted.kt", planted).isEmpty()) {
+                System.err.println("SELFTEST: Z:string-exception-ctor missed " + planted);
+                failures++;
+            }
+        }
+        List<String> typedCtors = List.of(
+            "class Failed(val fault: Fault, cause: Throwable? = null) : SocketException(cause)\n",
+            "internal class Hidden(message: String) : Exception(message)\n",
+            "class Dialed(val host: String) : Exception(\"\")\n",
+            "data class Fault(val detail: String) : Reason\n",
+            "class Failed private constructor(message: String) : Exception(message)\n");
+        for (String clean : typedCtors) {
+            if (!ruleStringExceptionCtor("clean.kt", clean).isEmpty()) {
+                System.err.println("SELFTEST: Z:string-exception-ctor flagged " + clean);
+                failures++;
+            }
         }
         return failures;
     }

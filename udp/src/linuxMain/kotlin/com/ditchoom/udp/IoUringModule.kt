@@ -19,8 +19,9 @@ import kotlin.time.TimeSource
  */
 class IoUringUnavailableException(
     val errno: Int,
-    message: String,
-) : RuntimeException(message)
+) : RuntimeException("") {
+    override val message: String get() = "io_uring is unavailable (errno=$errno)"
+}
 
 /**
  * [IoUringManager.submitAndWait] with a refused ring answered by [IoUringUnavailableException], the type UDP's callers
@@ -33,7 +34,7 @@ internal suspend inline fun submitOnRing(
     try {
         IoUringManager.submitAndWait(abandoned, prepareOp)
     } catch (e: IoUringFailure) {
-        throw IoUringUnavailableException(e.errno, e.message ?: "io_uring is unavailable (errno=${e.errno})")
+        throw IoUringUnavailableException(e.errno)
     }
 
 /** As above, the operation cancelled once [timeout] has passed on [marks]: the clock the caller's configuration holds. */
@@ -46,5 +47,5 @@ internal suspend inline fun submitOnRing(
     try {
         IoUringManager.submitAndWait(timeout, marks, abandoned, prepareOp = prepareOp)
     } catch (e: IoUringFailure) {
-        throw IoUringUnavailableException(e.errno, e.message ?: "io_uring is unavailable (errno=${e.errno})")
+        throw IoUringUnavailableException(e.errno)
     }

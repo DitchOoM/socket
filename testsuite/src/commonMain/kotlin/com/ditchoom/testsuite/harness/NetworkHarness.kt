@@ -231,10 +231,7 @@ class NetworkHarnessScope internal constructor(
     suspend fun quicRelayStats(): RelayStats {
         val relay =
             manifest.udpToxi
-                ?: throw HarnessUnavailable(
-                    HarnessUnavailable.Reason.ScenarioNotInManifest,
-                    "udp-toxi — no relay control plane, so no stats to read",
-                )
+                ?: throw HarnessUnavailable(HarnessUnavailable.Reason.UdpToxiNotInManifest)
         return UdpToxiClient(relay.host, relay.api).relayStats(SUITE_QUIC_RELAY)
     }
 
@@ -247,10 +244,7 @@ class NetworkHarnessScope internal constructor(
     private suspend fun provisionQuicRelay(): Pair<UdpToxiClient, HarnessEndpoint> {
         val relay =
             manifest.udpToxi
-                ?: throw HarnessUnavailable(
-                    HarnessUnavailable.Reason.ScenarioNotInManifest,
-                    "udp-toxi — QUIC impairments need its control plane",
-                )
+                ?: throw HarnessUnavailable(HarnessUnavailable.Reason.UdpToxiNotInManifest)
         // Its own scenario key, NOT a field on udp-toxi. A required field there would make a controller
         // that predates it report no udp-toxi at all, which disables `impairedUdp` — an existing,
         // unrelated suite — for a QUIC-only addition. Scenario absence is the manifest's own primitive

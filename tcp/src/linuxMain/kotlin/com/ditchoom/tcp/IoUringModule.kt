@@ -24,7 +24,7 @@ internal suspend inline fun submitOnRing(
     try {
         IoUringManager.submitAndWait(abandoned, prepareOp)
     } catch (e: IoUringFailure) {
-        throw IoUringUnavailableException(e.errno, e.message ?: "io_uring is unavailable (errno=${e.errno})")
+        throw IoUringUnavailableException(e.errno)
     }
 
 /** As above, the operation cancelled once [timeout] has passed on [marks]: the clock the caller's configuration holds. */
@@ -38,5 +38,5 @@ internal suspend inline fun submitOnRing(
     try {
         IoUringManager.submitAndWait(timeout, marks, abandoned, onCompleted, prepareOp)
     } catch (e: IoUringFailure) {
-        throw IoUringUnavailableException(e.errno, e.message ?: "io_uring is unavailable (errno=${e.errno})")
+        throw IoUringUnavailableException(e.errno)
     }

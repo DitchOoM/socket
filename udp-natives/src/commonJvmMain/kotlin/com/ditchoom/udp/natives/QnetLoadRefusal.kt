@@ -7,9 +7,10 @@ package com.ditchoom.udp.natives
  */
 @InternalQnetApi
 sealed class QnetLoadRefusal(
-    message: String,
     cause: Throwable? = null,
-) : IllegalStateException(message, cause) {
+) : IllegalStateException("", cause) {
+    abstract override val message: String
+
     /** The binding that found the problem. */
     enum class Binding { Jni, Ffm }
 
@@ -17,21 +18,26 @@ sealed class QnetLoadRefusal(
     class NoQnetForHost(
         val osName: String,
         val osArch: String,
-    ) : QnetLoadRefusal("qnet is not built for $osName on $osArch")
+    ) : QnetLoadRefusal() {
+        override val message: String get() = "qnet is not built for $osName on $osArch"
+    }
 
     /** [resource] is not on the classpath: the artifact that carries this [host]'s library was not added. */
     class LibraryAbsent(
         val host: QnetHost,
         val resource: String,
-    ) : QnetLoadRefusal(
-            "libditchoom_qnet for ${host.directory} is not on the classpath ($resource); add the udp-natives-${host.directory} artifact",
-        )
+    ) : QnetLoadRefusal() {
+        override val message: String
+            get() = "libditchoom_qnet for ${host.directory} is not on the classpath ($resource); add the udp-natives-${host.directory} artifact"
+    }
 
     /** The platform's loader refused the file at [library]: a packaging bug, or a library for another platform. */
     class LibraryUnloadable(
         val library: String,
         cause: Throwable,
-    ) : QnetLoadRefusal("libditchoom_qnet does not load from $library: ${cause.message}", cause)
+    ) : QnetLoadRefusal(cause) {
+        override val message: String get() = "libditchoom_qnet does not load from $library: ${cause?.message}"
+    }
 
     /**
      * The library does not carry what this [binding] expects of it: each of [missing] is a function it does not export
@@ -40,10 +46,12 @@ sealed class QnetLoadRefusal(
     class MissingSymbol(
         val missing: List<String>,
         val binding: Binding,
-    ) : QnetLoadRefusal(
-            "libditchoom_qnet does not carry ${missing.joinToString()} for its $binding binding: the library and the binding are " +
-                "from different builds",
-        ) {
+    ) : QnetLoadRefusal() {
+        override val message: String
+            get() =
+                "libditchoom_qnet does not carry ${missing.joinToString()} for its $binding binding: the library and the binding are " +
+                    "from different builds"
+
         constructor(symbol: String, binding: Binding) : this(listOf(symbol), binding)
 
         /** The first of [missing]. */
@@ -54,5 +62,7 @@ sealed class QnetLoadRefusal(
     class AbiMismatch(
         val expected: Int,
         val actual: Int,
-    ) : QnetLoadRefusal("libditchoom_qnet has ABI version $actual; this binding needs $expected")
+    ) : QnetLoadRefusal() {
+        override val message: String get() = "libditchoom_qnet has ABI version $actual; this binding needs $expected"
+    }
 }
