@@ -724,6 +724,46 @@ What each lane needs, and what differs from CI:
 Reading a result: the table, then `<lane>/junit-summary.md` (failures with a rerun command) and `<lane>/lane.log`. A lane that cannot
 run reports `error`, never `passed`.
 
+## 11b. Where a failed test's evidence is
+
+Every failed JVM test leaves a **bundle**, whatever layer it tests and whether or not it opened a connection. No test class opts in:
+the module lists testkit's `FailureEvidenceListener` (`src/jvmTest/resources/META-INF/services/org.junit.platform.launcher.TestExecutionListener`;
+quic-quiche lists its own, which adds the QUIC layer and the leak kit's naming), the build runs the module's JVM tests on the JUnit Platform, and
+the listener writes the bundle when a test ends red.
+
+Where: `<module>/build/core-flight/<TestClass>/<method>.<kind>`, each file named in `<module>/build/core-flight/manifest.jsonl`
+(`{"test":"Class.method","lane":"<job>:<task>","files":[...]}`, paths relative to the repository root). Every CI lane uploads
+`**/build/core-flight/` when it fails, so the same path is in the artifact (`test-reports-*`). Copy it out before a rerun: a rerun overwrites it.
+
+| File | What it holds |
+|---|---|
+| `<method>.failure.txt` | the failure and its stack |
+| `<method>.threads.txt` | every thread's stack at the moment of the failure |
+| `<method>.layers.txt` | the **layer facts** of the test, oldest first: the latest 2 MiB of what `Tcp`, `Udp`, `Scopes`, `Network` and `Sessions` (and `Quic` in quic-quiche) told at Debug, each with its order `#n`, its time and the loop's pass number |
+| `<method>.coroutines.txt`, `.jobs.txt`, `.resumes.txt` | the coroutines alive, the job tree and each coroutine's resumes, where the test ran inside `recordedTest`/`recordedBlocking` |
+| `<method>.<connection>.trace`, `.loop` | a QUIC connection's flight recording and a loop's end (quic-quiche) |
+
+**The layer facts** reach the ring through the config: `TransportConfig.Default.leaked()` (the test kits' one entry point; `evidenced()`
+alone for a test that does not want the leak kit) joins the running test's ring to the config, so every connection, listener and link the
+test opens with it is recorded without the test saying so. A test that builds its own `Watch` or `Recorder` keeps what it asserts on; its
+facts are not in the ring. The ring is a `Recorder` that drops the oldest facts: a passing test pays for the facts it makes and writes
+nothing. The allocation and timing gates, Lincheck and the main-thread gate keep no ring (`core.flight.ring=off`), so the production path
+they measure is unchanged.
+
+**Hand-off points** (Tcp `LoopHandoff`, Udp `HostTurned` and `HostMembership`, all Debug) say which thread met the loop, in which order, and
+on which of the loop's passes: a task posted to the loop's inbox and taken from it, the system's readiness (`OsReady`), the claim a close, a
+graceful finish or an abort makes on a connection (`...ClaimWon` / `...ClaimLost`), a read deadline firing, a cancelled write arriving, the
+loop ending; and for a datagram host a turn's cause (timer fired and how late, or woken before it), a link added, a link removed, the host
+closed. The thread name and the loop's pass number are the sequence a forced-ordering test replays.
+
+**The gap check.** `.github/scripts/evidence-gap.py` (action `.github/actions/evidence-gap`, tested by `tests/evidence-gap.test.sh`) reads the
+JUnit XML of every JVM test task and the bundle beside it. A failed test with no bundle is an *evidence gap*: it is annotated
+(`Evidence gap`) and the job fails, whatever else it reported. The fix for a gap is never to rerun: list the listener in the module, or
+find why it did not run.
+
+**The JFR ring.** Every JVM lane starts `.github/actions/jvm-flight-recorder` (a ring of the last 60 s of every test worker) and uploads it
+only on failure, as `jfr-ring-<lane>`. The Windows plain leg stays the one untraced Windows run, the control for what a recorder hides.
+
 ## 12. Finding a cause
 
 The order is fixed, because each step is cheaper than the next and rules out more.

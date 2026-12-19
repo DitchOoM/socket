@@ -3,7 +3,7 @@ description: >-
   Fail the job when a failed JVM test left no evidence. Every failed test of a JVM test task writes a bundle under
   <module>/build/core-flight (testkit's FailureEvidenceListener); this reads the JUnit XML of every module and reports each
   failed test that has none, as an annotation, and fails the step. Run it after the test step, before the artifact uploads,
-  with `if: ${{ !cancelled() }}` so that a red test step is checked too. See docs/test-evidence.md.
+  with `if: ${{ !cancelled() }}` so that a red test step is checked too. See TESTING_STRATEGY.md section 12.
 
 runs:
   using: "composite"

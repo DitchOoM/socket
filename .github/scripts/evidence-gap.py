@@ -103,7 +103,7 @@ def main(argv):
         print(f"::error title=Evidence gap::{classname}.{name} ({module}) failed with no evidence: {why}")
     print(
         f"evidence gap check: {len(gaps)} of {failed} failed test(s) left no bundle. A failed test must write its failure, its threads and "
-        "its layers' facts under <module>/build/core-flight (docs/test-evidence.md); a module without the listener "
+        "its layers' facts under <module>/build/core-flight (TESTING_STRATEGY.md section 12); a module without the listener "
         "(META-INF/services/org.junit.platform.launcher.TestExecutionListener) leaves none."
     )
     return 1
