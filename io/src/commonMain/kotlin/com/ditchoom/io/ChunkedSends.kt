@@ -40,21 +40,34 @@ open class ChunkedSends(
     /** Where a value too large for a run is encoded. */
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) : ScopedSends() {
-    // Read at the first write, as [memory] is: a transport hands its factory over before its config is set.
-    private val stagingCell = lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(memoryOf()) }
+    /** Staging of this link: made at the first write (as [memory] is read then), and ended with the link. */
+    private sealed interface StagingCell {
+        data object NotMade : StagingCell
 
-    /** Whether the link has ended: staging made after that, by a write that came late, keeps nothing either. */
-    private enum class Life { Open, Closed }
+        class Made(
+            val staging: Staging,
+        ) : StagingCell
 
-    private val life = AtomicReference(Life.Open)
+        /** The link ended before any write made staging: one made after that is made ended. */
+        data object Ended : StagingCell
+    }
 
-    private val staging: Staging
-        get() = stagingCell.value.also { if (life.load() === Life.Closed) it.close() }
+    private val cell = AtomicReference<StagingCell>(StagingCell.NotMade)
+
+    private fun staging(): Staging {
+        while (true) {
+            when (val now = cell.load()) {
+                is StagingCell.Made -> return now.staging
+                StagingCell.NotMade -> StagingCell.Made(Staging(memoryOf())).let { if (cell.compareAndSet(now, it)) return it.staging }
+                StagingCell.Ended -> StagingCell.Made(Staging.ended(memoryOf())).let { if (cell.compareAndSet(now, it)) return it.staging }
+            }
+        }
+    }
 
     final override val memory: BufferFactory get() = memoryOf()
 
     // A builder writes into the same memory the link stages in.
-    final override fun chain(): ChainedWriteBuffer = staging.chain()
+    final override fun chain(): ChainedWriteBuffer = staging().chain()
 
     // Made by the first codec write: a link that never writes one holds nothing for it.
     private val pending = AtomicReference<PendingRuns?>(null)
@@ -102,7 +115,7 @@ open class ChunkedSends(
     final override fun <T> valueNow(
         value: T,
         encoder: Encoder<T>,
-    ): Any = staging.encoded(value, encoder)
+    ): Any = staging().encoded(value, encoder)
 
     final override fun <T> appendNow(
         codec: Codec<T>,
@@ -132,8 +145,18 @@ open class ChunkedSends(
     final override fun owedBytes(): Long = pending.load()?.owedBytes() ?: 0L
 
     final override fun close() {
-        life.store(Life.Closed)
-        if (stagingCell.isInitialized()) stagingCell.value.close()
+        while (true) {
+            when (val now = cell.load()) {
+                is StagingCell.Made -> return now.staging.close()
+                StagingCell.NotMade -> if (cell.compareAndSet(now, StagingCell.Ended)) return
+                StagingCell.Ended -> return
+            }
+        }
+    }
+
+    final override fun chainDone() {
+        val now = cell.load()
+        if (now is StagingCell.Made) now.staging.settled()
     }
 
     final override suspend fun flushed(policy: Deadline): Any = pending.load()?.drained(policy) ?: Unit
@@ -145,7 +168,7 @@ open class ChunkedSends(
         policy: Deadline,
     ): Any = NotNow
 
-    final override fun sendDone(bytes: PlatformBuffer) = staging.giveBack(bytes)
+    final override fun sendDone(bytes: PlatformBuffer) = staging().giveBack(bytes)
 
     /** [bytes] are handed to the link: a transport counts them for its observer. */
     protected open fun counted(bytes: ReadBuffer) = counted(bytes.remaining().toLong())
