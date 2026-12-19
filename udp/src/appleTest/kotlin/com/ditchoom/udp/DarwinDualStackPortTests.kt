@@ -30,8 +30,14 @@ internal class DarwinDualStackPortTests {
         try {
             val holder = LinkRig(openOn(DarwinDatagramEngine(factory), specOf(PeerKey.v4(0, 0L)))).also { rigs += it }
             val held = holder.local.port
-            val asked = ArrayDeque(listOf(held, 0))
-            val engine = DarwinDatagramEngine(factory) { asked.removeFirstOrNull() ?: 0 }
+            // The first draw asks the IPv4 table for the held port; the real probe refuses it, and the draw asks again for any.
+            var first = true
+            val engine =
+                DarwinDatagramEngine(factory) { requested ->
+                    val ask = if (first) held else requested
+                    first = false
+                    UdpSocket.wildcardPortOwnedForIpv4(ask)
+                }
             val any = LinkRig(openOn(engine, specOf(PeerKey.Unknown))).also { rigs += it }
             assertNotEquals(held, any.local.port, "the dual-stack socket took port $held, whose IPv4 half is held by another socket")
             val sender = LinkRig(openOn(engine, specOf(loopback4()))).also { rigs += it }
