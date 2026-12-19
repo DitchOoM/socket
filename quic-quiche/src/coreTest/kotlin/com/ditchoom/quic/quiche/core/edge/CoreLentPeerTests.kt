@@ -44,7 +44,7 @@ class CoreLentPeerTests {
             } finally {
                 loops.close()
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
                 server.close()
                 client.close()
             }
@@ -76,7 +76,7 @@ class CoreLentPeerTests {
                 loops.close()
                 stranger.close()
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
                 shared.close()
             }
         }

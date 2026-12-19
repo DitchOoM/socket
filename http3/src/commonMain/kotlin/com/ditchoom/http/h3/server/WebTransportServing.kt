@@ -98,7 +98,7 @@ internal class WebTransportServing(
         val core =
             when (val admitted = endpoint.sessions.admitConnect(stream)) {
                 is SessionAdmit.Admitted -> admitted.session
-                SessionAdmit.OverLimit -> return ConnectServed.Served
+                SessionAdmit.OverLimit, SessionAdmit.GoingAway -> return ConnectServed.Served
             }
         val offer =
             WebTransportOffer(

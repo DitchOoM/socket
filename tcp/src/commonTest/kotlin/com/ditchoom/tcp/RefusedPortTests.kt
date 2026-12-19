@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -22,7 +22,7 @@ class RefusedPortTests {
     @Test
     fun noEphemeralListenerIsHandedTheRefusedPort() =
         runTestNoTimeSkipping {
-            val servers = List(LISTENERS) { TcpListener.allocate() }
+            val servers = List(LISTENERS) { PlatformTcpListener.allocate() }
             try {
                 for (server in servers) {
                     server.bind()

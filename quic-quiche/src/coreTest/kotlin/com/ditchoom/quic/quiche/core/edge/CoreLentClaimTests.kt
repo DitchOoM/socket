@@ -49,7 +49,7 @@ class CoreLentClaimTests {
                 val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicServe.Refused>(serve).refusal)
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
                 // Free again once the listener's io has let go of the channel.
                 assertTrue(eventually { claimable(shared.quic) }, "the closed listener gave the channel back")
                 val (again, serving) = echoingListener(shared.quic)
@@ -57,7 +57,7 @@ class CoreLentClaimTests {
                 assertSharedPortEchoes(client.connection.public(), 0)
                 client.connection.closeNow(QuicError.NoError)
                 serving.cancel()
-                again.close()
+                again.closeAll()
             } finally {
                 shared.close()
             }

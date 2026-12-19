@@ -5,17 +5,20 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
-import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
+import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -79,7 +82,10 @@ class HeldBytesBoundTest {
                     out.flush()
                 }
             }
-        val http = Http(TcpConnection.transport("127.0.0.1", server.localPort, config), Authority("127.0.0.1"), BufferFactory.managed())
+        val http =
+            ConnectionScope(
+                CoroutineScope(SupervisorJob()),
+            ).http(TcpConnection.transport("127.0.0.1", server.localPort, config), Authority("127.0.0.1"), BufferFactory.managed())
         try {
             val gate = CompletableDeferred<Unit>()
             var read = 0L
@@ -107,7 +113,7 @@ class HeldBytesBoundTest {
             writer.join()
             return stalled
         } finally {
-            http.close()
+            runBlocking { http.shutdown(Shutdown.Immediate) }
             server.close()
         }
     }

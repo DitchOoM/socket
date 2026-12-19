@@ -11,9 +11,9 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -198,7 +198,7 @@ class NodeAbortTests {
         config: TransportConfig,
     ): Link {
         val withWire = if (wire == Wire.Tls) config.withServerTls(testServerTls()) else config
-        val server = TcpListener.allocate(withWire)
+        val server = PlatformTcpListener.allocate(withWire)
         val connections = server.bindLoopback()
         val accepted = CompletableDeferred<TcpConnection>()
         val collecting = launch { connections.collect { accepted.complete(it) } }
@@ -453,7 +453,7 @@ class NodeAbortTests {
         }
 
     @Test
-    fun aCancelledWriteDestroysTheConnectionWithoutThrowing() =
+    fun aCancelledWriteLeavesTheConnectionUpWithoutThrowing() =
         nodeOnlyTest {
             everyConnection { side, wire, what ->
                 val link = link(side, wire)
@@ -462,11 +462,12 @@ class NodeAbortTests {
                         val writing =
                             launch(start = CoroutineStart.UNDISPATCHED) { link.ours.write(bytesOf("y".repeat(OWED))) }
                         turnsUntil("$what: the write to be stuck behind the peer") { (link.raw.writableLength as Number).toInt() > 0 }
-                        // Node holds views of the caller's memory, so a cancelled write whose bytes are in flight ends the connection.
+                        // Node is handed a staging copy, so a cancelled write leaves at once and its message finishes from the copy.
                         writing.cancel()
                         writing.join()
-                        turnsUntil("$what: our socket to be gone") { link.raw.destroyed == true }
-                        assertEquals(1, link.released, "$what: released once")
+                        assertTrue(link.raw.destroyed != true, "$what: a cancelled write must not end the connection")
+                        assertEquals(0, link.released, "$what: nothing was released")
+                        assertTrue((link.raw.writableLength as Number).toInt() > 0, "$what: the message is still going out from the copy")
                     }
                 } finally {
                     link.teardown()

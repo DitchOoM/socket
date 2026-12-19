@@ -14,7 +14,6 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
@@ -116,7 +115,7 @@ class OneRingForTcpAndUdpTests {
                 )
             } finally {
                 client?.close()
-                tcpServer.close()
+                tcpServer.stopAccepting()
                 udpClient.close()
                 udpServer.close()
                 serverScope.cancel()

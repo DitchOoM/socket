@@ -5,15 +5,19 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.Refused
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
-import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.body
+import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -48,7 +52,7 @@ class GeneratedClientTest {
             start()
         }
     private val http =
-        Http(
+        ConnectionScope(CoroutineScope(SupervisorJob())).http(
             TcpConnection.transport("127.0.0.1", server.address.port, TransportConfig.Default),
             Authority("127.0.0.1:${server.address.port}"),
             BufferFactory.managed(),
@@ -103,7 +107,7 @@ class GeneratedClientTest {
 
     @AfterTest
     fun stop() {
-        http.close()
+        runBlocking { http.shutdown(Shutdown.Immediate) }
         server.stop(0)
         pool.shutdownNow()
     }

@@ -89,6 +89,9 @@ class ReferenceLoop(
 
     override fun now(): Nanos = time.now()
 
+    /** Hands the loop a marker; [TurnMark.await] returns when the loop ran it (see [markTurn]). */
+    fun turn(): TurnMark = port.markTurn { signal -> Task(signal::ran, signal::gone) }
+
     override fun arm(
         due: Nanos,
         action: () -> Unit,

@@ -70,7 +70,7 @@ class CoreServerCertificateRefusalTests {
             return assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "a refused server is answered with why").refusal
         } finally {
             serving.cancel()
-            listener.close()
+            listener.closeAll()
         }
     }
 

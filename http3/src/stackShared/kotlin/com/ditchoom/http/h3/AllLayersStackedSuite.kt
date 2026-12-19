@@ -12,6 +12,7 @@ import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
+import com.ditchoom.http.client.http
 import com.ditchoom.http.h1.Http1
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
@@ -50,26 +51,30 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.tcp.AlpnTestCertificate
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkStats
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -158,16 +163,15 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         try {
             coroutineScope {
                 val serving = launch(Dispatchers.Default) { server.serve { echoOnce(this) } }
-                TcpConnection
-                    .connect("127.0.0.1", server.port, clientConfig) {
-                        client = this
-                        write("hello".asBuffer()).orReturn { fail("not sent: $it") }
-                        assertEquals("hello", read { readString() }.orReturn { fail("not read: $it") })
-                    }.orReturn { fail("not connected: $it") }
+                connectTcp("127.0.0.1", server.port, clientConfig) {
+                    client = this
+                    write("hello".asBuffer()).orReturn { fail("not sent: $it") }
+                    assertEquals("hello", read { readString() }.orReturn { fail("not read: $it") })
+                }.orReturn { fail("not connected: $it") }
                 serving.cancelAndJoin()
             }
         } finally {
-            server.close()
+            server.stopAccepting()
         }
         return client
     }
@@ -188,18 +192,21 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                             write(answer).orReturn { return@serve }
                         }
                     }
-                val http = Http(TcpConnection.transport("127.0.0.1", server.port, config), Authority("127.0.0.1:${server.port}"))
+                val http =
+                    ConnectionScope(
+                        CoroutineScope(SupervisorJob()),
+                    ).http(TcpConnection.transport("127.0.0.1", server.port, config), Authority("127.0.0.1:${server.port}"))
                 try {
                     val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
                     exchange.path("/")
                     assertEquals("ok", exchange.read(Bodies.Text).orReturn { fail("no response: $it") })
                 } finally {
-                    http.close()
+                    http.shutdown(Shutdown.Immediate)
                 }
                 serving.cancelAndJoin()
             }
         } finally {
-            server.close()
+            server.stopAccepting()
         }
     }
 
@@ -216,7 +223,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
     /** One HTTP/3 request and one WebTransport session on one QUIC connection, both ends observed. */
     private suspend fun quicHttp3WebTransport(config: TransportConfig) {
         val on = WebTransportUse.On(WebTransportLimits(sessions = 4u))
-        withHttp3Server(
+        bindHttp3(
             port = 0,
             tlsConfig = testTlsConfig(),
             quicOptions = serverQuicOptions,
@@ -225,7 +232,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
             onRequest = { response.send(404) },
         ) {
-            withHttp3Connection("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on) {
+            connectHttp3("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on) {
                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/stack"))
                 try {
                     assertEquals(404, response.status)

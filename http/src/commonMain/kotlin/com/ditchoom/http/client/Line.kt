@@ -4,6 +4,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.RequestContent
+import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.UploadTap
 import com.ditchoom.http.h1.Begun
@@ -43,6 +44,15 @@ internal class Line(
     private var servingLease = 0L
     private var servingSeq = Seq(0)
     private val tap = UploadTap(conn.session)
+
+    /** Whether the pool's end cut the attempt this connection last served before any response head came (read after its pump ended). */
+    fun owes(): Boolean = placed.let { it is Reception && it.owes }
+
+    /** What [owes] says is owed. Only when [owes]. */
+    fun owedRequest(): RequestUnfinished = (placed as Reception).owedRequest()
+
+    /** The end that cut what [owes] says is owed. Only when [owes]. */
+    fun endOfOwed(): End = (placed as Reception).end.asEnd()
 
     /** Takes the place for [reception]'s [turn] under [lease], the connection lent: false when the session has ended. */
     fun place(
@@ -95,6 +105,7 @@ internal class Line(
         if (r !is Reception) return
         val sent = serving === r
         serving = Receiver.Nobody
+        r.cutByEnd(placedTurn, sent && conn.machine.requestHeadSent(), if (sent) conn.machine.requestContentSent() else 0L)
         r.settle(placedTurn, if (sent) Reception.O_ENDED else Reception.O_NOT_PROCESSED, end)
         val stream = r.streaming
         r.finish(placedTurn).resume(Unit)
@@ -131,6 +142,7 @@ internal class Line(
         val turn = servingTurn
         val lease = servingLease
         val complete = end == End.PeerFinished && r.status != 0
+        if (!complete) r.cutByEnd(turn, conn.machine.requestHeadSent(), conn.machine.requestContentSent())
         r.settle(turn, if (complete) Reception.O_ANSWERED else Reception.O_ENDED, end)
         val reusable = complete && r.tooLarge == 0 && conn.machine.readiness() == Begun.Started
         val keep = r.keepAlive

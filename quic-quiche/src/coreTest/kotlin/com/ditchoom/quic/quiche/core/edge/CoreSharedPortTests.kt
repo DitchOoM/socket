@@ -72,7 +72,7 @@ class CoreSharedPortTests {
                 assertSharedPortEchoes(connection, 1)
                 connection.close(Shutdown.Immediate)
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
             }
         }
 
@@ -87,7 +87,7 @@ class CoreSharedPortTests {
                 connection.close(Shutdown.Immediate)
                 handlers.cancel()
                 // The listener's close returns once its loop stopped and let go of its socket.
-                listener.close()
+                listener.closeAll()
                 assertTrue(server.socket.quic.isOpen, "the server's QUIC branch is the caller's, and stays open")
                 assertStunCrosses(client, server)
                 assertStunCrosses(server, client)
@@ -100,7 +100,7 @@ class CoreSharedPortTests {
                 assertTrue(client.socket.quic.isOpen, "the client's QUIC branch is the caller's, and stays open")
                 reconnected.close(Shutdown.Immediate)
                 again.cancel()
-                second.close()
+                second.closeAll()
                 assertStunCrosses(client, server)
             }
         }

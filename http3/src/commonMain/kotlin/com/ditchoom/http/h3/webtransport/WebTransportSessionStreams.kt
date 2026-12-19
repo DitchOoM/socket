@@ -4,6 +4,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.neverIntercepted
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamOpen
 import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicInt
@@ -61,6 +62,13 @@ internal class WebTransportSessionStreams(
     /** Who handles the peer's streams now. */
     fun handling(): StreamHandling = handling.load()
 
+    /** The ids of the streams of the session that have a direction open now. */
+    fun liveIds(): List<QuicStreamId> =
+        when (val now = live.load()) {
+            is Live.Open -> now.streams.map { it.id }
+            is Live.Closed -> emptyList()
+        }
+
     /** How many streams of the session have a direction open. */
     val liveCount: Int
         get() =
@@ -103,9 +111,9 @@ internal class WebTransportSessionStreams(
                     val receiving = was.streams.filter { it.isOpen(LiveStream.RECEIVE) }
                     if (!live.compareAndSet(was, Live.Closed(end, receiving))) continue
                     was.streams.forEach { it.sessionEnded(WebTransportWire.WT_SESSION_GONE) }
-                    return StreamsAtEnd(was.streams.size, receiving.size)
+                    return StreamsAtEnd(was.streams.size, receiving.size, was.streams.map { it.id })
                 }
-                is Live.Closed -> return StreamsAtEnd(0, 0)
+                is Live.Closed -> return StreamsAtEnd(0, 0, emptyList())
             }
         }
     }
@@ -114,6 +122,8 @@ internal class WebTransportSessionStreams(
     class StreamsAtEnd(
         val streams: Int,
         val receiving: Int,
+        /** The ids of the [streams] found open. */
+        val ids: List<QuicStreamId>,
     )
 
     /**

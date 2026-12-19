@@ -24,11 +24,11 @@ receiver, and it is closed when the block ends (cleanly after a return). The cal
 session was established, in which case the block did not run:
 
 ```kotlin
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 
-withHttp3Connection(Quiche, "example.com", port = 443, webTransport = WebTransportUse.On()) {
+connectHttp3(Quiche, "example.com", port = 443, webTransport = WebTransportUse.On()) {
     val connected =
         connectWebTransport(WebTransportRequest(authority = "example.com", path = "/wt")) {
             // this: WebTransportSession
@@ -41,17 +41,34 @@ withHttp3Connection(Quiche, "example.com", port = 443, webTransport = WebTranspo
 }
 ```
 
+To dial a session from a URL, `connectWebTransport(url)` (module `webtransport`) opens one on an owner, in the same three forms as
+`connectTcp` and `connectQuic`. Browsers use the platform's own `WebTransport`; everywhere else it brings up an HTTP/3 connection on the
+owner and a session on it:
+
+```kotlin
+import com.ditchoom.transport.connectionScope
+import com.ditchoom.webtransport.connectWebTransport
+
+suspend fun hello() =
+    connectionScope {
+        // The session, and the HTTP/3 connection under it, belong to this owner and end with it.
+        val session = connectWebTransport("https://example.com/wt")
+        // The block form ends the session, and its connection, when the block ends.
+        connectWebTransport("https://example.com/wt") { close(7u, "done") }
+    }
+```
+
 The **server** supplies an `onWebTransport` handler that receives each CONNECT as a `WebTransportOffer`. `accept` answers 2xx
 and runs a block with the session as its receiver; `reject(status)` refuses:
 
 ```kotlin
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 
-withHttp3Server(
+bindHttp3(
     Quiche,
     port = 0,
-    tlsConfig = QuicTlsConfig("cert.pem", "key.pem"),
+    tls = QuicTlsConfig("cert.pem", "key.pem"),
     webTransport = WebTransportUse.On(),
     onWebTransport = { offer ->
         if (offer.path == "/wt") {
@@ -76,7 +93,7 @@ A browser can reach a server with no DNS name and no CA-issued certificate throu
 `peerCertificates` mints one; hand its `hash` to the browser over your own signalling channel:
 
 ```kotlin given="signalling: Signalling"
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -84,7 +101,7 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
 when (val certificates = Quiche.peerCertificates) {
     is PeerCertificateSupport.Available -> certificates.mint().use { certificate ->
         signalling.publish(certificate.hash) // browser: { algorithm: "sha-256", value: <hash bytes> }
-        withHttp3Server(
+        bindHttp3(
             Quiche,
             certificate = certificate,
             webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u)),
@@ -195,6 +212,14 @@ connection.connectWebTransport(request) {
     close(WebTransportClose.Clean)
 }
 ```
+
+### Sessions belong to their connection
+
+A session is owned by the HTTP/3 connection it runs on. When that connection ends gracefully (its owner's shutdown, `close(Shutdown.Graceful())`,
+or a server's `stopAccepting()`), every session on it is asked to wind down with `WT_DRAIN_SESSION` and the connection takes no new
+session. The sessions go on until the app ends them, within the limit; the end waits for them. A session still open at the limit, or
+cut by an immediate end, is listed in the `ShutdownReport` as a `WebTransportUnfinished`: the sessions (by their CONNECT stream) with
+the streams that still owed the peer bytes, and the datagrams that never left. A connection whose sessions all ended is not listed.
 
 ## Next Steps
 

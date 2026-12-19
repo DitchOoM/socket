@@ -5,7 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportClose
 import com.ditchoom.http.h3.webtransport.WebTransportCloseOf
 import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
@@ -21,6 +21,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -37,6 +38,10 @@ class NativeWebTransportEndsTest {
 
     private val tls = QuicTlsConfig(certChainPath = certPath("cert.crt"), privKeyPath = certPath("cert.key"))
     private val client = Http3WebTransportConfig(quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped))
+    private val sessions = SessionOwner()
+
+    @AfterTest
+    fun endSessions() = recordedBlocking { sessions.end() }
 
     private fun text(value: String): ReadBuffer =
         BufferFactory.managed().allocate(value.length.bytes).also {
@@ -47,9 +52,9 @@ class NativeWebTransportEndsTest {
     @Test
     fun aPeersCloseEndsTheSessionAsPeerClosedWithItsCode() =
         recordedBlocking {
-            withHttp3Server(
+            bindHttp3(
                 Quiche,
-                tlsConfig = tls,
+                tls = tls,
                 quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
                 webTransport = WebTransportUse.On(),
                 onWebTransport = { offer ->
@@ -60,7 +65,7 @@ class NativeWebTransportEndsTest {
                 },
                 onRequest = { },
             ) {
-                val session = webTransportSupport().connect("https://localhost:$port/wt", client)
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 val end = withTimeout(10.seconds) { session.awaitEnd() }
                 assertIs<End.PeerClosed>(end)
                 assertEquals(9L, (end.code as WireCode).wire)

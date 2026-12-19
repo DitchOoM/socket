@@ -47,7 +47,7 @@ repositories {
 //
 // The split is enforced by the source-set graph: the `http3Main` intermediate source set
 // (jvm + android + native) is the only place that depends on :http3; `browserMain`
-// (js + wasmJs) depends on neither. `webTransportSupport()` / `networkCapabilities()` are
+// (js + wasmJs) depends on neither. `connectWebTransport` (its `dialWebTransport`) / `networkCapabilities()` are
 // `expect` in commonMain with one `actual` in each of those two shared source sets.
 //
 // Target matrix mirrors :http3 exactly (host-gated): Apple targets only on macOS,
@@ -130,7 +130,7 @@ kotlin {
 
     if (linuxTargets) {
         // The linuxX64Test binary stands up a real QUIC server + client (via :testsuite's
-        // WebTransportTestSuite → withHttp3Server / connectMultiplexed), which calls into quiche, now
+        // WebTransportTestSuite → bindHttp3 / connectWebTransport), which calls into quiche, now
         // linked from the :quic-quiche Quiche klib's embedded libquiche.a (Gap A) — the old
         // repo-absolute whole-archive here is redundant and removed. BoringSSL is contributed
         // transitively by the base :socket: cinterop's staticLibraries, as before.
@@ -161,23 +161,23 @@ kotlin {
 
         // --- The split (see the module comment above) ---
         // `http3Main`: jvm + android + native. The WebTransport-over-HTTP/3 backing; the only
-        // source set that sees :http3. `actual fun webTransportSupport()` here is a
-        // `Multiplexed` (many sessions over one held H3 connection — the native-only power).
+        // source set that sees :http3. `actual dialWebTransport` here brings up an HTTP/3
+        // connection on the caller's owner and one session on it.
         val http3Main by creating {
             dependsOn(commonMain.get())
             dependencies {
                 // implementation, not api: http3 types stay an implementation detail behind
                 // the neutral WebTransportSession interface — they must not surface in the public API.
                 implementation(project(":http3"))
-                // webTransportSupport() takes no engine yet: until WebTransport moves onto the multiplexed contract it
+                // connectWebTransport takes no engine yet: until WebTransport moves onto the multiplexed contract it
                 // passes Quiche itself (rename list C2/C5).
                 implementation(project(":quic-quiche"))
                 implementation(libs.kotlinx.coroutines.core)
             }
         }
         // `browserMain`: js + wasmJs. Wraps the native `WebTransport` object directly; depends on
-        // neither :http3 nor :quic. `actual fun webTransportSupport()` here is a plain
-        // (non-Multiplexed) WebTransportSupport — the browser gives one session per `new WebTransport`.
+        // neither :http3 nor :quic. `actual dialWebTransport` here holds the platform's `WebTransport`
+        // as the owner's session — the browser gives one session per `new WebTransport`.
         val browserMain by creating {
             dependsOn(commonMain.get())
         }
@@ -196,7 +196,7 @@ kotlin {
 
         // --- WebTransport conformance (the :testsuite WebTransportTestSuite) ---
         // Attached ONLY to the http3-backed test source sets (jvm + native), never commonTest: the
-        // suite drives the native Multiplexed provider + the public withHttp3Server, neither of which
+        // suite drives the native Multiplexed provider + the public bindHttp3, neither of which
         // exists on browser — and :testsuite has no js/wasmJs targets, so a commonTest edge
         // would break the browser test compilations. The Jvm*/Linux* subclasses live in those source
         // sets and supply testTlsConfig + wrapTestBody.
@@ -276,7 +276,7 @@ afterEvaluate {
 
 // --- Browser WebTransport interop (opt-in: `-PwtBrowserInterop`) ---
 // Real headless Chrome (via Karma) drives the production browserMain WebTransport wrapper against an
-// externally-launched withHttp3Server (the BrowserInteropServer harness, JVM/quiche). By default the harness
+// externally-launched bindHttp3 (the BrowserInteropServer harness, JVM/quiche). By default the harness
 // presents a PeerCertificate the library mints at startup, so Chrome judges the WebTransport peer role
 // itself. Chrome accepts a self-signed leaf only via serverCertificateHashes (EC P-256, ≤14 days).
 // `-Dwt.interop.cert=pinned` instead serves the keytool fixture this task writes into the gitignored

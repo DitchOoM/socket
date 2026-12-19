@@ -29,6 +29,9 @@ Tests (`*Test/`) may use `ByteArray` freely — the discipline only applies to p
 ./gradlew macosArm64Test
 ./gradlew iosSimulatorArm64Test
 
+# Compile everything, no tests: the gate to run before merging a rename or any public-name change
+scripts/compile-everything.sh
+
 # Lint
 ./gradlew ktlintCheck
 ./gradlew ktlintFormat           # auto-fix
@@ -39,6 +42,8 @@ Tests (`*Test/`) may use `ByteArray` freely — the discipline only applies to p
 # Publish to local Maven
 ./gradlew publishToMavenLocal
 ```
+
+`scripts/compile-everything.sh` compiles what the normal gates skip: benchmarks (jvm, soak, native, android-micro, android-app, baselineprofile), `docs-samples`, `ios-probe`, instrumented and custom test source sets (`./gradlew compileEverything`), then the builds that consume published artifacts (`.ci/consumer-smoke`, `.ci/android-minsdk-consumer`, `scripts/footprint`) against a temporary publish of this tree. Compile only, about 1.5 minutes with warm caches. `SKIP_PUBLISHED=1` runs the first part alone. Linux, Windows, JS and wasm compilations are left to their own lanes.
 
 Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)`) and the default `jvmTest` launcher. Published bytecode does not move: Java 17 for the base classes and Java 21 for the multi-release FFM tier (`META-INF/versions/21`), each compiled against that release's API (`-Xjdk-release`, root `build.gradle.kts`), so consumers run on JDK 17+ (FFM on 21+). `:quic-quiche:jvmTest` defaults to the backend the jar selects on its launcher (FFM on 21+, JNI below); `-PjvmTestLauncher=21|17` and `-PquicheJvmBackend=jni|ffm` select the compatibility lanes CI runs. Apple targets only build on macOS.
 
@@ -60,7 +65,7 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 ### Core Types (in `com.ditchoom.transport`)
 
-- `TcpConnection` - The connection interface: `ByteIn`, `ByteOut` and `SocketController`; `TcpConnection.connect { }` dials one
+- `TcpConnection` - The connection interface: `ByteIn`, `ByteOut` and `SocketController`; `connectTcp { }` dials one
 - `TcpListener` - Server that emits `Flow<TcpConnection>` from `bind()`
 - `TcpClientConnection` - The not-yet-connected connection `TcpConnection.allocate()` hands back; `open(port, hostname)` dials it
 - `SocketOptions` - TCP options (noDelay, keepAlive, buffer sizes)
@@ -129,11 +134,11 @@ Apple targets use C helper functions in `tcp/src/nativeInterop/cinterop/nw_helpe
 
 - JVM: `JvmTlsHandler` runs the `SSLEngine` over the connection's non-blocking `SocketChannel`
 - Apple: TCP TLS handled natively by Network.framework (`NWProtocolTLS`). QUIC's TLS 1.3 is quiche/BoringSSL, not Network.framework.
-- Enabled with `TransportConfig.withTls(...)` passed to `TcpConnection.connect()` (or `TcpConnection.allocate()`)
+- Enabled with `TransportConfig.withTls(...)` passed to `connectTcp()` (or `TcpConnection.allocate()`)
 
 ## Testing
 
-Tests in `src/commonTest/` run on all platforms. They use real network connections (echo servers via `TcpListener.bind()`). Platform-specific test helpers use `expect`/`actual` in test source sets.
+Tests in `src/commonTest/` run on all platforms. They use real network connections (echo servers via `bindTcp()`). Platform-specific test helpers use `expect`/`actual` in test source sets.
 
 ### Leak kit
 

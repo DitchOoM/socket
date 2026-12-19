@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -25,7 +25,7 @@ class IoUringCancelTests {
     @Test
     fun cancelCompletesQuickly() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val acceptedClientFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
@@ -77,7 +77,7 @@ class IoUringCancelTests {
     fun multipleCancelCyclesNoLeaks() =
         runTestNoTimeSkipping {
             repeat(5) { cycle ->
-                val server = TcpListener.allocate()
+                val server = PlatformTcpListener.allocate()
                 val acceptedClientFlow = server.bindLoopback()
                 val clientConnected = Mutex(locked = true)
 

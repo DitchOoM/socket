@@ -112,7 +112,7 @@ class BatchedSendLanMeasurement {
             )
             withTimeoutOrNull(minutes.minutes) { stopped.await() }
             jobs.forEach { it.cancel() }
-            listeners.forEach { it.close() }
+            listeners.forEach { it.closeAll() }
         }
     }
 

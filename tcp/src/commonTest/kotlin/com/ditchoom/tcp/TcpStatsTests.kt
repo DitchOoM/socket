@@ -12,11 +12,11 @@ import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
+import com.ditchoom.testkit.flight.guardLoops
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkStats
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.cancelAndJoin
@@ -49,17 +49,16 @@ class TcpStatsTests {
         try {
             coroutineScope {
                 val serving = launch { server.serve { echoOnce(this) } }
-                TcpConnection
-                    .connect(LOOPBACK, port, config) {
-                        connection = this
-                        write("hello", TextCodec).orReturn { fail("not sent: $it") }
-                        assertEquals("hello", read(TextCodec) { text: String -> text }.orReturn { fail("not read: $it") })
-                        during = stats()
-                    }.orReturn { fail("not connected: $it") }
+                connectTcp(LOOPBACK, port, config) {
+                    connection = this
+                    write("hello", TextCodec).orReturn { fail("not sent: $it") }
+                    assertEquals("hello", read(TextCodec) { text: String -> text }.orReturn { fail("not read: $it") })
+                    during = stats()
+                }.orReturn { fail("not connected: $it") }
                 serving.cancelAndJoin()
             }
         } finally {
-            server.close()
+            server.stopAccepting()
         }
         return during to connection!!
     }
@@ -70,7 +69,8 @@ class TcpStatsTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val ended = Channel<Ended>(Channel.UNLIMITED)
             val observer = Observer { e: Observed -> if (e is Ended) ended.trySend(e) }
-            val (during, connection) = roundTrip(TransportConfig.Default.leaked().observe(AllLayers.Info, observer))
+            // Guarded: the TCP loop that serves this round trip must never be parked by blocking work (a failure names the loop and the stack).
+            val (during, connection) = guardLoops { roundTrip(TransportConfig.Default.leaked().observe(AllLayers.Info, observer)) }
             val counted = assertIs<LinkStats.Counted>(during)
             assertEquals(7.bytes, counted.bytesIn, "five characters and the codec's two-byte length")
             assertEquals(7.bytes, counted.bytesOut)

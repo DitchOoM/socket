@@ -45,7 +45,7 @@ runs the protocol itself. See [QUIC](./quic/intro) and [Apple platforms](./platf
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response: Outcome<String> =
-    TcpConnection.connect("example.com", 443, config) {
+    connectTcp("example.com", 443, config) {
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) } // socket closed automatically
@@ -56,7 +56,7 @@ val response: Outcome<String> =
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    TcpConnection.connect("broker.example.com", 8883, config) {
+    connectTcp("broker.example.com", 8883, config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }

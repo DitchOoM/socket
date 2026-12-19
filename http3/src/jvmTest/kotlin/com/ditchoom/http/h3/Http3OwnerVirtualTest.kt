@@ -1,0 +1,308 @@
+@file:OptIn(
+    InternalQuicApi::class,
+    ExperimentalSansIoApi::class,
+    InternalIoApi::class,
+    ExperimentalAtomicApi::class,
+    InternalSocketApi::class,
+)
+
+package com.ditchoom.http.h3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
+import com.ditchoom.http.h3.client.Http3Connection
+import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.client.overHttp3
+import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.quiche.core.edge.VirtualPair
+import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.quic.takenOnto
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.UnfinishedWhy
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * HTTP/3 on its owner, over real quiche on a virtual clock: a server's graceful end says GOAWAY twice (RFC 9114 §5.2) and lets the
+ * requests in flight finish, a request past the second one is refused unprocessed, a cancelled upload resets its request with
+ * `H3_REQUEST_CANCELLED`, and a close names the requests it left. Each test asserts what the PEER saw. The one round trip between
+ * the two GOAWAYs is read on the config's clock, which the test moves by hand: the order is forced, never slept.
+ */
+class Http3OwnerVirtualTest {
+    private val options =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            peerVerification = PeerVerification.Skipped,
+            idleTimeout = IdleTimeout.After(120.seconds),
+            pmtuDiscovery = PmtuDiscovery.Off,
+            incomingStreams = IncomingStreams.Accept(),
+        )
+
+    private fun chunk(text: String) =
+        BufferFactory.deterministic().allocate(text.length.bytes).also {
+            it.writeText(text, Utf8.Strict)
+            it.resetForRead()
+        }
+
+    /** One server connection on an owner, serving "/slow" until the test releases it, and one client on it. */
+    private class Drain(
+        val pair: VirtualPair,
+        val clock: ManualClock,
+        val owner: ConnectionScope,
+    ) {
+        val connection = CompletableDeferred<Http3Connection>()
+        val handlerStarted = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val clientEnd = CompletableDeferred<Unit>()
+        var handled = 0
+        var slowStatus = -1
+        var slowBody = ""
+        var slowFailure: Http3TransportException? = null
+
+        /** The client's connection, once its block runs. */
+        val h3: Http3Connection get() = connection.getCompleted()
+    }
+
+    /**
+     * Sets up the server and the client on [pair], runs [body], and cancels everything it started however [body] ends, so a failed
+     * assertion fails the test instead of leaving a client block waiting for ever.
+     */
+    private suspend fun CoroutineScope.drained(
+        pair: VirtualPair,
+        body: suspend Drain.() -> Unit,
+    ) {
+        val clock = ManualClock()
+        val config = clock.config()
+        val accepted = async { pair.accept() }
+        pair.runUntil(within = 60.seconds) { accepted.isCompleted }
+        val server = accepted.await().public()
+        val client = pair.client.connection.public()
+        val owner = ConnectionScope(this, config)
+        owner.takenOnto(server, OnThrow.Cut)
+        val drain = Drain(pair, clock, owner)
+        val serving =
+            launch {
+                server.serveHttp3(config) {
+                    drain.handled++
+                    if (request.path == "/slow") {
+                        drain.handlerStarted.complete(Unit)
+                        drain.release.await()
+                        response.send(200, body = chunk("finished"))
+                    } else {
+                        response.send(200)
+                    }
+                }
+            }
+        val requesting =
+            launch {
+                client.overHttp3(config) {
+                    drain.connection.complete(this)
+                    try {
+                        val response = request(Http3Request("GET", "localhost", "/slow"))
+                        val full = response.readFullBody()
+                        drain.slowStatus = response.status
+                        drain.slowBody = full.readText(full.remaining())
+                        full.freeIfNeeded()
+                        response.close()
+                    } catch (e: Http3TransportException) {
+                        drain.slowFailure = e // a close that cuts the request: the test reads it
+                    }
+                    drain.clientEnd.await()
+                }
+            }
+        try {
+            drain.body()
+        } finally {
+            drain.clientEnd.complete(Unit)
+            drain.release.complete(Unit)
+            requesting.cancel()
+            serving.cancel()
+        }
+    }
+
+    @Test
+    fun aServersEndSaysGoAwayTwiceWithARoundTripBetweenAndLetsTheRequestInFlightFinish() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            drained(pair) {
+                pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
+                val ending = async { owner.shutdown(Shutdown.Graceful(60.seconds)) }
+                // The first GOAWAY names the largest id: it refuses nothing, and says the server is going.
+                pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
+                assertEquals((1L shl 62) - 4, h3.goAway.value, "the first GOAWAY names the largest client-initiated stream id")
+                // The second waits a round trip on the config's clock, which has not moved: nothing more arrives however long the link runs.
+                pair.runFor(2.seconds)
+                assertEquals((1L shl 62) - 4, h3.goAway.value, "the second GOAWAY waits for its round trip")
+                clock.advance(10.seconds)
+                pair.runUntil(within = 30.seconds) { h3.goAway.value == 4L }
+                assertEquals(4L, h3.goAway.value, "the second GOAWAY names the first stream id the server did not see")
+                // The request in flight is not cut: the server waits for it.
+                pair.runFor(1.seconds)
+                assertFalse(ending.isCompleted, "the end waits for the request in flight")
+                assertEquals(-1, slowStatus)
+                release.complete(Unit)
+                pair.runUntil(within = 30.seconds) { slowStatus != -1 && ending.isCompleted }
+                assertEquals(200, slowStatus)
+                assertEquals("finished", slowBody, "the request in flight finished whole")
+                assertEquals(ShutdownReport.Clean, ending.await(), "nothing was left")
+            }
+        }
+
+    @Test
+    fun aRequestPastTheSecondGoAwayIsRefusedUnprocessedWithRequestRejected() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            drained(pair) {
+                pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
+                val ending = async { owner.shutdown(Shutdown.Graceful(60.seconds)) }
+                pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
+                clock.advance(10.seconds)
+                pair.runUntil(within = 30.seconds) { h3.goAway.value == 4L }
+                // A client that did not honour the GOAWAY: its request names stream 4, which the second GOAWAY refused.
+                val late = async { runCatching { h3.request(Http3Request("GET", "localhost", "/late")).close() }.exceptionOrNull() }
+                pair.runUntil(within = 30.seconds) { late.isCompleted }
+                val stream = assertIs<Http3StreamException>(late.await(), "the request is refused, not answered")
+                val reset = assertIs<Http3Violation.StreamResetByPeer>(stream.violation)
+                assertEquals(Http3ErrorCode.REQUEST_REJECTED, reset.resetCode, "the peer's typed refusal")
+                assertEquals(1, handled, "the refused request never ran")
+                release.complete(Unit)
+                pair.runUntil(within = 30.seconds) { ending.isCompleted }
+                assertEquals(ShutdownReport.Clean, ending.await())
+            }
+        }
+
+    @Test
+    fun aGracefulEndThatReachesItsLimitNamesTheRequestThatDidNotFinish() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            drained(pair) {
+                pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
+                val ending = async { owner.shutdown(Shutdown.Graceful(5.seconds)) }
+                pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
+                clock.advance(1.seconds)
+                pair.runUntil(within = 30.seconds) { h3.goAway.value == 4L }
+                // The handler never answers: the limit passes, and the end is cut.
+                clock.advance(10.seconds)
+                pair.runUntil(within = 30.seconds) { ending.isCompleted }
+                val report = assertIs<ShutdownReport.Incomplete>(ending.await())
+                val http3 = report.unfinished.filterIsInstance<Http3Unfinished>().single()
+                assertEquals(UnfinishedWhy.LimitReached, http3.why)
+                assertEquals(
+                    listOf<Http3RequestUnfinished>(Http3RequestUnfinished.NotSent(QuicStreamId(0))),
+                    http3.requests,
+                    "no byte of the response left for the request in flight",
+                )
+            }
+        }
+
+    @Test
+    fun anImmediateCloseNamesTheRequestsInFlightInItsReport() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            drained(pair) {
+                pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
+                val closing = async { h3.close(Shutdown.Immediate) }
+                pair.runUntil(within = 30.seconds) { closing.isCompleted }
+                val report = assertIs<ShutdownReport.Incomplete>(closing.await())
+                val http3 = report.unfinished.filterIsInstance<Http3Unfinished>().single()
+                assertEquals(
+                    listOf<Http3RequestUnfinished>(Http3RequestUnfinished.SentNoAck(QuicStreamId(0))),
+                    http3.requests,
+                    "the request went out and had no end: the peer may have acted on it",
+                )
+                assertEquals(Http3RequestDelivery.SentNoAck, http3.requests.single().delivery)
+            }
+        }
+
+    @Test
+    fun aGracefulCloseWithNothingInFlightLeavesNothing() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            drained(pair) {
+                release.complete(Unit)
+                pair.runUntil(within = 30.seconds) { slowStatus != -1 }
+                val closing = async { h3.close(Shutdown.Graceful()) }
+                pair.runUntil(within = 30.seconds) { closing.isCompleted }
+                assertEquals(ShutdownReport.Clean, closing.await())
+            }
+        }
+
+    @Test
+    fun anUploadThatIsCancelledResetsTheRequestWithRequestCancelledNotAFin() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            val accepted = async { pair.accept() }
+            pair.runUntil(within = 60.seconds) { accepted.isCompleted }
+            val server = accepted.await().public()
+            val client = pair.client.connection.public()
+            val serverSaw = CompletableDeferred<Throwable?>()
+            val handlerStarted = CompletableDeferred<Unit>()
+            val serving =
+                launch {
+                    server.serveHttp3 {
+                        handlerStarted.complete(Unit)
+                        serverSaw.complete(runCatching { request.readFullBody().freeIfNeeded() }.exceptionOrNull())
+                    }
+                }
+            val partWritten = CompletableDeferred<Unit>()
+            val cancelNow = CompletableDeferred<Unit>()
+            val uploadEnded = CompletableDeferred<Throwable?>()
+            val requesting =
+                launch {
+                    client.overHttp3 {
+                        // Only the upload is cancelled: the connection stays, so the reset is what the server sees.
+                        val upload =
+                            launch {
+                                request("POST", "localhost", "/up", headers = emptyList()) {
+                                    val part = chunk("half of an upl")
+                                    write(part)
+                                    part.freeIfNeeded()
+                                    partWritten.complete(Unit)
+                                    awaitCancellation()
+                                }
+                            }
+                        cancelNow.await()
+                        upload.cancel()
+                        upload.join()
+                        uploadEnded.complete(null)
+                        awaitCancellation()
+                    }
+                }
+            try {
+                pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted && partWritten.isCompleted }
+                cancelNow.complete(Unit)
+                pair.runUntil(within = 30.seconds) { serverSaw.isCompleted }
+                val failed = assertIs<Http3StreamException>(serverSaw.await(), "a cancelled upload must not read as complete")
+                val reset = assertIs<Http3Violation.StreamResetByPeer>(failed.violation)
+                assertEquals(Http3ErrorCode.REQUEST_CANCELLED, reset.resetCode, "the server's typed end of the request")
+                assertTrue(handlerStarted.isCompleted)
+            } finally {
+                requesting.cancel()
+                serving.cancel()
+            }
+        }
+}

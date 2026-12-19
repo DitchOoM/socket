@@ -40,13 +40,13 @@ import com.ditchoom.sansio.testkit.view
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.RedialHints
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
@@ -486,11 +486,11 @@ class SocketTransportTests {
         }
     }
 
-    private suspend fun CoroutineScope.serve(handle: suspend (TcpConnection) -> Unit): TcpListener = serve { c, _ -> handle(c) }
+    private suspend fun CoroutineScope.serve(handle: suspend (TcpConnection) -> Unit): PlatformTcpListener = serve { c, _ -> handle(c) }
 
     /** A server on loopback whose every accepted client runs [handle] (with its number from 0) and is then closed. */
-    private suspend fun CoroutineScope.serve(handle: suspend (TcpConnection, Int) -> Unit): TcpListener {
-        val server = TcpListener.allocate()
+    private suspend fun CoroutineScope.serve(handle: suspend (TcpConnection, Int) -> Unit): PlatformTcpListener {
+        val server = PlatformTcpListener.allocate()
         val accepted = server.bindLoopback()
         launch(Dispatchers.Default) {
             var index = 0

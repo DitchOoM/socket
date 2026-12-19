@@ -44,7 +44,6 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -120,14 +119,6 @@ internal class QuicLink(
         connection.abort(QuicError.ApplicationError(errorCode))
     }
 
-    /** Closes the connection as an HTTP/3 block's [ending] says: gracefully after a return, at once after a throw. */
-    suspend fun close(ending: BlockEnding) {
-        when (ending) {
-            BlockEnding.Returned -> connection.close(Shutdown.Graceful())
-            BlockEnding.Threw -> connection.close(Shutdown.Immediate)
-        }
-    }
-
     /** The failure a stream that could not be opened raises, told to the observer first. */
     internal fun notOpened(
         why: StreamOpen.NotOpened,
@@ -163,12 +154,6 @@ internal class QuicLink(
 /** An open on [QuicLink.connection], which has no interceptor around it, was answered by one: it cannot be. */
 internal fun neverIntercepted(): Nothing = throw IllegalStateException("HTTP/3's own stream opens run under no interceptor")
 
-/** How an HTTP/3 block over a connection ended: what the connection's close is after it. */
-internal enum class BlockEnding {
-    Returned,
-    Threw,
-}
-
 /**
  * One QUIC stream as HTTP/3 reads and writes it, either direction of which may be absent. HTTP/3's frame and instruction
  * readers [receiveNext] and [readNextKeeping] the stream's own bytes in place; a [send] encodes its value straight into
@@ -190,6 +175,34 @@ internal class H3Stream private constructor(
     private val sendSide = AtomicInt(OPEN)
     private val receiveSide = AtomicInt(OPEN)
     private val handedOver = AtomicInt(OPEN)
+
+    // The slot this stream's request holds in its connection's [RequestsInFlight], or none: set once when the request starts, freed once.
+    private val flightSlot = AtomicInt(NO_FLIGHT)
+    private var flights: RequestsInFlight? = null
+
+    /**
+     * This stream is a request now: it takes a slot in [flights], which a graceful end waits on. False when [flights] refuses it,
+     * and the stream is not a request in flight.
+     */
+    fun joinFlight(flights: RequestsInFlight): Boolean {
+        val slot = flights.enter(this)
+        if (slot == RequestsInFlight.REFUSED) return false
+        this.flights = flights
+        flightSlot.store(slot)
+        return true
+    }
+
+    /** The request has started to reach the peer: ended now, it is [Http3RequestUnfinished.SentNoAck]. */
+    fun flightSent() {
+        val slot = flightSlot.load()
+        if (slot != NO_FLIGHT) flights?.markSent(slot)
+    }
+
+    /** The request ended: its slot is free. Once only. */
+    fun leaveFlight() {
+        val slot = flightSlot.exchange(NO_FLIGHT)
+        if (slot != NO_FLIGHT) flights?.leave(slot)
+    }
 
     /**
      * Gives the core stream to the WebTransport layer once HTTP/3's reader has given back the bytes after the header it
@@ -484,6 +497,7 @@ internal class H3Stream private constructor(
     }
 
     companion object {
+        private const val NO_FLIGHT = -2
         private const val OPEN = 0
         private const val LEFT = 1
 

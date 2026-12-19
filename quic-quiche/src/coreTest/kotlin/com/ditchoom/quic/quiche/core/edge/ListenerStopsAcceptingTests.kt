@@ -67,7 +67,7 @@ class ListenerStopsAcceptingTests {
                 assertSharedPortEchoes(before, 1)
                 before.close(Shutdown.Immediate)
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
             }
         }
 
@@ -85,7 +85,7 @@ class ListenerStopsAcceptingTests {
                 val listener = served.value
                 listener.stopAccepting()
                 assertSame(QuicAccept.Closed, listener.accept())
-                listener.close()
+                listener.closeAll()
             }
         }
 

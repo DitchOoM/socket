@@ -38,7 +38,7 @@ class RetryTableTest {
         val safe: Int,
         val unsafe: Int,
         val origin: () -> Origin = { Origin() },
-        val play: (Origin) -> Unit,
+        val play: suspend (Origin) -> Unit,
     )
 
     private fun dial(
@@ -77,7 +77,7 @@ class RetryTableTest {
             }) { it.open().feed("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 9\r\n\r\n123456789") },
             Row("client closed in the call", 1, 1) {
                 it.open()
-                it.http.close()
+                it.http.endNow()
             },
             Row(LENT, 3, 1, { Origin(1, Deadline.Within(1.seconds)) }) {},
         )

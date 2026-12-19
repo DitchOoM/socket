@@ -110,7 +110,7 @@ class CoreListenerEarlyOfferTests {
                     assertEquals("ack:$EARLY_PAYLOAD", reply)
                 } finally {
                     serving.cancel()
-                    listener.close()
+                    listener.closeAll()
                 }
             }
         }

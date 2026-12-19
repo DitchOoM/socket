@@ -16,12 +16,12 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.BoundServer
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.TcpListener
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +39,9 @@ import org.openjdk.jmh.annotations.Setup
 import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
 import java.util.concurrent.TimeUnit
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /** A message of [payload] bytes: a 4-byte total, a 4-byte id, then the payload. */
 private class Blob(
@@ -95,7 +98,7 @@ open class TcpCodecRoundTrip {
     var payload: Int = 0
 
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private lateinit var server: BoundServer
+    private lateinit var server: TcpListener
     private lateinit var client: TcpConnection
     private lateinit var message: Blob
 
@@ -103,9 +106,9 @@ open class TcpCodecRoundTrip {
     fun setUp() {
         message = Blob(1, payload)
         runBlocking {
-            server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         }
     }
 
@@ -113,7 +116,7 @@ open class TcpCodecRoundTrip {
     fun tearDown() {
         runBlocking {
             client.close()
-            server.close()
+            server.stopAccepting()
         }
         serverScope.cancel()
     }

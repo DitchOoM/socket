@@ -180,6 +180,7 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	protected fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public final fun owedBytes ()J
 	public final fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public final fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public final fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -729,6 +730,7 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public static synthetic fun closeAfterFlush$default (Lcom/ditchoom/io/ScopedSends;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Z
 	public fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun owedBytes ()J
 	public abstract fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public abstract fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public fun sendRunNow-xMm7GQY (JILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
@@ -874,6 +876,7 @@ public abstract interface class com/ditchoom/io/chunk/GatherSink {
 	public fun abandoned (Z)V
 	public abstract fun gather (Lcom/ditchoom/io/chunk/PendingWrite;I)V
 	public fun getCancelledCaller ()Lcom/ditchoom/io/chunk/CancelledCaller;
+	public fun getCopies ()Lcom/ditchoom/buffer/BufferFactory;
 	public fun getMayDefer ()Lcom/ditchoom/io/chunk/GatherStart;
 	public fun getStart ()Lcom/ditchoom/io/chunk/GatherStart;
 	public abstract fun takenCancelled ()V
@@ -882,6 +885,7 @@ public abstract interface class com/ditchoom/io/chunk/GatherSink {
 public final class com/ditchoom/io/chunk/GatherSink$DefaultImpls {
 	public static fun abandoned (Lcom/ditchoom/io/chunk/GatherSink;Z)V
 	public static fun getCancelledCaller (Lcom/ditchoom/io/chunk/GatherSink;)Lcom/ditchoom/io/chunk/CancelledCaller;
+	public static fun getCopies (Lcom/ditchoom/io/chunk/GatherSink;)Lcom/ditchoom/buffer/BufferFactory;
 	public static fun getMayDefer (Lcom/ditchoom/io/chunk/GatherSink;)Lcom/ditchoom/io/chunk/GatherStart;
 	public static fun getStart (Lcom/ditchoom/io/chunk/GatherSink;)Lcom/ditchoom/io/chunk/GatherStart;
 }

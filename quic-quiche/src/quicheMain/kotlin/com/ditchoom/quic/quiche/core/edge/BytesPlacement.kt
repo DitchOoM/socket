@@ -17,11 +17,25 @@ internal inline fun SendChunks.copyWhole(
     finishAt: (Long) -> Unit,
 ): Queued {
     if (queued() >= OUTBOX_CAPACITY) return Queued.Part
+    if (length - (if (length > OUTBOX_CAPACITY) 0 else minOf(openRoom(), length)) > 0 && slotsFree() == 0) return Queued.Part
+    return copyPast(bytes, bytes.position(), length, fresh, finishAt)
+}
+
+/**
+ * Inside the sender's gate: copies all [length] bytes of [bytes] from the index [from] past the queue's bounds, and never
+ * fails for want of room: the chunk list grows as it must. For the rest of a message already started, which must finish; the
+ * bytes it adds are bounded by that message's own size. Otherwise as [copyWhole].
+ */
+internal inline fun SendChunks.copyPast(
+    bytes: ReadBuffer,
+    from: Int,
+    length: Int,
+    fresh: (Int) -> PlatformBuffer,
+    finishAt: (Long) -> Unit,
+): Queued {
     val joining = if (length > OUTBOX_CAPACITY) 0 else minOf(openRoom(), length)
     val rest = length - joining
-    if (rest > 0 && slotsFree() == 0) return Queued.Part
     finishAt(tailCount() + length)
-    val from = bytes.position()
     if (joining > 0) {
         joinOpen(bytes, from, joining)
     }

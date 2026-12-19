@@ -5,8 +5,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
@@ -27,7 +27,7 @@ class LoopbackEchoInstrumentedTest {
     fun loopbackEchoRoundTrip() =
         runBlocking {
             withTimeout(10.seconds) {
-                val server = TcpListener.allocate()
+                val server = PlatformTcpListener.allocate()
                 val acceptedClientFlow = server.bind(host = "127.0.0.1")
                 val serverDone = Mutex(locked = true)
                 val serverJob =

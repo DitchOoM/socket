@@ -40,6 +40,9 @@ sealed interface ResetWhy {
         val code: Long,
     ) : ResetWhy
 
+    /** The request came on a stream this side's last GOAWAY named unprocessed: it is refused before any processing, to be sent again elsewhere. */
+    data object RejectedAfterGoAway : ResetWhy
+
     /** The peer ended or reset the stream inside its own header. */
     data object HeaderIncomplete : ResetWhy
 
@@ -79,7 +82,7 @@ internal fun FactWriter.put(
         ResetWhy.Cancelled, ResetWhy.ByApplication, ResetWhy.LeftUnread, ResetWhy.HeaderIncomplete,
         ResetWhy.HandlerFailed, ResetWhy.OverSessionLimit, ResetWhy.SettingsNotInTime, ResetWhy.PeerLacksWebTransport,
         ResetWhy.ConnectNotEstablished, ResetWhy.SubprotocolMismatch, ResetWhy.HoldsFull, ResetWhy.SessionGone,
-        ResetWhy.SessionNotEstablished,
+        ResetWhy.SessionNotEstablished, ResetWhy.RejectedAfterGoAway,
         -> put(name, Shown(why::class.simpleName ?: "ResetWhy"))
         is ResetWhy.PeerStalled -> group(name, Shown("PeerStalled")) { put("deadline", why.deadline) }
         is ResetWhy.MessageMalformed -> group(name, Shown("MessageMalformed")) { put("violation", why.violation) }

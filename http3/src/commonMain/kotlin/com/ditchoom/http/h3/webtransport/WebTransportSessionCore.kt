@@ -60,6 +60,22 @@ internal class WebTransportSessionCore internal constructor(
             ended.onAwait { WebTransportDrain.Ended(it) }
         }
 
+    /**
+     * Asks the peer to wind the session down (WT_DRAIN_SESSION, sent once); the session stays usable. A second ask answers
+     * [WebTransportDrainAsk.AlreadyAsked] even if the session has ended since: that is this side's own history, so it does
+     * not depend on whether the peer's close overtook the call.
+     */
+    fun askDrain(): WebTransportDrainAsk {
+        if (drainAsked.isCompleted) return WebTransportDrainAsk.AlreadyAsked
+        when (val now = state()) {
+            is SessionState.Ended -> return WebTransportDrainAsk.Ended(now.end)
+            SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
+        }
+        if (!drainAsked.complete(Unit)) return WebTransportDrainAsk.AlreadyAsked
+        drained(DrainBy.Local)
+        return WebTransportDrainAsk.Asked
+    }
+
     /** The peer's GOAWAY: the connection is going away, so the session should be wound down. */
     fun connectionGoingAway() = drained(DrainBy.PeerConnection)
 
@@ -77,6 +93,8 @@ internal class WebTransportSessionCore internal constructor(
                         if (now.isRunning() && wire.compareAndSet(WireEnd.Idle, WireEnd.Owed)) table.finishingBegan()
                         // draft-17 §6: every stream of the session is reset and stopped with WT_SESSION_GONE.
                         val open = streams.sessionGone(end)
+                        // A running session the connection's end cut short is one its connection's close left unfinished.
+                        if (now.isRunning() && end is WebTransportSessionEnd.ConnectionEnded) table.cutByConnection(id, open.ids)
                         tell { SessionEnded(it, end, open.streams, open.receiving) }
                         ended.complete(end)
                         leaveTable()

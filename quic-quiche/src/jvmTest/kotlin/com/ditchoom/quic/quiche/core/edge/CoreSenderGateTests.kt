@@ -140,6 +140,36 @@ class CoreSenderGateTests {
             }
         }
 
+    /**
+     * The message rule on a stream write: a caller cancelled while its write waits for room, with part of the message already
+     * queued, does not leave half of it. The rest is queued past the bound, the stream is not reset, and the peer reads the whole
+     * message and then the next write, byte for byte. The order is forced: the write holds the sender, waiting on a peer that
+     * reads nothing; it is cancelled; only then does the peer read.
+     */
+    @Test
+    fun aWriteCancelledWithPartQueuedFinishesItsMessageAndTheStreamGoesOn() =
+        recordedBlocking {
+            val read = CompletableDeferred<Unit>()
+            val received = Channel<ByteArray>(Channel.UNLIMITED)
+            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().orFail()
+                val payload = payload()
+                val writer =
+                    launch(start = CoroutineStart.UNDISPATCHED) { send.seam.writeAndFree(bytes(payload), policy = Deadline.UntilClosed) }
+                assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(bytes(OTHER)), "the write holds the sender, part queued")
+                writer.cancelAndJoin()
+                read.complete(Unit)
+                assertSame<StreamWrite>(
+                    StreamWrite.Written,
+                    send.seam.writeAndFree(bytes(OTHER), SendEnd.Finish),
+                    "the stream is not reset: the next write goes on after the cancelled one",
+                )
+                assertSameBytes(payload + OTHER, withTimeout(WAIT) { received.receive() })
+                client.close()
+            }
+        }
+
     @Test
     fun aWriteThatThrowsFromTheCallersBufferGivesTheSenderBack() =
         recordedBlocking {

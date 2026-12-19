@@ -14,10 +14,10 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
-import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpBindingApi
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Route
+import com.ditchoom.http.client.http
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3RequestIntercepted
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
@@ -50,17 +50,21 @@ import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.scaled
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.readString
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -132,7 +136,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
         requests: AtomicInt = AtomicInt(0),
         block: suspend com.ditchoom.http.h3.client.Http3Connection.() -> T,
     ): T =
-        withHttp3Server(
+        bindHttp3(
             port = 0,
             tlsConfig = testTlsConfig(),
             quicOptions = serverQuicOptions,
@@ -144,7 +148,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 response.send(404)
             },
         ) {
-            withHttp3Connection("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)
+            connectHttp3("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)
         }
 
     @Test
@@ -324,7 +328,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 block(server.port).also { serving.cancelAndJoin() }
             }
         } finally {
-            server.close()
+            server.stopAccepting()
         }
     }
 
@@ -337,16 +341,17 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 val call = Probe()
                 withHttp1Server { port ->
                     val http =
-                        Http(
-                            TcpConnection.transport("127.0.0.1", port, TransportConfig.Default.withInterceptor(dial)),
-                            Authority("127.0.0.1:$port"),
-                        ).intercept(call)
+                        ConnectionScope(CoroutineScope(SupervisorJob()))
+                            .http(
+                                TcpConnection.transport("127.0.0.1", port, TransportConfig.Default.withInterceptor(dial)),
+                                Authority("127.0.0.1:$port"),
+                            ).intercept(call)
                     try {
                         val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
                         exchange.path("/")
                         assertEquals("ok", exchange.read(Bodies.Text).orReturn { fail("no response: $it") })
                     } finally {
-                        http.close()
+                        http.shutdown(Shutdown.Immediate)
                     }
                 }
                 assertEquals(1, dial.count("Dial"), "${dial.calls}")
@@ -361,7 +366,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val recorder: Recorder<FromStart> = Recorder(1.MiB, WhenFull.Stop)
                 val http =
-                    Http(
+                    ConnectionScope(CoroutineScope(SupervisorJob())).http(
                         TcpConnection.transport("127.0.0.1", 1, TransportConfig.Default.withInterceptor(Breaks("Dial"))),
                         Authority("127.0.0.1"),
                         settings = HttpSettings.Default.withReplay(recorder),
@@ -372,7 +377,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                     val answer = exchange.read(Bodies.Text)
                     assertTrue(answer.fold({ false }, { true }), "the call answered a failure")
                 } finally {
-                    http.close()
+                    http.shutdown(Shutdown.Immediate)
                 }
                 val answers =
                     recorder

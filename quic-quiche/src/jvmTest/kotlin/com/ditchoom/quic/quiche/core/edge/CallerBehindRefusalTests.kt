@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +113,7 @@ private class RefusingLoopSend(
         if (phase.compareAndSet(ARMED, REFUSED)) return SendBatchResult.Partial(0, UdpError.WouldBlock)
         if (!phase.compareAndSet(REFUSED, HOLDING)) return real.send(batch)
         retrying.countDown()
-        release.await(10, TimeUnit.SECONDS)
+        holdingALoopOnPurpose("the loop is held on purpose to force the order the test proves") { release.await(10, TimeUnit.SECONDS) }
         phase.set(SENDING)
         return real.send(batch)
     }

@@ -11,4 +11,4 @@ import com.ditchoom.transport.TransportConfig
  * immutable vals rather than reassigned at [TcpClientConnection.open]. Config is injected once, here;
  * [TcpClientConnection.open] does not take it.
  */
-expect fun TcpConnection.Companion.allocate(config: TransportConfig = TransportConfig.Default): TcpClientConnection
+internal expect fun TcpConnection.Companion.allocate(config: TransportConfig = TransportConfig.Default): TcpClientConnection

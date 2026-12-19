@@ -12,7 +12,6 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.CoroutineScope
@@ -228,10 +227,9 @@ internal expect fun harnessHost(): String
 internal suspend fun isHarnessAvailable(): Boolean {
     if (!networkCapabilities().transports.contains(TransportKind.TCP)) return false
     return try {
-        TcpConnection
-            .connect(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds)) {
-                // immediate close — we just needed to know the listener is alive
-            }.orReturn { error("no connection: $it") }
+        connectTcp(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds)) {
+            // immediate close — we just needed to know the listener is alive
+        }.orReturn { error("no connection: $it") }
         true
     } catch (_: Throwable) {
         false
@@ -275,12 +273,11 @@ private val BLACKHOLE_PROBE_BUDGET = 5.seconds
  * A deadline expiry answers [Unreachable] with [ConnectionFailureReason.Timeout] on every platform.
  */
 internal suspend fun probeNetemBlackhole(): BlackholeProbe =
-    TcpConnection
-        .connect(
-            HarnessConfig.netemBlackholeHost,
-            HarnessConfig.netemBlackholePort,
-            TransportConfig.Default.leaked().withConnectTimeout(BLACKHOLE_PROBE_BUDGET),
-        ) { }
+    connectTcp(
+        HarnessConfig.netemBlackholeHost,
+        HarnessConfig.netemBlackholePort,
+        TransportConfig.Default.leaked().withConnectTimeout(BLACKHOLE_PROBE_BUDGET),
+    ) { }
         .fold(
             { BlackholeProbe.Answered },
             { why ->

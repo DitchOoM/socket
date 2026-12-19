@@ -13,6 +13,10 @@ import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
@@ -21,13 +25,14 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * **Browser** WebTransport conformance, driven through the *production* `browserMain` wrapper
- * ([webTransportSupport] → `BrowserWebTransportSupport`, which wraps the platform `WebTransport` object)
+ * ([connectWebTransport] → `openBrowserSession`, which wraps the platform `WebTransport` object)
  * in **real headless Chrome via Karma**. Unlike the JVM/Linux/Apple [WebTransportTestSuite], the browser
- * has no in-process QUIC server, so this dials an **externally-launched** `withHttp3Server`
+ * has no in-process QUIC server, so this dials an **externally-launched** `bindHttp3`
  * ([BrowserInteropServer]) presenting the `pinned` EC P-256 leaf, accepted via the W3C
  * `serverCertificateHashes` trust check (the only self-signed path a browser allows).
  *
@@ -43,12 +48,19 @@ import kotlin.time.Duration.Companion.seconds
  * in Chrome too, not just compile-checked.
  */
 class BrowserWebTransportInteropTest {
+    private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
+
+    private suspend fun connectOnOwner(
+        url: String,
+        options: WebTransportOptions,
+    ): WebTransportSession = owner.connectWebTransport(url, options).getOrElse { fail("no session to $url: $it") }
+
     @Test
     fun bidiRoundTrip() =
         browserTest {
             val base = BrowserInteropConfig.URL
             if (base.isEmpty()) return@browserTest // no interop server configured → skip
-            val session = webTransportSupport().connect("${base}wt", pinnedOptions())
+            val session = connectOnOwner("${base}wt", pinnedOptions())
             try {
                 assertEquals("echo:hello", session.roundTripBidi("hello"))
             } finally {
@@ -63,8 +75,8 @@ class BrowserWebTransportInteropTest {
             if (base.isEmpty()) return@browserTest // no interop server configured → skip
             // Two sessions (the browser pools their HTTP/3 connection transparently); each round-trips
             // its own bidi stream — the browser analogue of the multiplexed Phase-4 DONE bar.
-            val a = webTransportSupport().connect("${base}a", pinnedOptions())
-            val b = webTransportSupport().connect("${base}b", pinnedOptions())
+            val a = connectOnOwner("${base}a", pinnedOptions())
+            val b = connectOnOwner("${base}b", pinnedOptions())
             try {
                 assertEquals("echo:from-a", a.roundTripBidi("from-a"))
                 assertEquals("echo:from-b", b.roundTripBidi("from-b"))
@@ -88,7 +100,7 @@ class BrowserWebTransportInteropTest {
             // Chrome does not always: when the stream's data pipe closes before the STOP_SENDING
             // notification is dispatched (blink OutgoingStream::HandlePipeClosed), it errors the writable
             // with a code-less NetworkError and drops the notification — the WithoutCode variant.
-            val session = webTransportSupport().connect("${base}reset", pinnedOptions())
+            val session = connectOnOwner("${base}reset", pinnedOptions())
             try {
                 withTimeout(5.seconds) {
                     val stream = session.openBidiStream()

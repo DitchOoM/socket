@@ -19,6 +19,8 @@ import com.ditchoom.quic.QuicDatagrams
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
+import com.ditchoom.quic.QuicLayerAbove
+import com.ditchoom.quic.QuicLeft
 import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
@@ -48,6 +50,7 @@ import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.StagedMemory
 import com.ditchoom.transport.StreamOnThrow
+import com.ditchoom.transport.Unfinished
 import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
@@ -57,6 +60,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -156,10 +160,21 @@ internal class CoreQuicConnection(
     override val dispatcher: CoroutineDispatcher get() = core.handlers.dispatcher()
 
     /** What a throw out of one of this connection's stream blocks cuts when the block does not say: its owner's [OnThrow]. */
-    private val streamsOnThrow = AtomicReference<OnThrow>(OnThrow.Cut)
+    private val ownership = AtomicReference(Ownership(OnThrow.Cut, NoLayerAbove))
 
     @InternalQuicApi
-    override fun ownedWith(onThrow: OnThrow) = streamsOnThrow.store(onThrow)
+    override fun ownedWith(onThrow: OnThrow) = changeOwnership { Ownership(onThrow, it.layer) }
+
+    /** The protocol over this connection, which says its goodbye before a graceful close and adds what it left to the report. */
+    @InternalQuicApi
+    override fun layerAbove(layer: QuicLayerAbove) = changeOwnership { Ownership(it.onThrow, layer) }
+
+    private inline fun changeOwnership(next: (Ownership) -> Ownership) {
+        while (true) {
+            val seen = ownership.load()
+            if (ownership.compareAndSet(seen, next(seen))) return
+        }
+    }
 
     @InternalQuicApi
     override fun onEnded(action: () -> Unit) {
@@ -276,6 +291,8 @@ internal class CoreQuicConnection(
         how: Shutdown,
         why: UnfinishedWhy,
     ): ShutdownReport {
+        // The layer above ends first: its goodbye, then every request it carries, within the close's own limit.
+        if (how is Shutdown.Graceful) ownership.load().layer.let { layer -> withTimeoutOrNull(how.within) { layer.finish() } }
         val outcome = core.close(choice, by)
         core.edge.freed.await()
         core.hold.letGo()
@@ -296,7 +313,6 @@ internal class CoreQuicConnection(
             core.counts.datagramsDroppedAtClose
                 .coerceAtMost(DATAGRAM_COUNT_CAP)
                 .toInt()
-        if (undelivered.size == 0 && datagrams == 0) return ShutdownReport.Clean
         val why =
             when (outcome) {
                 is CloseOutcome.Drained -> UnfinishedWhy.Cut
@@ -316,7 +332,11 @@ internal class CoreQuicConnection(
                 val acked = undelivered.acked(i)
                 QuicStreamUnfinished(undelivered.stream(i), (written - sent).bytes, (sent - acked).bytes, acked.bytes)
             }
-        return shutdownReportOf(listOf(QuicUnfinished(linkName(), why, streams, datagrams)))
+        // The layer's own account of what it left, told first: it is the upper layer's word. It is shown what the connection holds.
+        val layer = ownership.load().layer.owed(linkName(), why, QuicLeft(streams, datagrams))
+        if (undelivered.size == 0 && datagrams == 0) return if (layer.isEmpty()) ShutdownReport.Clean else shutdownReportOf(layer)
+        val quic = QuicUnfinished(linkName(), why, streams, datagrams)
+        return shutdownReportOf(layer + quic)
     }
 
     private fun coreChoiceOf(
@@ -424,7 +444,7 @@ internal class CoreQuicConnection(
     /** What [onThrow] cuts, with the connection's own [OnThrow] where it says [StreamOnThrow.Inherit]. */
     private fun resolved(onThrow: StreamOnThrow): Thrown =
         when (onThrow) {
-            is StreamOnThrow.Inherit -> resolved(streamsOnThrow.load())
+            is StreamOnThrow.Inherit -> resolved(ownership.load().onThrow)
             is OnThrow.Cut -> Thrown.CutsStream
             is OnThrow.Finish -> Thrown.FinishesStream
             is StreamOnThrow.CutConnection -> Thrown.CutsConnection
@@ -490,3 +510,20 @@ private val LONGEST_LIMIT = 365.days
 
 /** What a throw out of a stream's block or handler cuts, once the connection's own choice is resolved. */
 private enum class Thrown { CutsStream, FinishesStream, CutsConnection }
+
+/** What an owner and a protocol above a connection set on it: the throw rule of its stream blocks, and the layer that ends before it. */
+private class Ownership(
+    val onThrow: OnThrow,
+    val layer: QuicLayerAbove,
+)
+
+/** No protocol above the connection: nothing to say before its close, nothing owed. */
+private object NoLayerAbove : QuicLayerAbove {
+    override suspend fun finish() = Unit
+
+    override fun owed(
+        at: Where.Link,
+        why: UnfinishedWhy,
+        left: QuicLeft,
+    ): List<Unfinished> = emptyList()
+}

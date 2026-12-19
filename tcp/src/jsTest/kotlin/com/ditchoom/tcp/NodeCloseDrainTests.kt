@@ -12,8 +12,8 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -125,7 +125,7 @@ class NodeCloseDrainTests {
     private class Link(
         val ours: NodeSocket,
         val peer: RawPeer,
-        val listener: TcpListener? = null,
+        val listener: PlatformTcpListener? = null,
         private val teardown: suspend () -> Unit,
     ) {
         /** Our Node socket, kept past the close so what became of it can be looked at. */
@@ -227,7 +227,7 @@ class NodeCloseDrainTests {
         config: TransportConfig,
     ): Link {
         val withWire = if (wire == Wire.Tls) config.withServerTls(testServerTls()) else config
-        val server = TcpListener.allocate(withWire)
+        val server = PlatformTcpListener.allocate(withWire)
         val connections = server.bindLoopback()
         val accepted = CompletableDeferred<TcpConnection>()
         val collecting = launch { connections.collect { accepted.complete(it) } }
@@ -448,7 +448,7 @@ class NodeCloseDrainTests {
         }
 
     @Test
-    fun aServerThatStopsEndsItsConnectionsWithTheirDataAndDoesNotWaitForThePeer() =
+    fun aServerThatStopsKeepsItsConnections_andTheirCloseStillDrainsWithTheirData() =
         nodeOnlyTest {
             for (wire in Wire.values()) {
                 val timers = timersRunning()
@@ -456,8 +456,11 @@ class NodeCloseDrainTests {
                     val link = link(Side.Accepted, wire, peerHalfOpen = true)
                     try {
                         sendAndClose(link, times = 0)
-                        // The peer's end never comes: the stop returns all the same, with the connection draining.
+                        // The stop returns at once and leaves the connection as it was: its owner ends it, as on every platform.
                         link.listener!!.close()
+                        assertFalse(link.raw.destroyed == true, "the stop destroyed the connection")
+                        link.ours.close()
+                        // The peer's end never comes: the connection drains with its data all the same.
                         link.peer.readAll()
                         assertEquals(Seen(14, End.Fin), link.peer.seen())
                         assertFalse(link.raw.destroyed == true, "the connection was destroyed while the peer's end was still open")

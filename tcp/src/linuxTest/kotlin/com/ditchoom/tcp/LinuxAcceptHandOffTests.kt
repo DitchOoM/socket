@@ -4,8 +4,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -127,7 +127,7 @@ class LinuxAcceptHandOffTests {
     @Test
     fun aDescriptorAcceptedForACancelledCollectionIsClosed() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)

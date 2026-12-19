@@ -10,12 +10,12 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.forAccepted
@@ -59,7 +59,7 @@ class LinuxTcpListener internal constructor(
     private val config: TransportConfig,
     /** Where an accept that leaves the closed listener empty releases it; see [SocketDescriptor]. */
     releaseContext: CoroutineContext,
-) : TcpListener,
+) : PlatformTcpListener,
     TlsTerminatingServer {
     constructor(config: TransportConfig = TransportConfig.Default) : this(config, Dispatchers.Default)
 

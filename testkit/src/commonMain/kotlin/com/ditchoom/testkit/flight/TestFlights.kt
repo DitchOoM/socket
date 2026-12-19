@@ -411,6 +411,8 @@ internal sealed interface Entry {
     class Outermost(
         val start: KeepStart,
         val running: Recorded.Running,
+        /** The watch over the loops' threads while the body runs ([NoLoopWatch] when this lane does not guard). */
+        val loops: LoopWatch = NoLoopWatch,
     ) : Entry
 
     data object Nested : Entry
@@ -997,7 +999,10 @@ object TestFlights {
     ): T {
         val entry = enter(BodyCapture(site, root, trail), watch)
         try {
-            return body().also { exit(entry) }
+            return body().also {
+                loopsChecked(entry)
+                exit(entry)
+            }
         } catch (failure: Throwable) {
             throw failedIn(entry, failure)
         }
@@ -1018,7 +1023,14 @@ object TestFlights {
             val now = Recorded.Running(capture)
             running.store(now)
             watch.hold(StallWatch.arm(capture), now)
-            Entry.Outermost(start, now)
+            // A loop's thread found blocked cancels the body at once: the test fails there, not on some later hang.
+            val loops =
+                if (loopGuardDefault()) {
+                    beginLoopWatch { capture.root.cancel(kotlinx.coroutines.CancellationException("a loop's thread is blocked")) }
+                } else {
+                    NoLoopWatch
+                }
+            Entry.Outermost(start, now, loops)
         } else {
             Entry.Nested
         }
@@ -1045,10 +1057,24 @@ object TestFlights {
         }
     }
 
+    /** The body returned: blocking work seen on a loop's thread while it ran fails the test, with the stack and the loop's name. */
+    internal fun loopsChecked(entry: Entry) {
+        if (entry !is Entry.Outermost) return
+        val found = entry.loops.end()
+        if (found.isNotEmpty()) throw LoopBlockingError(found)
+    }
+
     internal fun failedIn(
         entry: Entry,
         failure: Throwable,
     ): Throwable {
+        if (entry is Entry.Outermost && failure !is LoopBlockingError) {
+            val found = entry.loops.end()
+            if (found.isNotEmpty()) {
+                // The blocked loop is the cause; what the body then threw (a cancellation, a timeout) is its aftermath.
+                return failedIn(entry, LoopBlockingError(found).also { it.addSuppressed(failure) })
+            }
+        }
         if (isTestAbort(failure) || failure is RecordedFailure) {
             exit(entry)
             return failure

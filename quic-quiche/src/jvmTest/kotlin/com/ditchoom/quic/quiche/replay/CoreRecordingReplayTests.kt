@@ -51,6 +51,7 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.TestFlights
 import com.ditchoom.testkit.flight.TestName
 import com.ditchoom.testkit.flight.TraceFile
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.trace.TraceDirection
@@ -123,10 +124,18 @@ class CoreRecordingReplayTests {
             real.receive(into).also {
                 if (it is ReceiveBatchResult.Got) received += into.count
                 // A slow host reaches quiche well after its socket read returned.
-                if (host == ClientHost.SlowToRead && into.count > 0) Thread.sleep(SLOW.inWholeMilliseconds)
+                if (host == ClientHost.SlowToRead &&
+                    into.count > 0
+                ) {
+                    holdingALoopOnPurpose(
+                        "the replayed stall is a real block on the loop, the thing under test",
+                    ) { Thread.sleep(SLOW.inWholeMilliseconds) }
+                }
                 if (readStall > Duration.ZERO && stall == Stall.Ahead && dropped.isNotEmpty() && into.count > 0) {
                     stall = Stall.ReadLate
-                    Thread.sleep(readStall.inWholeMilliseconds)
+                    holdingALoopOnPurpose("the replayed stall is a real block on the loop, the thing under test") {
+                        Thread.sleep(readStall.inWholeMilliseconds)
+                    }
                 }
             }
 
@@ -160,7 +169,9 @@ class CoreRecordingReplayTests {
             // The host stalls again after sending its answer, before its loop's next pass.
             if (stall == Stall.ReadLate) {
                 stall = Stall.Over
-                Thread.sleep(LATE.inWholeMilliseconds)
+                holdingALoopOnPurpose(
+                    "the replayed stall is a real block on the loop, the thing under test",
+                ) { Thread.sleep(LATE.inWholeMilliseconds) }
             }
             return SendBatchResult.AllTaken
         }
@@ -835,7 +846,13 @@ class CoreRecordingReplayTests {
             bufLen: Int,
             sendInfo: QuicheSendInfo,
         ): Int {
-            if (calls == Calls.Cold) Thread.sleep(ENTRY.inWholeMilliseconds)
+            if (calls ==
+                Calls.Cold
+            ) {
+                holdingALoopOnPurpose(
+                    "the replayed stall is a real block on the loop, the thing under test",
+                ) { Thread.sleep(ENTRY.inWholeMilliseconds) }
+            }
             calls = Calls.Warm
             return real.connSend(conn, buf, bufLen, sendInfo)
         }
@@ -861,7 +878,9 @@ class CoreRecordingReplayTests {
     ) : QuicheApi by real {
         override fun connOnTimeout(conn: QuicheConn) {
             real.connOnTimeout(conn)
-            Thread.sleep(LATE.inWholeMilliseconds)
+            holdingALoopOnPurpose(
+                "the replayed stall is a real block on the loop, the thing under test",
+            ) { Thread.sleep(LATE.inWholeMilliseconds) }
         }
     }
 
@@ -880,7 +899,9 @@ class CoreRecordingReplayTests {
             peerAddrLen: Int,
             config: QuicheConfig,
         ): QuicheConn {
-            Thread.sleep(SETUP.inWholeMilliseconds)
+            holdingALoopOnPurpose(
+                "the replayed stall is a real block on the loop, the thing under test",
+            ) { Thread.sleep(SETUP.inWholeMilliseconds) }
             return real.connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
         }
     }
@@ -894,7 +915,12 @@ class CoreRecordingReplayTests {
             buf: Long,
             bufLen: Int,
             recvInfo: QuicheRecvInfo,
-        ): Int = real.connRecv(conn, buf, bufLen, recvInfo).also { Thread.sleep(SLOW.inWholeMilliseconds) }
+        ): Int =
+            real.connRecv(conn, buf, bufLen, recvInfo).also {
+                holdingALoopOnPurpose(
+                    "the replayed stall is a real block on the loop, the thing under test",
+                ) { Thread.sleep(SLOW.inWholeMilliseconds) }
+            }
     }
 
     /**

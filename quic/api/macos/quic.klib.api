@@ -541,6 +541,7 @@ abstract interface com.ditchoom.quic/QuicConnection { // com.ditchoom.quic/QuicC
     abstract suspend fun stats(): com.ditchoom.quic/QuicStatsRead // com.ditchoom.quic/QuicConnection.stats|stats(){}[0]
     open fun blockEnded() // com.ditchoom.quic/QuicConnection.blockEnded|blockEnded(){}[0]
     open fun changeStandbyLink(com.ditchoom.quic/StandbyLink): com.ditchoom.quic/StandbyLinkChange // com.ditchoom.quic/QuicConnection.changeStandbyLink|changeStandbyLink(com.ditchoom.quic.StandbyLink){}[0]
+    open fun layerAbove(com.ditchoom.quic/QuicLayerAbove) // com.ditchoom.quic/QuicConnection.layerAbove|layerAbove(com.ditchoom.quic.QuicLayerAbove){}[0]
     open fun onEnded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.quic/QuicConnection.onEnded|onEnded(kotlin.Function0<kotlin.Unit>){}[0]
     open fun ownedWith(com.ditchoom.transport/OnThrow) // com.ditchoom.quic/QuicConnection.ownedWith|ownedWith(com.ditchoom.transport.OnThrow){}[0]
     open suspend fun closeAs(com.ditchoom.transport/Shutdown, com.ditchoom.sansio/CloseAsker, com.ditchoom.transport/UnfinishedWhy): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicConnection.closeAs|closeAs(com.ditchoom.transport.Shutdown;com.ditchoom.sansio.CloseAsker;com.ditchoom.transport.UnfinishedWhy){}[0]
@@ -573,6 +574,11 @@ abstract interface com.ditchoom.quic/QuicEngine { // com.ditchoom.quic/QuicEngin
     abstract suspend fun serve(kotlin/Int, kotlin/String, com.ditchoom.quic/QuicTlsConfig, com.ditchoom.quic/QuicOptions): com.ditchoom.quic/QuicServe<com.ditchoom.quic/QuicListener> // com.ditchoom.quic/QuicEngine.serve|serve(kotlin.Int;kotlin.String;com.ditchoom.quic.QuicTlsConfig;com.ditchoom.quic.QuicOptions){}[0]
 }
 
+abstract interface com.ditchoom.quic/QuicLayerAbove { // com.ditchoom.quic/QuicLayerAbove|null[0]
+    abstract fun owed(com.ditchoom.sansio/Where.Link, com.ditchoom.transport/UnfinishedWhy, com.ditchoom.quic/QuicLeft): kotlin.collections/List<com.ditchoom.transport/Unfinished> // com.ditchoom.quic/QuicLayerAbove.owed|owed(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.UnfinishedWhy;com.ditchoom.quic.QuicLeft){}[0]
+    abstract suspend fun finish() // com.ditchoom.quic/QuicLayerAbove.finish|finish(){}[0]
+}
+
 abstract interface com.ditchoom.quic/QuicListener { // com.ditchoom.quic/QuicListener|null[0]
     abstract val port // com.ditchoom.quic/QuicListener.port|{}port[0]
         abstract fun <get-port>(): kotlin/Int // com.ditchoom.quic/QuicListener.port.<get-port>|<get-port>(){}[0]
@@ -581,7 +587,6 @@ abstract interface com.ditchoom.quic/QuicListener { // com.ditchoom.quic/QuicLis
     abstract suspend fun closeAll() // com.ditchoom.quic/QuicListener.closeAll|closeAll(){}[0]
     abstract suspend fun serve(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit>) // com.ditchoom.quic/QuicListener.serve|serve(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>){}[0]
     abstract suspend fun stopAccepting() // com.ditchoom.quic/QuicListener.stopAccepting|stopAccepting(){}[0]
-    open suspend fun close() // com.ditchoom.quic/QuicListener.close|close(){}[0]
 
     final object Companion // com.ditchoom.quic/QuicListener.Companion|null[0]
 }
@@ -5411,6 +5416,15 @@ final class com.ditchoom.quic/QuicHandshakeProgress { // com.ditchoom.quic/QuicH
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicHandshakeProgress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicHandshakeProgress.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicHandshakeProgress.toString|toString(){}[0]
+}
+
+final class com.ditchoom.quic/QuicLeft { // com.ditchoom.quic/QuicLeft|null[0]
+    constructor <init>(kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished>, kotlin/Int) // com.ditchoom.quic/QuicLeft.<init>|<init>(kotlin.collections.List<com.ditchoom.quic.QuicStreamUnfinished>;kotlin.Int){}[0]
+
+    final val datagramsNotSent // com.ditchoom.quic/QuicLeft.datagramsNotSent|{}datagramsNotSent[0]
+        final fun <get-datagramsNotSent>(): kotlin/Int // com.ditchoom.quic/QuicLeft.datagramsNotSent.<get-datagramsNotSent>|<get-datagramsNotSent>(){}[0]
+    final val streams // com.ditchoom.quic/QuicLeft.streams|{}streams[0]
+        final fun <get-streams>(): kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished> // com.ditchoom.quic/QuicLeft.streams.<get-streams>|<get-streams>(){}[0]
 }
 
 final class com.ditchoom.quic/QuicNativeMemoryRequiredException : kotlin/IllegalArgumentException { // com.ditchoom.quic/QuicNativeMemoryRequiredException|null[0]

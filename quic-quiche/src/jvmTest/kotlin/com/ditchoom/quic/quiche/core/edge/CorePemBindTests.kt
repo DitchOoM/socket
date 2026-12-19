@@ -97,7 +97,7 @@ class CorePemBindTests {
                 val client = connectCore(serving.value.port)
                 client.connection.close(QuicError.NoError)
             } finally {
-                serving.value.close()
+                serving.value.closeAll()
             }
         }
 }

@@ -1,9 +1,12 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.checkField
 import com.ditchoom.outcome.EvidenceBudget
 import com.ditchoom.sansio.FieldName
@@ -13,9 +16,12 @@ import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.Step
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -35,8 +41,10 @@ public annotation class HttpBindingApi
  * TLS are the transport's.
  *
  * ```
- * val http = Http(TcpConnection.transport("users.example.com", 443, TransportConfig.Default.withTls(true)), Authority("users.example.com"))
- * val api = UserApi(http.intercept(retry(RetryPolicy.Default, http.clock)), json = Json)
+ * connectionScope {
+ *     val http = http(TcpConnection.transport("users.example.com", 443, TransportConfig.Default.withTls(true)), Authority("users.example.com"))
+ *     val api = UserApi(http.intercept(retry(RetryPolicy.Default, http.clock)), json = Json)
+ * }
  * ```
  *
  * A call succeeds only with its response whole: every byte of its `Content-Length`, or its last chunk. The exception is a
@@ -46,8 +54,9 @@ public annotation class HttpBindingApi
  * whose TLS does not tell, it looks whole there too. Check such content yourself.
  *
  * A value: [intercept] and [step] answer a new [Http] on the same connections. Main-thread safe: nothing blocks, and the
- * connections are pumped on [HttpSettings.dispatcher]. [close] ends every connection; a call after it fails
- * [End.WeClosed], and an error body not yet read is released.
+ * connections are pumped on [HttpSettings.dispatcher]. It belongs to the [ConnectionScope] that made it ([http]): the owner's end,
+ * or [shutdown], ends every connection. A call after it fails [End.WeClosed] (the owner's [ScopeEnded] once the owner ended), and
+ * an error body not yet read is released.
  */
 @ExperimentalHttpApi
 public class Http internal constructor(
@@ -78,12 +87,14 @@ public class Http internal constructor(
     /** This client with [step] editing every request's fields after the method's own, with no coroutine and no allocation. */
     public fun step(step: Step<FieldsWriter>): Http = Http(core, layers, steps + step)
 
-    /** Ends every connection of this origin, for every [Http] made from it. */
-    public fun close() {
-        core.pool.close()
-        core.scope.cancel()
-        core.evidence.close()
-    }
+    /**
+     * Ends this origin's connections on their own, for every [Http] made from it, and leaves the owner that holds them. [Shutdown.Graceful]
+     * refuses new calls (they fail as a call on a closed client does), lets the calls under way finish, and closes each connection as it
+     * goes idle, within its limit; what is left at the limit ends as with [Shutdown.Immediate], which cuts every link now. The answer is
+     * [ShutdownReport.Clean], or an [HttpUnfinished] naming each request the end cut before its response came: [RequestUnfinished.NotSent]
+     * is safe to send again, [RequestUnfinished.SentNoAck] may have been acted on. An error body not yet read is released. Safe to call twice.
+     */
+    public suspend fun shutdown(how: Shutdown = Shutdown.Graceful()): ShutdownReport = core.owned.closeAlone(how)
 
     /** Begins a call of [route]: a pooled exchange the generated method fills, then [Exchange.receive]s. */
     @HttpBindingApi
@@ -119,37 +130,47 @@ internal class HttpCore(
     val authority: Authority,
     val buffers: BufferFactory,
     val settings: HttpSettings,
+    owner: ConnectionScope,
     pause: (Int) -> Unit,
 ) {
     val scope = CoroutineScope(SupervisorJob() + settings.dispatcher)
-    val pool = Pool(transport, settings, scope, pause)
+    val pool = Pool(transport, settings, scope, owner, pause)
     val ids = AtomicLong(0)
 
     /** What error bodies are kept in: the client's, not a connection's, so a body outlives the connection it closed. */
     val evidence = EvidenceBudget(settings.evidence)
+
+    /** How the owner ends this origin's connections. */
+    val owned = OwnedHttp(this, LinkNames.next("http"), owner.onThrow)
 }
 
 /**
- * The HTTP client of the origin [authority], reached through [transport]. Every buffer it makes (request fields, a
- * response assembled from pieces, a copied body, an encoded one) comes from [buffers]: the transport's own memory unless
- * a caller names other.
+ * The HTTP client of the origin [authority], reached through [transport], owned by this [ConnectionScope]: its pooled connections end
+ * with the owner (or with [Http.shutdown]), and an owner that already ended makes a client whose every call fails. Every buffer it makes
+ * (request fields, a response assembled from pieces, a copied body, an encoded one) comes from [buffers]: the transport's own memory
+ * unless a caller names other.
  */
 @ExperimentalHttpApi
-public fun Http(
+public fun ConnectionScope.http(
     transport: Transport,
     authority: Authority,
     buffers: BufferFactory = transport.memory,
     settings: HttpSettings = HttpSettings.Default,
-): Http = Http(HttpCore(transport, authority, buffers, settings, Pool.NoPause), emptyList(), emptyArray())
+): Http = httpOn(this, transport, authority, buffers, settings, Pool.NoPause)
 
-/** As [Http], with a hook at the pool's race points (tests). */
-internal fun httpForTest(
+/** As [http], with a hook at the pool's race points (tests). */
+internal fun httpOn(
+    owner: ConnectionScope,
     transport: Transport,
     authority: Authority,
     buffers: BufferFactory,
     settings: HttpSettings,
     pause: (Int) -> Unit,
-): Http = Http(HttpCore(transport, authority, buffers, settings, pause), emptyList(), emptyArray())
+): Http {
+    val core = HttpCore(transport, authority, buffers, settings, owner, pause)
+    core.owned.takenOnto(owner)
+    return Http(core, emptyList(), emptyArray())
+}
 
 /**
  * One method of an API as generated code declares it, built once: its [method], whether it is replay-safe, and the

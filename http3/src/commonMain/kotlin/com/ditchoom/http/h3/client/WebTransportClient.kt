@@ -194,6 +194,10 @@ internal sealed interface WebTransportClient {
                         stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.OverSessionLimit)
                         return refuse(WebTransportRefusal.SessionLimit(endpoint.sessions.size.toUInt()))
                     }
+                    SessionAdmit.GoingAway -> {
+                        stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+                        return refuse(WebTransportRefusal.ConnectionGoingAway)
+                    }
                 }
             // Registered before the CONNECT goes out: a datagram the server sends on answering it is already routed.
             val datagrams = endpoint.datagramsOf(core, request.datagrams)

@@ -133,7 +133,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
         }
         commonMain.dependencies {
-            // The contract only: HTTP/3 takes the engine at the call site (withHttp3Connection(engine, ...)).
+            // The contract only: HTTP/3 takes the engine at the call site (connectHttp3(engine, ...)).
             api(project(":quic"))
             api(project(":http-core"))
             api(libs.buffer)
@@ -536,7 +536,7 @@ tasks.register<JavaExec>("http3RoundTripFuzz") {
 }
 
 // --- h3spec conformance server (Phase 2 STEP 2) ------------------------------------------------
-// `h3specServer` runs the PRODUCTION withHttp3Server (H3SpecServerMain, src/jvmTest) so the external
+// `h3specServer` runs the PRODUCTION bindHttp3 (H3SpecServerMain, src/jvmTest) so the external
 // h3spec client (github.com/kazu-yamamoto/h3spec) can probe it and externally prove the Phase-0/STEP-1
 // typed Http3Violation error codes — the inverse of the aioquic docker-interop, where WE are the client.
 // The QUIC transport needs :quic-quiche's native lib on the classpath, so this stages it exactly
@@ -548,12 +548,12 @@ afterEvaluate {
     val stagedNatives = quicProject.layout.buildDirectory.dir("generated-native-resources/jvmMain")
     tasks.register<JavaExec>("h3specServer") {
         group = "verification"
-        description = "Run the production withHttp3Server (H3SpecServerMain) for the external h3spec " +
+        description = "Run the production bindHttp3 (H3SpecServerMain) for the external h3spec " +
             "conformance client. Configure via env H3SPEC_PORT/H3SPEC_CERT/H3SPEC_KEY/H3SPEC_QPACK_CAPACITY."
         dependsOn("jvmTestClasses")
         dependsOn(quicProject.tasks.named("stageQuicheNativeResources"))
 
-        // Reuse the jvm test compilation's output + runtime deps (which include withHttp3Server and the
+        // Reuse the jvm test compilation's output + runtime deps (which include bindHttp3 and the
         // QuicTlsConfig types), plus the staged quiche native resources the FFM backend loads at runtime —
         // mirroring how the jvmTest task is wired above. Built WITHOUT referencing the jvmTest *task*, so
         // launching the server doesn't first run the whole suite.

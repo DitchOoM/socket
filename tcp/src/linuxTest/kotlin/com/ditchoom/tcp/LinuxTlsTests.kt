@@ -3,7 +3,6 @@ package com.ditchoom.tcp
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
@@ -21,23 +20,22 @@ class LinuxTlsTests {
         runTestNoTimeSkipping {
             // Verify that TLS connections work (implicitly tests CA loading succeeds)
             // If CA loading threw an exception, this test would fail
-            TcpConnection
-                .connect(
-                    "www.google.com",
-                    443,
-                    (
-                        TransportConfig.Default
-                            .leaked()
-                            .withNoDelay()
-                            .withConnectTimeout(10.seconds)
-                    ).withTls(TlsConfig.Default),
-                ) {
-                    val socket = this
-                    assertTrue(socket.isOpen, "TLS socket should be open")
-                    socket.writeString("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n")
-                    val response = socket.readString(deadline = 5.seconds)
-                    assertTrue(response.startsWith("HTTP/"), "Should receive HTTP response over TLS")
-                }.orReturn { error("no connection: $it") }
+            connectTcp(
+                "www.google.com",
+                443,
+                (
+                    TransportConfig.Default
+                        .leaked()
+                        .withNoDelay()
+                        .withConnectTimeout(10.seconds)
+                ).withTls(TlsConfig.Default),
+            ) {
+                val socket = this
+                assertTrue(socket.isOpen, "TLS socket should be open")
+                socket.writeString("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n")
+                val response = socket.readString(deadline = 5.seconds)
+                assertTrue(response.startsWith("HTTP/"), "Should receive HTTP response over TLS")
+            }.orReturn { error("no connection: $it") }
         }
 
     @Test

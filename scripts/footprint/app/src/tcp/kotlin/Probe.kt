@@ -1,19 +1,23 @@
 package fp.app
 
-import com.ditchoom.buffer.*
-import com.ditchoom.io.*
-import com.ditchoom.network.*
-import com.ditchoom.tcp.*
-import com.ditchoom.transport.*
-import kotlinx.coroutines.*
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.read
+import com.ditchoom.io.writeFully
+import com.ditchoom.tcp.connectTcp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        TcpConnection.connect(s, n) {
-            val b = BufferFactory.Default.allocate(64)
-            b.writeInt(n); b.resetForRead()
-            write(b)
-            read()
+        connectTcp(s, n) {
+            val b = BufferFactory.Default.allocate(64.bytes)
+            b.writeInt(n)
+            b.resetForRead()
+            writeFully(b)
+            read { skip() }
         }
     }
     return s

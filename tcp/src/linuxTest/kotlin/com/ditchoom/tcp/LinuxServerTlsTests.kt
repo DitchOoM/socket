@@ -21,7 +21,6 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
@@ -69,7 +68,7 @@ class LinuxServerTlsTests {
         config: TransportConfig,
         block: suspend TcpConnection.() -> Unit,
     ) {
-        TcpConnection.connect("127.0.0.1", port, config, block).orReturn { error("no connection: $it") }
+        connectTcp("127.0.0.1", port, config, block = block).orReturn { error("no connection: $it") }
     }
 
     private suspend fun TcpConnection.roundTrip(text: String) {

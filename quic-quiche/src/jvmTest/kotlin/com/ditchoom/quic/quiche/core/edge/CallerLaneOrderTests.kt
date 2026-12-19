@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +73,9 @@ class CallerLaneOrderTests {
                         val loopGoes = CountDownLatch(1)
                         client.loop.port.arm(MonotonicClock.now()) {
                             loopHeld.countDown()
-                            loopGoes.await(10, TimeUnit.SECONDS)
+                            holdingALoopOnPurpose("the loop's pass is held where it begins to force the order of the lane's datagrams") {
+                                loopGoes.await(10, TimeUnit.SECONDS)
+                            }
                         }
                         try {
                             assertTrue(loopHeld.await(10, TimeUnit.SECONDS), "the loop's pass is held before it reads")
@@ -160,7 +163,9 @@ private class LaneRefusingIo(
         }
         if (loopAtLane.count > 0) {
             loopAtLane.countDown()
-            released.await(10, TimeUnit.SECONDS)
+            holdingALoopOnPurpose("the loop is held at the refused lane's send to force the order of the datagrams") {
+                released.await(10, TimeUnit.SECONDS)
+            }
             order.add("lane refused, held")
             return SendBatchResult.Partial(0, UdpError.WouldBlock)
         }

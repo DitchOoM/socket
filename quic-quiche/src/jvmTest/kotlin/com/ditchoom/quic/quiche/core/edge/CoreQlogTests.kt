@@ -16,6 +16,7 @@ import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
@@ -166,7 +167,9 @@ class CoreQlogTests {
         private val read: CountDownLatch,
     ) : DatagramBatchIo by inner {
         override fun close(): SocketClosed {
-            read.await(HOLD_SECONDS, TimeUnit.SECONDS)
+            holdingALoopOnPurpose("the socket's close is held on the loop to prove a stop waits for the connection to be freed") {
+                read.await(HOLD_SECONDS, TimeUnit.SECONDS)
+            }
             return inner.close()
         }
     }

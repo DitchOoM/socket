@@ -27,7 +27,7 @@ import kotlin.coroutines.Continuation
  * it, and a read after the handler returned throws [com.ditchoom.buffer.ViewGone].
  *
  * A handler that holds the connection's thread longer than the config's [SlowStep] before it returns or suspends is reported
- * as [StepHeld] at [StepSite.LoopCallback]. What it throws ends the connection: it is reset, and its end is [End.Threw]. When the
+ * as [StepHeld] at [StepSite.LoopCallback]. What it throws ends the connection as the connection's [OnThrow] says (the owner's setting, resolved when it was opened): [OnThrow.Cut], the default, resets it; [OnThrow.Finish] closes it gracefully. Its end is [End.Threw] either way. When the
  * connection ends while a handler waits, the handler is cancelled at its suspension point and [onEnd] says why.
  *
  * Allocation: a handler that calls no suspend function allocates nothing per frame; one whose **last** call is a
@@ -92,8 +92,14 @@ fun <T, C> TcpConnection.receiveFrames(
             sent = { count -> reads.repliesSent(count) },
             received = { bytes -> reads.counted(bytes) },
             failed = { thrown ->
-                reads.threw(thrown)
-                abort()
+                // As the connection's owner says (OnThrow): cut with a reset, or finish with a graceful close. No owner: cut.
+                val owner = reads.ownership
+                if (owner != null) {
+                    owner.handlerThrew(thrown)
+                } else {
+                    reads.threw(thrown)
+                    abort()
+                }
             },
         )
     return when (this) {

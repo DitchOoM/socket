@@ -9,7 +9,7 @@ package com.ditchoom.webtransport
  *
  * Kept a separate sealed type from the http3 one on purpose: the neutral module's `commonMain` has no
  * dependency on `http3` (the browser targets exclude it), the same reason [WebTransportCloseInfo]
- * is duplicated across the two modules. The adapter ([WebTransportSupport] backings) is the single seam
+ * is duplicated across the two modules. The adapter ([connectWebTransport]'s backings) is the single seam
  * that maps http3 → neutral.
  *
  * [describe] renders the exception message from the typed fields, so anything that reads `.message`

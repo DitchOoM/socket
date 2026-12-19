@@ -52,6 +52,7 @@ class Http3ServerResponse internal constructor(
             section.freeIfNeeded()
         }
         headersSent = true
+        stream.flightSent()
         stream.watch.requestAnswered(H3Role.Server, stream, status)
     }
 
@@ -111,7 +112,7 @@ internal data class PushPromiseSpec(
     val promisedHeaders: List<QpackHeaderField>,
 )
 
-/** A server-side request/response pair handed to the `withHttp3Server` request handler. */
+/** A server-side request/response pair handed to the `bindHttp3` request handler. */
 class Http3ServerExchange internal constructor(
     val request: Http3ServerRequest,
     val response: Http3ServerResponse,

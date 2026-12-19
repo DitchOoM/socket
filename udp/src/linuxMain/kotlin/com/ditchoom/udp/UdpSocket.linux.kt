@@ -2,7 +2,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
@@ -10,6 +9,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.linux.socket_bind

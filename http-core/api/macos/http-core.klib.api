@@ -234,6 +234,31 @@ sealed interface com.ditchoom.http/HttpRejected : com.ditchoom.outcome/Rejected 
 
 sealed interface com.ditchoom.http/HttpUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.http/HttpUnavailable|null[0]
 
+sealed interface com.ditchoom.http/RequestUnfinished { // com.ditchoom.http/RequestUnfinished|null[0]
+    abstract val id // com.ditchoom.http/RequestUnfinished.id|{}id[0]
+        abstract fun <get-id>(): kotlin/Long // com.ditchoom.http/RequestUnfinished.id.<get-id>|<get-id>(){}[0]
+
+    final class NotSent : com.ditchoom.http/RequestUnfinished { // com.ditchoom.http/RequestUnfinished.NotSent|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.http/RequestUnfinished.NotSent.<init>|<init>(kotlin.Long){}[0]
+
+        final val id // com.ditchoom.http/RequestUnfinished.NotSent.id|{}id[0]
+            final fun <get-id>(): kotlin/Long // com.ditchoom.http/RequestUnfinished.NotSent.id.<get-id>|<get-id>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/RequestUnfinished.NotSent.toString|toString(){}[0]
+    }
+
+    final class SentNoAck : com.ditchoom.http/RequestUnfinished { // com.ditchoom.http/RequestUnfinished.SentNoAck|null[0]
+        constructor <init>(kotlin/Long, com.ditchoom.buffer/ByteCount) // com.ditchoom.http/RequestUnfinished.SentNoAck.<init>|<init>(kotlin.Long;com.ditchoom.buffer.ByteCount){}[0]
+
+        final val bodySent // com.ditchoom.http/RequestUnfinished.SentNoAck.bodySent|{}bodySent[0]
+            final fun <get-bodySent>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http/RequestUnfinished.SentNoAck.bodySent.<get-bodySent>|<get-bodySent>(){}[0]
+        final val id // com.ditchoom.http/RequestUnfinished.SentNoAck.id|{}id[0]
+            final fun <get-id>(): kotlin/Long // com.ditchoom.http/RequestUnfinished.SentNoAck.id.<get-id>|<get-id>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/RequestUnfinished.SentNoAck.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http/RetryHint { // com.ditchoom.http/RetryHint|null[0]
     final class After : com.ditchoom.http/RetryHint { // com.ditchoom.http/RetryHint.After|null[0]
         constructor <init>(kotlin.time/Duration) // com.ditchoom.http/RetryHint.After.<init>|<init>(kotlin.time.Duration){}[0]
@@ -334,6 +359,19 @@ final class com.ditchoom.http/HeadTooLarge : com.ditchoom.http/HttpRejected { //
         final fun <get-which>(): com.ditchoom.outcome/Limit // com.ditchoom.http/HeadTooLarge.which.<get-which>|<get-which>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/HeadTooLarge.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http/HttpUnfinished : com.ditchoom.transport/Unfinished { // com.ditchoom.http/HttpUnfinished|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.transport/UnfinishedWhy, kotlin.collections/List<com.ditchoom.http/RequestUnfinished>) // com.ditchoom.http/HttpUnfinished.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.UnfinishedWhy;kotlin.collections.List<com.ditchoom.http.RequestUnfinished>){}[0]
+
+    final val at // com.ditchoom.http/HttpUnfinished.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http/HttpUnfinished.at.<get-at>|<get-at>(){}[0]
+    final val requests // com.ditchoom.http/HttpUnfinished.requests|{}requests[0]
+        final fun <get-requests>(): kotlin.collections/List<com.ditchoom.http/RequestUnfinished> // com.ditchoom.http/HttpUnfinished.requests.<get-requests>|<get-requests>(){}[0]
+    final val why // com.ditchoom.http/HttpUnfinished.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.http/HttpUnfinished.why.<get-why>|<get-why>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/HttpUnfinished.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/InvalidSyntax : kotlin/IllegalArgumentException { // com.ditchoom.http/InvalidSyntax|null[0]

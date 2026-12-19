@@ -11,8 +11,8 @@ import com.ditchoom.testkit.atDescriptorLimit
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,7 +35,7 @@ class LinuxAcceptDescriptorExhaustionTests {
     @Test
     fun anAcceptWithNoDescriptorLeftEndsTheFlowWithTheProcessLimit() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val bound = IoUringManager.activeSockets
             val ended = CompletableDeferred<Throwable>()

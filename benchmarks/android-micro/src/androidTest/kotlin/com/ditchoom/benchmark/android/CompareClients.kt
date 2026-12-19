@@ -25,11 +25,12 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
+import com.ditchoom.http.client.http
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -54,18 +55,21 @@ import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -147,7 +151,7 @@ internal fun CompareTarget.resolution(): NameResolution =
     )
 
 /**
- * This library's HTTP/3: one [Http3Connection] from `withHttp3Connection` with the default options but the pinned
+ * This library's HTTP/3: one [Http3Connection] from `connectHttp3` with the default options but the pinned
  * anchor, held open by a thread of its own. [store] is where its session ticket goes: [QuicSessionStore.NotKept] for a
  * full handshake, the default for a resumed one.
  */
@@ -165,7 +169,7 @@ internal class OursH3Client(
             try {
                 runBlocking(Dispatchers.IO) {
                     val outcome =
-                        withHttp3Connection(
+                        connectHttp3(
                             Quiche,
                             CompareTarget.NAME,
                             target.port,
@@ -215,7 +219,7 @@ internal class OursH1Client(
     override val label = "ours-h1"
     private val route = Route(Method.Get, ReplaySafety.Safe)
     private val http =
-        Http(
+        ConnectionScope(CoroutineScope(SupervisorJob())).http(
             TcpConnection.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http1)),
             Authority(target.authority),
             BufferFactory.Default,
@@ -230,7 +234,9 @@ internal class OursH1Client(
         return total
     }
 
-    override fun close() = http.close()
+    override fun close() {
+        runBlocking { http.shutdown(Shutdown.Immediate) }
+    }
 }
 
 /**

@@ -86,7 +86,7 @@ class CoreRefusedServerTicketTests {
             return connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT) { }
         } finally {
             serving.cancel()
-            listener.close()
+            listener.closeAll()
         }
     }
 

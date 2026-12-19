@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ShutdownReport
@@ -179,7 +180,9 @@ class CoreCloseReleaseTests {
             object : QuicheApi by inner {
                 override fun connFree(conn: QuicheConn) {
                     entered.countDown()
-                    open.await(HOLD_SECONDS, TimeUnit.SECONDS)
+                    holdingALoopOnPurpose("quiche's free is held on the loop, so a close cannot return before the test lets it") {
+                        open.await(HOLD_SECONDS, TimeUnit.SECONDS)
+                    }
                     inner.connFree(conn)
                 }
             }

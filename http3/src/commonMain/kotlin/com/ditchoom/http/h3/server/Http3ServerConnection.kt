@@ -1,3 +1,10 @@
+@file:OptIn(
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+    com.ditchoom.quic.InternalQuicApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
+
 package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.ByteCount
@@ -18,6 +25,7 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
+import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3ReplaySafety
 import com.ditchoom.http.h3.Http3Setting
@@ -41,6 +49,7 @@ import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.RequestsInFlight
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SettingsReceived
 import com.ditchoom.http.h3.StreamFrames
@@ -71,10 +80,13 @@ import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
@@ -86,11 +98,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.time.Duration
 
 /**
  * The **server** side of an HTTP/3 connection (RFC 9114 §3.2) — the production counterpart to the
- * client [Http3Connection], run once per accepted QUIC connection by [withHttp3Server].
+ * client [Http3Connection], run once per accepted QUIC connection by [bindHttp3].
  *
  * [serve] opens the server control unidirectional stream (its first frame is the server SETTINGS),
  * optionally the QPACK encoder/decoder streams when [qpackCapacity] > 0, then routes peer-initiated
@@ -186,6 +200,22 @@ class Http3ServerConnection internal constructor(
     @Volatile
     private var connectionError: Http3StreamException? = null
 
+    // The requests in flight: a graceful end waits for them, and a close that did not wait lists them as unfinished.
+    private val flights = RequestsInFlight()
+
+    // The server's control stream, once it is open: where GOAWAY goes.
+    private val controlOut = CompletableDeferred<H3Stream>()
+
+    // The largest client-initiated bidirectional stream id that arrived, and the first id this server's last GOAWAY names
+    // unprocessed (RFC 9114 §5.2): requests below it run, at or above it are refused. Max until that GOAWAY.
+    private val lastRequestId = AtomicLong(NO_REQUEST_YET)
+    private val goAwayId = AtomicLong(Long.MAX_VALUE)
+    private val goodbyeStarted = AtomicInt(0)
+    private val goodbyeSettled = CompletableDeferred<Unit>()
+
+    /** What the QUIC connection's close asks of this connection: the two GOAWAYs, then the requests in flight. */
+    internal val layer = Http3Layer(flights, (webTransport as? WebTransportRouting.On)?.endpoint?.sessions) { sayGoodbye() }
+
     /**
      * Runs the HTTP/3 server role over its connection, and returns how the connection ended once it has. A connection
      * that ends before the server's own streams are open (a client that closed right after its handshake) ends the
@@ -193,7 +223,10 @@ class Http3ServerConnection internal constructor(
      */
     suspend fun serve(): QuicConnectionEnd {
         try {
-            writeControlStreamHeader(link.openUniStream())
+            link.openUniStream().also {
+                writeControlStreamHeader(it)
+                controlOut.complete(it)
+            }
             if (qpackCapacity > ByteCount.ZERO) {
                 qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
                 qpackDecoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
@@ -219,8 +252,42 @@ class Http3ServerConnection internal constructor(
                 wt.endpoint.routeEscalations { abortConnection(Http3StreamException(it)) }
             }
         }
+        link.connection.layerAbove(layer)
         return link.handleStreams { stream -> serveStream(stream) }
     }
+
+    /**
+     * Tells the client this server is going away (RFC 9114 §5.2), in the two steps the RFC gives: a GOAWAY naming the largest
+     * possible id, which refuses nothing; one round trip later, so the requests the client sent before it heard that have
+     * arrived, a GOAWAY naming the first id this server did not see, from which every request is refused. The requests below it
+     * run to their end. Once only: a second call waits for the first.
+     */
+    private suspend fun sayGoodbye() {
+        if (!goodbyeStarted.compareAndSet(0, 1)) return goodbyeSettled.await()
+        try {
+            val control = controlOut.await()
+            Http3StreamWriter.writeFrame(control, Http3Frame.GoAway(LARGEST_REQUEST_ID))
+            roundTrip()
+            val first = lastRequestId.load() + STREAM_ID_STEP
+            goAwayId.store(first)
+            Http3StreamWriter.writeFrame(control, Http3Frame.GoAway(first))
+        } catch (_: Http3TransportException) {
+            // The connection ended under the goodbye: there is nobody left to tell.
+        } finally {
+            goodbyeSettled.complete(Unit)
+        }
+    }
+
+    /** Waits the connection's smoothed round trip on the config's clock: the time the RFC asks between the two GOAWAYs. None measured, none waited. */
+    private suspend fun roundTrip() {
+        val read = link.connection.stats()
+        val path = (read as? QuicStatsRead.Read)?.stats?.activePath as? QuicActivePathStats.Measured ?: return
+        val clock = config.clock
+        clock.sleepUntil(Nanos(clock.now().raw + path.smoothedRtt.inWholeNanoseconds))
+    }
+
+    /** Says the goodbye alone, as a server's `stopAccepting` does: the requests in flight go on. */
+    internal suspend fun stopAccepting() = layer.sayGoodbye()
 
     /** One client-initiated stream, for its life: a request on a bidirectional stream, else a unidirectional one. */
     private suspend fun serveStream(stream: H3Stream) {
@@ -236,6 +303,11 @@ class Http3ServerConnection internal constructor(
             if (stream.streamId.isUnidirectional) {
                 handleUniStream(stream)
             } else {
+                noteArrival(stream.streamId.id)
+                if (stream.streamId.id >= goAwayId.load()) {
+                    // Past the last GOAWAY: refused before any processing, so the client may send it again elsewhere (RFC 9114 §5.2).
+                    return stream.resetQuietly(Http3ErrorCode.REQUEST_REJECTED, ResetWhy.RejectedAfterGoAway)
+                }
                 when (val wt = webTransport) {
                     WebTransportRouting.Off -> handleRequest(stream)
                     is WebTransportRouting.On -> handleBidiStream(stream, wt.router)
@@ -247,6 +319,14 @@ class Http3ServerConnection internal constructor(
             // The client stopped this one stream (a request cancelled mid-response), or the connection
             // ended under its handler: the stream's or the connection's own end, never the connection's
             // failure. [serve] observes the end when every handler has returned.
+        }
+    }
+
+    /** The largest client-initiated bidirectional stream id seen, which the second GOAWAY names the next of. */
+    private fun noteArrival(id: Long) {
+        while (true) {
+            val seen = lastRequestId.load()
+            if (id <= seen || lastRequestId.compareAndSet(seen, id)) return
         }
     }
 
@@ -622,6 +702,9 @@ class Http3ServerConnection internal constructor(
         // An early request's HEADERS are read at once — whether it may run before the handshake is
         // confirmed depends on what they say ([replaySafety]); what runs on it is held below until then.
         stream.markReplaySafe()
+        // The request is in flight from its stream's arrival: a graceful end waits for its handler. A CONNECT leaves flight below:
+        // a WebTransport session lives as long as its connection, and has its own drain.
+        stream.joinFlight(flights)
         val reader = Http3StreamReader(stream, StreamFrames.Message)
         try {
             val first = readRequestHeaders(reader)
@@ -633,6 +716,7 @@ class Http3ServerConnection internal constructor(
             // SETTINGS_ENABLE_CONNECT_PROTOCOL and serves no protocol over CONNECT, WebTransport included. A CONNECT
             // names its target in :authority, else it is malformed; either way it is answered 501, the stream ended.
             if (pseudoOrNull(fields, ":method") == "CONNECT") {
+                stream.leaveFlight()
                 pseudo(fields, ":authority")
                 awaitHandshakeConfirmed(stream)
                 if (serveWebTransport(stream, reader, fields) == ConnectServed.NotWebTransport) refuseConnect(stream)
@@ -697,6 +781,7 @@ class Http3ServerConnection internal constructor(
             throw e
         } finally {
             reader.release()
+            stream.leaveFlight()
         }
     }
 
@@ -1011,6 +1096,15 @@ class Http3ServerConnection internal constructor(
     ): String? = fields.firstOrNull { it.name == name }?.value
 
     companion object {
+        /** The largest client-initiated bidirectional stream id: the first GOAWAY names it, so it refuses nothing (RFC 9114 §5.2). */
+        private const val LARGEST_REQUEST_ID: Long = (1L shl 62) - 4
+
+        /** Client-initiated bidirectional stream ids are four apart. */
+        private const val STREAM_ID_STEP: Long = 4
+
+        /** [lastRequestId] before any request: the first GOAWAY of a server that saw none names 0. */
+        private const val NO_REQUEST_YET: Long = -4
+
         /** Blocked-streams we permit the client's encoder to create when dynamic QPACK is on. */
         private const val BLOCKED_STREAMS: Long = 100
     }

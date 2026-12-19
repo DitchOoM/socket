@@ -508,7 +508,7 @@ class PoolTest {
     fun aCallAfterCloseFailsClosed() =
         runTest {
             val o = Origin()
-            o.http.close()
+            o.http.endNow()
             assertIs<End.WeClosed>(o.get("/a").failure())
         }
 
@@ -576,7 +576,7 @@ class PoolTest {
             val why = call.await()
             assertTrue(link.isEnded)
             assertEquals(64L * 1024, o.held())
-            o.http.close()
+            o.http.endNow()
             assertEquals(0, o.held())
             why.fold({ error("ok") }, {
                 val body = (it as Refused).evidence

@@ -49,20 +49,24 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
-import com.ditchoom.tcp.allocate
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /**
  * An application's first requests, then its steady state:
@@ -102,12 +106,12 @@ class MainActivity : Activity() {
 
     private suspend fun workload() =
         coroutineScope {
-            val tcpServer = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val tcpServer = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             val tcpEcho = launch { tcpServer.serve { echo(this) } }
-            val codecServer = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val codecServer = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             val codecEcho = launch { codecServer.serve { echoFrames(this) } }
-            val codecClient = TcpConnection.connect("127.0.0.1", codecServer.port).orReturn { error("no connection: $it") }
-            val client = TcpConnection.connect("127.0.0.1", tcpServer.port).orReturn { error("no connection: $it") }
+            val codecClient = tcpOwner.connectTcp("127.0.0.1", codecServer.port).orReturn { error("no connection: $it") }
+            val client = tcpOwner.connectTcp("127.0.0.1", tcpServer.port).orReturn { error("no connection: $it") }
             val tcpRequest = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, tcpRequest)
@@ -159,8 +163,8 @@ class MainActivity : Activity() {
                 tcpRequest.freeIfNeeded()
                 client.close()
                 codecClient.close()
-                tcpServer.close()
-                codecServer.close()
+                tcpServer.stopAccepting()
+                codecServer.stopAccepting()
                 tcpEcho.cancel()
                 codecEcho.cancel()
             }

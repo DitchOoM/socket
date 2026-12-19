@@ -1,7 +1,8 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.ConnectionScope
 import kotlin.test.Test
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 
 /**
@@ -15,24 +16,18 @@ import kotlin.test.assertNotNull
  * runtime-agnostic — the browser actual builds its provider without touching the platform `WebTransport`
  * global — so node validates the surface fully without a server or Chrome.
  *
- * It pins two consumer-visible contracts that otherwise had zero non-opt-in coverage:
- *  1. [webTransportSupport] resolves to a usable provider on JS/wasmJs (the expect/actual is wired).
- *  2. The browser provider is a plain [WebTransportSupport], NOT [WebTransportSupport.Multiplexed] — the
- *     held-connection multiplexing power is type-gated to native, by construction, not a throwing stub.
+ * It pins the consumer-visible contract that otherwise had zero non-opt-in coverage: [connectWebTransport] resolves on JS/wasmJs in
+ * its three forms (the expect/actual is wired), and there is no held-connection surface to reach: the browser pools connections
+ * internally and exposes none.
  */
 class WebTransportSurfaceSmokeTest {
     @Test
-    fun webTransportSupport_isAvailableOnBrowserTargets() {
-        assertNotNull(webTransportSupport(), "webTransportSupport() must resolve on JS/wasmJs")
-    }
-
-    @Test
-    fun browserProvider_isNotMultiplexed() {
-        // The browser pools connections internally but exposes no held-connection handle, so the
-        // Multiplexed power must be absent on this target (the type-gate, not a runtime throw).
-        assertFalse(
-            webTransportSupport() is WebTransportSupport.Multiplexed,
-            "the browser WebTransport provider must not expose the native-only Multiplexed surface",
-        )
+    fun connectWebTransport_resolvesOnBrowserTargetsInItsThreeForms() {
+        val plain: suspend ConnectionScope.(String) -> Outcome<WebTransportSession> = { connectWebTransport(it) }
+        val onOwner: suspend ConnectionScope.(String) -> Outcome<Unit> = { connectWebTransport(it) { } }
+        val ownOwner: suspend (String) -> Outcome<Unit> = { connectWebTransport(it) { } }
+        assertNotNull(plain)
+        assertNotNull(onOwner)
+        assertNotNull(ownOwner)
     }
 }

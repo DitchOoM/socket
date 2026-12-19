@@ -10,8 +10,8 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * The write-side analogue of [SilentPeer]: an in-process [TcpListener] that accepts a single
+ * The write-side analogue of [SilentPeer]: an in-process [PlatformTcpListener] that accepts a single
  * client connection and then **never reads it and never closes it**. A peer that never `recv()`s
  * lets its socket receive buffer fill and advertise a zero window, so the *client's* writes
  * back-pressure — the deterministic "non-draining peer" the write-timeout contract needs
@@ -48,7 +48,7 @@ import kotlin.time.TimeSource
  * than leaking past the test.
  */
 class NonDrainingPeer private constructor(
-    private val server: TcpListener,
+    private val server: PlatformTcpListener,
     private val scope: CoroutineScope,
     private val accepted: CompletableDeferred<TcpConnection>,
 ) {
@@ -80,7 +80,7 @@ class NonDrainingPeer private constructor(
          * as soon as the listener is bound; use [awaitAccepted] to synchronize on the connection.
          */
         suspend fun start(config: TransportConfig = peerConfig()): NonDrainingPeer {
-            val server = TcpListener.allocate(config)
+            val server = PlatformTcpListener.allocate(config)
             val flow = server.bindLoopback()
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             val accepted = CompletableDeferred<TcpConnection>()

@@ -1768,6 +1768,7 @@ public abstract interface class com/ditchoom/quic/QuicConnection {
 	public abstract fun getHandshake ()Lcom/ditchoom/quic/QuicHandshakeFacts;
 	public abstract fun getIdentity ()Lcom/ditchoom/quic/QuicConnectionIdentity;
 	public abstract fun handleStreamsBlock (Lcom/ditchoom/transport/StreamOnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun layerAbove (Lcom/ditchoom/quic/QuicLayerAbove;)V
 	public abstract fun life ()Lcom/ditchoom/quic/QuicConnectionLife;
 	public fun onEnded (Lkotlin/jvm/functions/Function0;)V
 	public abstract fun openSendStream-CWW0uFc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1786,6 +1787,7 @@ public final class com/ditchoom/quic/QuicConnection$DefaultImpls {
 	public static fun changeStandbyLink (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public static synthetic fun close$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun closeAs (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/transport/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun layerAbove (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/QuicLayerAbove;)V
 	public static fun onEnded (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function0;)V
 	public static fun ownedWith (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/OnThrow;)V
 }
@@ -2682,6 +2684,17 @@ public abstract interface class com/ditchoom/quic/QuicIncomingStream {
 	public abstract fun getId-_eCsS1Y ()J
 }
 
+public abstract interface class com/ditchoom/quic/QuicLayerAbove {
+	public abstract fun finish (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun owed (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/UnfinishedWhy;Lcom/ditchoom/quic/QuicLeft;)Ljava/util/List;
+}
+
+public final class com/ditchoom/quic/QuicLeft {
+	public fun <init> (Ljava/util/List;I)V
+	public final fun getDatagramsNotSent ()I
+	public final fun getStreams ()Ljava/util/List;
+}
+
 public final class com/ditchoom/quic/QuicLinkFacts : com/ditchoom/transport/LinkFacts {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicLinkFacts;
 	public fun connected (Lcom/ditchoom/transport/ConnectTiming;Lcom/ditchoom/transport/Tls;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
@@ -2696,7 +2709,6 @@ public final class com/ditchoom/quic/QuicLinkFacts : com/ditchoom/transport/Link
 public abstract interface class com/ditchoom/quic/QuicListener {
 	public static final field Companion Lcom/ditchoom/quic/QuicListener$Companion;
 	public abstract fun accept (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun closeAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getPort ()I
 	public abstract fun serve (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2704,10 +2716,6 @@ public abstract interface class com/ditchoom/quic/QuicListener {
 }
 
 public final class com/ditchoom/quic/QuicListener$Companion {
-}
-
-public final class com/ditchoom/quic/QuicListener$DefaultImpls {
-	public static fun close (Lcom/ditchoom/quic/QuicListener;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/QuicLoss {

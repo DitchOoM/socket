@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -27,7 +27,7 @@ class LinuxCancelledReadKeepsBytesTests {
     @Test
     fun aClientReadCancelledAfterItsRecvCompletedLeavesTheBytesForTheNextRead() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<TcpConnection>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
@@ -48,7 +48,7 @@ class LinuxCancelledReadKeepsBytesTests {
     @Test
     fun anAcceptedSocketReadCancelledAfterItsRecvCompletedLeavesTheBytesForTheNextRead() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<TcpConnection>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }

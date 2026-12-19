@@ -76,6 +76,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -529,6 +530,22 @@ class SessionTest {
         link.advance(5 * SECOND)
         assertEquals(listOf<Failure>(End.WeReset(RawCode(9))).toString(), chats.current.ends.toString())
         transport.dial.answer(End.WeReset(RawCode(9)))
+        assertIs<End.WeReset>(run.closed.last)
+    }
+
+    @Test
+    fun aStricterCloseAskedWhileAnOrderlyOneWaitsAbortsAtOnceAndALooserOneChangesNothing() {
+        val session = session()
+        val run = Running(session, transport)
+        val link = transport.dial.open(clock)
+        session.close(60.seconds, RawCode(9))
+        assertEquals(Next.wakeAt(Nanos(60 * SECOND)), link.flush())
+        session.close(120.seconds, RawCode(7))
+        assertEquals(Next.wakeAt(Nanos(60 * SECOND)), link.flush(), "a looser ask changes nothing")
+        session.close(Duration.ZERO, RawCode(8))
+        link.flush()
+        assertEquals(listOf<Failure>(End.WeReset(RawCode(8))).toString(), chats.current.ends.toString())
+        transport.dial.answer(End.WeReset(RawCode(8)))
         assertIs<End.WeReset>(run.closed.last)
     }
 

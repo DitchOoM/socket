@@ -7,9 +7,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +32,7 @@ internal class TlsCutProxy(
     private val plaintext: Int,
     private val cutAfter: Int,
 ) {
-    private val server = TcpListener.allocate()
+    private val server = PlatformTcpListener.allocate()
     private val started = TimeSource.Monotonic.markNow()
     private val trailLock = Mutex()
     private val trail = ArrayList<String>()

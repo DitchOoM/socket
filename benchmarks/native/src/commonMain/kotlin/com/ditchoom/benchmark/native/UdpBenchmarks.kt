@@ -12,14 +12,14 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.BoundServer
-import com.ditchoom.tcp.allocate
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
-import com.ditchoom.transport.TcpConnection
+import com.ditchoom.tcp.TcpListener
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
@@ -32,6 +32,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /** One UDP echo pair on loopback: a bound echo server and a connected client. */
 internal class UdpPair(
@@ -101,15 +104,15 @@ internal class TcpUdpMixed(
     private val host: String = "127.0.0.1",
 ) : Bench("tcpUdpMixed$size${hostSuffix(host)}", Bench.Kind.Latency) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var server: BoundServer
+    private lateinit var server: TcpListener
     private lateinit var client: TcpConnection
     private lateinit var request: PlatformBuffer
     private val udp = UdpPair(size, host)
 
     override suspend fun setUp(config: Config) {
-        server = TcpListener.bind(0, host = host).orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(0, host = host).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = TcpConnection.connect(host, server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(host, server.port).orReturn { error("no connection: $it") }
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -118,7 +121,7 @@ internal class TcpUdpMixed(
 
     override suspend fun tearDown() {
         client.close()
-        server.close()
+        server.stopAccepting()
         serverScope.cancel()
         request.freeIfNeeded()
         udp.tearDown()

@@ -1,13 +1,13 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 
 /*
- * Composable server-side middleware for withHttp3Server, in the http4k `Filter` style but fitted to
+ * Composable server-side middleware for bindHttp3, in the http4k `Filter` style but fitted to
  * this library's imperative, zero-copy request handling.
  *
- * Http3RequestHandler is EXACTLY the type withHttp3Server's onRequest already takes — a suspend lambda
+ * Http3RequestHandler is EXACTLY the type bindHttp3's onRequest already takes — a suspend lambda
  * with Http3ServerExchange as receiver — so a composed chain is handed straight to onRequest with no
  * adapter. A Http3RequestFilter wraps one handler to produce another, so cross-cutting concerns (auth,
  * logging, metrics, error mapping) are written once and stacked with `then`:
@@ -21,7 +21,7 @@ import com.ditchoom.http.h3.server.withHttp3Server
  *       else next(this)
  *   } }
  *
- *   withHttp3Server(Quiche, ..., onRequest = timing.then(requireApiKey).then { response.send(200) }) { ... }
+ *   bindHttp3(Quiche, ..., onRequest = timing.then(requireApiKey).then { response.send(200) }) { ... }
  *
  * Because handlers write to Http3ServerExchange.response IMPERATIVELY (zero-copy — there is no
  * materialized response *value* to transform), a filter runs *around* the inner handler. It can act
@@ -31,7 +31,7 @@ import com.ditchoom.http.h3.server.withHttp3Server
  * API.
  */
 
-/** The request-handler shape [withHttp3Server] already accepts for `onRequest`. */
+/** The request-handler shape [bindHttp3] already accepts for `onRequest`. */
 typealias Http3RequestHandler = suspend Http3ServerExchange.() -> Unit
 
 /** Wraps a [Http3RequestHandler] to produce another. Compose with [then]; apply by [then]-ing a handler. */

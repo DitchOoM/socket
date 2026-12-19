@@ -110,7 +110,7 @@ class CoreLentServerPeersAllocationTests {
                         echoes.forEach { it.close() }
                         loops.close()
                         echoing.cancel()
-                        listener.close()
+                        listener.closeAll()
                         shared.close()
                     }
                 }
