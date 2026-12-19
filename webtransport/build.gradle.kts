@@ -276,7 +276,7 @@ afterEvaluate {
 
 // --- Browser WebTransport interop (opt-in: `-PwtBrowserInterop`) ---
 // Real headless Chrome (via Karma) drives the production browserMain WebTransport wrapper against an
-// externally-launched bindHttp3 (the BrowserInteropServer harness, JVM/quiche, at = BindTo.Ephemeral). By default the harness
+// externally-launched bindHttp3 (the BrowserInteropServer harness, JVM/quiche). By default the harness
 // presents a PeerCertificate the library mints at startup, so Chrome judges the WebTransport peer role
 // itself. Chrome accepts a self-signed leaf only via serverCertificateHashes (EC P-256, ≤14 days).
 // `-Dwt.interop.cert=pinned` instead serves the keytool fixture this task writes into the gitignored
