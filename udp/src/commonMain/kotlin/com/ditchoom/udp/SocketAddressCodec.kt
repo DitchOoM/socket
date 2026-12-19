@@ -78,8 +78,8 @@ class SocketAddressCodec(
         context: EncodeContext,
     ) {
         when (val ip = value.ip) {
-            is IpAddress.V4 -> SockAddrWire.write(buffer, layout, false, value.portNumber(), 0L, ip.bits.toLong() and IPV4_MASK)
-            is IpAddress.V6 -> SockAddrWire.write(buffer, layout, true, value.portNumber(), ip.hi, ip.lo)
+            is IpAddress.V4 -> SockAddrWire.write(buffer, layout, false, value.port.number, 0L, ip.bits.toLong() and IPV4_MASK)
+            is IpAddress.V6 -> SockAddrWire.write(buffer, layout, true, value.port.number, ip.hi, ip.lo)
         }
     }
 

@@ -10,6 +10,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
@@ -46,11 +47,10 @@ import com.ditchoom.address.LocalPort
 
 /** Why a bind was refused, as the sealed [error] says ([UdpBindError.AddressInUse] and the rest). */
 class UdpNotBound(
-    val host: String,
-    val port: Int,
+    val at: BindTo,
     val error: UdpBindError,
 ) : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/UdpNotBound($host:$port, ${error.describe()})"
+    override fun toString(): String = "Failure/Unavailable/UdpNotBound($at, ${error.describe()})"
 }
 
 /** Why a connect was refused, as the sealed [error] says. */
@@ -138,8 +138,7 @@ private suspend fun <C : DatagramChannel> ConnectionScope.holdingChannel(
 }
 
 /**
- * Opens an addressed UDP channel bound to [localHost]:[localPort] (every address when [localHost] is null; port 0 takes an ephemeral
- * port) with [config]'s memory, and answers it, or why there is none: [UdpNotBound] or [ScopeEnded] when this owner began to end
+ * Opens an addressed UDP channel bound at [at] ([BindTo.Ephemeral]: every address, on a port the system picks) with [config]'s memory, and answers it, or why there is none: [UdpNotBound] or [ScopeEnded] when this owner began to end
  * (nothing was opened). The channel belongs to this owner: it ends with the owner's shutdown, or earlier through [close] with a
  * [Shutdown]. [receiveBufferSize] bounds the staging buffer of each received datagram.
  *
@@ -151,8 +150,7 @@ private suspend fun <C : DatagramChannel> ConnectionScope.holdingChannel(
  * ```
  */
 suspend fun ConnectionScope.bindUdp(
-    localHost: String? = null,
-    localPort: Int = 0,
+    at: BindTo = BindTo.Ephemeral,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -160,24 +158,23 @@ suspend fun ConnectionScope.bindUdp(
     refusal()?.let { return Outcome.failed(it) }
     val channel =
         try {
-            UdpSocket.bind(localHost, localPort, receiveBufferSize, config.bufferFactory)
+            UdpSocket.bind(at, receiveBufferSize, config.bufferFactory)
         } catch (e: UdpBindException) {
-            return Outcome.failed(UdpNotBound(e.host, e.port, e.error))
+            return Outcome.failed(UdpNotBound(e.at, e.error))
         }
     return holdingChannel(channel, onThrow, config) { c, o -> OwnedAddressed(c, o) }
 }
 
 /** [bindUdp] on this owner, then [block] with the channel as its receiver; the channel ends when [block] ends. */
 suspend fun <R> ConnectionScope.bindUdp(
-    localHost: String? = null,
-    localPort: Int = 0,
+    at: BindTo = BindTo.Ephemeral,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend AddressedDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return bindUdp(BindTo.at(IpAddress(localHost), localPort), receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow).fold(
+    return bindUdp(at, receiveBufferSize, config, onThrow).fold(
         { channel -> Outcome.ok((channel as OwnedChannel).owned.runBlock(channel, block)) },
         { Outcome.failed(it) },
     )
@@ -185,26 +182,23 @@ suspend fun <R> ConnectionScope.bindUdp(
 
 /** [bindUdp] with an owner of its own for [block]: the channel ends when [block] does. */
 suspend fun <R> bindUdp(
-    localHost: String? = null,
-    localPort: Int = 0,
+    at: BindTo = BindTo.Ephemeral,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend AddressedDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { bindUdp(BindTo.at(IpAddress(localHost), localPort), receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow, block) }
+    return connectionScope(config, onThrow) { bindUdp(at, receiveBufferSize, config, onThrow, block) }
 }
 
 /**
- * Opens a connected UDP channel to [remoteHost]:[remotePort], bound to [localHost]:[localPort], as [bindUdp] opens an addressed one:
+ * Opens a connected UDP channel to [to], bound at [from] (the kernel picks the local end for [BindTo.Ephemeral]), as [bindUdp] opens an addressed one:
  * `send(payload)` targets the fixed peer. Answers [UdpNotConnected] when the connect was refused.
  */
 suspend fun ConnectionScope.connectUdp(
-    remoteHost: String,
-    remotePort: Int,
-    localHost: String? = null,
-    localPort: Int = 0,
+    to: Dial.HostPort,
+    from: BindTo = BindTo.Ephemeral,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -212,7 +206,7 @@ suspend fun ConnectionScope.connectUdp(
     refusal()?.let { return Outcome.failed(it) }
     val channel =
         try {
-            UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize, config.bufferFactory)
+            UdpSocket.connect(to, from, receiveBufferSize, config.bufferFactory)
         } catch (e: UdpConnectException) {
             return Outcome.failed(UdpNotConnected(e.error))
         }
@@ -221,17 +215,15 @@ suspend fun ConnectionScope.connectUdp(
 
 /** [connectUdp] on this owner, then [block] with the channel as its receiver; the channel ends when [block] ends. */
 suspend fun <R> ConnectionScope.connectUdp(
-    remoteHost: String,
-    remotePort: Int,
-    localHost: String? = null,
-    localPort: Int = 0,
+    to: Dial.HostPort,
+    from: BindTo = BindTo.Ephemeral,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend ConnectedDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectUdp(Dial(remoteHost, remotePort), from = BindTo.at(IpAddress(localHost), localPort), receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow).fold(
+    return connectUdp(to, from, receiveBufferSize, config, onThrow).fold(
         { channel -> Outcome.ok((channel as OwnedChannel).owned.runBlock(channel, block)) },
         { Outcome.failed(it) },
     )
@@ -239,10 +231,8 @@ suspend fun <R> ConnectionScope.connectUdp(
 
 /** [connectUdp] with an owner of its own for [block]: the channel ends when [block] does. */
 suspend fun <R> connectUdp(
-    remoteHost: String,
-    remotePort: Int,
-    localHost: String? = null,
-    localPort: Int = 0,
+    to: Dial.HostPort,
+    from: BindTo = BindTo.Ephemeral,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
@@ -250,7 +240,7 @@ suspend fun <R> connectUdp(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) {
-        connectUdp(Dial(remoteHost, remotePort), from = BindTo.at(IpAddress(localHost), localPort), receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow, block)
+        connectUdp(to, from, receiveBufferSize, config, onThrow, block)
     }
 }
 
@@ -259,7 +249,7 @@ suspend fun <R> connectUdp(
  * group with [MulticastDatagramChannel.joinGroup]. Answers [UdpNotBound] when the bind was refused.
  */
 suspend fun ConnectionScope.bindUdpMulticast(
-    port: Int,
+    port: Port,
     family: IpFamily = IpFamily.V4,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
@@ -270,14 +260,14 @@ suspend fun ConnectionScope.bindUdpMulticast(
         try {
             UdpSocket.bindMulticast(port, family, receiveBufferSize, config.bufferFactory)
         } catch (e: UdpBindException) {
-            return Outcome.failed(UdpNotBound(e.host, e.port, e.error))
+            return Outcome.failed(UdpNotBound(e.at, e.error))
         }
     return holdingChannel(channel, onThrow, config) { c, o -> OwnedMulticast(c, o) }
 }
 
 /** [bindUdpMulticast] on this owner, then [block] with the channel as its receiver; the channel ends when [block] ends. */
 suspend fun <R> ConnectionScope.bindUdpMulticast(
-    port: Int,
+    port: Port,
     family: IpFamily = IpFamily.V4,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
@@ -285,7 +275,7 @@ suspend fun <R> ConnectionScope.bindUdpMulticast(
     block: @IoDsl suspend MulticastDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return bindUdpMulticast(port, family, receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow).fold(
+    return bindUdpMulticast(port, family, receiveBufferSize, config, onThrow).fold(
         { channel -> Outcome.ok((channel as OwnedChannel).owned.runBlock(channel, block)) },
         { Outcome.failed(it) },
     )
@@ -293,7 +283,7 @@ suspend fun <R> ConnectionScope.bindUdpMulticast(
 
 /** [bindUdpMulticast] with an owner of its own for [block]: the channel ends when [block] does. */
 suspend fun <R> bindUdpMulticast(
-    port: Int,
+    port: Port,
     family: IpFamily = IpFamily.V4,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = TransportConfig.Default,
@@ -301,5 +291,5 @@ suspend fun <R> bindUdpMulticast(
     block: @IoDsl suspend MulticastDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { bindUdpMulticast(port, family, receiveBufferSize = block, config = config, onThrow = onThrow) }
+    return connectionScope(config, onThrow) { bindUdpMulticast(port, family, receiveBufferSize, config, onThrow, block) }
 }

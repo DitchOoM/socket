@@ -22,17 +22,10 @@ import java.net.InetSocketAddress
 @ExperimentalDatagramApi
 internal class InternedJvmSocketAddress(
     val inet: InetSocketAddress,
-) : SocketAddress,
-    PortNumbered {
-    /**
-     * The address, made once from the interned [InetAddress] on the first read (connection setup or a new source, never
-     * per packet). [port] is the interned port; an address made for a bind on the ephemeral port has none to give, and
-     * reading [port] then throws [com.ditchoom.address.PortOutOfRange]: only the bind path makes one, and never hands it out.
-     */
+) : SocketAddress {
+    /** The address, made once from the interned [InetAddress] on the first read (connection setup or a new source, never per packet). */
     override val ip: IpAddress by lazy { ipOf(inet.address ?: error("InternedJvmSocketAddress requires a resolved address")) }
     override val port: Port get() = Port(inet.port)
-
-    override val portNumber: Int get() = inet.port
 
     // Value semantics: a demux routing table keys by peer. InetSocketAddress compares by resolved
     // address + port, so two InternedJvmSocketAddress over equal endpoints are equal.
@@ -98,5 +91,5 @@ fun hostOsSockAddrLayout(): SockAddrLayout {
 internal fun SocketAddress.toInetSocketAddress(): InetSocketAddress =
     when (this) {
         is InternedJvmSocketAddress -> inet
-        else -> InetSocketAddress(InetAddress.getByName(ip.toString()), portNumber())
+        else -> InetSocketAddress(InetAddress.getByName(ip.toString()), port.number)
     }

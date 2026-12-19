@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.Dispatchers
@@ -17,9 +19,13 @@ import java.net.InetSocketAddress
 @ExperimentalDatagramApi
 internal object JvmSocketAddressResolver {
     suspend fun resolve(
-        host: String,
-        port: Int,
-    ): SocketAddress = resolveWith(host, port, InetAddress::getByName)
+        host: Host,
+        port: Port,
+    ): SocketAddress =
+        when (host) {
+            is Host.Literal -> InternedJvmSocketAddress(InetSocketAddress(InetAddress.getByName(host.address.withoutZone().toString()), port.number))
+            is Host.Name -> resolveWith(host.ascii, port.number, InetAddress::getByName)
+        }
 
     /** [resolve] with the lookup it makes named, so a test can see which thread runs it. */
     internal suspend fun resolveWith(

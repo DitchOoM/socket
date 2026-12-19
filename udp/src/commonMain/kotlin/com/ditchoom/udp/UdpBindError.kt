@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+
 /**
  * Why [UdpSocket.bind] or [UdpSocket.bindMulticast] could not bind the requested local endpoint, as a
  * sealed value carried by [UdpBindException], on every backend.
@@ -67,14 +69,10 @@ sealed interface UdpBindError {
 
 /**
  * Thrown by [UdpSocket.bind] and [UdpSocket.bindMulticast] when the local endpoint could not be bound.
- * [host] and [port] are the endpoint that was asked of the kernel — for a wildcard bind, the wildcard
- * literal and the port actually attempted — and [error] says why, as a value a caller can branch on.
+ * [at] is the endpoint that was asked of the kernel and [error] says why, as a value a caller can branch on.
  */
 class UdpBindException(
-    val host: String,
-    val port: Int,
+    val at: BindTo,
     val error: UdpBindError,
     cause: Throwable? = (error as? UdpBindError.Transport)?.cause,
-) : RuntimeException("bind to ${bracketed(host)}:$port failed: ${error.describe()}", cause)
-
-private fun bracketed(host: String): String = if (host.contains(':')) "[$host]" else host
+) : RuntimeException("bind to $at failed: ${error.describe()}", cause)
