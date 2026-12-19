@@ -133,7 +133,8 @@ io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:boolean-prop
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramInbox.kt|Z:message-exception|5|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramLink.kt|Z:message-exception|6|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramLink.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/datagram/HopLimit.kt|Z:message-exception|1|burn-down: moved from udp Datagram.kt with HopLimit.of; predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramMachine.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramOutbox.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/HostedWatch.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -499,7 +500,7 @@ udp/src/commonJvmMain/kotlin/com/ditchoom/udp/QnetDatagramEngine.kt|Z:boolean-pr
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/QnetDatagramLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/UdpSocket.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramSendError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/LastOutHandoff.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
