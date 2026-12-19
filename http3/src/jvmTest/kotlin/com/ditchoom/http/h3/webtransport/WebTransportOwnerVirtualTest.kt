@@ -32,12 +32,9 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.UnfinishedWhy
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
-import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -86,7 +83,7 @@ class WebTransportOwnerVirtualTest {
         body: suspend Sessions.() -> Unit,
     ) {
         val clock = ManualClock()
-        val config = clock.config().withEndWork(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher)
+        val config = clock.config()
         val accepted = async { pair.accept() }
         pair.runUntil(within = 60.seconds) { accepted.isCompleted }
         val server = accepted.await().public()

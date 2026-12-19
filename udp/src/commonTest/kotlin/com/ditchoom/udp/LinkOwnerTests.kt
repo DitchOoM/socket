@@ -226,7 +226,10 @@ class LinkOwnerTests {
             engine.links[0].blocked = true
             assertEquals(Queued.Taken, finishing.queue(end(7), payload("stuck")))
             // Its own scope: an uncancellable end that never finishes must fail the assertions below, not hold the test open.
-            val thrown = CoroutineScope(Job() + StandardTestDispatcher(testScheduler)).async(start = CoroutineStart.UNDISPATCHED) { assertFailsWith<IllegalStateException> { finishing.owned.runBlock(finishing) { error("x") } } }
+            val thrown =
+                CoroutineScope(Job() + StandardTestDispatcher(testScheduler)).async(start = CoroutineStart.UNDISPATCHED) {
+                    assertFailsWith<IllegalStateException> { finishing.owned.runBlock(finishing) { error("x") } }
+                }
             engine.links[0].firstBlocked.await()
             // Uncancellable and the socket never takes the queue: only the limit, sleeping on the config's clock, ends it.
             testScheduler.advanceUntilIdle()
