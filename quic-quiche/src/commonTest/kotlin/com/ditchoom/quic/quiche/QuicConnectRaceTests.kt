@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -10,7 +12,6 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRacedConnect
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
@@ -85,12 +86,12 @@ class QuicConnectRaceTests {
     private fun v6(
         n: Int,
         port: Int = 443,
-    ) = QuicCandidate(IpAddress("2001:db8::$n"), port)
+    ) = SocketAddress(IpAddress("2001:db8::$n"), Port(port))
 
     private fun v4(
         n: Int,
         port: Int = 443,
-    ) = QuicCandidate(IpAddress("192.0.2.$n"), port)
+    ) = SocketAddress(IpAddress("192.0.2.$n"), Port(port))
 
     /** One connection the scripted engine minted, so the script can tell it was closed. */
     private class Dialled(
@@ -178,7 +179,7 @@ class QuicConnectRaceTests {
         serverName: String = "peer.example",
     ): Pair<QuicRacedConnect<Dialled>, ScriptedEngine> {
         val engine = ScriptedEngine(this, script.toMap())
-        val peer = QuicPeer.Candidates(script.map { it.first }, serverName)
+        val peer = candidatesDial(script.map { it.first }, serverName)
         return engine.connectRacing(
             peer,
             options,
@@ -252,7 +253,7 @@ class QuicConnectRaceTests {
                     v6(1) to Answer.Silent,
                     v4(2) to Answer.Silent,
                     v4(3) to Answer.Completes(120.milliseconds),
-                    serverName = "peer.example",
+                    identity = Host("peer.example"),
                 )
 
             assertEquals(
@@ -332,7 +333,7 @@ class QuicConnectRaceTests {
             val thrown =
                 assertFailsWith<QuicCloseException> {
                     engine.connectRacing(
-                        QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
+                        candidatesDial(listOf(v6(1), v4(2)), "peer.example"),
                         options,
                         TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Staggered(250.milliseconds)),
                         30.seconds,
@@ -359,7 +360,7 @@ class QuicConnectRaceTests {
                 )
             assertFailsWith<QuicRefusedException> {
                 engine.connectRacing(
-                    QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
+                    candidatesDial(listOf(v6(1), v4(2)), "peer.example"),
                     options,
                     TransportConfig.Default.leaked(),
                     30.seconds,
@@ -383,7 +384,7 @@ class QuicConnectRaceTests {
             val engine = ScriptedEngine(this, mapOf(only to Answer.Completes(120.milliseconds)))
             val connection =
                 engine.connectRacing(
-                    QuicPeer.Candidates(listOf(only), "peer.example"),
+                    candidatesDial(listOf(only), "peer.example"),
                     options,
                     TransportConfig.Default.leaked(),
                     30.seconds,
@@ -404,7 +405,7 @@ class QuicConnectRaceTests {
             val thrown =
                 assertFailsWith<QuicCloseException> {
                     engine.connectRacing(
-                        QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
+                        candidatesDial(listOf(v6(1), v4(2)), "peer.example"),
                         options,
                         TransportConfig.Default.leaked(),
                         30.seconds,
@@ -439,7 +440,7 @@ class QuicConnectRaceTests {
             val a =
                 async {
                     aliceEngine.connectRacing(
-                        QuicPeer.Candidates(bob, "bob"),
+                        candidatesDial(bob, "bob"),
                         options,
                         config,
                         30.seconds,
@@ -448,7 +449,7 @@ class QuicConnectRaceTests {
             val b =
                 async {
                     bobEngine.connectRacing(
-                        QuicPeer.Candidates(alice, "alice"),
+                        candidatesDial(alice, "alice"),
                         options,
                         config,
                         30.seconds,

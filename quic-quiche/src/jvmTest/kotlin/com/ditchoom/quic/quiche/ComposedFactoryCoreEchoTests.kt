@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -49,7 +50,7 @@ class ComposedFactoryCoreEchoTests {
                             mismatch = MismatchResponse.Fail,
                             host = "127.0.0.1",
                             port = port,
-                            serverName = "localhost",
+                            identity = Host("localhost"),
                             options = coreTestOptions,
                             factory = counted,
                             api = loadQuicheApi(),

@@ -2,6 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Host
+import com.ditchoom.address.BindTo
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicListener
@@ -34,7 +38,7 @@ internal suspend fun lentClient(
     coreConnect(
         host = host,
         port = port,
-        serverName = "localhost",
+        identity = Host("localhost"),
         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
         factory = leakedMemory(),
         api = platformQuicheApi(),
@@ -56,7 +60,7 @@ internal suspend fun CoroutineScope.echoingListener(channel: AddressedDatagramCh
 
 /** A listener on its own loopback socket whose connections echo every stream, and the job running its handlers. */
 internal suspend fun CoroutineScope.echoingOwnedListener(): Pair<QuicListener, kotlinx.coroutines.Job> {
-    val served = serveQuicOnCore(0, LENT_LOOPBACK, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
+    val served = serveQuicOnCore(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), coreTestOptions, memory = leakedMemory())
     val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
     return listener to launch { listener.serve { handleStreams(::sharedPortEcho) } }
 }

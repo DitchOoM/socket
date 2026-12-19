@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRejected
 import com.ditchoom.quic.QuicTlsConfig
@@ -27,7 +27,7 @@ import com.ditchoom.address.LocalPort
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class JsQuicRefusalTests {
     private val tls = QuicTlsConfig(certChainPath = "unused", privKeyPath = "unused")
-    private val local = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress("127.0.0.1"), 4433)), "localhost")
+    private val local = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(4433))), "localhost")
 
     @Test
     fun aConnectIsRefusedAsAValue() =

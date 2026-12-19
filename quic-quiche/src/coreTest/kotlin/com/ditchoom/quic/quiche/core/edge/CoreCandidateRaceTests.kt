@@ -2,6 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -10,7 +14,6 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicConnect
@@ -18,7 +21,6 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.PathKey
@@ -97,12 +99,12 @@ class CoreCandidateRaceTests {
                         ).withConnectPacing(ConnectPacing.Staggered.RECOMMENDED)
                 val connected =
                     assertIs<QuicConnect.Connected<QuicConnection>>(
-                        connectQuicOnCore(QuicPeer.Named(NAME, listener.port), options, config, 30.seconds),
+                        connectQuicOnCore(Dial(NAME, listener.port), options, config, 30.seconds),
                     )
                 assertEquals(NAME, withTimeout(1.seconds) { asked.await() }, "the name went through the transport's resolver")
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were resolved, so this was a race")
-                assertEquals(QuicCandidate(v4(LOOPBACK), listener.port), race.winner, "lost: ${race.lost}")
-                assertEquals(listOf(QuicCandidate(v4(BLACKHOLE), listener.port)), race.lost.map { it.endpoint })
+                assertEquals(SocketAddress(v4(LOOPBACK), Port(listener.port)), race.winner, "lost: ${race.lost}")
+                assertEquals(listOf(SocketAddress(v4(BLACKHOLE), Port(listener.port))), race.lost.map { it.endpoint })
                 // Still handshaking when the live one won: it cost its attempt delay, not the budget (which would end it as HandshakeFailed).
                 assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "lost: ${race.lost}")
                 assertEquals(
@@ -125,8 +127,8 @@ class CoreCandidateRaceTests {
             FlightEvidence.spillTo(null)
             serving(options) { listener ->
                 val peer =
-                    QuicPeer.Candidates(
-                        listOf(QuicCandidate(v4(BLACKHOLE), listener.port), QuicCandidate(v4(LOOPBACK), listener.port)),
+                    candidatesDial(
+                        listOf(SocketAddress(v4(BLACKHOLE), Port(listener.port)), SocketAddress(v4(LOOPBACK), Port(listener.port))),
                         "localhost",
                     )
                 val connected =
@@ -163,11 +165,11 @@ class CoreCandidateRaceTests {
             serving(options) { first ->
                 serving(options) { second ->
                     val jobs = listOf(launch { first.hold() }, launch { second.hold() })
-                    val candidates = listOf(QuicCandidate(v4(LOOPBACK), first.port), QuicCandidate(v4(LOOPBACK), second.port))
+                    val candidates = listOf(SocketAddress(v4(LOOPBACK), Port(first.port)), SocketAddress(v4(LOOPBACK), Port(second.port)))
                     val connected =
                         assertIs<QuicConnect.Connected<QuicConnection>>(
                             connectQuicOnCore(
-                                QuicPeer.Candidates(candidates, "localhost"),
+                                candidatesDial(candidates, "localhost"),
                                 options,
                                 TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Simultaneous),
                                 30.seconds,
@@ -215,8 +217,8 @@ class CoreCandidateRaceTests {
                 // attempt, before that attempt has heard anything, and the second candidate starts one attempt delay
                 // later and wins.
                 val peer =
-                    QuicPeer.Candidates(
-                        listOf(QuicCandidate(v4(BLACKHOLE), listener.port), QuicCandidate(v4(LOOPBACK), listener.port)),
+                    candidatesDial(
+                        listOf(SocketAddress(v4(BLACKHOLE), Port(listener.port)), SocketAddress(v4(LOOPBACK), Port(listener.port))),
                         "localhost",
                     )
                 val connected =
@@ -256,7 +258,7 @@ class CoreCandidateRaceTests {
         block: suspend (QuicListener) -> Unit,
     ) {
         val served =
-            serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), serverOptions, memory = leakedMemory()) { listener -> block(listener) }
+            serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), serverOptions, memory = leakedMemory()) { listener -> block(listener) }
         assertIs<QuicServe.Serving<Unit>>(served)
     }
 

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
@@ -69,7 +70,7 @@ class CoreAccessDeniedTests {
         coreConnect(
             host = host,
             port = 4433,
-            serverName = "localhost",
+            identity = Host("localhost"),
             options = coreTestOptions.copy(handshakePolicy = HandshakePolicy.Bounded(BOUND)),
             factory = BufferFactory.Default,
             api = loadQuicheApi(),

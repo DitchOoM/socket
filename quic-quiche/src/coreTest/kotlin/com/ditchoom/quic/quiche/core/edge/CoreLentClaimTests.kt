@@ -2,12 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicRefusal
@@ -40,7 +41,7 @@ class CoreLentClaimTests {
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
             try {
                 val (listener, handlers) = echoingListener(shared.quic)
-                val at = QuicCandidate(IpAddress(LENT_LOOPBACK), 1)
+                val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(1))
                 val connect = connectQuicOnCore(shared.quic, at, "localhost", coreTestOptions, LENT_WAIT, memory = leakedMemory())
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicConnect.Refused>(connect).refusal)
                 val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions, memory = leakedMemory())

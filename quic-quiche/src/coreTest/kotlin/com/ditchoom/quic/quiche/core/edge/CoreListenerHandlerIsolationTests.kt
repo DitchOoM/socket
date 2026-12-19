@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -7,10 +11,8 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
@@ -58,7 +60,7 @@ class CoreListenerHandlerIsolationTests {
             withTimeout(60.seconds) {
                 val listener =
                     assertIs<QuicServe.Serving<*>>(
-                        serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, memory = leakedMemory()),
+                        serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), options, memory = leakedMemory()),
                     ).value
                 listener as com.ditchoom.quic.QuicListener
                 val handled = AtomicInt(0)
@@ -106,7 +108,7 @@ class CoreListenerHandlerIsolationTests {
 
     private suspend fun connect(port: Int) = connectQuicOnCore(peer(port), options, TransportConfig.Default.leaked(), WAIT)
 
-    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), port)), "localhost")
+    private fun peer(port: Int) = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

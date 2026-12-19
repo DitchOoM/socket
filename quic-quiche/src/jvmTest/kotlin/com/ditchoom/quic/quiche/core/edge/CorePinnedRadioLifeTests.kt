@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -24,12 +27,10 @@ import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.PinnedRadioUnavailable
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.quiche.NativeSocketRefusal
@@ -115,10 +116,10 @@ class CorePinnedRadioLifeTests {
                         RadioAnswer.Attached(pin, radios.states)
                     })
                 val peer =
-                    QuicPeer.Candidates(
+                    candidatesDial(
                         listOf(
-                            QuicCandidate(IpAddress("127.0.0.2"), server.port),
-                            QuicCandidate(IpAddress(RIG_LOOPBACK), server.port),
+                            SocketAddress(IpAddress("127.0.0.2"), Port(server.port)),
+                            SocketAddress(IpAddress(RIG_LOOPBACK), Port(server.port)),
                         ),
                         "localhost",
                     )
@@ -244,7 +245,7 @@ class CorePinnedRadioLifeTests {
                         coreConnect(
                             host = RIG_LOOPBACK,
                             port = RIG_PORT_UNUSED,
-                            serverName = "localhost",
+                            identity = Host("localhost"),
                             options = pinnedWifi,
                             factory = leakedMemory(),
                             api =

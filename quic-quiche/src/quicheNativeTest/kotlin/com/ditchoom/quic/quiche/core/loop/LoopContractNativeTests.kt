@@ -26,7 +26,7 @@ private val shim: NetShim
         }
 
 private fun nativePoller(): Poller =
-    when (val opened = NativePoller.open(Dial(64, shim))) {
+    when (val opened = NativePoller.open(64, shim)) {
         is PollerOpened.Opened -> opened.poller
         is PollerOpened.Refused -> throw AssertionError("qnet refused a poller: ${opened.refusal}")
     }

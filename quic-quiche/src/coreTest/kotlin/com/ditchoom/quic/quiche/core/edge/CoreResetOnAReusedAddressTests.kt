@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -93,7 +94,7 @@ class CoreResetOnAReusedAddressTests {
         coreConnect(
             host = LENT_LOOPBACK,
             port = port,
-            serverName = "localhost",
+            identity = Host("localhost"),
             options = coreTestOptions.copy(sessionStore = store),
             factory = leakedMemory(),
             api = platformQuicheApi(),

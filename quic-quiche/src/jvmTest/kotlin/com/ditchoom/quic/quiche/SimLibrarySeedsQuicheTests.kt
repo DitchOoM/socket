@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.writeText
@@ -51,7 +52,7 @@ class SimLibrarySeedsQuicheTests {
         val alpn = encodeAlpnList(listOf(ApplicationProtocol("test")), factory)
         api.configSetApplicationProtos(config, alpn.nativeMemoryAccess!!.nativeAddress, alpn.remaining())
         alpn.freeNativeMemory()
-        val serverName = "localhost"
+        val identity = Host("localhost")
         val name = factory.allocate((serverName.length + 1).bytes)
         name.writeText(serverName)
         name.writeByte(0)

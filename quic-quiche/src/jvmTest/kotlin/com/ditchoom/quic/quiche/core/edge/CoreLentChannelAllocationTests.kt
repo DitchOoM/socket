@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
@@ -69,7 +70,7 @@ class CoreLentChannelAllocationTests {
                                         mismatch = MismatchResponse.Fail,
                                         host = LOOPBACK,
                                         port = server.port,
-                                        serverName = "localhost",
+                                        identity = Host("localhost"),
                                         options = on,
                                         factory = BufferPool.io,
                                         api = platformQuicheApi(),

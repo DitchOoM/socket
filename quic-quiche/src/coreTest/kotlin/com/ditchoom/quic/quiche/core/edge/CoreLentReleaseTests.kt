@@ -2,9 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
@@ -81,7 +82,7 @@ class CoreLentReleaseTests {
         channel: AddressedDatagramChannel,
         port: Int,
     ): QuicConnection {
-        val at = QuicCandidate(IpAddress(LENT_LOOPBACK), port)
+        val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(port))
         return assertIs<QuicConnect.Connected<QuicConnection>>(
             connectQuicOnCore(channel, at, "localhost", coreTestOptions, LENT_WAIT, memory = leakedMemory()),
         ).value

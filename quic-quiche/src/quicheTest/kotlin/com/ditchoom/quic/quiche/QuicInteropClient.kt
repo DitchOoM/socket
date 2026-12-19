@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -13,11 +15,9 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ScopedRead
@@ -308,7 +308,7 @@ private suspend fun singleCandidate(url: InteropUrl): QuicPeer.Candidates {
             is Resolution.NoAddress -> throw IllegalStateException("${url.host} has no address")
             is Resolution.Failed -> throw IllegalStateException("${url.host} did not resolve: ${resolution.why}")
         }
-    return QuicPeer.Candidates(listOf(QuicCandidate(address, url.port)), serverName = url.host)
+    return candidatesDial(listOf(SocketAddress(address, Port(url.port))), serverName = url.host)
 }
 
 /**

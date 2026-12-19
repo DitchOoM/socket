@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.quic.QuicError
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
@@ -15,7 +16,7 @@ class CoreClientIpHostTests {
     fun aClientGivenAnIpv4AddressConnectsWithVerificationOff() =
         recordedBlocking {
             withCoreServer(onConnection = { awaitCancellation() }) { server ->
-                val client = connectCore(server.port, host = "127.0.0.1", serverName = "127.0.0.1")
+                val client = connectCore(server.port, host = "127.0.0.1", identity = Host("127.0.0.1"))
                 assertIs<EdgeEnd.Open>(client.connection.end(), "an address as the server connects")
                 client.connection.close(QuicError.NoError)
             }

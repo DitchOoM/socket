@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkKind
@@ -65,7 +66,7 @@ class CorePinnedRadioDeadlineTests {
                 mismatch = MismatchResponse.Fail,
                 host = RIG_LOOPBACK,
                 port = UNUSED_PORT,
-                serverName = "localhost",
+                identity = Host("localhost"),
                 options = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Cellular)),
                 factory = leakedMemory(),
                 api = platformQuicheApi(),

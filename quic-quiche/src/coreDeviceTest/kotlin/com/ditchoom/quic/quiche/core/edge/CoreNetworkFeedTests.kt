@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
@@ -218,7 +219,7 @@ class CoreNetworkFeedTests {
                 mismatch = MismatchResponse.Fail,
                 host = "127.0.0.1",
                 port = port,
-                serverName = "localhost",
+                identity = Host("localhost"),
                 options = coreTestOptions.copy(networkMonitor = NetworkMonitorSource.Supplied(monitor), migration = migration),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),

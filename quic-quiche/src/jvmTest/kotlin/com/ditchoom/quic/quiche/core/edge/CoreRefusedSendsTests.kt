@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
@@ -37,7 +38,7 @@ class CoreRefusedSendsTests {
             coreConnect(
                 host = "127.0.0.1",
                 port = 9,
-                serverName = "localhost",
+                identity = Host("localhost"),
                 options = coreTestOptions.copy(handshakePolicy = HandshakePolicy.Bounded(500.milliseconds)),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),

@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
@@ -38,7 +38,7 @@ class AndroidQuicTests {
             // not connect as a value within its timeout, and never runs the block.
             var ran = false
             val connect =
-                connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), opts, TransportConfig.Default.leaked(), 1.seconds) {
+                connectQuicOnCore(Dial("192.0.2.1", 443), opts, TransportConfig.Default.leaked(), 1.seconds) {
                     ran =
                         true
                 }

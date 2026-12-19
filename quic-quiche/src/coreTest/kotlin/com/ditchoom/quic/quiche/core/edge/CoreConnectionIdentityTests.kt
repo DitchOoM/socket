@@ -1,14 +1,16 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -36,7 +38,7 @@ class CoreConnectionIdentityTests {
     fun concurrentConnectionsHaveDistinctStableSessionIds() =
         recordedBlocking {
             val served =
-                serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, memory = leakedMemory()) { listener ->
+                serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), options, memory = leakedMemory()) { listener ->
                     val first = connect(listener.port)
                     val named = first.identity.session
                     val second = connect(listener.port)
@@ -58,7 +60,7 @@ class CoreConnectionIdentityTests {
         }
 
     private suspend fun connect(port: Int): QuicConnection {
-        val peer = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), port)), "localhost")
+        val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
         return assertIs<QuicConnect.Connected<QuicConnection>>(
             connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT),
         ).value

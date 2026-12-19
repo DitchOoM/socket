@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -37,7 +38,7 @@ class CoreSharedPortDatagramTests {
                         coreConnect(
                             host = LOOPBACK,
                             port = server.port,
-                            serverName = "localhost",
+                            identity = Host("localhost"),
                             options = on,
                             factory = leakedMemory(),
                             api = platformQuicheApi(),

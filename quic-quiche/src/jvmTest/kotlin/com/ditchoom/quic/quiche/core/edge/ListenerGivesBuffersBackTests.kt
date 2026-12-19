@@ -15,7 +15,6 @@ import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
@@ -139,7 +138,7 @@ class ListenerGivesBuffersBackTests {
         timeout: Duration,
     ) = Quiche.connectOver(
         socket,
-        QuicCandidate(IpAddress(dialled), port),
+        SocketAddress(IpAddress(dialled), Port(port)),
         "localhost",
         options(),
         timeout,
@@ -315,7 +314,7 @@ class ListenerGivesBuffersBackTests {
                     launch(Dispatchers.IO) {
                         connectOverLent(
                             socket,
-                            QuicCandidate(IpAddress("127.0.0.1"), silent.localAddress.port.number),
+                            SocketAddress(IpAddress("127.0.0.1"), Port(silent.localAddress.port.number)),
                             "localhost",
                             options(),
                             ConnectDeadline.after(30.seconds),

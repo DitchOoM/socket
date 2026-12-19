@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -10,7 +11,6 @@ import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicConfigCalls
@@ -216,7 +216,7 @@ class CorePinnedRadioTests {
 
     private suspend fun connectQuicOnCoreForTest(options: QuicOptions) =
         com.ditchoom.quic.quiche.connectQuicOnCore(
-            QuicPeer.Named(LOOPBACK, UNUSED_PORT),
+            Dial(LOOPBACK, UNUSED_PORT),
             options,
             TransportConfig.Default.leaked(),
             5.seconds,

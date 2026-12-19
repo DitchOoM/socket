@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -18,7 +19,6 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
@@ -224,7 +224,7 @@ class QuicHarnessIntegrationTests {
                 return recordSkip(QuicHarnessIntegrationTests::class, availability.reason, availability.gate)
             QuicHarnessAvailability.Available -> Unit
         }
-        val peer = QuicPeer.Named(harnessHost, QuicHarnessConfig.quicEchoPort)
+        val peer = Dial(harnessHost, QuicHarnessConfig.quicEchoPort)
         // A peer that has answered no test and let one whole handshake time out is not there: the other tests skip as that one
         // did, at once. Once it has answered, a timeout is that test's own, and the next one asks again: CI fails a lane only
         // when every test skipped, so a single lost connect must never skip the rest.

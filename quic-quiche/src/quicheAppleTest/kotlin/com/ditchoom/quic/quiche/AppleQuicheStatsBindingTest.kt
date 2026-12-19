@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Host
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.alloc
@@ -47,7 +48,7 @@ class AppleQuicheStatsBindingTest {
                     sa.sin_port = 0.convert()
                     sa.sin_addr.s_addr = 0x0100007Fu // 127.0.0.1 in network byte order (LE host)
                 }
-                val serverName = "localhost".cstr.ptr
+                val identity = Host("localhost").cstr.ptr
                 val conn =
                     api.connect(
                         serverName.rawValue.toLong(),

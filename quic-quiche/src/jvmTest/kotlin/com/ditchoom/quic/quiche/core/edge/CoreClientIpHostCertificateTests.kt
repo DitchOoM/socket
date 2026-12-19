@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -22,29 +23,29 @@ import kotlin.test.assertIs
  */
 class CoreClientIpHostCertificateTests {
     @Test
-    fun aHostNameMatchesTheDnsNameOfTheLocalhostCertificate() = connects("localhost", host = "127.0.0.1", serverName = "localhost")
+    fun aHostNameMatchesTheDnsNameOfTheLocalhostCertificate() = connects("localhost", host = "127.0.0.1", identity = Host("localhost"))
 
     @Test
-    fun anIpv4AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "127.0.0.1", serverName = "127.0.0.1")
+    fun anIpv4AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "127.0.0.1", identity = Host("127.0.0.1"))
 
     @Test
-    fun anIpv6AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "::1", serverName = "::1", bindIpv6 = true)
+    fun anIpv6AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "::1", identity = Host("::1"), bindIpv6 = true)
 
     @Test
-    fun aBracketedIpv6AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "::1", serverName = "[::1]", bindIpv6 = true)
+    fun aBracketedIpv6AddressMatchesTheIpAddressOfTheCertificate() = connects("ip-san", host = "::1", identity = Host("[::1]"), bindIpv6 = true)
 
     @Test
-    fun anIpv6AddressWithAZoneIsMatchedWithoutItsZone() = connects("ip-san", host = "::1", serverName = "::1%lo0", bindIpv6 = true)
+    fun anIpv6AddressWithAZoneIsMatchedWithoutItsZone() = connects("ip-san", host = "::1", identity = Host("::1%lo0"), bindIpv6 = true)
 
     @Test
     fun aBracketedIpv6AddressWithAZoneIsMatchedWithoutItsZone() =
-        connects("ip-san", host = "::1", serverName = "[::1%lo0]", bindIpv6 = true)
+        connects("ip-san", host = "::1", identity = Host("[::1%lo0]"), bindIpv6 = true)
 
     @Test
-    fun anIpv4AddressIsRefusedByACertificateWithOnlyTheDnsName() = refused("dns-only", host = "127.0.0.1", serverName = "127.0.0.1")
+    fun anIpv4AddressIsRefusedByACertificateWithOnlyTheDnsName() = refused("dns-only", host = "127.0.0.1", identity = Host("127.0.0.1"))
 
     @Test
-    fun aHostNameIsRefusedByACertificateWithOnlyTheIpAddresses() = refused("ip-san", host = "127.0.0.1", serverName = "localhost")
+    fun aHostNameIsRefusedByACertificateWithOnlyTheIpAddresses() = refused("ip-san", host = "127.0.0.1", identity = Host("localhost"))
 
     private fun connects(
         identity: String,

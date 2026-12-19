@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
@@ -162,7 +163,7 @@ class CoreConnectSetupFailureTests {
                                 mismatch = MismatchResponse.Fail,
                                 host = "127.0.0.1",
                                 port = silent.localPort,
-                                serverName = "localhost",
+                                identity = Host("localhost"),
                                 options =
                                     coreTestOptions.copy(
                                         trace = Tracing.Captured(capture),

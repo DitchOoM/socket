@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.leakkit.leaked
@@ -10,7 +11,6 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.fold
@@ -83,7 +83,7 @@ class QuicPublicEndpointInteropTests {
                     // Reaching the block = QUIC + TLS handshake succeeded against a real, third-party server (and, where
                     // the platform validates, a real cert). A failure inside it is a real failure, not a skip.
                     val connect =
-                        connectQuicOnCore(QuicPeer.Named(host, port), quicOptions, connOptions, 5.seconds) { connection ->
+                        connectQuicOnCore(Dial(host, port), quicOptions, connOptions, 5.seconds) { connection ->
                             connection.openStream { this.id }.fold(
                                 { id ->
                                     assertTrue(id.isClientInitiated, "$host: client-opened stream must be client-initiated")

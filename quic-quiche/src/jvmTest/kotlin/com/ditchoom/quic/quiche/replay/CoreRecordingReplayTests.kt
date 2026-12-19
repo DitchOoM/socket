@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.BufferFactory
@@ -360,7 +361,7 @@ class CoreRecordingReplayTests {
                     mismatch = MismatchResponse.Fail,
                     host = "127.0.0.1",
                     port = server.port,
-                    serverName = "localhost",
+                    identity = Host("localhost"),
                     options = coreTestOptions.copy(trace = Tracing.Captured(QuicTraceCapture(TraceSink { clientRecording += it }))),
                     factory = BufferFactory.Default,
                     api =

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core
 
+import com.ditchoom.address.Dial
 import android.os.Bundle
 import android.os.Debug
 import android.os.Process
@@ -15,7 +16,6 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.getOrElse
@@ -80,7 +80,7 @@ class CoreRemoteLoad {
                     try {
                         recordedBlocking(Dispatchers.IO) {
                             connectQuicOnCore(
-                                QuicPeer.Named(host, port),
+                                Dial(host, port),
                                 OPTIONS,
                                 TransportConfig.Default.leaked(),
                                 30.seconds,

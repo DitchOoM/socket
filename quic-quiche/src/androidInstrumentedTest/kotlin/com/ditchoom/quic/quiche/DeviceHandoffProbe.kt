@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -59,7 +60,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StandbyLink
@@ -445,7 +445,7 @@ class DeviceHandoffProbe {
                         // `timeout` bounds the handshake only: the connection's block runs for as long as the walk does.
                         val connected =
                             connectQuicOnCore(
-                                QuicPeer.Named(target.host, target.port),
+                                Dial(target.host, target.port),
                                 options,
                                 TransportConfig.Default.leaked(),
                                 IDLE_TIMEOUT,

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
@@ -86,7 +87,7 @@ internal suspend fun connectMoving(
         mismatch = MismatchResponse.Fail,
         host = host,
         port = port,
-        serverName = "localhost",
+        identity = Host("localhost"),
         options = mover.options(options),
         factory = factory,
         api = api,
