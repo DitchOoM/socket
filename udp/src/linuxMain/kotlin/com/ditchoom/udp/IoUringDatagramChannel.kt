@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -852,8 +853,7 @@ internal abstract class IoUringDatagramChannelCore(
     private fun localityOf(address: LinuxSocketAddress): AddressLocality =
         memScoped {
             val storage = alloc<sockaddr_storage>()
-            val portless =
-                LinuxSocketAddress(address.ip, 0)
+            val portless = LinuxEndpoint(address.ip, 0)
             val len = portless.writeSockaddr(storage)
             val probeFd = socket(if (ipv6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
             if (probeFd < 0) return@memScoped AddressLocality.Unprobed(errno)
@@ -990,7 +990,7 @@ internal abstract class IoUringDatagramChannelCore(
         port: Int,
     ): SocketAddress {
         val bits = SockAddrWire.beUnsigned(offset, 4) { ptr[it].toInt() }.toInt()
-        return LinuxSocketAddress(IpAddress.V4(bits), port)
+        return LinuxSocketAddress(IpAddress.V4(bits), Port(port))
     }
 
     /** Read a host-order 32-bit interface index (`ipi6_ifindex`) from [ptr]+[offset]. */
@@ -1012,7 +1012,7 @@ internal abstract class IoUringDatagramChannelCore(
         val hi = SockAddrWire.beUnsigned(offset, 8) { ptr[it].toInt() }
         val lo = SockAddrWire.beUnsigned(offset + 8, 8) { ptr[it].toInt() }
         val zone = if (scopeId == 0) Zone.None else Zone.Index(InterfaceIndex(scopeId.toLong()))
-        return LinuxSocketAddress(IpAddress.V6(hi, lo, zone), port)
+        return LinuxSocketAddress(IpAddress.V6(hi, lo, zone), Port(port))
     }
 }
 

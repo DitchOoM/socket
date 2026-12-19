@@ -1,7 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.IpAddress
-import com.ditchoom.address.IpParse
+import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -18,23 +18,23 @@ import kotlin.coroutines.resumeWithException
 @ExperimentalDatagramApi
 internal object NodeSocketAddressResolver {
     suspend fun resolve(
-        host: String,
-        port: Int,
+        host: Host,
+        port: Port,
     ): SocketAddress {
-        require(port in 0..65535) { "port out of range: $port" }
-        // Literal fast path — no DNS. A host that is no literal falls through to dns.lookup.
-        when (val parsed = IpAddress.parse(host)) {
-            is IpParse.Parsed -> return SocketAddress(parsed.address, Port(port))
-            is IpParse.Invalid -> Unit
-        }
+        // A literal needs no DNS.
+        val name =
+            when (host) {
+                is Host.Literal -> return SocketAddress(host.address, port)
+                is Host.Name -> host.ascii
+            }
 
         val numericAddress =
             suspendCancellableCoroutine { cont ->
-                dnsLookup(host) { error, address, _ ->
+                dnsLookup(name) { error, address, _ ->
                     if (!cont.isCompleted) {
                         if (error != null || address == null) {
                             cont.resumeWithException(
-                                SocketAddressResolutionException("DNS lookup failed for '$host': $error"),
+                                SocketAddressResolutionException("DNS lookup failed for '$name': $error"),
                             )
                         } else {
                             cont.resume(address)
@@ -42,7 +42,7 @@ internal object NodeSocketAddressResolver {
                     }
                 }
             }
-        return SocketAddress(IpAddress(numericAddress), Port(port))
+        return SocketAddress(IpAddress(numericAddress), port)
     }
 }
 

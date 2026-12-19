@@ -1,6 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -15,33 +19,30 @@ internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.
 actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bind(
-        localHost: String?,
-        localPort: Int,
+        at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel = unsupported()
 
     @InternalSocketApi
     actual suspend fun connect(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String?,
-        localPort: Int,
+        to: Dial.HostPort,
+        from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel = unsupported()
 
     @InternalSocketApi
     actual suspend fun bindMulticast(
-        port: Int,
+        port: Port,
         family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel = unsupported()
 
     actual suspend fun resolve(
-        host: String,
-        port: Int,
+        host: Host,
+        port: Port,
     ): SocketAddress = unsupported()
 
     private fun unsupported(): Nothing = throw UnsupportedOperationException("UDP is not supported on wasmJs")
