@@ -119,12 +119,24 @@ public final class com/ditchoom/udp/CopiedReceive$Closed : com/ditchoom/udp/Copi
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ditchoom/transport/DatagramCloseReason;
+	public final fun copy (Lcom/ditchoom/transport/DatagramCloseReason;)Lcom/ditchoom/udp/CopiedReceive$Closed;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/CopiedReceive$Closed;Lcom/ditchoom/transport/DatagramCloseReason;ILjava/lang/Object;)Lcom/ditchoom/udp/CopiedReceive$Closed;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Lcom/ditchoom/transport/DatagramCloseReason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/CopiedReceive$Received : com/ditchoom/udp/CopiedReceive {
 	public fun <init> (Lcom/ditchoom/udp/CopiedDatagram;)V
+	public final fun component1 ()Lcom/ditchoom/udp/CopiedDatagram;
+	public final fun copy (Lcom/ditchoom/udp/CopiedDatagram;)Lcom/ditchoom/udp/CopiedReceive$Received;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/CopiedReceive$Received;Lcom/ditchoom/udp/CopiedDatagram;ILjava/lang/Object;)Lcom/ditchoom/udp/CopiedReceive$Received;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDatagram ()Lcom/ditchoom/udp/CopiedDatagram;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/CopiedReceiveKt {
@@ -427,7 +439,12 @@ public abstract interface class com/ditchoom/udp/Dscp {
 
 public final class com/ditchoom/udp/Dscp$Code : com/ditchoom/udp/Dscp {
 	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/udp/Dscp$Code;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/Dscp$Code;IILjava/lang/Object;)Lcom/ditchoom/udp/Dscp$Code;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()I
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -507,7 +524,12 @@ public abstract interface class com/ditchoom/udp/HopLimitPreference {
 
 public final class com/ditchoom/udp/HopLimitPreference$Hops : com/ditchoom/udp/HopLimitPreference {
 	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/udp/HopLimitPreference$Hops;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/HopLimitPreference$Hops;IILjava/lang/Object;)Lcom/ditchoom/udp/HopLimitPreference$Hops;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()I
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1061,7 +1083,12 @@ public abstract interface class com/ditchoom/udp/SourceAddress {
 
 public final class com/ditchoom/udp/SourceAddress$From : com/ditchoom/udp/SourceAddress {
 	public fun <init> (Lcom/ditchoom/address/SocketAddress;)V
+	public final fun component1 ()Lcom/ditchoom/address/SocketAddress;
+	public final fun copy (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/udp/SourceAddress$From;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/SourceAddress$From;Lcom/ditchoom/address/SocketAddress;ILjava/lang/Object;)Lcom/ditchoom/udp/SourceAddress$From;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAddress ()Lcom/ditchoom/address/SocketAddress;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1434,13 +1461,23 @@ public final class com/ditchoom/udp/UdpReceive$Closed : com/ditchoom/udp/Receive
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ditchoom/transport/DatagramCloseReason;
+	public final fun copy (Lcom/ditchoom/transport/DatagramCloseReason;)Lcom/ditchoom/udp/UdpReceive$Closed;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/UdpReceive$Closed;Lcom/ditchoom/transport/DatagramCloseReason;ILjava/lang/Object;)Lcom/ditchoom/udp/UdpReceive$Closed;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Lcom/ditchoom/transport/DatagramCloseReason;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/UdpReceive$Received : com/ditchoom/udp/UdpReceive {
 	public fun <init> (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/Object;)Lcom/ditchoom/udp/UdpReceive$Received;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/UdpReceive$Received;Ljava/lang/Object;ILjava/lang/Object;)Lcom/ditchoom/udp/UdpReceive$Received;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 

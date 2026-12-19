@@ -249,6 +249,10 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.udp/UdpReceive { // com.ditc
         final val value // com.ditchoom.udp/UdpReceive.Received.value|{}value[0]
             final fun <get-value>(): #A1 // com.ditchoom.udp/UdpReceive.Received.value.<get-value>|<get-value>(){}[0]
 
+        final fun component1(): #A1 // com.ditchoom.udp/UdpReceive.Received.component1|component1(){}[0]
+        final fun copy(#A1 = ...): com.ditchoom.udp/UdpReceive.Received<#A1> // com.ditchoom.udp/UdpReceive.Received.copy|copy(1:0){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/UdpReceive.Received.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/UdpReceive.Received.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/UdpReceive.Received.toString|toString(){}[0]
     }
 
@@ -258,6 +262,10 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.udp/UdpReceive { // com.ditc
         final val reason // com.ditchoom.udp/UdpReceive.Closed.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.transport/DatagramCloseReason // com.ditchoom.udp/UdpReceive.Closed.reason.<get-reason>|<get-reason>(){}[0]
 
+        final fun component1(): com.ditchoom.transport/DatagramCloseReason // com.ditchoom.udp/UdpReceive.Closed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport/DatagramCloseReason = ...): com.ditchoom.udp/UdpReceive.Closed // com.ditchoom.udp/UdpReceive.Closed.copy|copy(com.ditchoom.transport.DatagramCloseReason){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/UdpReceive.Closed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/UdpReceive.Closed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/UdpReceive.Closed.toString|toString(){}[0]
     }
 }
@@ -314,6 +322,12 @@ sealed interface com.ditchoom.udp/CopiedReceive { // com.ditchoom.udp/CopiedRece
 
         final val reason // com.ditchoom.udp/CopiedReceive.Closed.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.transport/DatagramCloseReason // com.ditchoom.udp/CopiedReceive.Closed.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): com.ditchoom.transport/DatagramCloseReason // com.ditchoom.udp/CopiedReceive.Closed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport/DatagramCloseReason = ...): com.ditchoom.udp/CopiedReceive.Closed // com.ditchoom.udp/CopiedReceive.Closed.copy|copy(com.ditchoom.transport.DatagramCloseReason){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/CopiedReceive.Closed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/CopiedReceive.Closed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/CopiedReceive.Closed.toString|toString(){}[0]
     }
 
     final class Received : com.ditchoom.udp/CopiedReceive { // com.ditchoom.udp/CopiedReceive.Received|null[0]
@@ -321,6 +335,12 @@ sealed interface com.ditchoom.udp/CopiedReceive { // com.ditchoom.udp/CopiedRece
 
         final val datagram // com.ditchoom.udp/CopiedReceive.Received.datagram|{}datagram[0]
             final fun <get-datagram>(): com.ditchoom.udp/CopiedDatagram // com.ditchoom.udp/CopiedReceive.Received.datagram.<get-datagram>|<get-datagram>(){}[0]
+
+        final fun component1(): com.ditchoom.udp/CopiedDatagram // com.ditchoom.udp/CopiedReceive.Received.component1|component1(){}[0]
+        final fun copy(com.ditchoom.udp/CopiedDatagram = ...): com.ditchoom.udp/CopiedReceive.Received // com.ditchoom.udp/CopiedReceive.Received.copy|copy(com.ditchoom.udp.CopiedDatagram){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/CopiedReceive.Received.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/CopiedReceive.Received.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/CopiedReceive.Received.toString|toString(){}[0]
     }
 }
 
@@ -447,6 +467,10 @@ sealed interface com.ditchoom.udp/Dscp { // com.ditchoom.udp/Dscp|null[0]
         final val value // com.ditchoom.udp/Dscp.Code.value|{}value[0]
             final fun <get-value>(): kotlin/Int // com.ditchoom.udp/Dscp.Code.value.<get-value>|<get-value>(){}[0]
 
+        final fun component1(): kotlin/Int // com.ditchoom.udp/Dscp.Code.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.udp/Dscp.Code // com.ditchoom.udp/Dscp.Code.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Dscp.Code.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/Dscp.Code.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/Dscp.Code.toString|toString(){}[0]
     }
 
@@ -464,6 +488,10 @@ sealed interface com.ditchoom.udp/HopLimitPreference { // com.ditchoom.udp/HopLi
         final val value // com.ditchoom.udp/HopLimitPreference.Hops.value|{}value[0]
             final fun <get-value>(): kotlin/Int // com.ditchoom.udp/HopLimitPreference.Hops.value.<get-value>|<get-value>(){}[0]
 
+        final fun component1(): kotlin/Int // com.ditchoom.udp/HopLimitPreference.Hops.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.udp/HopLimitPreference.Hops // com.ditchoom.udp/HopLimitPreference.Hops.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/HopLimitPreference.Hops.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/HopLimitPreference.Hops.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/HopLimitPreference.Hops.toString|toString(){}[0]
     }
 
@@ -672,6 +700,10 @@ sealed interface com.ditchoom.udp/SourceAddress { // com.ditchoom.udp/SourceAddr
         final val address // com.ditchoom.udp/SourceAddress.From.address|{}address[0]
             final fun <get-address>(): com.ditchoom.address/SocketAddress // com.ditchoom.udp/SourceAddress.From.address.<get-address>|<get-address>(){}[0]
 
+        final fun component1(): com.ditchoom.address/SocketAddress // com.ditchoom.udp/SourceAddress.From.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/SocketAddress = ...): com.ditchoom.udp/SourceAddress.From // com.ditchoom.udp/SourceAddress.From.copy|copy(com.ditchoom.address.SocketAddress){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/SourceAddress.From.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/SourceAddress.From.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/SourceAddress.From.toString|toString(){}[0]
     }
 
