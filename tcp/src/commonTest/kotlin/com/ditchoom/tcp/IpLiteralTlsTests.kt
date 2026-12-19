@@ -89,10 +89,9 @@ class IpLiteralTlsTests {
             val server = startSessionTlsServer(TlsVersion.Tls13)
             try {
                 val config =
-                    TransportConfig.Default
+                    TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(10.seconds)
-                        .withTls(TlsConfig.Insecure)
+                        .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure)
                 connectTcp(Dial("127.0.0.1", server.port), config) {
                     writeString("hi")
                 }.orReturn { error("no connection: $it") }
@@ -168,11 +167,10 @@ class IpLiteralTlsTests {
                     }
                 try {
                     val config =
-                        TransportConfig.Default
+                        TcpConfig.client(TransportConfig.Default
                             .leaked()
                             .withConnectTimeout(10.seconds)
-                            .withTls(TlsConfig.Insecure)
-                            .withNameResolution(anyNameIsLoopback(TlsConfig.Insecure).nameResolution)
+                            .withNameResolution(anyNameIsLoopback(TlsConfig.Insecure).nameResolution), tls = TlsConfig.Insecure)
                     // The server never answers, so the handshake fails; what it received is the point.
                     connectTcp(loopbackDialAs(host, server.port.number), config) { }
                     parseServerName(withTimeout(10.seconds) { hello.await() }.toByteArray())

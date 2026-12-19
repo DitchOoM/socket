@@ -220,11 +220,9 @@ class ExceptionIntegrationTests {
                 dialFailure(
                     "127.0.0.1",
                     server.port().number,
-                    TransportConfig.Default
+                    TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
-                        .withConnectTimeout(5.seconds.scaled)
-                        .withTls(TlsConfig.Default),
+                        .withConnectTimeout(5.seconds.scaled), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()),
                 )
             phase("client connect ended: ${ex::class.simpleName}")
             // The canonical surface is SSLSocketException — Linux JSSE, macOS

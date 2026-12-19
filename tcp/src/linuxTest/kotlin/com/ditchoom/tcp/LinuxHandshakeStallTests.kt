@@ -30,10 +30,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LinuxHandshakeStallTests {
     private val tls =
-        TransportConfig.Default
+        TcpConfig.client(TransportConfig.Default
             .leaked()
-            .withConnectTimeout(10.seconds)
-            .withTls(TlsConfig.Insecure)
+            .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure)
 
     private suspend fun stalledClient(port: Int): String {
         FailureDetail.clear()

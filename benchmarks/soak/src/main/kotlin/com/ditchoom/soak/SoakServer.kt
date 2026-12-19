@@ -2,6 +2,8 @@
 
 package com.ditchoom.soak
 
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
@@ -148,7 +150,7 @@ object SoakServer {
                         if (System.getProperty("soak.serverNoDelay") ==
                             "true"
                         ) {
-                            TransportConfig.Default.withNoDelay()
+                            TcpConfig.client(TransportConfig.Default, options = TcpOptions.Default.withNoDelay())
                         } else {
                             TransportConfig.Default
                         }

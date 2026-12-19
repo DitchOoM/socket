@@ -112,10 +112,9 @@ class CodecWriteAb {
 
         fun config(): TransportConfig {
             val base =
-                TransportConfig.Default
+                TcpConfig.client(TransportConfig.Default
                     .leaked()
-                    .withBufferFactory(factory)
-                    .withNoDelay()
+                    .withBufferFactory(factory), options = TcpOptions.Default.withNoDelay())
             return if (mode == "old") {
                 base
             } else {

@@ -283,10 +283,9 @@ class TcpOwnerTests {
                 }
             }
         val client =
-            TransportConfig.Default
+            TcpConfig.client(TransportConfig.Default
                 .leaked()
-                .withConnectTimeout(10.seconds)
-                .withTls(TlsConfig.Insecure)
+                .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure)
         val peer = TcpConnection.connect(Dial(LOOPBACK_V4, server.port), client).orReturn { fail("not connected: $it") }
         withTimeout(10.seconds) { accepted.await() }
         return Pair(server, accepted, peer, serving)

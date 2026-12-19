@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -136,7 +138,7 @@ private suspend fun rtt(
     trips: Int,
 ): List<String> {
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val config = TransportConfig.Default.withNoDelay()
+    val config = TcpConfig.client(TransportConfig.Default, options = TcpOptions.Default.withNoDelay())
     val server = PlatformTcpListener.allocate(config)
     val accepted = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
     serverScope.launch {

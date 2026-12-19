@@ -366,10 +366,9 @@ class ServerTlsJvmTests {
                 echoUntilEnd()
             }) { port, _ ->
                 val client =
-                    TransportConfig.Default
+                    TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(10.seconds)
-                        .withTls(TlsConfig.Insecure)
+                        .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure)
                 repeat(2) {
                     connectTcp(Dial("127.0.0.1", port), client) {
                         writeString("r")

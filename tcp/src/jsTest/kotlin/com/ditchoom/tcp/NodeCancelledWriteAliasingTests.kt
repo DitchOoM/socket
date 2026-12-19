@@ -62,12 +62,11 @@ class NodeCancelledWriteAliasingTests {
                 TcpConnection
                     .connect(
                         Dial("localhost", port),
-                        TransportConfig.Default
+                        TcpConfig.client(TransportConfig.Default
                             .leaked()
                             .withWritePolicy(
                                 Deadline.UntilClosed,
-                            ).withConnectTimeout(5.seconds)
-                            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)),
+                            ).withConnectTimeout(5.seconds), options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)),
                     ).orReturn {
                         error("no connection: $it")
                     }

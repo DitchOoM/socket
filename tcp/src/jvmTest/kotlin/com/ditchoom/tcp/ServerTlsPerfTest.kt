@@ -89,7 +89,7 @@ class ServerTlsPerfTest {
                     TcpListener
                         .bind(
                             BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                            TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())).withNoDelay(),
+                            TcpConfig.server(TransportConfig.Default, tls = TlsServerConfig.of(testServerIdentity()), options = TcpOptions.Default.withNoDelay()),
                             Backlog.AtMost(1024),
                         ).orReturn { error("not bound: $it") }
                 val serving = scope.launch(Dispatchers.Default) { bound.serve { echoUntilEnd() } }

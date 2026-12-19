@@ -39,10 +39,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ServerTlsTests {
     private fun client(offer: List<ApplicationProtocol> = emptyList()) =
-        TransportConfig.Default
+        TcpConfig.client(TransportConfig.Default
             .leaked()
-            .withConnectTimeout(10.seconds)
-            .withTls(TlsConfig.Insecure.withApplicationProtocols(offer))
+            .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure.withApplicationProtocols(offer))
 
     @Test
     fun anAcceptedConnectionCarriesBytesOverTls13AndReportsWhatItNegotiated() =

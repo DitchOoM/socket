@@ -2,6 +2,8 @@
 
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
@@ -172,7 +174,7 @@ abstract class NetworkHarnessTestSuite {
                     }
                     // Default validation must reject the backdated cert regardless of CA trust.
                     val ep = tls(TlsScenario.EXPIRED)
-                    val config = TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds.scaled)
+                    val config = TcpConfig.client(TransportConfig.Default.withConnectTimeout(5.seconds.scaled), options = TcpOptions.Default.withNoDelay())
                     val refused =
                         connectTcp(
                             Dial(ep.host, ep.port),

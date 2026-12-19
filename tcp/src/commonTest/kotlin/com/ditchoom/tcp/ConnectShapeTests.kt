@@ -193,10 +193,9 @@ class ConnectShapeTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 val config =
-                    TransportConfig.Default
+                    TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(10.seconds)
-                        .withTls(TlsConfig.Default)
+                        .withConnectTimeout(10.seconds), tls = TlsConfig.Default)
                 assertTlsRefused(dialFailure(LOOPBACK, server.port, config))
             } finally {
                 server.close()
@@ -210,10 +209,9 @@ class ConnectShapeTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 val config =
-                    TransportConfig.Default
+                    TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(10.seconds)
-                        .withTls(TlsConfig.Insecure)
+                        .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure)
                 val tls = connectTcp(Dial(LOOPBACK, server.port), config) { tls }.orReturn { fail("no connection: $it") }
                 val negotiated = assertIs<Tls.Negotiated>(tls)
                 assertEquals(ProtocolNegotiation.NotOffered, negotiated.alpn)

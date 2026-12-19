@@ -36,11 +36,10 @@ import kotlin.time.TimeSource
  */
 class AppleBackgroundCloseTests {
     private fun config(policy: Deadline) =
-        TransportConfig.Default
+        TcpConfig.client(TransportConfig.Default
             .leaked()
             .withWritePolicy(policy)
-            .withConnectTimeout(5.seconds)
-            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes))
+            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes))
 
     private fun chunk(size: Int): ReadBuffer {
         val b = BufferFactory.Default.allocate(size.bytes)

@@ -57,11 +57,10 @@ class NodeCancelledWriteFinishesTests {
                 TcpConnection
                     .connect(
                         Dial("localhost", port),
-                        TransportConfig.Default
+                        TcpConfig.client(TransportConfig.Default
                             .leaked()
                             .withWritePolicy(Deadline.UntilClosed)
-                            .withConnectTimeout(5.seconds)
-                            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)),
+                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)),
                     ).orReturn { error("no connection: $it") }
             try {
                 val size = 8 * 1024 * 1024 // far more than the loopback socket buffers can absorb

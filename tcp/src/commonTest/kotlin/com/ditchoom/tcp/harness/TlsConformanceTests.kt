@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.toReadBuffer
@@ -137,10 +138,9 @@ class TlsConformanceTests {
                     harnessHost(),
                     HarnessConfig.tlsSelfSignedPort,
                     (
-                        TransportConfig.Default
+                        TcpConfig.client(TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
-                            .withConnectTimeout(5.seconds)
+                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withNoDelay())
                     ).withTls(TlsConfig.Default),
                 ),
             )
@@ -176,10 +176,9 @@ class TlsConformanceTests {
                     harnessHost(),
                     HarnessConfig.tlsExpiredPort,
                     (
-                        TransportConfig.Default
+                        TcpConfig.client(TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
-                            .withConnectTimeout(5.seconds)
+                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withNoDelay())
                     ).withTls(TlsConfig.Default),
                 ),
             )
@@ -216,10 +215,9 @@ class TlsConformanceTests {
                     harnessHost(),
                     HarnessConfig.tlsWrongHostPort,
                     (
-                        TransportConfig.Default
+                        TcpConfig.client(TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
-                            .withConnectTimeout(5.seconds)
+                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withNoDelay())
                     ).withTls(TlsConfig.Default),
                 ),
             )
@@ -259,10 +257,9 @@ class TlsConformanceTests {
                     harnessHost(),
                     HarnessConfig.tlsUntrustedPort,
                     (
-                        TransportConfig.Default
+                        TcpConfig.client(TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
-                            .withConnectTimeout(5.seconds)
+                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withNoDelay())
                     ).withTls(TlsConfig.Default),
                 ),
             )

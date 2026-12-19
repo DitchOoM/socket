@@ -89,10 +89,9 @@ class CloseLosesNothingTlsTests {
                     TcpConnection
                         .connect(
                             Dial("127.0.0.1", port),
-                            TransportConfig.Default
+                            TcpConfig.client(TransportConfig.Default
                                 .leaked()
-                                .withConnectTimeout(10.seconds)
-                                .withTls(TlsConfig.Insecure),
+                                .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure),
                         ).orReturn { error("no connection: $it") }
                 awaitUnread(client, UNREAD)
                 client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
@@ -119,10 +118,9 @@ class CloseLosesNothingTlsTests {
                     TcpConnection
                         .connect(
                             Dial("127.0.0.1", port),
-                            TransportConfig.Default
+                            TcpConfig.client(TransportConfig.Default
                                 .leaked()
-                                .withConnectTimeout(10.seconds)
-                                .withTls(TlsConfig.Insecure),
+                                .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure),
                         ).orReturn { error("no connection: $it") }
                 try {
                     peer.write(bytesOf("x".repeat(UNREAD))).fold({ }, { error("not sent: $it") })

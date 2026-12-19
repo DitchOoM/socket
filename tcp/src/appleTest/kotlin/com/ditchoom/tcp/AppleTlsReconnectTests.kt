@@ -25,10 +25,9 @@ class AppleTlsReconnectTests {
                 val seen = List(3) { handshakeWith(server.port, TlsConfig.Insecure).first }
                 assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Full), seen)
                 val checked =
-                    TransportConfig.Default
+                    TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(10.seconds)
-                        .withTls(TlsConfig.Default)
+                        .withConnectTimeout(10.seconds), tls = TlsConfig.Default)
                 val refused = assertIs<Untrusted>(dialFailure("127.0.0.1", server.port, checked))
                 assertIs<TrustFailure.Chain>(refused.why, "$refused")
             } finally {

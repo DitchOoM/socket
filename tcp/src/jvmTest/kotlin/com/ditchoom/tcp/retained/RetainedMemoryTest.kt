@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.retained
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -154,7 +155,7 @@ class RetainedMemoryTest {
     ) = runBlocking {
         Peer("serve", if (tls) "tls" else "plain").use { peer ->
             val port = peer.line().removePrefix("PORT ").toInt()
-            val config = if (tls) TransportConfig.Default.leaked().withTls(TlsConfig.Insecure) else TransportConfig.Default.leaked()
+            val config = if (tls) TcpConfig.client(TransportConfig.Default.leaked(), tls = TlsConfig.Insecure) else TransportConfig.Default.leaked()
             val scope = CoroutineScope(Dispatchers.Default)
             val held = ArrayList<TcpConnection>()
             val reads = ArrayList<Job>()
@@ -194,9 +195,7 @@ class RetainedMemoryTest {
         val scope = CoroutineScope(Dispatchers.Default)
         val config =
             if (tls) {
-                TransportConfig.Default.leaked().withServerTls(
-                    TlsServerConfig.of(testServerIdentity()),
-                )
+                TcpConfig.server(TransportConfig.Default.leaked(), tls = TlsServerConfig.of(testServerIdentity()),)
             } else {
                 TransportConfig.Default.leaked()
             }

@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
@@ -33,7 +35,7 @@ class AcceptedSocketOptionsTest {
 
     @Test
     fun anAcceptedConnectionHasNoDelayWhenTheConfigAsksForIt() {
-        assertEquals(true, noDelayOfAccepted(TransportConfig.Default.leaked().withNoDelay()))
+        assertEquals(true, noDelayOfAccepted(TcpConfig.client(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay())))
     }
 
     @Test

@@ -32,7 +32,7 @@ import kotlin.test.assertEquals
 class OurCloseIsTheEndTests {
     private fun watched(link: MemoryLink): Recorder<*> {
         val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-        link.linkReads.observe(TransportConfig.Default.observe(Tcp.Info, recorder).watch, Where.Link("tcp#1"))
+        link.linkReads.observe(TransportConfig.Default.observe(Tcp.Info, recorder).watch, Where.Link("tcp#1"), Tcp)
         return recorder
     }
 

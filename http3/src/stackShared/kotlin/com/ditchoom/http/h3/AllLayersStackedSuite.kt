@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -330,7 +331,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 assertEquals(ended.totals.bytesOut, counted.bytesOut)
 
                 // TCP with TLS: the handshake's result rides the connection's facts. A platform with no TCP server TLS skips this part.
-                val tlsServer = TransportConfig.Default.withServerTls(serverIdentity())
+                val tlsServer = TcpConfig.server(TransportConfig.Default, tls = serverIdentity())
                 if (tcpRoundTrip(tlsServer, config.withTls(TlsConfig.Insecure)) != null) {
                     told.await(Tcp) { it is Connected && it.tls is Tls.Negotiated }
                 }

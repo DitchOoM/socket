@@ -39,7 +39,7 @@ class ClientIdentityJvmTests {
 
     private fun tls() = TlsServerConfig.of(server.pemIdentity()).withClientAuth(clientKeys.trustedAsClient(required = true))
 
-    private fun config(tls: TlsConfig) = TransportConfig.Default.leaked().withTls(tls)
+    private fun config(tls: TlsConfig) = TcpConfig.client(TransportConfig.Default.leaked(), tls = tls)
 
     @Test
     fun aServerRequiringACertificateAcceptsAClientThatPresentsItsIdentity() =

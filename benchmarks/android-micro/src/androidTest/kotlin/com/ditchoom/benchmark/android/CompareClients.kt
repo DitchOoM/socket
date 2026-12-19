@@ -7,6 +7,8 @@
 
 package com.ditchoom.benchmark.android
 
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import android.content.Context
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -115,12 +117,10 @@ internal class CompareTarget(
     fun config(alpn: ApplicationProtocol): TransportConfig {
         val base =
             if (tls) {
-                TransportConfig.Default
-                    .withNoDelay()
-                    .withNameResolution(resolution())
-                    .withTls(TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
+                TcpConfig.client(TransportConfig.Default
+                    .withNameResolution(resolution()), tls = TlsConfig.Default.withApplicationProtocols(listOf(alpn)), options = TcpOptions.Default.withNoDelay())
             } else {
-                TransportConfig.Default.withIo(IoTuning.Default.withNoDelay()).withNameResolution(resolution())
+                TcpConfig.client(TransportConfig.Default.withNameResolution(resolution()), options = TcpOptions.Default.withNoDelay())
             }
         return readBufferSize?.let { base.withIo(base.io.withReadBufferSize(it.bytes)) } ?: base
     }

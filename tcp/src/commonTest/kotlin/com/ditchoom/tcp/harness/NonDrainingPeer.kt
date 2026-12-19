@@ -1,5 +1,7 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -98,7 +100,7 @@ class NonDrainingPeer private constructor(
 
         /** Server-side config: a small receive buffer so the peer's window closes quickly. */
         fun peerConfig(): TransportConfig =
-            TransportConfig.Default.leaked().withIo(IoTuning.Default.withReceiveBuffer(SMALL_SOCKET_BUFFER.bytes))
+            TcpConfig.client(TransportConfig.Default.leaked(), options = TcpOptions.Default.withReceiveBuffer(SMALL_SOCKET_BUFFER.bytes))
     }
 }
 

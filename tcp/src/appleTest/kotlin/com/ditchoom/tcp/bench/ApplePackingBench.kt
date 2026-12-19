@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -91,7 +93,7 @@ class ApplePackingBench {
         noDelay: Boolean,
         seconds: Int,
     ): List<String> {
-        val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
+        val config = if (noDelay) TcpConfig.client(TransportConfig.Default, options = TcpOptions.Default.withNoDelay()) else TransportConfig.Default
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val server = PlatformTcpListener.allocate(config)
         val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))

@@ -38,6 +38,13 @@ internal suspend fun TcpListener.Companion.bindLoopback(
     reach: Reach = Reach.Os,
 ): Outcome<TcpListener> = bind(loopbackAt(port), config, backlogOf(backlog), tls, options, reach)
 
+/** [bindLoopback] over a [TcpConfig]. */
+internal suspend fun TcpListener.Companion.bindLoopback(
+    port: Int,
+    config: TcpConfig,
+    backlog: Int = 0,
+): Outcome<TcpListener> = bind(loopbackAt(port), config, backlogOf(backlog))
+
 /** [bindTcp]'s ownerless block form, on [LOOPBACK_V4]. */
 internal suspend fun <R> TcpListener.Companion.bindLoopback(
     port: Int,

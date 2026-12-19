@@ -68,7 +68,7 @@ class AcceptedConnectionOptionsTests {
     fun anAcceptedConnectionHasNoDelayWhenTheConfigAsksForIt() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            assertEquals(HeldTcpOptions(noDelay = true, keepAlive = false), heldByAccepted(TransportConfig.Default.leaked().withNoDelay()))
+            assertEquals(HeldTcpOptions(noDelay = true, keepAlive = false), heldByAccepted(TcpConfig.client(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay())))
         }
 
     @Test

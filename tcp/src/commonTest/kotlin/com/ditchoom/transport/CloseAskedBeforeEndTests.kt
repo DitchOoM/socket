@@ -69,7 +69,7 @@ class CloseAskedBeforeEndTests {
         runTest {
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
             val link = MemoryLink()
-            link.linkReads.observe(TransportConfig.Default.observe(Tcp.Info, recorder).watch, Where.Link("tcp#1"))
+            link.linkReads.observe(TransportConfig.Default.observe(Tcp.Info, recorder).watch, Where.Link("tcp#1"), Tcp)
             // The worker runs what the close launches at once, in the closing call.
             val sends = ChunkedSends(TakesAll, ThrownFailures { throw it }, worker = Dispatchers.Unconfined)
             // The flush stays queued on the caller's dispatcher: the write is owed when the close comes.
@@ -93,7 +93,7 @@ class CloseAskedBeforeEndTests {
         runTest {
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
             val link = MemoryLink()
-            link.linkReads.observe(TransportConfig.Default.observe(Tcp.Info, recorder).watch, Where.Link("tcp#2"))
+            link.linkReads.observe(TransportConfig.Default.observe(Tcp.Info, recorder).watch, Where.Link("tcp#2"), Tcp)
             val sends = ChunkedSends(TakesAll, ThrownFailures { throw it }, worker = Dispatchers.Unconfined)
             sends.closeGracefully(link.linkReads, Deadline.UntilClosed) { link.linkReads.close() }
             val facts = tcpFacts(recorder)

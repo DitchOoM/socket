@@ -45,10 +45,13 @@ value class SizeClass internal constructor(
 
     override fun toString(): String = bounded(1L shl index)
 
-    internal companion object {
+    companion object {
         /** The classes there are: class 40 holds everything from 512 GiB. */
+        @InternalSocketApi
         const val COUNT = 41
 
+        /** The class of a buffer of [size] bytes. */
+        @InternalSocketApi
         fun of(size: Long): SizeClass =
             when {
                 size <= 1L -> SizeClass(0)

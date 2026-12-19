@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -115,7 +117,7 @@ private class TlsServerBench(
             )
         }
 
-    private val clientConfig = TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)
+    private val clientConfig = TcpConfig.client(TransportConfig.Default, tls = TlsConfig.Insecure, options = TcpOptions.Default.withNoDelay())
 
     private fun dropSessions() {
         val context = if (oursClient) TlsClientContexts.Process.of(TlsConfig.Insecure) else trustAll
@@ -153,7 +155,7 @@ private class TlsServerBench(
                     TcpListener
                         .bind(
                             BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                            TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())).withNoDelay(),
+                            TcpConfig.server(TransportConfig.Default, tls = TlsServerConfig.of(testServerIdentity()), options = TcpOptions.Default.withNoDelay()),
                             Backlog.AtMost(1024),
                         ).orReturn { error("not bound: $it") }
                 val serving = launch(Dispatchers.Default) { bound.serve { echoUntilEnd() } }

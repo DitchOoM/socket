@@ -40,7 +40,7 @@ class LoopLateTests {
         val recorder = Recorder(1.MiB, WhenFull.DropOldest)
         val config = TransportConfig.Default.observe(Tcp.Warning, recorder)
         val reads = reads()
-        reads.observe(config.watch, at)
+        reads.observe(config.watch, at, Tcp)
         reads.late(report)
         val facts = recorder.recording().of(Tcp).map { it.fact }
         val fact = assertIs<LoopLate>(facts.single())

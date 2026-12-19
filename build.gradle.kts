@@ -683,7 +683,7 @@ allprojects {
 // The buffers a test fixture takes, remembered so the test gives them back (see FixtureBuffers); compiled into the tests of
 // the modules whose wasmJs fixtures allocate.
 allprojects {
-    if (name !in setOf("socket", "io", "file", "http3")) return@allprojects
+    if (name !in setOf("socket", "io", "file", "http3", "tcp")) return@allprojects
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
             sourceSets.matching { it.name == "commonTest" }.configureEach {

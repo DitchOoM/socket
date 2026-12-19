@@ -717,6 +717,9 @@ kotlin.sourceSets.named("commonTest") { kotlin.srcDir(acceptedSocketScopeDir) }
 // Test helpers shared with :socket's byte-verb tests (read-helpers, scripted links, a frame machine).
 kotlin.sourceSets.named("commonTest") { kotlin.srcDir(rootProject.layout.projectDirectory.dir("src/commonTestSupport/kotlin")) }
 
+// The test certificate this module's TLS tests (and :http3's stacked suite) serve.
+kotlin.sourceSets.named("commonTest") { kotlin.srcDir(layout.projectDirectory.dir("src/commonTestSupport/kotlin")) }
+
 // The harness endpoints the root project generates from test-harness/harness.env (`:generateHarnessConfig`).
 val rootHarnessConfig = rootProject.tasks.named("generateHarnessConfig")
 kotlin.sourceSets.named("commonTest") {

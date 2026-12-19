@@ -1,5 +1,7 @@
 package com.ditchoom.soak
 
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
@@ -133,7 +135,7 @@ class TcpSide(
     val cfg: TransportConfig =
         mem
             .config(
-                TransportConfig.Default.withNoDelay().withConnectTimeout(10.seconds),
+                TcpConfig.client(TransportConfig.Default.withConnectTimeout(10.seconds), options = TcpOptions.Default.withNoDelay()),
             ).let { if (tls) it.withTls(TlsConfig.Insecure) else it }
 
     suspend fun dial(): TcpConnection? {

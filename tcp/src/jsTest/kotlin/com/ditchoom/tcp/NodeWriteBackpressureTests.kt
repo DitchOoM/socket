@@ -34,12 +34,11 @@ class NodeWriteBackpressureTests {
     private val suspendObservation = 3.seconds
 
     private fun clientConfig(policy: Deadline) =
-        TransportConfig.Default
+        TcpConfig.client(TransportConfig.Default
             .leaked()
             .withWritePolicy(
                 policy,
-            ).withConnectTimeout(5.seconds)
-            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes))
+            ).withConnectTimeout(5.seconds), options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes))
 
     /** Starts a raw `net` server that never reads its accepted sockets; returns it with its bound port. */
     private suspend fun startPausedPeer(): Pair<Server, Int> {

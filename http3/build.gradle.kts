@@ -174,7 +174,7 @@ kotlin {
         for (stacked in listOf("jvmTest", "nativeTest")) {
             findByName(stacked)?.apply {
                 kotlin.srcDir("src/stackShared/kotlin")
-                kotlin.srcDir("../src/commonTestSupport/kotlin/com/ditchoom/tcp")
+                kotlin.srcDir("../tcp/src/commonTestSupport/kotlin/com/ditchoom/tcp")
                 dependencies {
                     implementation(project(":tcp"))
                     implementation(project(":http"))

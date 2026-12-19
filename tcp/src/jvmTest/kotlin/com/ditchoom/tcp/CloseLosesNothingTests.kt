@@ -126,7 +126,7 @@ class CloseLosesNothingTests {
                     TcpConnection
                         .connect(
                             Dial("127.0.0.1", peer.port),
-                            TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure),
+                            TcpConfig.client(TransportConfig.Default.withConnectTimeout(HANG_GUARD), tls = TlsConfig.Insecure),
                         ).fold({ it }, { why -> error("no connection: $why") })
                 withTimeout(HANG_GUARD) { handshaking.await() }
                 withContext(Dispatchers.IO) {
@@ -249,7 +249,7 @@ class CloseLosesNothingTests {
                     TcpConnection
                         .connect(
                             Dial("127.0.0.1", peer.port),
-                            TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure),
+                            TcpConfig.client(TransportConfig.Default.withConnectTimeout(HANG_GUARD), tls = TlsConfig.Insecure),
                         ).fold({ it }, { why -> error("no connection: $why") })
                 withTimeout(HANG_GUARD) { handshaking.await() }
                 val channel = (client as SeatTcpConnection).nioChannel

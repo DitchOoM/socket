@@ -69,10 +69,9 @@ class NodeServerTlsTests {
     private fun tls(auth: ClientAuth = ClientAuth.None) = testServerTls().withClientAuth(auth)
 
     private fun client(identity: TlsIdentity?) =
-        TransportConfig.Default
+        TcpConfig.client(TransportConfig.Default
             .leaked()
-            .withConnectTimeout(10.seconds)
-            .withTls(TlsConfig.Insecure.let { if (identity != null) it.withClientIdentity(identity) else it })
+            .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure.let { if (identity != null) it.withClientIdentity(identity) else it })
 
     private suspend fun TcpConnection.echoOnce(text: String) {
         writeString(text)
@@ -220,19 +219,19 @@ class NodeServerTlsTests {
             val config = tls().withApplicationProtocols(ApplicationProtocol.Http2)
             withTlsServer(me, config, TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer)) { port ->
                 val offering =
-                    TransportConfig.Default
+                    TcpConfig.client(TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(
                             10.seconds,
-                        ).withTls(TlsConfig.Insecure.withApplicationProtocols(ApplicationProtocol.Http1))
+                        ), tls = TlsConfig.Insecure.withApplicationProtocols(ApplicationProtocol.Http1))
                 assertFails { connectTcp(Dial("127.0.0.1", port), offering) { echoOnce("x") }.orReturn { error("$it") } }
                 assertIs<NoApplicationProtocolException>(events.next<HandshakeRefused>().failure)
                 val offeringIt =
-                    TransportConfig.Default
+                    TcpConfig.client(TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(
                             10.seconds,
-                        ).withTls(TlsConfig.Insecure.withApplicationProtocols(ApplicationProtocol.Http2))
+                        ), tls = TlsConfig.Insecure.withApplicationProtocols(ApplicationProtocol.Http2))
                 connectTcp(Dial("127.0.0.1", port), offeringIt) {
                     assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), (tls as Tls.Negotiated).alpn)
                     echoOnce("h2")

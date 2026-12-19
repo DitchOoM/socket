@@ -382,10 +382,9 @@ class AppleCloseDrainTests {
                 }
             }) { port ->
                 val config =
-                    TransportConfig.Default
+                    TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withTls(TlsConfig.Insecure)
-                        .withIo(IoTuning.Default.withReadBufferSize(SMALL_READ.bytes))
+                        .withIo(IoTuning.Default.withReadBufferSize(SMALL_READ.bytes)), tls = TlsConfig.Insecure)
                 val client =
                     TcpConnection
                         .connect(Dial("127.0.0.1", port), config)
