@@ -28,13 +28,34 @@ sealed interface BlockingCall {
     data object BlockingRead : BlockingCall
 }
 
+/** The monitor a sampled thread waited on, where the platform could tell: what it is and what its holder was doing. */
+sealed interface MonitorEvidence {
+    /** The platform names no monitor (not blocked on one, or a lock of the runtime itself). */
+    data object Unknown : MonitorEvidence
+
+    /** [lock] is the monitor's `lockInfo`; [holder] the thread that held it (its name, or a note when the JVM named none); [holderStack] its top frames. */
+    data class Held(
+        val lock: String,
+        val holder: String,
+        val holderStack: List<String>,
+    ) : MonitorEvidence
+}
+
 /** One sighting of [call] on the thread of [loop]: [stack] is that thread's stack, innermost frame first. */
 class BlockedOnLoop(
     val loop: String,
     val call: BlockingCall,
     val stack: List<String>,
+    val monitor: MonitorEvidence = MonitorEvidence.Unknown,
 ) {
-    override fun toString(): String = "loop thread \"$loop\" was blocked in $call\n" + stack.joinToString("\n") { "    at $it" }
+    override fun toString(): String =
+        "loop thread \"$loop\" was blocked in $call\n" + stack.joinToString("\n") { "    at $it" } +
+            when (monitor) {
+                MonitorEvidence.Unknown -> ""
+                is MonitorEvidence.Held ->
+                    "\n  waiting on lock ${monitor.lock}, held by thread ${monitor.holder}\n" +
+                        monitor.holderStack.joinToString("\n") { "    holder at $it" }
+            }
 }
 
 /** Blocking work ran on a loop's thread: [found], each with the loop's name and the stack where it waited. */

@@ -309,6 +309,33 @@ sealed interface com.ditchoom.testkit.flight/EvidenceWritten { // com.ditchoom.t
     }
 }
 
+sealed interface com.ditchoom.testkit.flight/MonitorEvidence { // com.ditchoom.testkit.flight/MonitorEvidence|null[0]
+    final class Held : com.ditchoom.testkit.flight/MonitorEvidence { // com.ditchoom.testkit.flight/MonitorEvidence.Held|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin.collections/List<kotlin/String>) // com.ditchoom.testkit.flight/MonitorEvidence.Held.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+
+        final val holder // com.ditchoom.testkit.flight/MonitorEvidence.Held.holder|{}holder[0]
+            final fun <get-holder>(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Held.holder.<get-holder>|<get-holder>(){}[0]
+        final val holderStack // com.ditchoom.testkit.flight/MonitorEvidence.Held.holderStack|{}holderStack[0]
+            final fun <get-holderStack>(): kotlin.collections/List<kotlin/String> // com.ditchoom.testkit.flight/MonitorEvidence.Held.holderStack.<get-holderStack>|<get-holderStack>(){}[0]
+        final val lock // com.ditchoom.testkit.flight/MonitorEvidence.Held.lock|{}lock[0]
+            final fun <get-lock>(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Held.lock.<get-lock>|<get-lock>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Held.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Held.component2|component2(){}[0]
+        final fun component3(): kotlin.collections/List<kotlin/String> // com.ditchoom.testkit.flight/MonitorEvidence.Held.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<kotlin/String> = ...): com.ditchoom.testkit.flight/MonitorEvidence.Held // com.ditchoom.testkit.flight/MonitorEvidence.Held.copy|copy(kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/MonitorEvidence.Held.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/MonitorEvidence.Held.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Held.toString|toString(){}[0]
+    }
+
+    final object Unknown : com.ditchoom.testkit.flight/MonitorEvidence { // com.ditchoom.testkit.flight/MonitorEvidence.Unknown|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/MonitorEvidence.Unknown.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/MonitorEvidence.Unknown.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Unknown.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved|null[0]
     open val note // com.ditchoom.testkit.flight/ReplaySaved.note|{}note[0]
         open fun <get-note>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.note.<get-note>|<get-note>(){}[0]
@@ -1337,12 +1364,14 @@ final class com.ditchoom.testkit.fault/ScheduledFault { // com.ditchoom.testkit.
 }
 
 final class com.ditchoom.testkit.flight/BlockedOnLoop { // com.ditchoom.testkit.flight/BlockedOnLoop|null[0]
-    constructor <init>(kotlin/String, com.ditchoom.testkit.flight/BlockingCall, kotlin.collections/List<kotlin/String>) // com.ditchoom.testkit.flight/BlockedOnLoop.<init>|<init>(kotlin.String;com.ditchoom.testkit.flight.BlockingCall;kotlin.collections.List<kotlin.String>){}[0]
+    constructor <init>(kotlin/String, com.ditchoom.testkit.flight/BlockingCall, kotlin.collections/List<kotlin/String>, com.ditchoom.testkit.flight/MonitorEvidence = ...) // com.ditchoom.testkit.flight/BlockedOnLoop.<init>|<init>(kotlin.String;com.ditchoom.testkit.flight.BlockingCall;kotlin.collections.List<kotlin.String>;com.ditchoom.testkit.flight.MonitorEvidence){}[0]
 
     final val call // com.ditchoom.testkit.flight/BlockedOnLoop.call|{}call[0]
         final fun <get-call>(): com.ditchoom.testkit.flight/BlockingCall // com.ditchoom.testkit.flight/BlockedOnLoop.call.<get-call>|<get-call>(){}[0]
     final val loop // com.ditchoom.testkit.flight/BlockedOnLoop.loop|{}loop[0]
         final fun <get-loop>(): kotlin/String // com.ditchoom.testkit.flight/BlockedOnLoop.loop.<get-loop>|<get-loop>(){}[0]
+    final val monitor // com.ditchoom.testkit.flight/BlockedOnLoop.monitor|{}monitor[0]
+        final fun <get-monitor>(): com.ditchoom.testkit.flight/MonitorEvidence // com.ditchoom.testkit.flight/BlockedOnLoop.monitor.<get-monitor>|<get-monitor>(){}[0]
     final val stack // com.ditchoom.testkit.flight/BlockedOnLoop.stack|{}stack[0]
         final fun <get-stack>(): kotlin.collections/List<kotlin/String> // com.ditchoom.testkit.flight/BlockedOnLoop.stack.<get-stack>|<get-stack>(){}[0]
 

@@ -52,6 +52,80 @@ class LoopGuardTests {
         blockedBy("monitor", BlockingCall.Monitor, letGo = release::countDown) { synchronized(monitor) { } }
     }
 
+    /**
+     * The laptop red: a loop BLOCKED in its own frame while another thread took a lock to load a class, which that thread had let
+     * go and gone back to its own work by the time its stack was read. The holder is read together with the waiting thread, so a
+     * lock let go in between is not a lock held for work. Forced here: the holder is released between the two looks.
+     */
+    @Test
+    fun aMonitorLetGoBetweenTheLookAndTheReadOfItsHolderIsNotBlockingWork() {
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val acquired = CountDownLatch(1)
+        val idle = CountDownLatch(1)
+        val monitor = Any()
+        val holder =
+            Thread {
+                synchronized(monitor) {
+                    held.countDown()
+                    release.await()
+                }
+                idle.await()
+            }.apply { isDaemon = true }
+        holder.start()
+        held.await()
+        val (loop, ticket) = loopThread("released-loop") { synchronized(monitor) { acquired.countDown() } }
+        loop.start()
+        val seen = java.util.concurrent.CopyOnWriteArrayList<BlockedOnLoop>()
+        try {
+            // Wait until the loop's thread is parked on the monitor, so the first look finds it BLOCKED.
+            while (loop.state != Thread.State.BLOCKED) Thread.onSpinWait()
+            LoopSampler.betweenReads = {
+                release.countDown()
+                acquired.await()
+            }
+            LoopSampler.look { seen += it }
+            assertEquals(emptyList(), seen.filter { it.loop == "released-loop" }.map { it.toString() })
+        } finally {
+            LoopSampler.betweenReads = {}
+            release.countDown()
+            idle.countDown()
+            loop.join(30_000)
+            ticket.stopped()
+        }
+    }
+
+    @Test
+    fun aMonitorHeldForWorkIsReportedWithItsLockAndHolderStack() {
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val monitor = Any()
+        val holder =
+            Thread({
+                synchronized(monitor) {
+                    held.countDown()
+                    release.await()
+                }
+            }, "the-holder").apply { isDaemon = true }
+        holder.start()
+        held.await()
+        val (loop, ticket) = loopThread("held-loop") { synchronized(monitor) { } }
+        loop.start()
+        val seen = java.util.concurrent.CopyOnWriteArrayList<BlockedOnLoop>()
+        try {
+            while (loop.state != Thread.State.BLOCKED) Thread.onSpinWait()
+            LoopSampler.look { seen += it }
+            val text = seen.single { it.loop == "held-loop" }.toString()
+            assertTrue(text.contains("held by thread the-holder"), text)
+            assertTrue(text.contains("waiting on lock java.lang.Object@"), text)
+            assertTrue(text.contains("java.util.concurrent.CountDownLatch.await"), text)
+        } finally {
+            release.countDown()
+            loop.join(30_000)
+            ticket.stopped()
+        }
+    }
+
     @Test
     fun aLoopWaitingInItsPollerIsIdleNotBlocked() {
         val poll = listOf("java.lang.Thread.sleep(Thread.java)", "com.ditchoom.io.loop.SelectorPoller.await(SelectorPoller.kt:40)")
