@@ -240,11 +240,14 @@ internal class OwnedUdp(
             }
         }
 
-    /** The code of the app's that runs for this socket threw: end it as [onThrow] says. A second end does nothing. */
+    /**
+     * The code of the app's that runs for this socket threw: end it as [onThrow] says. A second end does nothing. The finishing end
+     * is uncancellable, so it keeps the graceful limit on the config's clock: a socket that never takes its queue is cut there.
+     */
     suspend fun threw() {
         when (onThrow) {
             OnThrow.Cut -> withContext(NonCancellable) { immediately(UnfinishedWhy.Cut) }
-            OnThrow.Finish -> withContext(NonCancellable) { gracefully() }
+            OnThrow.Finish -> withContext(NonCancellable) { gracefullyWithin(Shutdown.Graceful().within) }
         }
     }
 

@@ -217,6 +217,24 @@ class LinkOwnerTests {
         }
 
     @Test
+    fun aThrowThatFinishesGivesUpAtTheGracefulLimitOnTheConfigsClockWhenTheSocketNeverTakesTheQueue() =
+        runTest {
+            val engine = VirtualEngine(net)
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            val finishing = owner.open(engine, 1, OnThrow.Finish)
+            engine.links[0].blocked = true
+            assertEquals(Queued.Taken, finishing.queue(end(7), payload("stuck")))
+            val thrown = async(start = CoroutineStart.UNDISPATCHED) { assertFailsWith<IllegalStateException> { finishing.owned.runBlock(finishing) { error("x") } } }
+            engine.links[0].firstBlocked.await()
+            // Uncancellable and the socket never takes the queue: only the limit, sleeping on the config's clock, ends it.
+            clock.awaitSleeperUntil(Shutdown.Graceful().within)
+            clock.advance(Shutdown.Graceful().within)
+            thrown.await()
+            assertTrue(finishing.owned.isEnded)
+            assertTrue(engine.links[0].inner.isClosed)
+        }
+
+    @Test
     fun anOpenOnAnOwnerThatEndedIsRefusedBeforeAnySocketIsOpened() =
         runTest {
             val engine = VirtualEngine(net)
