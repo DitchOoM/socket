@@ -78,7 +78,12 @@ class Http3PublicEndpointInteropTests {
                                     // Confirm the body is readable (Huffman-coded headers were decoded
                                     // to even parse :status; the body proves the DATA path too).
                                     enter("response body (status ${response.status})")
-                                    response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                                    response.body
+                                        .readAll(
+                                            64.MiB,
+                                        ) { it.copy() }
+                                        .orReturn { throw AssertionError("body: $it") }
+                                        .freeIfNeeded()
                                     response.status
                                 } finally {
                                     enter("close")

@@ -47,7 +47,10 @@ class Http3MainThreadSafetyTest {
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         assertOnMainLike("request")
                         try {
-                            response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                            response.body
+                                .readAll(64.MiB) { it.copy() }
+                                .orReturn { throw AssertionError("body: $it") }
+                                .freeIfNeeded()
                             response.status
                         } finally {
                             response.close()

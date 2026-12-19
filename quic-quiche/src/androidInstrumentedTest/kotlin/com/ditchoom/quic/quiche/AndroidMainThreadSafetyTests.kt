@@ -240,7 +240,10 @@ class AndroidMainThreadSafetyTests {
                     connectHttp3(Quiche, Origin.Https("localhost", port), h3Options, transport.withConnectTimeout(10.seconds)) {
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         try {
-                            response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                            response.body
+                                .readAll(64.MiB) { it.copy() }
+                                .orReturn { throw AssertionError("body: $it") }
+                                .freeIfNeeded()
                             response.status
                         } finally {
                             response.close()

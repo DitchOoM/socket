@@ -86,7 +86,10 @@ class Http3BufferReturnTests {
                 try {
                     val response = request(Http3Request(method = "GET", authority = "h.test", path = "/"))
                     try {
-                        response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                        response.body
+                            .readAll(64.MiB) { it.copy() }
+                            .orReturn { throw AssertionError("body: $it") }
+                            .freeIfNeeded()
                     } finally {
                         response.close()
                     }
@@ -115,7 +118,10 @@ class Http3BufferReturnTests {
         withTimeoutOrNull(500.milliseconds) {
             serveHttp3(QuicLink(connection, config), config, 0.bytes, Http3ReplaySafety.SafeMethods) {
                 try {
-                    request.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                    request.body
+                        .readAll(64.MiB) { it.copy() }
+                        .orReturn { throw AssertionError("body: $it") }
+                        .freeIfNeeded()
                     response.send(200)
                 } catch (_: Http3StreamException) {
                 }

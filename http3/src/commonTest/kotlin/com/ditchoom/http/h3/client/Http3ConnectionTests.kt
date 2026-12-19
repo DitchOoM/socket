@@ -1692,7 +1692,14 @@ class Http3ConnectionTests {
 
                 val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
                 assertEquals(200, response.status)
-                val e = assertFailsWith<Http3StreamException> { response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") } }
+                val e =
+                    assertFailsWith<Http3StreamException> {
+                        response.body
+                            .readAll(
+                                64.MiB,
+                            ) { it.copy() }
+                            .orReturn { throw AssertionError("body: $it") }
+                    }
                 assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, e.errorCode)
                 response.close()
             }

@@ -741,7 +741,12 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
                                 val plain =
                                     try {
-                                        val body = response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
+                                        val body =
+                                            response.body
+                                                .readAll(
+                                                    64.MiB,
+                                                ) { it.copy() }
+                                                .orReturn { throw AssertionError("body: $it") }
                                         val text = body.readText(body.remaining())
                                         body.freeIfNeeded()
                                         response.status to text

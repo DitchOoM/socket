@@ -188,7 +188,13 @@ class Http3FieldSectionSizeTests {
                 assertEquals(2, response.body.read { remaining }.fold({ it }, { error("$it") }))
                 val first = assertFailsWith<Http3StreamException> { response.body.read { remaining } }
                 assertEquals(Http3Fault.FieldSectionTooLarge(limit.bytes), first.violation)
-                assertFailsWith<Http3StreamException> { response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") } }
+                assertFailsWith<Http3StreamException> {
+                    response.body
+                        .readAll(
+                            64.MiB,
+                        ) { it.copy() }
+                        .orReturn { throw AssertionError("body: $it") }
+                }
                 response.close()
             })
         }

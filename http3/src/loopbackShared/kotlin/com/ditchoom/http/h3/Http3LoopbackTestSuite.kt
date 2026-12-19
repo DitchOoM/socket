@@ -231,7 +231,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             Http3Request(method = "POST", authority = "localhost", path = "/echo", body = bodyBuf),
                                         )
                                     try {
-                                        val body = response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
+                                        val body =
+                                            response.body
+                                                .readAll(
+                                                    64.MiB,
+                                                ) { it.copy() }
+                                                .orReturn { throw AssertionError("body: $it") }
                                         val out = body.readText(body.remaining())
                                         body.freeIfNeeded()
                                         response.status to out
@@ -595,7 +600,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
 
                                 val push = pushDeferred.await()
                                 val pushResponse = withTimeout(10.seconds.scaled) { push.response() }
-                                val pushBody = pushResponse.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
+                                val pushBody =
+                                    pushResponse.body
+                                        .readAll(
+                                            64.MiB,
+                                        ) { it.copy() }
+                                        .orReturn { throw AssertionError("body: $it") }
                                 val pushText = pushBody.readText(pushBody.remaining())
                                 pushBody.freeIfNeeded()
                                 val contentType = pushResponse.headers.firstOrNull { it.name == "content-type" }?.value
@@ -730,12 +740,18 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             settleClientControlStream()
                             val collected = async { withTimeout(10.seconds.scaled) { pushes.take(3).toList() } }
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/index.html"))
-                            r.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                            r.body
+                                .readAll(64.MiB) { it.copy() }
+                                .orReturn { throw AssertionError("body: $it") }
+                                .freeIfNeeded()
                             r.close()
                             val received = collected.await()
                             received.forEach { p ->
                                 val pr = withTimeout(10.seconds.scaled) { p.response() }
-                                pr.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                                pr.body
+                                    .readAll(64.MiB) { it.copy() }
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .freeIfNeeded()
                                 pr.close()
                             }
                             received.map { it.promisedRequest.path }.sorted()
@@ -801,7 +817,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 while (received.size < 2 && i < 6) {
                                     val before = received.size
                                     val r = request(Http3Request(method = "GET", authority = "localhost", path = "/p$i"))
-                                    r.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                                    r.body
+                                        .readAll(64.MiB) { it.copy() }
+                                        .orReturn { throw AssertionError("body: $it") }
+                                        .freeIfNeeded()
                                     r.close()
                                     i++
                                     // Wait up to 3s for this request's push to be observed before the next one.
@@ -1054,7 +1073,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             ok.close()
                             // 2) without the token → auth filter short-circuits → 401, handler skipped.
                             val denied = request(Http3Request(method = "GET", authority = "localhost", path = "/denied"))
-                            denied.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                            denied.body
+                                .readAll(64.MiB) { it.copy() }
+                                .orReturn { throw AssertionError("body: $it") }
+                                .freeIfNeeded()
                             val deniedStatus = denied.status
                             denied.close()
                             Triple(okStatus, okText, deniedStatus)

@@ -502,7 +502,12 @@ class Http3MalformedMessageTests {
                     val response = connection.request(Http3Request(method = row.method, authority = "h.test", path = "/"))
                     try {
                         Outcome.Complete(
-                            readContent(read, { response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") } }, { response.body.read { copy() }.fold({ it }, { null }) }),
+                            readContent(read, {
+                                response.body
+                                    .readAll(64.MiB) {
+                                        it.copy()
+                                    }.orReturn { throw AssertionError("body: $it") }
+                            }, { response.body.read { copy() }.fold({ it }, { null }) }),
                         )
                     } finally {
                         response.close()
@@ -622,7 +627,12 @@ class Http3MalformedMessageTests {
                 outcome =
                     try {
                         Outcome.Complete(
-                            readContent(read, { request.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") } }, { request.body.read { copy() }.fold({ it }, { null }) }),
+                            readContent(read, {
+                                request.body
+                                    .readAll(64.MiB) {
+                                        it.copy()
+                                    }.orReturn { throw AssertionError("body: $it") }
+                            }, { request.body.read { copy() }.fold({ it }, { null }) }),
                         )
                     } catch (e: Http3StreamException) {
                         Outcome.Failed(e)

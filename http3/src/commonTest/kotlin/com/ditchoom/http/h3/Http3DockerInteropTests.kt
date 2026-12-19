@@ -114,7 +114,10 @@ class Http3DockerInteropTests {
                                     response.headers.firstOrNull { it.name == "echo-x-recurring" }?.value,
                                     "request $i: x-recurring must survive table churn",
                                 )
-                                response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                                response.body
+                                    .readAll(64.MiB) { it.copy() }
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .freeIfNeeded()
                             } finally {
                                 response.close()
                             }

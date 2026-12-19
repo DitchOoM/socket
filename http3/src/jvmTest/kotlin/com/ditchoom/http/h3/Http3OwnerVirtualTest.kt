@@ -311,7 +311,14 @@ class Http3OwnerVirtualTest {
                 launch {
                     server.serveHttp3 {
                         handlerStarted.complete(Unit)
-                        serverSaw.complete(runCatching { request.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded() }.exceptionOrNull())
+                        serverSaw.complete(
+                            runCatching {
+                                request.body
+                                    .readAll(64.MiB) { it.copy() }
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .freeIfNeeded()
+                            }.exceptionOrNull(),
+                        )
                     }
                 }
             val partWritten = CompletableDeferred<Unit>()
