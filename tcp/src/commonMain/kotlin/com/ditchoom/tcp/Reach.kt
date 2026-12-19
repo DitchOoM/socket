@@ -16,7 +16,7 @@ sealed interface Reach {
     data object Os : Reach
 
     /** Sockets of [network], not the operating system's. */
-    class Through(
+    data class Through(
         val network: SocketNetwork,
     ) : Reach
 }

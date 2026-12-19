@@ -20,7 +20,7 @@ import com.ditchoom.transport.tls.TlsIdentity
  *
  * **Warning:** Never use [Insecure] in production environments.
  */
-class TlsConfig private constructor(
+data class TlsConfig private constructor(
     /** How the server's certificate is checked. */
     val certificateCheck: CertificateCheck,
     /**

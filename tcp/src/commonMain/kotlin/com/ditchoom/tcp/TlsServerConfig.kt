@@ -25,7 +25,7 @@ import com.ditchoom.transport.tls.TlsIdentity
  *
  * Defaults: TLS 1.2 and 1.3 with the platform's own safe suites, no client authentication, no ALPN.
  */
-class TlsServerConfig private constructor(
+data class TlsServerConfig private constructor(
     /** The certificate chain and private key this server presents. */
     val identity: TlsIdentity,
     /** The protocols this server picks from, most preferred first; the first the client offered wins. Empty picks none. */
