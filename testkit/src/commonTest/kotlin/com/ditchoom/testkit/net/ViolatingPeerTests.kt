@@ -19,8 +19,6 @@ import com.ditchoom.sansio.Conformance
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Provocation
 import com.ditchoom.sansio.Violation
-import com.ditchoom.tcp.Reach
-import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.test.runCurrent
@@ -70,11 +68,10 @@ class ViolatingPeerTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = Reach.Through(net)
             net.violatingServer("peer.test", Port(9100), config, Toy, Bad, replies = listOf(listOf(text("ok1"))))
             runCurrent()
             val said =
-                connectTcp(Dial("peer.test", 9100), config, reach = reach) {
+                net.connectTcp(Dial("peer.test", 9100), config) {
                     val heard = ArrayList<String>()
                     repeat(2) {
                         write(text("hi"))
@@ -90,7 +87,6 @@ class ViolatingPeerTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = Reach.Through(net)
             assertFailsWith<IllegalArgumentException> { net.violatingServer("peer.test", Port(9101), config, Toy, Stateful) }
         }
 }

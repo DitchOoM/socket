@@ -26,6 +26,8 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.bindTcp
+import com.ditchoom.testkit.net.connect
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
@@ -365,11 +367,11 @@ class TcpOwnerTests {
             net.host("owned.test") {
                 launch {
                     val server =
-                        standalone
+                        net
                             .bindTcp(
+                                standalone,
                                 BindTo.anyAddress(Port(7000)),
                                 TransportConfig.Default.leaked(),
-                                reach = Reach.Through(net),
                             ).orReturn { fail("not bound: $it") }
                     server.serve { awaitCancellation() }
                 }
@@ -379,11 +381,10 @@ class TcpOwnerTests {
 
             suspend fun open(): StuckGoodbye {
                 val dialed =
-                    TcpConnection
+                    net
                         .connect(
                             Dial("owned.test", 7000),
                             config,
-                            reach = Reach.Through(net),
                         ).orReturn { fail("no connection: $it") }
                 val stuck = StuckGoodbye(dialed as FakeTcpConnection, gate)
                 owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }

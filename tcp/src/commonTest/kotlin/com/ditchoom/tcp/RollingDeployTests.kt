@@ -13,6 +13,9 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.bindTcp
+import com.ditchoom.testkit.net.connect
+import com.ditchoom.testkit.net.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
@@ -63,7 +66,6 @@ class RollingDeployTests {
                     .leaked()
                     .observe(Scopes.Info, Observer { if (it is ScopeItemEnded) ended.trySend(it) })
             val clientConfig = TransportConfig.Default.leaked()
-            val reach = Reach.Through(net)
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), serverConfig)
             // The drain runs on the library's own threads, so the test waits on these: a handler started, a connection moved.
             val serving = Channel<Int>(Channel.UNLIMITED)
@@ -73,7 +75,7 @@ class RollingDeployTests {
             lateinit var server: TcpListener
             net.host("deploy.test") {
                 launch {
-                    server = owner.bindTcp(BindTo.anyAddress(Port(7000)), serverConfig, reach = reach).orReturn { fail("not bound: $it") }
+                    server = net.bindTcp(owner, BindTo.anyAddress(Port(7000)), serverConfig).orReturn { fail("not bound: $it") }
                     server.serve(onDrain = {
                         // Our own "please move", written before the connection's graceful end.
                         writeString("please move")
@@ -88,11 +90,11 @@ class RollingDeployTests {
             }
             net.host("backend.test") {
                 launch {
-                    standalone
+                    net
                         .bindTcp(
+                            standalone,
                             BindTo.anyAddress(Port(7001)),
                             clientConfig,
-                            reach = reach,
                         ).orReturn { fail("not bound: $it") }
                         .serve { awaitCancellation() }
                 }
@@ -101,18 +103,17 @@ class RollingDeployTests {
             val clients = ArrayList<TcpConnection>()
             repeat(4) {
                 clients +=
-                    TcpConnection.connect(Dial("deploy.test", 7000), clientConfig, reach = reach).orReturn { fail("not connected: $it") }
+                    net.connect(Dial("deploy.test", 7000), clientConfig).orReturn { fail("not connected: $it") }
                 // The connection is the owner's once its handler runs: a drain that began earlier would refuse it.
                 assertEquals(clients.size - 1, serving.receive())
             }
             // The server's own link to a backend that never answers its goodbye: it is the newest thing the owner holds.
             val gate = CompletableDeferred<Unit>()
             val backend =
-                TcpConnection
+                net
                     .connect(
                         Dial("backend.test", 7001),
                         clientConfig,
-                        reach = reach,
                     ).orReturn { fail("no backend: $it") }
             val stuck = TcpOwnerTests.StuckGoodbye(backend as FakeTcpConnection, gate)
             owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
@@ -120,8 +121,8 @@ class RollingDeployTests {
             advanceUntilIdle()
 
             server.stopAccepting()
-            TcpConnection
-                .connect(Dial("deploy.test", 7000), clientConfig, reach = reach)
+            net
+                .connect(Dial("deploy.test", 7000), clientConfig)
                 .fold({ fail("connected to a server that stopped accepting") }, { Unit })
 
             // The window is 50 s over five connections: one starts its end every 10 s, oldest first, each with 5 s to finish.
@@ -132,11 +133,11 @@ class RollingDeployTests {
             leaves(clients[0])
             ended.receive()
             assertIs<ScopeEnded>(
-                owner
+                net
                     .connectTcp(
+                        owner,
                         Dial("deploy.test", 7000),
                         serverConfig,
-                        reach = reach,
                     ).fold({ fail("opened on a draining owner") }, { it }),
             )
             assertSame(ScopeEnd.Drained, assertIs<ScopeEnded>(owner.refusal()).by)
