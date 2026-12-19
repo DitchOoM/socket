@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -65,10 +66,7 @@ class NWTcpNoDelayTests {
                         .withIo(IoTuning.Default.withNoDelay())
                         .withConnectTimeout(5.seconds),
                 )
-            client.open(
-                server.port(),
-                hostname = "127.0.0.1",
-            )
+            client.open(Dial("127.0.0.1", server.port().number))
 
             val payload = ByteArray(payloadSize) { (it % 251).toByte() }
             var totalReceived = 0

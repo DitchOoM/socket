@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Host
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls

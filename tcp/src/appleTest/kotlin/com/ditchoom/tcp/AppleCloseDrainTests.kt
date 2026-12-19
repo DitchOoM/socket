@@ -257,7 +257,7 @@ class AppleCloseDrainTests {
             val connections = server.bindLoopback()
             val accepting = launch { connections.collect { accepted.complete(it) } }
             try {
-                val peer = connectRawPeer(server.port())
+                val peer = connectRawPeer(server.port().number)
                 try {
                     val serverSide = withTimeout(HANG_GUARD) { accepted.await() }
                     peer.send(UNREAD)
@@ -287,7 +287,7 @@ class AppleCloseDrainTests {
             val connections = server.bindLoopback()
             val accepting = launch { connections.collect { accepted.complete(it) } }
             try {
-                val peer = connectRawPeer(server.port())
+                val peer = connectRawPeer(server.port().number)
                 try {
                     val serverSide = withTimeout(HANG_GUARD) { accepted.await() }
                     serverSide.close()

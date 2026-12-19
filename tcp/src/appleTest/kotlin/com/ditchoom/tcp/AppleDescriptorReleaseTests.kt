@@ -114,14 +114,14 @@ class AppleDescriptorReleaseTests {
         block: suspend CoroutineScope.(port: Int) -> Unit,
     ) {
         val server = PlatformTcpListener.allocate()
-        val accepted = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
+        val accepted = server.bind(if (host == null) BindTo.Ephemeral else BindTo.at(IpAddress(host), LocalPort.Ephemeral))
         coroutineScope {
             val collector =
                 launch(Dispatchers.Default) {
                     accepted.collect { peer -> launch { handler.handle(peer) } }
                 }
             try {
-                block(server.port())
+                block(server.port().number)
             } finally {
                 server.close()
                 collector.cancelAndJoin()
@@ -407,7 +407,7 @@ class AppleDescriptorReleaseTests {
             assertReleased("server closes with untaken connections", cycles = 50) {
                 val server = PlatformTcpListener.allocate()
                 server.bindLoopback()
-                val peers = List(3) { connectRawTcpPeer(server.port()) }
+                val peers = List(3) { connectRawTcpPeer(server.port().number) }
                 delay(20.milliseconds)
                 server.close()
                 peers.forEach { it.close() }
