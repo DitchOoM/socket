@@ -63,7 +63,7 @@ class RollingDeployTests {
                     .leaked()
                     .observe(Scopes.Info, Observer { if (it is ScopeItemEnded) ended.trySend(it) })
             val clientConfig = TransportConfig.Default.leaked()
-            val reach = Reach.Through(net)
+            val reach = net.reach
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), serverConfig)
             // The drain runs on the library's own threads, so the test waits on these: a handler started, a connection moved.
             val serving = Channel<Int>(Channel.UNLIMITED)
