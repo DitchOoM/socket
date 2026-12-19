@@ -1924,6 +1924,7 @@ final object com.ditchoom.testkit.flight/StateNotes { // com.ditchoom.testkit.fl
 
 final object com.ditchoom.testkit.flight/TestFlights { // com.ditchoom.testkit.flight/TestFlights|null[0]
     final fun begin(com.ditchoom.testkit.flight/TestName? = ...) // com.ditchoom.testkit.flight/TestFlights.begin|begin(com.ditchoom.testkit.flight.TestName?){}[0]
+    final fun bundled(com.ditchoom.testkit.flight/TestName, kotlin/Throwable, kotlin/String): com.ditchoom.testkit.flight/EvidenceWritten // com.ditchoom.testkit.flight/TestFlights.bundled|bundled(com.ditchoom.testkit.flight.TestName;kotlin.Throwable;kotlin.String){}[0]
     final fun failed(com.ditchoom.testkit.flight/TestName): com.ditchoom.testkit.flight/EvidenceWritten // com.ditchoom.testkit.flight/TestFlights.failed|failed(com.ditchoom.testkit.flight.TestName){}[0]
     final fun failed(com.ditchoom.testkit.flight/TestName, kotlin/Throwable, kotlin/String): com.ditchoom.testkit.flight/EvidenceWritten // com.ditchoom.testkit.flight/TestFlights.failed|failed(com.ditchoom.testkit.flight.TestName;kotlin.Throwable;kotlin.String){}[0]
     final fun passed() // com.ditchoom.testkit.flight/TestFlights.passed|passed(){}[0]

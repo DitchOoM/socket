@@ -500,6 +500,7 @@ public final class com/ditchoom/testkit/flight/FailureBundles {
 	public static final field RING_PROPERTY Ljava/lang/String;
 	public final fun begin (Lcom/ditchoom/testkit/flight/TestName;)V
 	public final fun failed (Lcom/ditchoom/testkit/flight/TestName;Ljava/lang/Throwable;)Lcom/ditchoom/testkit/flight/EvidenceWritten;
+	public final fun failedPlain (Lcom/ditchoom/testkit/flight/TestName;Ljava/lang/Throwable;)Lcom/ditchoom/testkit/flight/EvidenceWritten;
 	public final fun getEveryModulesLayers ()Lcom/ditchoom/sansio/Selection;
 	public final fun keeping (Lcom/ditchoom/sansio/Selection;)V
 	public final fun passed ()V
@@ -565,6 +566,11 @@ public final class com/ditchoom/testkit/flight/MonitorEvidence$Unknown : com/dit
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/PlainFailureEvidenceListener : org/junit/platform/launcher/TestExecutionListener {
+	public fun <init> ()V
+	public fun executionFinished (Lorg/junit/platform/launcher/TestIdentifier;Lorg/junit/platform/engine/TestExecutionResult;)V
 }
 
 public final class com/ditchoom/testkit/flight/RecordedBlockingKt {
@@ -667,6 +673,7 @@ public final class com/ditchoom/testkit/flight/TestFlights {
 	public static final field INSTANCE Lcom/ditchoom/testkit/flight/TestFlights;
 	public final fun begin (Lcom/ditchoom/testkit/flight/TestName;)V
 	public static synthetic fun begin$default (Lcom/ditchoom/testkit/flight/TestFlights;Lcom/ditchoom/testkit/flight/TestName;ILjava/lang/Object;)V
+	public final fun bundled (Lcom/ditchoom/testkit/flight/TestName;Ljava/lang/Throwable;Ljava/lang/String;)Lcom/ditchoom/testkit/flight/EvidenceWritten;
 	public final fun failed (Lcom/ditchoom/testkit/flight/TestName;)Lcom/ditchoom/testkit/flight/EvidenceWritten;
 	public final fun failed (Lcom/ditchoom/testkit/flight/TestName;Ljava/lang/Throwable;Ljava/lang/String;)Lcom/ditchoom/testkit/flight/EvidenceWritten;
 	public final fun passed ()V
