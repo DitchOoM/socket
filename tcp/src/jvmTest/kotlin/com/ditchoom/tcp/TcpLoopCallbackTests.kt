@@ -289,7 +289,7 @@ class TcpLoopCallbackTests {
                                     while (handlerThread.stackTrace.any { it.className.startsWith("com.ditchoom.tcp.TcpLoopCallbackTests") }) {
                                         Thread.yield()
                                     }
-                                    parked.resume(Unit)
+                                    parked.resumeWith(Result.success(Unit))
                                 }, "foreign-worker").start()
                             }
                             log += "2:foreign:${name()}"
