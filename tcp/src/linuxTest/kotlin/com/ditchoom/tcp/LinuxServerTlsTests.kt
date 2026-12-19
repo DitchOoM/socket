@@ -57,7 +57,19 @@ class LinuxServerTlsTests {
     }
 
     private fun connecting(identity: TlsIdentity?) =
-        TcpConfig.client(TransportConfig.Default.leaked().withConnectTimeout(10.seconds), tls = TlsConfig.Insecure.let { if (identity != null) it.withClientIdentity(identity) else it })
+        TcpConfig.client(
+            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+            tls =
+                TlsConfig.Insecure.let {
+                    if (identity !=
+                        null
+                    ) {
+                        it.withClientIdentity(identity)
+                    } else {
+                        it
+                    }
+                },
+        )
 
     private suspend fun dial(
         port: Int,
@@ -163,7 +175,11 @@ class LinuxServerTlsTests {
                 testServerTls().withApplicationProtocols(listOf(ApplicationProtocol.Http2)),
                 TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
-                val config = TcpConfig.client(connecting(null).transport, tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)))
+                val config =
+                    TcpConfig.client(
+                        connecting(null).transport,
+                        tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)),
+                    )
                 assertFails { dial(port, config) { roundTrip("x") } }
                 assertIs<NoApplicationProtocolException>(events.next<HandshakeRefused>().failure)
             }

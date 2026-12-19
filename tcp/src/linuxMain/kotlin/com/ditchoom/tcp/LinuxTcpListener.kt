@@ -14,6 +14,7 @@ import com.ditchoom.io.loop.uring.linux.socklen_t
 import com.ditchoom.io.loop.uring.linux.socklen_tVar
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
@@ -21,7 +22,6 @@ import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.tcp.forAccepted
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO

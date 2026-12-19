@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsVersion
@@ -70,8 +69,7 @@ class HostnameCheckTests {
     private suspend fun TestClients.handshake(
         server: SessionTlsServer,
         check: CertificateCheck,
-    ): HandshakeSeen =
-        client(anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))).handshakeAs(OTHER_NAME, server.port)
+    ): HandshakeSeen = client(anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))).handshakeAs(OTHER_NAME, server.port)
 
     private val systemTrust = TestClients { TcpConnection.allocate(it) }
 
