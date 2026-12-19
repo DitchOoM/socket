@@ -22,6 +22,11 @@ import java.util.stream.Stream;
  *     java scripts/CoreDefaultsCheck.java <repository root>
  *     java scripts/CoreDefaultsCheck.java --selftest
  *
+ * Rule Z's exception check also refuses a bare exception: a `require(..)`/`check(..)` with no typed failure behind it, and a `throw` of
+ * a JDK or Kotlin generic type (IllegalStateException, IllegalArgumentException, RuntimeException, Exception, UnsupportedOperationException,
+ * NoSuchElementException, IndexOutOfBoundsException), with or without a message: deleting the message does not make it typed. Failures are
+ * sealed outcomes, or named exception types with typed fields for a true invariant breach; a throw of a class declared in the repo passes.
+ *
  * Text rules on comment- and string-stripped Kotlin: no locks, no Boolean property, no nullable type, no message
  * exceptions, `throw` only in the edge, no ByteArray without the boundary suppression, no thread started from an
  * initializer, `suspend` only in the edge and resolver, no throwing `withTimeout` (a core deadline is a
@@ -328,6 +333,7 @@ public class CoreDefaultsCheck {
             if (text.contains("expect")) return "a test switch: a platform divergence the common test works around; make the divergence a contract or fix it";
             return "a bare early return per platform: make it a typed skip (recordSkip) or remove the divergence";
         }
+        if (rule.equals("Z:bare-exception")) return "burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields";
         return "burn-down: predates the rule, not a measured performance exception";
     }
 
@@ -370,6 +376,7 @@ public class CoreDefaultsCheck {
         names.add("U");
         names.add("N");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
+        names.add("Z:bare-exception");
         ALLOWLISTED_RULES = names;
     }
 
@@ -519,6 +526,18 @@ public class CoreDefaultsCheck {
      * throw-outside-edge and suspend-outside-edge rules are the QUIC core's architecture (the core has an edge); a public suspend
      * or throwing API elsewhere is correct, so they stay on the core only. The other two are checked by their own rules.
      */
+    /**
+     * Rule Z's bare-exception check: an exception with no type of its own is as untyped as a message, so deleting the message passes
+     * nothing. A `require(..)` or `check(..)` with no lambda (`requireNotNull`, `checkNotNull`, `error(..)` and the lambda forms are the
+     * message-exception rule's), and a `throw` of a JDK or Kotlin generic type, with or without arguments. A throw of a named project
+     * type (a class declared in the repository) passes: failures are sealed outcomes, or named exception types with typed fields.
+     */
+    static final Pattern BARE_EXCEPTION = Pattern.compile(
+        "(?<![.\\w])(require|check)\\s*\\("
+            + "|\\bthrow\\s+(kotlin\\.|java\\.lang\\.|java\\.util\\.)?(IllegalStateException|IllegalArgumentException|RuntimeException|Exception"
+            + "|UnsupportedOperationException|NoSuchElementException|IndexOutOfBoundsException)\\b");
+    static final Pattern BARE_FUN_DECL = Pattern.compile("\\bfun\\s+(<[^>]*>\\s*)?(\\w+\\.)?(require|check)\\b");
+
     static final Set<String> Z_SKIPPED = Set.of("own-buffer-factory", "thread-in-initializer", "throw-outside-edge", "suspend-outside-edge");
 
     /** Named exemptions the platform forces: an `equals(other: Any?)` override, and a Kotlin/JS `external` declaration (what JS hands back is nullable). */
@@ -538,6 +557,11 @@ public class CoreDefaultsCheck {
                 }
                 if (rule.exemptPieces().stream().anyMatch(p -> path.contains("/" + p + "/"))) continue;
                 if (rule.pattern().matcher(seen).find()) out.add(new Finding(path, i + 1, "Z:" + rule.name(), raw[i].strip()));
+            }
+            // One line, one hit: a line the message-exception rule already took (`require(..) { msg }`, `error(..)`) is not counted twice.
+            boolean taken = LINE_RULES.stream().anyMatch(r -> r.name().equals("message-exception") && r.pattern().matcher(line).find());
+            if (!taken && BARE_EXCEPTION.matcher(line).find() && !BARE_FUN_DECL.matcher(line).find()) {
+                out.add(new Finding(path, i + 1, "Z:bare-exception", raw[i].strip()));
             }
         }
         return out;
@@ -703,6 +727,17 @@ public class CoreDefaultsCheck {
         }
         if (ruleStrict(prod, "val x: String? = null\nfun f() { synchronized(a) { } }\n").size() < 2) {
             System.err.println("SELFTEST: Z missed a nullable or a lock");
+            failures++;
+        }
+        for (String bare : List.of("fun f(x: Int) { require(x > 0) }", "fun f(): Nothing = throw IllegalStateException()", "fun f(): Nothing = throw java.lang.RuntimeException(cause)",
+            "fun f(): Nothing = error(\"x\")", "fun f(x: Int) { check(x > 0) }")) {
+            if (ruleStrict(prod, bare + "\n").isEmpty()) {
+                System.err.println("SELFTEST: Z missed a bare exception: " + bare);
+                failures++;
+            }
+        }
+        if (!ruleStrict(prod, "class StreamClosed(val id: Long) : Exception()\nfun f(): Nothing = throw StreamClosed(1)\nfun check(x: Int) = x\nfun g() = a.check(1)\n").isEmpty()) {
+            System.err.println("SELFTEST: Z flagged a named project exception, a declaration or a method call");
             failures++;
         }
         if (!ruleStrict(prod, "override fun equals(other: Any?): Boolean = true\n").isEmpty()) {
