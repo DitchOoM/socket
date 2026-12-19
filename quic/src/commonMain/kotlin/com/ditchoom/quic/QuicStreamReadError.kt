@@ -55,10 +55,8 @@ sealed interface QuicStreamReadError {
  * over before raising this, so buffered data is never lost to a failure that arrives behind it.
  */
 class QuicStreamReadException(
-    val streamId: Long,
+    val streamId: QuicStreamId,
     val error: QuicStreamReadError,
-    message: String,
-) : Exception(message) {
-    /** A read failure described only by its type; the message is derived from [streamId] and [error]. */
-    constructor(streamId: Long, error: QuicStreamReadError) : this(streamId, error, "QUIC stream $streamId read failed: $error")
+) : Exception("") {
+    override val message: String get() = "QUIC stream ${streamId.id} read failed: $error"
 }

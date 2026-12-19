@@ -12,6 +12,7 @@ import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicStreamAbort
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamException
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReadError
 import com.ditchoom.quic.QuicStreamReadException
 import com.ditchoom.quic.QuicStreamSide
@@ -117,13 +118,13 @@ private fun exceptionOf(
         is Raised.PastClose -> QuicCloseException(end = publicEndOf(failure.end), circumstance = QuicCloseCircumstance.Ended)
         is Raised.WriteRefused ->
             when (failure.code) {
-                QUICHE_ERR_STREAM_STOPPED -> QuicStreamException(failure.stream.id, QuicStreamAbort.StopSending(failure.peer))
-                QUICHE_ERR_STREAM_RESET -> QuicStreamException(failure.stream.id, QuicStreamAbort.ResetStream(failure.peer))
+                QUICHE_ERR_STREAM_STOPPED -> QuicStreamException(QuicStreamId(failure.stream.id), QuicStreamAbort.StopSending(failure.peer))
+                QUICHE_ERR_STREAM_RESET -> QuicStreamException(QuicStreamId(failure.stream.id), QuicStreamAbort.ResetStream(failure.peer))
                 else -> QuicStreamWriteFailed(failure.stream.id, failure.code)
             }
         is Raised.ReadRefused ->
             QuicStreamReadException(
-                failure.stream.id,
+                QuicStreamId(failure.stream.id),
                 if (failure.code == QUICHE_ERR_INVALID_STREAM_STATE) {
                     QuicStreamReadError.InvalidStreamState
                 } else {
@@ -132,7 +133,7 @@ private fun exceptionOf(
             )
         is Raised.Thrown -> failure.exception
         is Raised.StreamClosed -> QuicStreamClosedException(failure.stream.id, failure.side)
-        is Raised.ReadInProgress -> QuicStreamReadException(failure.stream.id, QuicStreamReadError.ReadInProgress)
+        is Raised.ReadInProgress -> QuicStreamReadException(QuicStreamId(failure.stream.id), QuicStreamReadError.ReadInProgress)
         is Raised.NoSuchDirection -> QuicStreamDirectionAbsent(failure.stream.id, failure.side)
         is Raised.NotNative ->
             QuicNativeMemoryRequiredException.forBuffer(

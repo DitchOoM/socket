@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.PeerCertificateBackend
@@ -92,7 +93,7 @@ private fun SetupLaneProof.createOwnerOnlyTempFile(prefix: String): MadeFile =
         // UTF-8 with its NUL, as a path is: a TMPDIR is not always ASCII.
         val path = template.cstr.getPointer(this)
         val fd = mkstemp(path)
-        if (fd < 0) throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed("mkstemp($template) errno=$errno"))
+        if (fd < 0) throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(PlatformDetail.Text("mkstemp($template) errno=$errno")))
         MadeFile(fd, path.toKString())
     }
 
@@ -107,7 +108,7 @@ private fun SetupLaneProof.writeAndClose(
         } finally {
             close(made.fd)
         }
-    if (failedErrno != 0) throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed("write(${made.path}) errno=$failedErrno"))
+    if (failedErrno != 0) throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(PlatformDetail.Text("write(${made.path}) errno=$failedErrno")))
 }
 
 /**

@@ -21,6 +21,7 @@ import com.ditchoom.udp.Ecn
 import com.ditchoom.udp.HopLimit
 import com.ditchoom.udp.MulticastDatagramChannel
 import com.ditchoom.udp.MulticastException
+import com.ditchoom.udp.MulticastFault
 import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastMembership
 import kotlinx.coroutines.CoroutineScope
