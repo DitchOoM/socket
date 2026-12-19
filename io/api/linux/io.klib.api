@@ -1224,6 +1224,7 @@ abstract class com.ditchoom.io/ScopedSends { // com.ditchoom.io/ScopedSends|null
     abstract suspend fun <#A1: kotlin/Any?> valueWaiting(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.valueWaiting|valueWaiting(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
     abstract suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
     open fun <#A1: kotlin/Any?> appendNow(com.ditchoom.buffer.codec/Codec<#A1>, #A1, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ScopedSends.appendNow|appendNow(com.ditchoom.buffer.codec.Codec<0:0>;0:0;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
+    open fun chainDone() // com.ditchoom.io/ScopedSends.chainDone|chainDone(){}[0]
     open fun close() // com.ditchoom.io/ScopedSends.close|close(){}[0]
     open fun closeAfterFlush(com.ditchoom.io/Deadline, kotlin/Function0<kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction0<kotlin/Unit>): kotlin/Boolean // com.ditchoom.io/ScopedSends.closeAfterFlush|closeAfterFlush(com.ditchoom.io.Deadline;kotlin.Function0<kotlin.Unit>;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
     open fun owedBytes(): kotlin/Long // com.ditchoom.io/ScopedSends.owedBytes|owedBytes(){}[0]
@@ -1339,7 +1340,12 @@ final class com.ditchoom.io.chunk/Staging { // com.ditchoom.io.chunk/Staging|nul
     final fun chain(): com.ditchoom.buffer.pool/ChainedWriteBuffer // com.ditchoom.io.chunk/Staging.chain|chain(){}[0]
     final fun close() // com.ditchoom.io.chunk/Staging.close|close(){}[0]
     final fun giveBack(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.io.chunk/Staging.giveBack|giveBack(com.ditchoom.buffer.PlatformBuffer){}[0]
+    final fun settled() // com.ditchoom.io.chunk/Staging.settled|settled(){}[0]
     final fun take(kotlin/Int): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.chunk/Staging.take|take(kotlin.Int){}[0]
+
+    final object Companion { // com.ditchoom.io.chunk/Staging.Companion|null[0]
+        final fun ended(com.ditchoom.buffer/BufferFactory): com.ditchoom.io.chunk/Staging // com.ditchoom.io.chunk/Staging.Companion.ended|ended(com.ditchoom.buffer.BufferFactory){}[0]
+    }
 }
 
 final class com.ditchoom.io.chunk/TallySnapshot { // com.ditchoom.io.chunk/TallySnapshot|null[0]
@@ -2057,6 +2063,7 @@ open class com.ditchoom.io/ChunkedSends : com.ditchoom.io/ScopedSends { // com.d
     final fun <#A1: kotlin/Any?> appendNow(com.ditchoom.buffer.codec/Codec<#A1>, #A1, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ChunkedSends.appendNow|appendNow(com.ditchoom.buffer.codec.Codec<0:0>;0:0;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
     final fun <#A1: kotlin/Any?> valueNow(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): kotlin/Any // com.ditchoom.io/ChunkedSends.valueNow|valueNow(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
     final fun chain(): com.ditchoom.buffer.pool/ChainedWriteBuffer // com.ditchoom.io/ChunkedSends.chain|chain(){}[0]
+    final fun chainDone() // com.ditchoom.io/ChunkedSends.chainDone|chainDone(){}[0]
     final fun close() // com.ditchoom.io/ChunkedSends.close|close(){}[0]
     final fun closeAfterFlush(com.ditchoom.io/Deadline, kotlin/Function0<kotlin/Unit>, kotlin.coroutines/SuspendFunction0<kotlin/Unit>): kotlin/Boolean // com.ditchoom.io/ChunkedSends.closeAfterFlush|closeAfterFlush(com.ditchoom.io.Deadline;kotlin.Function0<kotlin.Unit>;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
     final fun owedBytes(): kotlin/Long // com.ditchoom.io/ChunkedSends.owedBytes|owedBytes(){}[0]

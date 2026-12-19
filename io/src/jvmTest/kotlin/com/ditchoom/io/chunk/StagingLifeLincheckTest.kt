@@ -84,7 +84,13 @@ class SkipsSettledModel : StagingLifeModel() {
 }
 
 private fun options(): ModelCheckingOptions =
-    ModelCheckingOptions().threads(2).actorsPerThread(2).actorsBefore(0).actorsAfter(0).iterations(50).invocationsPerIteration(1000)
+    ModelCheckingOptions()
+        .threads(2)
+        .actorsPerThread(2)
+        .actorsBefore(0)
+        .actorsAfter(0)
+        .iterations(50)
+        .invocationsPerIteration(1000)
 
 class StagingLifeLincheckTest {
     @Test
