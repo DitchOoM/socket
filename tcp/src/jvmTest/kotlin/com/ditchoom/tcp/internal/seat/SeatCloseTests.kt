@@ -92,7 +92,10 @@ class SeatCloseTests {
             assertTrue(reader.isActive, "a cancelled write ended the link under the waiting reader")
             socket.close()
             val failure = withTimeout(10.seconds) { reader.await() }.exceptionOrNull()
-            assertIs<TransportFailure.Closed>(assertIs<TransportException>(failure).failure, "the reader still waits on a seat whose channel closed")
+            assertIs<TransportFailure.Closed>(
+                assertIs<TransportException>(failure).failure,
+                "the reader still waits on a seat whose channel closed",
+            )
         }
 
     @Test

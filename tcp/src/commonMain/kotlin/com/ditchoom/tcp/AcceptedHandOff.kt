@@ -66,7 +66,10 @@ internal inline fun <T : Any> TcpConfig.preparingAccepted(
     } catch (e: Exception) {
         val failure = typed(e)
         if (failure is TransportException &&
-            (failure.failure is TransportFailure.Resource.DescriptorsExhausted || failure.failure is TransportFailure.Connect.DescriptorsExhausted)
+            (
+                failure.failure is TransportFailure.Resource.DescriptorsExhausted ||
+                    failure.failure is TransportFailure.Connect.DescriptorsExhausted
+            )
         ) {
             throw failure
         }

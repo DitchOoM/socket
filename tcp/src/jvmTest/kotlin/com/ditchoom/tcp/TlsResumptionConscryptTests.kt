@@ -22,7 +22,6 @@ import java.nio.channels.SocketChannel
 import javax.net.ssl.SSLContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /** [TlsReconnectTests] through Android's TLS engine. On the JVM alone: elsewhere Conscrypt is the platform's own. */

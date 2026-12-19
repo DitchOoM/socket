@@ -1,10 +1,9 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLHandshakeException

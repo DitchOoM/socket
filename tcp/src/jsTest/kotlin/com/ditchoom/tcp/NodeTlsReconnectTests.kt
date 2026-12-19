@@ -5,7 +5,6 @@ import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.TlsVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /** [TlsReconnectTests] under a trust the test chooses. */

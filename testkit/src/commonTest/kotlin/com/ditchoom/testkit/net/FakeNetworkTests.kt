@@ -192,7 +192,9 @@ class FakeNetworkTests {
             net.restore("chat.test")
 
             net.offline()
-            assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<Unreachable>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why)
+            assertIs<TransportFailure.Connect.NetworkUnreachable>(
+                assertIs<Unreachable>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why,
+            )
         }
 
     @Test

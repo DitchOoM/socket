@@ -136,7 +136,10 @@ class AppleServerTlsTests {
                 TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 assertFails { connectsWith(null, port) }
-                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
                 // The listener goes on.
                 connectsWith(p12(), port)
@@ -154,7 +157,10 @@ class AppleServerTlsTests {
                 TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 assertFails { connectsWith(p12(MtlsTestMaterial.STRANGER_P12_BASE64), port) }
-                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
             }

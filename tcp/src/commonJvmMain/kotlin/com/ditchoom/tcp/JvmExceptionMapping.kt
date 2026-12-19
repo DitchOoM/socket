@@ -57,10 +57,12 @@ internal fun wrapJvmException(
                         context,
                         PlatformDetail.of(ex.message),
                         ex,
-                    ) { TransportException(
-                        TransportFailure.Connect.Refused(it, PlatformDetail.of(ex.message)),
-                        ex,
-                    ) }
+                    ) {
+                        TransportException(
+                            TransportFailure.Connect.Refused(it, PlatformDetail.of(ex.message)),
+                            ex,
+                        )
+                    }
                 msg.contains("timed out") || msg.contains("timeout") ->
                     connectFailure(context, PlatformDetail.of(ex.message), ex) {
                         TransportException(
@@ -127,10 +129,12 @@ internal fun wrapJvmException(
                         context,
                         PlatformDetail.of(ex.message),
                         ex,
-                    ) { TransportException(
-                        TransportFailure.Connect.Refused(it, PlatformDetail.of(ex.message)),
-                        ex,
-                    ) }
+                    ) {
+                        TransportException(
+                            TransportFailure.Connect.Refused(it, PlatformDetail.of(ex.message)),
+                            ex,
+                        )
+                    }
                 msg.contains("closed") ->
                     TransportException(ClosedFault.Platform(PlatformDetail.of(ex.message)), ex)
                 // The JDK types only EHOSTUNREACH (NoRouteToHostException) and ECONNREFUSED/ETIMEDOUT (ConnectException);

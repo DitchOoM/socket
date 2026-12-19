@@ -242,12 +242,14 @@ internal class AppleServerHandshakes(
                 )
             in SEC_TRUST_REFUSALS ->
                 TransportException(
-                    TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.ChainNotVerified(
-                        serverName = "the client",
-                        verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
-                        trustStore = tls.clientTrust,
-                        chain = PresentedChain.NotReported,
-                    )),
+                    TransportFailure.Tls.ClientCertificateRejected(
+                        PeerCertificateRejection.ChainNotVerified(
+                            serverName = "the client",
+                            verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
+                            trustStore = tls.clientTrust,
+                            chain = PresentedChain.NotReported,
+                        ),
+                    ),
                 )
             else -> TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(message)))
         }

@@ -113,7 +113,8 @@ class CoreConnectShapeTests {
     fun aBlockAnsweringAFailureIsTheBlocksValueNotTheConnectsFailure() =
         recordedBlocking {
             bound { port ->
-                val own = Unreachable(TransportFailure.Connect.Refused(Dialed.Target(Dial(LOOPBACK, port))), Dialed.Target(Dial(LOOPBACK, port)))
+                val own =
+                    Unreachable(TransportFailure.Connect.Refused(Dialed.Target(Dial(LOOPBACK, port))), Dialed.Target(Dial(LOOPBACK, port)))
                 val answer: Outcome<Unreachable> = connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) { own }
                 assertEquals(own, answer.orReturn { fail("the block's value was flattened into a failure: $it") })
             }

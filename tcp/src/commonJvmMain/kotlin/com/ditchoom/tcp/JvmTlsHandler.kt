@@ -170,7 +170,9 @@ internal class JvmTlsHandler(
             )
         }
         return withContext(Dispatchers.IO) {
-            JvmChainRejection.of(failure, "the client", clientTrust)?.let { TransportException(TransportFailure.Tls.ClientCertificateRejected(it), failure) }
+            JvmChainRejection.of(failure, "the client", clientTrust)?.let {
+                TransportException(TransportFailure.Tls.ClientCertificateRejected(it), failure)
+            }
         }
     }
 

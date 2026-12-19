@@ -15,12 +15,12 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.tcp.TcpException
-import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpException
+import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision

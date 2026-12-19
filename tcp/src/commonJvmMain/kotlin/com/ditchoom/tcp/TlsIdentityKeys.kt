@@ -71,9 +71,13 @@ internal object TlsIdentityKeys {
             throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable), e)
         }
         val alias =
-            store.aliases().toList().firstOrNull { store.isKeyEntry(it) } ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
-        val key = store.getKey(alias, identity.password) ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
-        val chain = store.getCertificateChain(alias) ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
+            store.aliases().toList().firstOrNull { store.isKeyEntry(it) }
+                ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
+        val key =
+            store.getKey(alias, identity.password)
+                ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
+        val chain =
+            store.getCertificateChain(alias) ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
         // Re-keyed under the empty password every key manager here is initialised with.
         return KeyStore.getInstance("PKCS12").apply {
             load(null, null)

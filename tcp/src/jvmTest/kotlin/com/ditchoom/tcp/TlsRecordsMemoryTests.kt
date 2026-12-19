@@ -14,7 +14,6 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration
 import com.ditchoom.buffer.bytes as byteCount
 

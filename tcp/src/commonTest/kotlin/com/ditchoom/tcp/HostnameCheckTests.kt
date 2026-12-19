@@ -8,7 +8,6 @@ import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /**

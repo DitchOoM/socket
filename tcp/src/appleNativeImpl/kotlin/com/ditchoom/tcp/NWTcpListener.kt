@@ -252,7 +252,8 @@ internal class NWTcpListener(
 
     override fun isListening(): Boolean = listenerReady
 
-    override fun port(): Port = listener?.let { Port(nw_helper_listener_port(it).toInt()) } ?: throw TcpException(TcpFailure.ListenerNotBound)
+    override fun port(): Port =
+        listener?.let { Port(nw_helper_listener_port(it).toInt()) } ?: throw TcpException(TcpFailure.ListenerNotBound)
 
     override suspend fun close() {
         val channel = acceptChannel

@@ -111,7 +111,9 @@ internal data class QuicEndFacts(
                 is QuicConnectionEnd.OurFailure -> FailureFacts.Cause.Defect
                 is QuicConnectionEnd.Lifecycle.NeverSent -> FailureFacts.Cause.Time
                 is QuicConnectionEnd.Lifecycle.Released -> FailureFacts.Cause.Caller
-                is QuicConnectionEnd.Lifecycle.ServerClosed, is QuicConnectionEnd.Lifecycle.ServerClosedUnsettled -> FailureFacts.Cause.Local
+                is QuicConnectionEnd.Lifecycle.ServerClosed,
+                is QuicConnectionEnd.Lifecycle.ServerClosedUnsettled,
+                -> FailureFacts.Cause.Local
             }
 
     override val retry: FailureFacts.Retry

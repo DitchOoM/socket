@@ -293,7 +293,10 @@ class NodeAbortTests {
                         link.ours.abort()
                         assertAbortedAtOnce(link, what)
                         val failure = withTimeout(GUARD) { reading.await() }.exceptionOrNull()
-                        assertTrue((failure is TransportException && failure.failure is TransportFailure.Closed), "$what: the parked read failed with $failure")
+                        assertTrue(
+                            (failure is TransportException && failure.failure is TransportFailure.Closed),
+                            "$what: the parked read failed with $failure",
+                        )
                         assertPeerSawReset(link, what)
                     }
                 } finally {

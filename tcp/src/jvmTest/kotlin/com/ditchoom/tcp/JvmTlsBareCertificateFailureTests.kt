@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportFailure
@@ -17,7 +17,6 @@ import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 

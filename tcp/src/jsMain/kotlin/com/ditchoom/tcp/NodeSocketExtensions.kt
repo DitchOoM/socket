@@ -160,7 +160,9 @@ internal fun wrapNodeError(
 
     return when {
         code == "ECONNREFUSED" ->
-            connectFailure(context, PlatformDetail.Text(errorStr)) { TransportException(TransportFailure.Connect.Refused(it, PlatformDetail.of(errorStr))) }
+            connectFailure(context, PlatformDetail.Text(errorStr)) {
+                TransportException(TransportFailure.Connect.Refused(it, PlatformDetail.of(errorStr)))
+            }
         code == "ETIMEDOUT" ->
             TransportException(
                 TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $errorStr"), LocalStall.Unsupported),
@@ -173,9 +175,11 @@ internal fun wrapNodeError(
             connectFailure(
                 context,
                 PlatformDetail.Text(errorStr),
-            ) { TransportException(
-                TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(errorStr)),
-            ) }
+            ) {
+                TransportException(
+                    TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(errorStr)),
+                )
+            }
         code == "EHOSTUNREACH" ->
             connectFailure(
                 context,

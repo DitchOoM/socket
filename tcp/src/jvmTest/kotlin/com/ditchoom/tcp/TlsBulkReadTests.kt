@@ -30,7 +30,6 @@ import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -235,9 +234,11 @@ class TlsBulkReadTests {
                         // The room is asked for when bytes are given, as the socket does.
                         val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         val bytes = reads.removeFirst()
-                        if (bytes.isEmpty()) throw TransportException(
-                            TransportFailure.Timeout.Read(Duration.ZERO, LocalStall.Unsupported),
-                        )
+                        if (bytes.isEmpty()) {
+                            throw TransportException(
+                                TransportFailure.Timeout.Read(Duration.ZERO, LocalStall.Unsupported),
+                            )
+                        }
                         buffer.byteBuffer.put(bytes)
                         bytes.size
                     },

@@ -27,24 +27,32 @@ class AppleTlsChainRejectionTests {
     fun eachTrustStatusNamesItsFault() {
         fun fault(status: Int) =
             assertIs<PeerCertificateRejection.ChainNotVerified>(
-                assertIs<TransportFailure.Tls.ServerCertificateRejected>(assertIs<TransportException>(NWSocketWrapper.mapSocketException(
-                        SocketErrorTypeTls,
-                        "TLS error $status",
-                        WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
-                        status,
-                    )).failure).rejection,
+                assertIs<TransportFailure.Tls.ServerCertificateRejected>(
+                    assertIs<TransportException>(
+                        NWSocketWrapper.mapSocketException(
+                            SocketErrorTypeTls,
+                            "TLS error $status",
+                            WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
+                            status,
+                        ),
+                    ).failure,
+                ).rejection,
             ).verdict.fault
         assertEquals(ChainFault.UntrustedIssuer, fault(-9813))
         assertEquals(ChainFault.Expired, fault(-9814))
         assertEquals(ChainFault.NotYetValid, fault(-9815))
         assertEquals(ChainFault.NameMismatch, fault(-9843))
         // A handshake failure that is not the chain's keeps its old type.
-        assertIs<TlsFault>(assertIs<TransportException>(NWSocketWrapper.mapSocketException(
-                SocketErrorTypeTls,
-                "TLS error -9806",
-                WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
-                -9806,
-            )).failure)
+        assertIs<TlsFault>(
+            assertIs<TransportException>(
+                NWSocketWrapper.mapSocketException(
+                    SocketErrorTypeTls,
+                    "TLS error -9806",
+                    WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
+                    -9806,
+                ),
+            ).failure,
+        )
     }
 
     @Test

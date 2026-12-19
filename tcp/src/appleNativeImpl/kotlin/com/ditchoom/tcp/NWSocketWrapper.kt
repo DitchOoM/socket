@@ -499,7 +499,9 @@ internal open class NWSocketWrapper(
             // The errno decides when NW gave one; the message text is the fallback below.
             if (errorDomain == SocketErrorTypePosix) {
                 when (errorCode) {
-                    ECONNRESET, ECONNABORTED -> return TransportException(TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)))
+                    ECONNRESET, ECONNABORTED -> return TransportException(
+                        TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)),
+                    )
                     EPIPE -> return TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)))
                     EMFILE, ENFILE -> {
                         val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
@@ -516,12 +518,14 @@ internal open class NWSocketWrapper(
                     when {
                         context is WhileDialing.To && errorCode in SEC_TRUST_REFUSALS ->
                             TransportException(
-                                TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.ChainNotVerified(
-                                    serverName = context.dialed.dial.identity.certificateHost,
-                                    verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
-                                    trustStore = TrustStoreUsed.SystemAnchors,
-                                    chain = PresentedChain.NotReported,
-                                )),
+                                TransportFailure.Tls.ServerCertificateRejected(
+                                    PeerCertificateRejection.ChainNotVerified(
+                                        serverName = context.dialed.dial.identity.certificateHost,
+                                        verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
+                                        trustStore = TrustStoreUsed.SystemAnchors,
+                                        chain = PresentedChain.NotReported,
+                                    ),
+                                ),
                             )
                         // A certificate rejection is a distinct typed reason from a generic handshake
                         // failure — pick TlsBadCertificate when the NW/Sec error names a cert.
@@ -549,16 +553,20 @@ internal open class NWSocketWrapper(
                                 context,
                                 ConnectionFailureReason.OutOfMemory,
                                 PlatformDetail.Text(message),
-                            ) { TransportException(
-                                TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)),
-                            ) }
+                            ) {
+                                TransportException(
+                                    TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)),
+                                )
+                            }
                         msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->
                             connectFailure(
                                 context,
                                 PlatformDetail.Text(message),
-                            ) { TransportException(
-                                TransportFailure.Connect.Refused(it, PlatformDetail.of(message)),
-                            ) }
+                            ) {
+                                TransportException(
+                                    TransportFailure.Connect.Refused(it, PlatformDetail.of(message)),
+                                )
+                            }
                         msgLower.contains("timed out") || msgLower.contains("timeout") ->
                             TransportException(
                                 TransportFailure.Timeout.Platform(PlatformDetail.Text(message), LocalStall.Unsupported),
@@ -579,23 +587,29 @@ internal open class NWSocketWrapper(
                             connectFailure(
                                 context,
                                 PlatformDetail.Text(message),
-                            ) { TransportException(
-                                TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
-                            ) }
+                            ) {
+                                TransportException(
+                                    TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
+                                )
+                            }
                         msgLower.contains("host") && msgLower.contains("unreachable") ->
                             connectFailure(
                                 context,
                                 PlatformDetail.Text(message),
-                            ) { TransportException(
-                                TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(message)),
-                            ) }
+                            ) {
+                                TransportException(
+                                    TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(message)),
+                                )
+                            }
                         msgLower.contains("unreachable") ->
                             connectFailure(
                                 context,
                                 PlatformDetail.Text(message),
-                            ) { TransportException(
-                                TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
-                            ) }
+                            ) {
+                                TransportException(
+                                    TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
+                                )
+                            }
                         else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
                     }
                 }

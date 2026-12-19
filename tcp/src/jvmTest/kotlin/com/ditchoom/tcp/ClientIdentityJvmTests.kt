@@ -89,7 +89,10 @@ class ClientIdentityJvmTests {
                         readString(deadline = 5.seconds)
                     }.orReturn { error("no connection: $it") }
                 }
-                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
             }
         }

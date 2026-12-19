@@ -33,7 +33,13 @@ class DescriptorExhaustionNativeTests {
             val port = closed.port().number
             closed.close()
             // Warm: a first connect sets up what the platform opens once per process.
-            assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(runCatching { openOrThrow("127.0.0.1", port) }.exceptionOrNull()).failure)
+            assertIs<TransportFailure.Connect.Refused>(
+                assertIs<TransportException>(
+                    runCatching {
+                        openOrThrow("127.0.0.1", port)
+                    }.exceptionOrNull(),
+                ).failure,
+            )
             val (limit, refused) =
                 atDescriptorLimit(spare = 0) { limit ->
                     val fillers = mutableListOf<Int>()

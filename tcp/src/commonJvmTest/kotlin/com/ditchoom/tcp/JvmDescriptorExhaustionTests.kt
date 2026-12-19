@@ -40,7 +40,6 @@ class JvmDescriptorExhaustionTests {
         assertEquals(DescriptorTable.Process, exhaustionOf(mapped).table)
     }
 
-    private fun exhaustionOf(mapped: TransportException): DescriptorExhaustion {
-        return assertIs<TransportFailure.Resource.DescriptorsExhausted>(mapped.failure, "$mapped").exhaustion
-    }
+    private fun exhaustionOf(mapped: TransportException): DescriptorExhaustion =
+        assertIs<TransportFailure.Resource.DescriptorsExhausted>(mapped.failure, "$mapped").exhaustion
 }

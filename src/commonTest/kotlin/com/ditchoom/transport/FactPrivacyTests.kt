@@ -138,7 +138,12 @@ class FactPrivacyTests {
     @Test
     fun aFailedConnectIsDiagnosableFromItsLineInBothModes() {
         val refused = ConnectFailed(Unreachable(TransportFailure.Connect.Refused(DIALED), DIALED), timing, at)
-        val unclassified = ConnectFailed(Unreachable(TransportFailure.Connect.Unclassified(DIALED, PlatformDetail.Text("errno 61 $marker")), DIALED), timing, at)
+        val unclassified =
+            ConnectFailed(
+                Unreachable(TransportFailure.Connect.Unclassified(DIALED, PlatformDetail.Text("errno 61 $marker")), DIALED),
+                timing,
+                at,
+            )
         assertEquals(
             "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Refused, dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Default.print(refused),
@@ -159,9 +164,10 @@ class FactPrivacyTests {
             TransportException(
                 TransportFailure.Timeout.Connect(5.seconds, Dialed.Target(Dial("api.example.com", 443)), LocalStall.Unsupported),
             )
-        val platform = TransportException(
-            TransportFailure.Timeout.Platform(PlatformDetail.Text("ETIMEDOUT $marker"), LocalStall.Unsupported),
-        )
+        val platform =
+            TransportException(
+                TransportFailure.Timeout.Platform(PlatformDetail.Text("ETIMEDOUT $marker"), LocalStall.Unsupported),
+            )
         assertEquals(
             "Problem tcp#1 Defect(cause=TransportException(failure=Connect, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
             Disclosure.Default.print(Defect(connect, at)),

@@ -25,7 +25,6 @@ import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CancellationException
@@ -100,7 +99,11 @@ class AcceptedConnectionFailureTests {
             val (config, events) = observed()
             val exhausted =
                 TransportException(
-                    TransportFailure.Connect.DescriptorsExhausted(Dialed.Target(Dial("localhost", 7000)), descriptorExhaustion(DescriptorTable.Process), PlatformDetail.Text("no descriptor left")),
+                    TransportFailure.Connect.DescriptorsExhausted(
+                        Dialed.Target(Dial("localhost", 7000)),
+                        descriptorExhaustion(DescriptorTable.Process),
+                        PlatformDetail.Text("no descriptor left"),
+                    ),
                 )
             val thrown =
                 assertFailsWith<TransportException> {

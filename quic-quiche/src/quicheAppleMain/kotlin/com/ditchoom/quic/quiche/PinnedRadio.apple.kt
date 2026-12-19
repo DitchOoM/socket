@@ -53,15 +53,20 @@ internal fun connectFailure(
             )
         is UdpConnectError.Denied ->
             TransportException(
-                TransportFailure.Connect.AccessDenied(dialed, error.access.toNetworkAccess(), PlatformDetail.Text("$endpoint: ${error.describe()}")),
+                TransportFailure.Connect.AccessDenied(
+                    dialed,
+                    error.access.toNetworkAccess(),
+                    PlatformDetail.Text("$endpoint: ${error.describe()}"),
+                ),
                 refusal,
             )
         is UdpConnectError.AddressInUse, is UdpConnectError.LocalAddressUnavailable, is UdpConnectError.NotPermitted,
         is UdpConnectError.SocketUnavailable, is UdpConnectError.OsError, is UdpConnectError.PlatformError, is UdpConnectError.Transport,
-        -> TransportException(
-            TransportFailure.Connect.Refused(dialed, PlatformDetail.of(refusal.message)),
-            refusal,
-        )
+        ->
+            TransportException(
+                TransportFailure.Connect.Refused(dialed, PlatformDetail.of(refusal.message)),
+                refusal,
+            )
     }
 }
 

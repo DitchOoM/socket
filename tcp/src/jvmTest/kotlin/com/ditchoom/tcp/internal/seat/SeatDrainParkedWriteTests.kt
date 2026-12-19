@@ -86,7 +86,10 @@ class SeatDrainParkedWriteTests {
             seat.loop.barrier()
             held.proceed.countDown()
             val failure = withTimeout(10.seconds) { writing.await() }.exceptionOrNull()
-            assertIs<TransportFailure.Closed>(assertIs<TransportException>(failure).failure, "a write parked after the drain began is still waiting: $failure")
+            assertIs<TransportFailure.Closed>(
+                assertIs<TransportException>(failure).failure,
+                "a write parked after the drain began is still waiting: $failure",
+            )
         }
 
     private suspend fun ChannelLoop.barrier() {

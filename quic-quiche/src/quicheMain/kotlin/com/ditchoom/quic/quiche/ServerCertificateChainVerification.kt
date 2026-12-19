@@ -153,7 +153,9 @@ private suspend fun judge(
                     SystemTrustVerdict.Trusted -> Unit
                     is SystemTrustVerdict.Untrusted ->
                         throw TransportException(
-                            TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.UntrustedBySystem(serverName, verdict.failure)),
+                            TransportFailure.Tls.ServerCertificateRejected(
+                                PeerCertificateRejection.UntrustedBySystem(serverName, verdict.failure),
+                            ),
                         )
                 }
         }
@@ -195,7 +197,9 @@ private suspend fun readChain(
                     der.freeNativeMemory()
                     if (len > MAX_CERT_CAPACITY) {
                         throw TransportException(
-                            TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.CertificateTooLarge(len.bytes, MAX_CERT_CAPACITY.bytes)),
+                            TransportFailure.Tls.ServerCertificateRejected(
+                                PeerCertificateRejection.CertificateTooLarge(len.bytes, MAX_CERT_CAPACITY.bytes),
+                            ),
                         )
                     }
                     capacity = len

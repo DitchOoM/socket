@@ -8,8 +8,6 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

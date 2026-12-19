@@ -2,12 +2,12 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -220,7 +220,10 @@ class ServerTlsJvmTests {
             val stranger = TestKeys.generate(alias = "stranger")
             serving(tls().withClientAuth(trusted.trustedAsClient(required = true))) { port, events ->
                 assertFails { jsse(server, presenting = stranger).dial(port).roundTrip("x") }
-                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
                 // A stranger with the anchor's own subject name fails the signature check; one with another name has no issuer.
@@ -281,7 +284,9 @@ class ServerTlsJvmTests {
                 val client = jsse(server).dial(port)
                 client.sslParameters = client.sslParameters.also { it.applicationProtocols = arrayOf("http/1.1") }
                 assertFailsWith<SSLException> { client.roundTrip("x") }
-                assertIs<TransportFailure.Tls.NoApplicationProtocol>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
+                assertIs<TransportFailure.Tls.NoApplicationProtocol>(
+                    assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                )
             }
         }
 

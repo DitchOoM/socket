@@ -28,7 +28,9 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(ExperimentalForeignApi::class)
 internal suspend fun TlsIdentity.toNwIdentity(forServer: Boolean): Any {
-    val pkcs12 = this as? TlsIdentity.Pkcs12 ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform))
+    val pkcs12 =
+        this as? TlsIdentity.Pkcs12
+            ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform))
     return withContext(Dispatchers.Default) {
         memScoped {
             val fault = alloc<IntVar>()
@@ -36,12 +38,14 @@ internal suspend fun TlsIdentity.toNwIdentity(forServer: Boolean): Any {
             val made = nw_helper_identity_from_pkcs12(pkcs12.store.toNSData(), pkcs12.password.concatToString(), fault.ptr)
             if (made != null) return@memScoped made
             throw TransportException(
-                TransportFailure.Tls.IdentityUnusable(when (fault.value) {
-                    IdentityFaultUnreadable -> TlsIdentityFault.Unreadable
-                    IdentityFaultIncomplete -> TlsIdentityFault.Incomplete
-                    IdentityFaultWrongPassword -> TlsIdentityFault.WrongPassword
-                    else -> if (forServer) TlsIdentityFault.ServerTlsUnsupported else TlsIdentityFault.ClientIdentityUnsupported
-                }),
+                TransportFailure.Tls.IdentityUnusable(
+                    when (fault.value) {
+                        IdentityFaultUnreadable -> TlsIdentityFault.Unreadable
+                        IdentityFaultIncomplete -> TlsIdentityFault.Incomplete
+                        IdentityFaultWrongPassword -> TlsIdentityFault.WrongPassword
+                        else -> if (forServer) TlsIdentityFault.ServerTlsUnsupported else TlsIdentityFault.ClientIdentityUnsupported
+                    },
+                ),
             )
         }
     }

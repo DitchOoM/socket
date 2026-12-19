@@ -1,20 +1,20 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.io.LocalStall
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dialed
+import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable

@@ -82,9 +82,11 @@ class TlsRecordsTruncationTests {
                         // The room is asked for when bytes are given, as the socket does.
                         val into by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         if (arriving == Arriving.OneByOnePastDeadlines) inTime = !inTime
-                        if (!inTime) throw TransportException(
-                            TransportFailure.Timeout.Read(Duration.ZERO, LocalStall.Unsupported),
-                        )
+                        if (!inTime) {
+                            throw TransportException(
+                                TransportFailure.Timeout.Read(Duration.ZERO, LocalStall.Unsupported),
+                            )
+                        }
                         if (!source.hasRemaining()) throw end()
                         val n = minOf(arriving.chunk, source.remaining(), into.byteBuffer.remaining())
                         repeat(n) { into.byteBuffer.put(source.get()) }
@@ -204,7 +206,10 @@ class TlsRecordsTruncationTests {
             runBlocking {
                 repeat(2) {
                     val read = runCatching { records.unwrap(Duration.INFINITE, Whose.Callers) }
-                    assertTrue(((read.exceptionOrNull() as? TransportException)?.failure is TransportFailure.Tls), "$engine, read $it: $read")
+                    assertTrue(
+                        ((read.exceptionOrNull() as? TransportException)?.failure is TransportFailure.Tls),
+                        "$engine, read $it: $read",
+                    )
                 }
             }
         }

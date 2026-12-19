@@ -91,9 +91,12 @@ import kotlin.time.TimeSource
 class SocketTransportTests {
     @Test
     fun aRefusedCertificateEndsTheDialAsUntrustedAndAnotherHandshakeFailureAsUnreachable() {
-        val untrusted = dialEnd(TransportException(
-            TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
-        ))
+        val untrusted =
+            dialEnd(
+                TransportException(
+                    TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
+                ),
+            )
         assertSame(PeerCertificateRejection.NoPeerCertificate, assertIs<TrustFailure.Chain>(assertIs<Untrusted>(untrusted).why).rejection)
         assertIs<Rejected>(untrusted, "never retried")
         val pinned =

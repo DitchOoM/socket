@@ -72,7 +72,10 @@ class ExceptionIntegrationTests {
                         "the resolver did not answer within the $DNS_FAILURE_RESOLVER_BUDGET budget (gave up after $elapsed)"
                     else -> "a ${ex::class.simpleName} after $elapsed, which is a mapping bug"
                 }
-            assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(ex).failure, "Expected SocketUnknownHostException; $outcome: ${ex.message}")
+            assertIs<TransportFailure.UnknownHost>(
+                assertIs<TransportException>(ex).failure,
+                "Expected SocketUnknownHostException; $outcome: ${ex.message}",
+            )
         }
 
     // ──────────────────────────────────────────────────────────────────
@@ -295,7 +298,10 @@ class ExceptionIntegrationTests {
                 } catch (e: TransportException) {
                     e
                 }
-            assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(ex).failure, "Expected SocketUnknownHostException but got ${ex::class.simpleName}: ${ex.message}")
+            assertIs<TransportFailure.UnknownHost>(
+                assertIs<TransportException>(ex).failure,
+                "Expected SocketUnknownHostException but got ${ex::class.simpleName}: ${ex.message}",
+            )
             assertTrue(
                 (ex.failure as TransportFailure.UnknownHost).name.ascii == "nonexistent.test.invalid" ||
                     ex.message.contains("nonexistent.test.invalid"),

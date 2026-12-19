@@ -327,7 +327,9 @@ class AppleCloseDrainTests {
                 try {
                     awaitHeld(before + 1)
                     socket.close()
-                    assertIs<TransportFailure.Closed>(assertIs<TransportException>(withTimeout(HANG_GUARD) { opening.await() }.exceptionOrNull()).failure)
+                    assertIs<TransportFailure.Closed>(
+                        assertIs<TransportException>(withTimeout(HANG_GUARD) { opening.await() }.exceptionOrNull()).failure,
+                    )
                     awaitHeld(before)
                     assertFalse(socket.isOpen)
                 } finally {
@@ -350,7 +352,8 @@ class AppleCloseDrainTests {
                 socket.close()
                 val outcome = withTimeout(HANG_GUARD) { opening.await() }
                 assertTrue(
-                    outcome.isSuccess || (outcome.exceptionOrNull() is TransportException && outcome.exceptionOrNull().failure is TransportFailure.Closed),
+                    outcome.isSuccess ||
+                        (outcome.exceptionOrNull() is TransportException && outcome.exceptionOrNull().failure is TransportFailure.Closed),
                     "open ended with ${outcome.exceptionOrNull()}",
                 )
                 socket.close()

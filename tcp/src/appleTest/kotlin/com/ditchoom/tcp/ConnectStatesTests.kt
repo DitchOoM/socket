@@ -8,7 +8,6 @@ import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 
 class ConnectStatesTests {
     private fun states(release: NwConnectionRelease) = ConnectStates(release, NwStateTrace("test"))
