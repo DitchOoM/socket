@@ -868,14 +868,14 @@ jobs:
           - name: "JDK 21 / JNI"
             slug: "JDK21-JNI"
             args: "-PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
-            jfr: "false"
+            jfr: "true"
             test-launcher-jdk: "21"
           # No leak kit on this leg (it is on by default in CI, build.gradle.kts `leakKitOn`): the one QUIC lane of this OS that runs
           # the memory path an app gets, with the idle read bank in use.
           - name: "JDK 21 / FFM"
             slug: "JDK21-FFM"
             args: "-PleakKit=false -PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
-            jfr: "false"
+            jfr: "true"
             test-launcher-jdk: "21"
     env:
       QUIC_MIGRATION_REQUIRE_RUN: "1"
@@ -988,8 +988,8 @@ jobs:
           hang-budget-minutes: "24"
           kill-after-dump: "false"
 
-      # Flight Recorder ring on the test worker: FFM traced, JNI untraced (`jfr` matrix flag), so the
-      # recorder is never this lane's only configuration. Dumped only on a failed test or a hung worker.
+      # Flight Recorder ring on the test worker of every leg (owner, alpha09: every failed test leaves evidence; the `jfr` matrix
+      # flag stays so that one leg can be switched off). Dumped only on a failed test or a hung worker.
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
@@ -1063,8 +1063,12 @@ jobs:
           mode: collect
           artifact-name: apple-capture-jvm-${{ matrix.backend.slug }}
 
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
       - name: Flight recorder ring (on failure)
-        if: ${{ (failure() || cancelled()) && matrix.backend.jfr == 'true' }}
+        if: ${{ failure() || cancelled() }}
         continue-on-error: true
         uses: ./.github/actions/jvm-flight-recorder
         with:
