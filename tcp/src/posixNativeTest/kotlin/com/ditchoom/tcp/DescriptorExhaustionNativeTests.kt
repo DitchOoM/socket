@@ -51,12 +51,13 @@ class DescriptorExhaustionNativeTests {
                                 openOrThrow("127.0.0.1", port).close()
                                 fail("a connect to the closed port $port was accepted")
                             } catch (thrown: TransportException) {
-                                if (thrown.failure !is TransportFailure.Connect.Refused) throw thrown
-                                // The connect's socket took a number freed after the fill and reached the closed port.
-                                late++
-                            } catch (refused: TransportException) {
-                                if (late > 0) println("DescriptorExhaustionNativeTests: $late connects took a late-freed descriptor")
-                                return@atDescriptorLimit limit to refused
+                                if (thrown.failure is TransportFailure.Connect.Refused) {
+                                    // The connect's socket took a number freed after the fill and reached the closed port.
+                                    late++
+                                } else {
+                                    if (late > 0) println("DescriptorExhaustionNativeTests: $late connects took a late-freed descriptor")
+                                    return@atDescriptorLimit limit to thrown
+                                }
                             }
                         }
                         fail("$MAX_LATE_HOLES connects at the limit each found a descriptor freed after the table was filled")

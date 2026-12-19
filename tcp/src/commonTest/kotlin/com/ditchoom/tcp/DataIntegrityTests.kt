@@ -355,11 +355,11 @@ class DataIntegrityTests {
             try {
                 text.append(readString(deadline = readDeadline))
             } catch (thrown: TransportException) {
-                if (thrown.failure !is TransportFailure.Timeout) throw thrown
-                expiredDeadlines++
-            } catch (thrown: TransportException) {
-                if (thrown.failure !is TransportFailure.Closed) throw thrown
-                break
+                when (thrown.failure) {
+                    is TransportFailure.Timeout -> expiredDeadlines++
+                    is TransportFailure.Closed -> break
+                    else -> throw thrown
+                }
             }
         }
         return Received(text.toString(), expiredDeadlines, started.elapsedNow())

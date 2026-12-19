@@ -159,12 +159,12 @@ class WrapNodeErrorTests {
                     socket.close()
                     fail("Should have thrown")
                 } catch (e: TransportException) {
-                    if (e.failure !is TransportFailure.Timeout) throw e
-                    e
-                } catch (e: TransportException) {
-                    if (e.failure !is TransportFailure.Connect) throw e
-                    // Some environments route 10.255.255.1 and get immediate failure
-                    return@runTestNoTimeSkipping
+                    when (e.failure) {
+                        is TransportFailure.Timeout -> e
+                        // Some environments route 10.255.255.1 and get immediate failure
+                        is TransportFailure.Connect -> return@runTestNoTimeSkipping
+                        else -> throw e
+                    }
                 } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                     // Coroutine-level timeout may fire before socket-level timeout
                     return@runTestNoTimeSkipping

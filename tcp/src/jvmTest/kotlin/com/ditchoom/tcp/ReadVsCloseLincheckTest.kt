@@ -89,11 +89,11 @@ abstract class ReadVsCloseModel(
                     }
                 })
             } catch (e: TransportException) {
-                if (e.failure !is TransportFailure.Timeout) throw e
-                "Hung"
-            } catch (e: TransportException) {
-                if (e.failure !is ClosedFault) throw e
-                "Closed"
+                when (e.failure) {
+                    is TransportFailure.Timeout -> "Hung"
+                    is ClosedFault -> "Closed"
+                    else -> throw e
+                }
             } catch (e: CancellationException) {
                 "LEAKED ${e::class.simpleName}"
             } catch (e: Throwable) {
