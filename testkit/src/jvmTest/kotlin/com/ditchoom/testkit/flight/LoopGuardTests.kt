@@ -168,6 +168,20 @@ class LoopGuardTests {
         assertEquals(BlockingCall.Monitor, blockingCallOf(Thread.State.BLOCKED, resolving, MonitorOwner.Held(emptyList())))
     }
 
+    /**
+     * The sighting that failed the webtransport datagram test on JDK 21: two loops BLOCKED at the same `getstatic` (the first use of
+     * a class) on a lock `[I@..`, the JVM's own lock for initialising a class, held by the other loop. The same frames waiting on a lock
+     * that is an object of ours are blocking work.
+     */
+    @Test
+    fun aWaitOnTheJvmsClassInitialisationLockIsNotBlockingWorkAndOneOnAnObjectOfOursIs() {
+        val firstUse = listOf("x.StreamHandlers.invokeSuspend", "x.Loop.run")
+        val initLock = MonitorOwner.Held(firstUse, MonitorEvidence.Held("[I@142ffc0f", "quic-core-server", firstUse))
+        val ours = MonitorOwner.Held(firstUse, MonitorEvidence.Held("java.lang.Object@142ffc0f", "quic-core-server", firstUse))
+        assertNull(blockingCallOf(Thread.State.BLOCKED, firstUse, initLock))
+        assertEquals(BlockingCall.Monitor, blockingCallOf(Thread.State.BLOCKED, firstUse, ours))
+    }
+
     @Test
     fun aBlockedThreadThatNamesNoJavaMonitorWaitsOnAJvmLockNotOnOneOfOurs() {
         assertNull(blockingCallOf(Thread.State.BLOCKED, listOf("x.PublicStreams.incoming", "x.Loop.run"), MonitorOwner.NoJavaMonitor))

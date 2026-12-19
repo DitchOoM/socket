@@ -534,9 +534,11 @@ internal abstract class SeatTcpConnection(
             val clock = config.clocks.monotonic
             lateinit var timer: Job
             val ended = Runnable { timer.cancel() }
+            // The limit counts from this close, read here: read in the coroutine it would be read whenever a worker got to it.
+            val until = clock.now().after(drainLimit)
             timer =
                 CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.LAZY) {
-                    clock.sleepUntil(clock.now().after(drainLimit))
+                    clock.sleepUntil(until)
                     seat.endDrain()
                 }
             if (seat.finish(ended)) {

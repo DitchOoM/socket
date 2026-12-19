@@ -26,12 +26,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.AtomicInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -40,6 +42,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * What a graceful close of a Network.framework connection does once the FIN is sent: it reads and drops what the peer still
@@ -61,6 +64,25 @@ class AppleCloseDrainTests {
         fun advance(by: Duration) {
             time.update { it + by.inWholeNanoseconds }
         }
+    }
+
+    /**
+     * A clock whose readings take their time, counted when each ends. A goodbye that reads it before its FIN goes has every reading
+     * counted by the time the peer sees the FIN; one that reads it from a coroutine it launches has not.
+     */
+    private class SlowReadClock : Clock {
+        private val finished = AtomicInt(0)
+
+        fun readings(): Int = finished.value
+
+        override fun now(): Nanos {
+            val until = TimeSource.Monotonic.markNow() + READ_TAKES
+            while (until.hasNotPassedNow()) Unit
+            finished.incrementAndGet()
+            return Nanos(0)
+        }
+
+        override suspend fun sleepUntil(time: Nanos) = awaitCancellation()
     }
 
     private fun steppedConfig(clock: SteppedClock) = TransportConfig.Default.leaked().withClocks(Clocks(clock, Clocks.System.wall))
@@ -218,6 +240,36 @@ class AppleCloseDrainTests {
                     peers.forEach { it.close() }
                 }
                 assertTrue(openSocketCount() <= socketsBefore + peers.size + 1)
+            } finally {
+                listener.close()
+            }
+        }
+
+    @Test
+    fun theGoodbyeLimitIsReadBeforeTheFinGoes() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val clock = SlowReadClock()
+            val listener = RawListener.open(backlog = SLOW_CONNECTIONS)
+            try {
+                val config = TransportConfig.Default.leaked().withClocks(Clocks(clock, Clocks.System.wall))
+                val clients =
+                    List(SLOW_CONNECTIONS) {
+                        TcpConnection
+                            .connect(Dial("127.0.0.1", listener.port), config)
+                            .orReturn { error("no connection: $it") }
+                    }
+                val peers = List(SLOW_CONNECTIONS) { listener.accept() }
+                try {
+                    clients.forEach { it.close() }
+                    peers.map { async { it.readUntilEnd() } }.awaitAll().forEach { assertEquals(RawSeen(0, RawEnd.Fin), it) }
+                    // Every FIN is here, so every limit is fixed: the clock a limit is counted on may move from now on without moving it.
+                    assertEquals(SLOW_CONNECTIONS, clock.readings(), "a goodbye's limit was still to be read after its FIN went")
+                    clients.forEach { it.abort() }
+                    awaitHeld(before)
+                } finally {
+                    peers.forEach { it.close() }
+                }
             } finally {
                 listener.close()
             }
@@ -417,5 +469,7 @@ class AppleCloseDrainTests {
         const val RECORD = 12 * 1024
         const val SMALL_READ = 4 * 1024
         const val CONNECTIONS = 64
+        const val SLOW_CONNECTIONS = 16
+        val READ_TAKES = 25.milliseconds
     }
 }

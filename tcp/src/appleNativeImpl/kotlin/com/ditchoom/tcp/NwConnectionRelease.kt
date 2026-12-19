@@ -170,10 +170,12 @@ internal class NwConnectionRelease(
             return
         }
         val clock = goodbye.clock
-        val limit = goodbye.limit
+        // The limit counts from here, read before the FIN goes: whoever sees the FIN knows the deadline is fixed. Read in the launched
+        // coroutine it would be read whenever a worker got to it, and a clock that moved in between would push the deadline out.
+        val until = clock.now().after(goodbye.limit)
         val sleeping =
             timers.launch {
-                clock.sleepUntil(clock.now().after(limit))
+                clock.sleepUntil(until)
                 peerEnded()
             }
         armed(DisposableHandle { sleeping.cancel() })
