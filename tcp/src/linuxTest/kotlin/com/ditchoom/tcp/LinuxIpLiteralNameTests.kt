@@ -7,8 +7,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
-import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.CertificateCheck
@@ -56,7 +56,7 @@ class LinuxIpLiteralNameTests {
                     trust.replaceCaFile(DNS_ONLY_CERT_PEM)
                     val tls = TlsConfig.Default.withCertificateCheck(check)
                     assertEquals("hi", echoVia(trust, port, "localhost", tls))
-                    val refused = assertFailsWith<SSLSocketException> { echoVia(trust, port, "127.0.0.1", tls) }
+                    val refused = assertFailsWithFailure<TransportFailure.Tls> { echoVia(trust, port, "127.0.0.1", tls) }
                     assertEquals<ConnectionFailureReason>(ConnectionFailureReason.TlsBadCertificate, refused.reason, "$refused")
                 } finally {
                     trust.close()

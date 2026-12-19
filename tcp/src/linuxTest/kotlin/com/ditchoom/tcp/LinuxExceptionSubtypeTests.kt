@@ -6,10 +6,9 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -39,10 +38,11 @@ class LinuxExceptionSubtypeTests {
                     socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
-                } catch (e: SocketConnectionException.Refused) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Connect.Refused) throw e
                     e
                 }
-            assertIs<SocketConnectionException.Refused>(ex)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(ex).failure)
             assertTrue(ex.platform is PlatformDetail.Text, "the platform detail should be set on Linux")
         }
 
@@ -72,10 +72,11 @@ class LinuxExceptionSubtypeTests {
                 try {
                     client.readBuffer(2.seconds)
                     fail("Should have thrown")
-                } catch (e: SocketClosedException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Closed) throw e
                     e
                 }
-            assertIs<SocketClosedException.EndOfStream>(ex)
+            assertIs<TransportFailure.Closed.EndOfStream>(assertIs<TransportException>(ex).failure)
 
             client.close()
             server.close()
@@ -117,14 +118,15 @@ class LinuxExceptionSubtypeTests {
                         kotlinx.coroutines.delay(2)
                     }
                     fail("Should have thrown when writing to closed connection")
-                } catch (e: SocketClosedException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Closed) throw e
                     e
                 }
 
             // Linux io_uring maps ECONNRESET → ConnectionReset, EPIPE → BrokenPipe
             assertTrue(
-                ex is SocketClosedException.ConnectionReset ||
-                    ex is SocketClosedException.BrokenPipe,
+                (ex is TransportException && ex.failure is TransportFailure.Closed.ConnectionReset) ||
+                    (ex is TransportException && ex.failure is TransportFailure.Closed.BrokenPipe),
                 "Expected ConnectionReset or BrokenPipe, got: ${ex::class.simpleName}",
             )
 
@@ -142,10 +144,11 @@ class LinuxExceptionSubtypeTests {
                     socket.open(Dial("nonexistent.linux.test.invalid", 80))
                     socket.close()
                     fail("Should have thrown")
-                } catch (e: SocketUnknownHostException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.UnknownHost) throw e
                     e
                 }
-            assertIs<SocketUnknownHostException>(ex)
+            assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(ex).failure)
             assertTrue(
                 ex.name.ascii == "nonexistent.linux.test.invalid",
                 "hostname should be preserved, got: ${ex.name}",

@@ -11,8 +11,9 @@ import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.tcp.harness.WriteOutcome
 import com.ditchoom.tcp.harness.writeOutcome
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -97,7 +98,7 @@ class NodeWriteBackpressureTests {
                     "Bounded($deadline) write to a paused Node peer did not time out (RFC write §2). Outcome: $outcome",
                 )
                 assertTrue(
-                    outcome.error is SocketTimeoutException,
+                    (outcome.error is TransportException && outcome.error.failure is TransportFailure.Timeout),
                     "write-timeout surfaced as ${outcome.error::class.simpleName}, not SocketTimeoutException " +
                         "(RFC write §3). Error: ${outcome.error}",
                 )

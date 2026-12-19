@@ -5,7 +5,6 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable

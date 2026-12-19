@@ -25,8 +25,7 @@ import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.PlatformIOException
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -213,7 +212,7 @@ internal class TcpSeat(
     }
 
     /** Any thread, once: reads and writes still waiting fail, and the loop lets go of the channel. */
-    fun close(cause: Throwable = SocketClosedException.General()) {
+    fun close(cause: Throwable = TransportException(ClosedFault.Closed)) {
         if (!life.compareAndSet(Life.Open, Life.Closed(cause))) {
             hand(HandoffKind.CloseClaimLost)
             return
@@ -232,7 +231,7 @@ internal class TcpSeat(
      * was closed already: the channel is then closed by whoever closed the seat.
      */
     fun finish(ended: Runnable): Boolean {
-        if (!life.compareAndSet(Life.Open, Life.Closed(SocketClosedException.General()))) {
+        if (!life.compareAndSet(Life.Open, Life.Closed(TransportException(ClosedFault.Closed)))) {
             hand(HandoffKind.FinishClaimLost)
             return false
         }
@@ -251,7 +250,7 @@ internal class TcpSeat(
      * Any thread, once: what [close] does, and the loop then resets the connection (dropping what is unsent) in place of a
      * graceful close. The seat reads nothing and writes nothing more on the caller's account: only the command it queues.
      */
-    fun abort(cause: Throwable = SocketClosedException.General()) {
+    fun abort(cause: Throwable = TransportException(ClosedFault.Closed)) {
         if (!life.compareAndSet(Life.Open, Life.Closed(cause))) {
             // A close already began and the channel may still be closing gracefully: the reset still goes out.
             hand(HandoffKind.AbortClaimLost)
@@ -285,7 +284,7 @@ internal class TcpSeat(
 
     override fun loopStopped(end: LoopStopped) {
         hand(HandoffKind.LoopEnded)
-        failAll(SocketClosedException.General(ClosedFault.LoopStopped, end.cause))
+        failAll(TransportException(ClosedFault.LoopStopped, end.cause))
     }
 
     /** Loop thread: drops what the peer sent, a bounded amount a turn; the peer's end, or a failure, closes the channel. */
@@ -325,7 +324,7 @@ internal class TcpSeat(
         val done =
             try {
                 channel.finishConnect(waiting.dialing)
-            } catch (e: PlatformIOException) {
+            } catch (e: TransportException) {
                 // A failed connect closed the channel, and with it the key: nothing is left to drop interest on.
                 connecting = Connecting.None
                 waiting.caller.resumeOffThisThread(Result.failure(e))
@@ -422,7 +421,7 @@ internal class TcpSeat(
     private fun closedCause(): Throwable =
         when (val now = life.load()) {
             is Life.Closed -> now.cause
-            Life.Open -> SocketClosedException.General()
+            Life.Open -> TransportException(ClosedFault.Closed)
         }
 
     private fun wrapIo(e: Exception): Throwable = channel.failureOf(e)
@@ -470,7 +469,7 @@ internal class TcpSeat(
 
         /** A writer gave up with its bytes in a gather: the seat closes (so a waiting reader learns it), then the channel. */
         override fun closeLink() {
-            close(SocketClosedException.General(ClosedFault.WriteCancelledInFlight))
+            close(TransportException(ClosedFault.WriteCancelledInFlight))
             channel.closeNow()
         }
     }

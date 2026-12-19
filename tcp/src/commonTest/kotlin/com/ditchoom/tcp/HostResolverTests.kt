@@ -11,7 +11,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution

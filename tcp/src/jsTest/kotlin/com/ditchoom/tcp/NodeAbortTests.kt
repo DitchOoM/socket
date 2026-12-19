@@ -12,8 +12,9 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.isNodeJs
 import com.ditchoom.transport.readString
@@ -292,7 +293,7 @@ class NodeAbortTests {
                         link.ours.abort()
                         assertAbortedAtOnce(link, what)
                         val failure = withTimeout(GUARD) { reading.await() }.exceptionOrNull()
-                        assertTrue(failure is SocketClosedException, "$what: the parked read failed with $failure")
+                        assertTrue((failure is TransportException && failure.failure is TransportFailure.Closed), "$what: the parked read failed with $failure")
                         assertPeerSawReset(link, what)
                     }
                 } finally {

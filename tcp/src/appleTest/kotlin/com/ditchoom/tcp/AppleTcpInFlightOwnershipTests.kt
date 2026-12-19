@@ -7,9 +7,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -48,7 +48,8 @@ class AppleTcpInFlightOwnershipTests {
         val sb = StringBuilder()
         try {
             while (sb.length < wanted) sb.append(readBuffer(deadline).text())
-        } catch (_: SocketTimeoutException) {
+        } catch (thrown: TransportException) {
+            if (thrown.failure !is TransportFailure.Timeout) throw thrown
         }
         return sb.toString()
     }
@@ -107,7 +108,8 @@ class AppleTcpInFlightOwnershipTests {
             var drained = 0L
             try {
                 while (drained < size) drained += peer.readBuffer(2.seconds).remaining()
-            } catch (_: SocketTimeoutException) {
+            } catch (thrown: TransportException) {
+                if (thrown.failure !is TransportFailure.Timeout) throw thrown
             }
             // Sends complete in the order they were posted: once a later send has completed, every earlier completion has run.
             client.writeAvailable(bytesOf("end"), 5.seconds)
@@ -134,7 +136,7 @@ class AppleTcpInFlightOwnershipTests {
                                 delay(200.milliseconds) // the bytes sit queued in the stack when the client closes
                                 try {
                                     while (true) n += peer.readBuffer(10.seconds).remaining()
-                                } catch (_: SocketException) {
+                                } catch (_: TransportException) {
                                 }
                                 total.complete(n)
                                 peer.close()

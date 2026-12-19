@@ -3,9 +3,9 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
@@ -43,7 +43,7 @@ class JvmTlsBareCertificateFailureTests {
                     rawWrite = { _, _ -> 0 },
                     engineFor = { RefusingEngine(failure) },
                 )
-            val refused = assertFailsWith<ServerCertificateRejectedException> { client.handshake(10.seconds) }
+            val refused = assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> { client.handshake(10.seconds) }
             val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
             assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
             assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)

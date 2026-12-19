@@ -4,7 +4,6 @@ package com.ditchoom.quic.trust
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.transport.ServerCertificateRejectedException
 import kotlin.time.Instant
 
 /**

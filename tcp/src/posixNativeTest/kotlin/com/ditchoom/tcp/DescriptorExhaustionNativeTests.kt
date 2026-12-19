@@ -4,10 +4,8 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.testkit.atDescriptorLimit
-import com.ditchoom.transport.ConnectionFailure
-import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import platform.posix.close
 import platform.posix.dup
 import kotlin.test.Test
@@ -35,7 +33,7 @@ class DescriptorExhaustionNativeTests {
             val port = closed.port().number
             closed.close()
             // Warm: a first connect sets up what the platform opens once per process.
-            assertIs<SocketConnectionException.Refused>(runCatching { openOrThrow("127.0.0.1", port) }.exceptionOrNull())
+            assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(runCatching { openOrThrow("127.0.0.1", port) }.exceptionOrNull()).failure)
             val (limit, refused) =
                 atDescriptorLimit(spare = 0) { limit ->
                     val fillers = mutableListOf<Int>()
@@ -46,10 +44,11 @@ class DescriptorExhaustionNativeTests {
                             try {
                                 openOrThrow("127.0.0.1", port).close()
                                 fail("a connect to the closed port $port was accepted")
-                            } catch (_: SocketConnectionException.Refused) {
+                            } catch (thrown: TransportException) {
+                                if (thrown.failure !is TransportFailure.Connect.Refused) throw thrown
                                 // The connect's socket took a number freed after the fill and reached the closed port.
                                 late++
-                            } catch (refused: SocketException) {
+                            } catch (refused: TransportException) {
                                 if (late > 0) println("DescriptorExhaustionNativeTests: $late connects took a late-freed descriptor")
                                 return@atDescriptorLimit limit to refused
                             }

@@ -35,8 +35,9 @@ import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.Dispatchers
@@ -204,7 +205,8 @@ class SelectorTcpListener(
                     acceptOrWait(bound)
                 } catch (e: ClosedChannelException) {
                     break
-                } catch (e: SocketClosedException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Closed) throw e
                     // A close() ends the flow; a collector cancelled from outside ends it as it always has.
                     currentCoroutineContext().ensureActive()
                     break
@@ -230,7 +232,7 @@ class SelectorTcpListener(
             Accepted.NoneQueued ->
                 when (bound.seat.awaitIncoming()) {
                     Readiness.Ready -> Unit
-                    Readiness.Closed -> throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Accept))
+                    Readiness.Closed -> throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Accept))
                 }
             is Accepted.Connection -> Unit
         }

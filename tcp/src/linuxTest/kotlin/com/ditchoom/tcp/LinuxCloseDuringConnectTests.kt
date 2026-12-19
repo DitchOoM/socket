@@ -2,8 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -65,10 +66,7 @@ class LinuxCloseDuringConnectTests {
                         "$CONNECT_TIMEOUT timeout for a socket its owner has already closed",
                 )
                 val took = closedAt.elapsedNow()
-                assertIs<SocketClosedException>(
-                    outcome.exceptionOrNull(),
-                    "a connect ended by close() reports the socket closed, after $took: $outcome",
-                )
+                assertIs<TransportFailure.Closed>(assertIs<TransportException>(outcome.exceptionOrNull()).failure, "a connect ended by close() reports the socket closed, after $took: $outcome")
             } finally {
                 connecting.cancel()
                 client.close()

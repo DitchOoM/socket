@@ -1,6 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertIs
@@ -13,32 +15,28 @@ import kotlin.test.assertIs
 class JvmExceptionMessageMappingTests {
     @Test
     fun aPosixResetIsConnectionReset() {
-        assertIs<SocketClosedException.ConnectionReset>(wrapJvmException(IOException("Connection reset by peer")))
+        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(wrapJvmException(IOException("Connection reset by peer"))).failure)
     }
 
     @Test
     fun aWindowsResetIsConnectionResetNotAGenericClose() {
         // WSAECONNRESET (10054), from Windows JVM Tests on PR #797. Its "closed" used to map to General.
-        assertIs<SocketClosedException.ConnectionReset>(
-            wrapJvmException(IOException("An existing connection was forcibly closed by the remote host")),
-        )
+        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(wrapJvmException(IOException("An existing connection was forcibly closed by the remote host"))).failure)
     }
 
     @Test
     fun aWindowsLocalAbortIsConnectionResetNotAGenericIoError() {
         // WSAECONNABORTED (10053): Windows words a write on a connection its own stack aborted (the peer reset it first) this way.
-        assertIs<SocketClosedException.ConnectionReset>(
-            wrapJvmException(IOException("An established connection was aborted by the software in your host machine")),
-        )
+        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(wrapJvmException(IOException("An established connection was aborted by the software in your host machine"))).failure)
     }
 
     @Test
     fun aBrokenPipeIsBrokenPipe() {
-        assertIs<SocketClosedException.BrokenPipe>(wrapJvmException(IOException("Broken pipe")))
+        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(wrapJvmException(IOException("Broken pipe"))).failure)
     }
 
     @Test
     fun aLocalCloseIsGeneral() {
-        assertIs<SocketClosedException.General>(wrapJvmException(IOException("Socket closed")))
+        assertIs<ClosedFault>(assertIs<TransportException>(wrapJvmException(IOException("Socket closed"))).failure)
     }
 }

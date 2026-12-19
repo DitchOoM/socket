@@ -19,8 +19,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TransportException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.channels.Channel
@@ -106,7 +105,7 @@ internal class NWTcpListener(
                     is ListenStart.Failed -> if (!ephemeral || !start.addressInUse) throw start.error
                 }
             }
-            throw SocketIOException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_LISTEN_ATTEMPTS))
+            throw TransportException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_LISTEN_ATTEMPTS))
         } catch (e: Throwable) {
             channel.close()
             throw e
@@ -134,7 +133,7 @@ internal class NWTcpListener(
     private fun portUnavailable(
         requestedPort: Int,
         errno: Int,
-    ) = SocketIOException(
+    ) = TransportException(
         IoFault.PortUnavailable(Port(requestedPort), PlatformDetail.of(strerror(errno)?.toKString())),
     )
 
@@ -145,7 +144,7 @@ internal class NWTcpListener(
         ) : ListenStart
 
         class Failed(
-            val error: SocketException,
+            val error: TransportException,
             /** NW reported `EADDRINUSE`: the port is held by another socket. */
             val addressInUse: Boolean,
         ) : ListenStart
@@ -168,7 +167,7 @@ internal class NWTcpListener(
                     serverTls.createListener(port, backlog, config.options)
                 }
             )
-                ?: throw SocketIOException(IoFault.ListenerNotConfigured)
+                ?: throw TransportException(IoFault.ListenerNotConfigured)
 
         // Set new connection handler — each accepted connection gets a state handler
         // to wait until it's ready before sending to the channel.

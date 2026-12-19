@@ -1,7 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 
 /**
  * For a platform that cannot yet present a client certificate: throws [TlsIdentityException] with
@@ -9,5 +10,5 @@ import com.ditchoom.transport.TlsIdentityFault
  * caller configured. The connect answers [com.ditchoom.transport.ConnectionFailureReason.TlsIdentityUnusable].
  */
 internal fun refuseClientIdentity(tls: TlsConfig?) {
-    if (tls?.clientIdentity != null) throw TlsIdentityException(TlsIdentityFault.ClientIdentityUnsupported)
+    if (tls?.clientIdentity != null) throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientIdentityUnsupported))
 }

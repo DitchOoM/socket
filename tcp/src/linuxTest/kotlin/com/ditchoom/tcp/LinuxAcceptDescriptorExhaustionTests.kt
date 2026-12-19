@@ -9,8 +9,6 @@ import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.atDescriptorLimit
-import com.ditchoom.transport.ConnectionFailure
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

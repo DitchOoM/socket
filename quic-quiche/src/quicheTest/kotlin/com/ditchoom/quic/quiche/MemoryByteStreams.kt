@@ -12,8 +12,9 @@ import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.channels.ClosedSendChannelException
@@ -71,7 +72,7 @@ private class MemoryByteStream(
         try {
             writeChannel.send(copy)
         } catch (_: ClosedSendChannelException) {
-            throw SocketClosedException.General()
+            throw TransportException(ClosedFault.Closed)
         }
         return WriteResult.Wrote.of(remaining, 0)
     }

@@ -15,15 +15,14 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
@@ -128,7 +127,7 @@ class NodeServerTlsTests {
             val events = ServerEvents()
             withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer)) { port ->
                 assertFails { connectTcp(Dial("127.0.0.1", port), client(null)) { echoOnce("x") }.orReturn { error("$it") } }
-                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
                 assertEquals(ConnectionFailureReason.TlsBadCertificate, why.reason)
                 connectTcp(Dial("127.0.0.1", port), client(clientIdentity())) { echoOnce("ok") }.orReturn { error("$it") }
@@ -142,7 +141,7 @@ class NodeServerTlsTests {
             val stranger = TlsIdentity.pem(pem(NodeTlsFixtures.STRANGER_CERT_PEM), pem(NodeTlsFixtures.STRANGER_KEY_PEM))
             withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer)) { port ->
                 assertFails { connectTcp(Dial("127.0.0.1", port), client(stranger)) { echoOnce("x") }.orReturn { error("$it") } }
-                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, "${chain.verdict}")
                 assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
@@ -156,7 +155,7 @@ class NodeServerTlsTests {
             val expired = TlsIdentity.pem(pem(NodeTlsFixtures.EXPIRED_CLIENT_CERT_PEM), pem(NodeTlsFixtures.EXPIRED_CLIENT_KEY_PEM))
             withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer)) { port ->
                 assertFails { connectTcp(Dial("127.0.0.1", port), client(expired)) { echoOnce("x") }.orReturn { error("$it") } }
-                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 assertEquals(ChainFault.Expired, assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection).verdict.fault)
             }
         }
@@ -174,7 +173,7 @@ class NodeServerTlsTests {
                 connectTcp(Dial("127.0.0.1", port), client(clientIdentity())) { echoOnce("known") }.orReturn { error("$it") }
                 val stranger = TlsIdentity.pem(pem(NodeTlsFixtures.STRANGER_CERT_PEM), pem(NodeTlsFixtures.STRANGER_KEY_PEM))
                 assertFails { connectTcp(Dial("127.0.0.1", port), client(stranger)) { echoOnce("x") }.orReturn { error("$it") } }
-                assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
             }
             assertEquals(
                 listOf("Anonymous", "Presented"),
@@ -233,7 +232,7 @@ class NodeServerTlsTests {
                         tls = TlsConfig.Insecure.withApplicationProtocols(ApplicationProtocol.Http1),
                     )
                 assertFails { connectTcp(Dial("127.0.0.1", port), offering) { echoOnce("x") }.orReturn { error("$it") } }
-                assertIs<NoApplicationProtocolException>(events.next<HandshakeRefused>().failure)
+                assertIs<TransportFailure.Tls.NoApplicationProtocol>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 val offeringIt =
                     TcpConfig.client(
                         TransportConfig.Default

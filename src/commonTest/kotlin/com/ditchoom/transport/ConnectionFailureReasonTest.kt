@@ -11,43 +11,42 @@ import kotlin.test.assertIs
 /**
  * Cross-platform tests for the [ConnectionFailure] / [ConnectionFailureReason] surface (issue #166):
  * establishment/handshake exceptions expose an exhaustive, platform-neutral cause, recoverable off the
- * catch-all [SocketException] without knowing the concrete subtype.
+ * catch-all [TransportException] without knowing the concrete subtype.
  */
 class ConnectionFailureReasonTest {
     @Test
     fun namedSubtypes_carryFixedReasons() {
-        assertEquals(ConnectionFailureReason.Refused, SocketConnectionException.Refused(DIALED).reason)
-        assertEquals(ConnectionFailureReason.NetworkUnreachable, SocketConnectionException.NetworkUnreachable(DIALED).reason)
-        assertEquals(ConnectionFailureReason.HostUnreachable, SocketConnectionException.HostUnreachable(DIALED).reason)
-        assertEquals(ConnectionFailureReason.UnknownHost, SocketUnknownHostException(Host("h") as Host.Name, Unresolved.NoAddress).reason)
+        assertEquals(ConnectionFailureReason.Refused, TransportException(TransportFailure.Connect.Refused(DIALED)).reason)
+        assertEquals(ConnectionFailureReason.NetworkUnreachable, TransportException(TransportFailure.Connect.NetworkUnreachable(DIALED)).reason)
+        assertEquals(ConnectionFailureReason.HostUnreachable, TransportException(TransportFailure.Connect.HostUnreachable(DIALED)).reason)
+        assertEquals(ConnectionFailureReason.UnknownHost, TransportException(TransportFailure.UnknownHost.NoAddress(Host("h") as Host.Name)).reason)
         assertEquals(
             ConnectionFailureReason.Timeout,
-            SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("x")), LocalStall.Unsupported).reason,
+            TransportException(
+                TransportFailure.Timeout.Platform(PlatformDetail.Text("x"), LocalStall.Unsupported),
+            ).reason,
         )
     }
 
     @Test
     fun other_carriesArbitraryReason() {
-        val e = SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, DIALED)
+        val e = TransportException(TransportFailure.Connect.OutOfMemory(DIALED))
         assertEquals(ConnectionFailureReason.OutOfMemory, e.reason)
     }
 
     @Test
     fun ssl_defaultsAndOverrides() {
-        assertEquals(ConnectionFailureReason.TlsHandshake, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("x"))).reason)
+        assertEquals(ConnectionFailureReason.TlsHandshake, TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("x"))).reason)
         assertEquals(
             ConnectionFailureReason.TlsBadCertificate,
-            SSLHandshakeFailedException(
-                TlsFault.Platform(PlatformDetail.Text("x")),
-                reason = ConnectionFailureReason.TlsBadCertificate,
-            ).reason,
+            TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text("x"))).reason,
         )
-        assertEquals(ConnectionFailureReason.TlsProtocolMismatch, SSLProtocolException(TlsFault.Platform(PlatformDetail.Text("x"))).reason)
+        assertEquals(ConnectionFailureReason.TlsProtocolMismatch, TransportException(TlsFault.Platform(PlatformDetail.Text("x"))).reason)
     }
 
     @Test
     fun reason_isRecoverableFromCatchAll() {
-        val thrown: SocketException = SocketConnectionException.Refused(DIALED)
+        val thrown: TransportException = TransportException(TransportFailure.Connect.Refused(DIALED))
         val reason = (thrown as? ConnectionFailure)?.reason
         assertIs<ConnectionFailureReason.Refused>(reason)
     }

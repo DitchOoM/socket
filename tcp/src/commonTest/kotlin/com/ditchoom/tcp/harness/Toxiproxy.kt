@@ -8,8 +8,9 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import kotlin.time.Duration.Companion.milliseconds
@@ -294,7 +295,8 @@ internal object Toxiproxy {
                             full.append(chunk.readByte().toInt().toChar())
                         }
                     }
-                } catch (_: SocketClosedException) {
+                } catch (thrown: TransportException) {
+                    if (thrown.failure !is TransportFailure.Closed) throw thrown
                     // peer FIN — full response received
                 }
                 parseHttpResponse(full.toString(), method, path)

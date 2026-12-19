@@ -47,7 +47,7 @@ class FactPrivacyTests {
             ConnectFailed(closedWithText, timing, at),
             Ended(threw, totals, 1.seconds, at),
             Ended(closedWithText, totals, 1.seconds, at),
-            HandshakeRefused(443, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake refused: $marker"))), at),
+            HandshakeRefused(443, TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake refused: $marker"))), at),
             Defect(IllegalStateException("token=$marker"), at),
             StillWaiting(WaitKind.Close, 2.seconds, at),
             StepHeld(StepSite.Unnamed, 3.seconds, 1.seconds, at),
@@ -124,7 +124,7 @@ class FactPrivacyTests {
     @Test
     fun aRefusedHandshakeInProductionNamesItsTypedPartsAndTheSizeOfItsMessage() {
         val fact =
-            HandshakeRefused(443, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake refused: $marker"))), at)
+            HandshakeRefused(443, TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake refused: $marker"))), at)
         assertEquals(
             "Warning tcp#1 HandshakeRefused(remotePort=443, failure=SSLHandshakeFailedException(reason=TlsHandshake, message=<31 B>))",
             Disclosure.Default.print(fact),
@@ -137,8 +137,8 @@ class FactPrivacyTests {
 
     @Test
     fun aFailedConnectIsDiagnosableFromItsLineInBothModes() {
-        val refused = ConnectFailed(Unreachable(ConnectionFailureReason.Refused, DIALED), timing, at)
-        val unclassified = ConnectFailed(Unreachable(ConnectionFailureReason.Unknown("errno 61 $marker"), DIALED), timing, at)
+        val refused = ConnectFailed(Unreachable(TransportFailure.Connect.Refused(DIALED), DIALED), timing, at)
+        val unclassified = ConnectFailed(Unreachable(TransportFailure.Connect.Unclassified(DIALED, PlatformDetail.Text("errno 61 $marker")), DIALED), timing, at)
         assertEquals(
             "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Refused, dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Default.print(refused),
@@ -156,11 +156,12 @@ class FactPrivacyTests {
     @Test
     fun anOwnTimeoutNamesItsHostPortAndDeadlineButItsPlatformTextIsForeign() {
         val connect =
-            SocketTimeoutException(
-                TimeoutContext.Connect(5.seconds, Dialed.Target(Dial("api.example.com", 443))),
-                LocalStall.Unsupported,
+            TransportException(
+                TransportFailure.Timeout.Connect(5.seconds, Dialed.Target(Dial("api.example.com", 443)), LocalStall.Unsupported),
             )
-        val platform = SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("ETIMEDOUT $marker")), LocalStall.Unsupported)
+        val platform = TransportException(
+            TransportFailure.Timeout.Platform(PlatformDetail.Text("ETIMEDOUT $marker"), LocalStall.Unsupported),
+        )
         assertEquals(
             "Problem tcp#1 Defect(cause=SocketTimeoutException(reason=Timeout, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
             Disclosure.Default.print(Defect(connect, at)),

@@ -18,9 +18,9 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -157,7 +157,7 @@ class WriteTimeoutContractTests {
                     "write did not throw on timeout; outcome: $outcome",
                 )
                 assertTrue(
-                    outcome.error is SocketTimeoutException,
+                    (outcome.error is TransportException && outcome.error.failure is TransportFailure.Timeout),
                     "write-timeout surfaced as ${outcome.error::class.simpleName}, not SocketTimeoutException " +
                         "(RFC write §3). Error: ${outcome.error}",
                 )
@@ -195,7 +195,7 @@ class WriteTimeoutContractTests {
                         "(to within one $TIMER_TICK timer tick); $timedOut",
                 )
                 assertTrue(
-                    first.error is SocketTimeoutException,
+                    (first.error is TransportException && first.error.failure is TransportFailure.Timeout),
                     "precondition: a bounded write blocked past its deadline must end in SocketTimeoutException; $timedOut",
                 )
 
@@ -209,7 +209,7 @@ class WriteTimeoutContractTests {
                         client.writeAvailable("after-write-timeout".toReadBuffer(), deadline)
                     }
                 assertTrue(
-                    second.exceptionOrNull() is SocketClosedException,
+                    (second.exceptionOrNull() is TransportException && second.exceptionOrNull().failure is TransportFailure.Closed),
                     "a write after a destructive write-timeout should throw SocketClosedException, not " +
                         "${second.exceptionOrNull()?.let { it::class.simpleName } ?: "succeed"} (RFC write §4)",
                 )

@@ -28,11 +28,12 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.UnfinishedWhy
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -212,7 +213,7 @@ internal suspend fun bootstrapped(
         throw e
     } catch (e: Http3TransportException) {
         withContext(NonCancellable) { connection.close(Shutdown.Immediate) }
-        return Outcome.failed(Unreachable(ConnectionFailureReason.Unknown("HTTP/3 setup: $e"), dialed))
+        return Outcome.failed(Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text("HTTP/3 setup: $e")), dialed))
     }
 }
 

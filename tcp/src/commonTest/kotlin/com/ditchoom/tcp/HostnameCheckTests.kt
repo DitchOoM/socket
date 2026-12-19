@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsVersion
@@ -62,7 +62,7 @@ class HostnameCheckTests {
 
     /** [connect] fails for the server's certificate: the reason every platform's TLS refusal of one carries. */
     private suspend fun assertCertificateRefused(connect: suspend () -> HandshakeSeen) {
-        val refused = assertFailsWith<SSLSocketException> { connect() }
+        val refused = assertFailsWithFailure<TransportFailure.Tls> { connect() }
         assertEquals<ConnectionFailureReason>(ConnectionFailureReason.TlsBadCertificate, refused.reason, "$refused")
     }
 

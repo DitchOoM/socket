@@ -2,14 +2,14 @@ package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
-import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -29,7 +29,7 @@ class LinuxTlsChainRejectionTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 val refused =
-                    assertFailsWith<ServerCertificateRejectedException> {
+                    assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> {
                         val config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
                         openOrThrow("127.0.0.1", server.port, config, tls = TlsConfig.Default).close()
                     }

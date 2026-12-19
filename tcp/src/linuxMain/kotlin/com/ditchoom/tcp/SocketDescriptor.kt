@@ -6,8 +6,8 @@ import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_sqe
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TransportException
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException
@@ -95,7 +95,7 @@ internal class SocketDescriptor(
         check(fd >= 0) { "not a descriptor: $fd" }
         if (!enter()) {
             closeSocket(fd)
-            throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Connect))
+            throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Connect))
         }
         check(descriptor.compareAndSet(NO_DESCRIPTOR, fd)) { "the socket already holds descriptor ${descriptor.value}" }
         IoUringManager.onSocketOpened()
@@ -199,7 +199,7 @@ internal class SocketDescriptor(
                 slot.compareAndSet(prepared.value, NO_OPERATION)
             }
         // A no-op completes with 0, which a read would take for end-of-stream and an accept for descriptor 0.
-        if (refused.value != 0) throw SocketClosedException.General()
+        if (refused.value != 0) throw TransportException(ClosedFault.Closed)
         return result
     }
 
@@ -255,11 +255,11 @@ internal class SocketDescriptor(
     }
 
     private fun admit(): Int {
-        if (!enter()) throw SocketClosedException.General()
+        if (!enter()) throw TransportException(ClosedFault.Closed)
         val fd = descriptor.value
         if (fd < 0) {
             if (exit()) release()
-            throw SocketClosedException.General(ClosedFault.NotConnected)
+            throw TransportException(ClosedFault.NotConnected)
         }
         return fd
     }

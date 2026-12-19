@@ -11,7 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
-import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -101,7 +101,7 @@ internal class TlsCutProxy(
                 down(front, back)
                 up.join()
             }
-        } catch (e: SocketException) {
+        } catch (e: TransportException) {
             // One side went while the other still sent; the test asserts on the client.
             note("socket exception: $e")
         } finally {

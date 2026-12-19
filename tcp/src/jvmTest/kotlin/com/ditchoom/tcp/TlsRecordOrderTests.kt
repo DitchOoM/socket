@@ -11,7 +11,8 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.read
 import com.ditchoom.tcp.internal.seat.Whose
-import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -171,7 +172,8 @@ internal class InMemoryTlsPair {
         try {
             val data = client.unwrap(10.seconds, Whose.Callers)
             data.readText(data.remaining())
-        } catch (e: SSLProtocolException) {
+        } catch (e: TransportException) {
+            if (e.failure !is TlsFault) throw e
             "failed: ${e.message}"
         }
 

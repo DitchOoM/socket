@@ -12,7 +12,6 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.trace.TraceSink
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

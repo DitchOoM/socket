@@ -2,7 +2,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.transport.SocketConnectionException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -83,7 +84,7 @@ class LinuxConnectCompletionTests {
     fun aParkedErrorAfterAZeroCompletionIsThrownTyped() {
         val fd = socketHoldingARefusal()
         try {
-            assertFailsWith<SocketConnectionException.Refused> { throwUnlessConnected(fd, 0, dialing) }
+            assertFailsWithFailure<TransportFailure.Connect.Refused> { throwUnlessConnected(fd, 0, dialing) }
         } finally {
             close(fd)
         }
@@ -103,7 +104,7 @@ class LinuxConnectCompletionTests {
     fun aNegativeCompletionIsThatErrno() {
         val fd = socket(AF_INET, SOCK_STREAM or SOCK_NONBLOCK, 0)
         try {
-            assertFailsWith<SocketConnectionException.NetworkUnreachable> { throwUnlessConnected(fd, -platform.posix.ENETUNREACH, dialing) }
+            assertFailsWithFailure<TransportFailure.Connect.NetworkUnreachable> { throwUnlessConnected(fd, -platform.posix.ENETUNREACH, dialing) }
         } finally {
             close(fd)
         }

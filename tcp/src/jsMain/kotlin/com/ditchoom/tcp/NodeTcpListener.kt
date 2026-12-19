@@ -17,10 +17,9 @@ import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose
@@ -160,7 +159,8 @@ internal class NodeTcpListener(
                 }
                 try {
                     NodeServerTls.negotiated(clientSocket, tlsConfig)
-                } catch (e: SSLProtocolException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TlsFault) throw e
                     refuse(clientSocket, e)
                     return
                 }
@@ -176,12 +176,12 @@ internal class NodeTcpListener(
             nodeSocket.received(clientSocket, buffer, buffer.remaining())
         }
         // The client's end: reads drain what came before it, then end; this side may still write.
-        clientSocket.on("end") { _ -> nodeSocket.endIncoming(SocketClosedException.EndOfStream()) }
+        clientSocket.on("end") { _ -> nodeSocket.endIncoming(TransportException(TransportFailure.Closed.EndOfStream)) }
         clientSocket.on("close") { _ ->
             clientSocket.removeAllListeners()
             clientSocket.on("error") { _ -> }
             // No error came first, so the peer closed gracefully.
-            nodeSocket.endIncoming(SocketClosedException.EndOfStream())
+            nodeSocket.endIncoming(TransportException(TransportFailure.Closed.EndOfStream))
             nodeSocket.isClosed = true
         }
         clientSocket.on("error") { e ->
@@ -289,7 +289,7 @@ internal suspend fun Server.listenSuspend(
         // Handle errors (e.g., port already in use)
         on<Any>("error") { error ->
             if (!cont.isCompleted) {
-                cont.resumeWithException(SocketIOException(IoFault.Platform(PlatformDetail.of(error.asDynamic().message as? String))))
+                cont.resumeWithException(TransportException(IoFault.Platform(PlatformDetail.of(error.asDynamic().message as? String))))
             }
         }
 

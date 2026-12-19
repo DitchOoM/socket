@@ -8,9 +8,10 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.lincheck.datastructures.Operation
@@ -87,9 +88,11 @@ abstract class ReadVsCloseModel(
                         else -> "Lost"
                     }
                 })
-            } catch (e: SocketTimeoutException) {
+            } catch (e: TransportException) {
+                if (e.failure !is TransportFailure.Timeout) throw e
                 "Hung"
-            } catch (e: SocketClosedException.General) {
+            } catch (e: TransportException) {
+                if (e.failure !is ClosedFault) throw e
                 "Closed"
             } catch (e: CancellationException) {
                 "LEAKED ${e::class.simpleName}"

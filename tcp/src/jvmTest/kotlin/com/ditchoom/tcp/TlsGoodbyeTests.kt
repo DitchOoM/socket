@@ -35,8 +35,8 @@ import com.ditchoom.transport.Goodbye
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketCloseAsked
-import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.consume
 import kotlinx.coroutines.CoroutineScope
@@ -199,7 +199,7 @@ class TlsGoodbyeTests {
             withContext(Dispatchers.IO) { s.peer.awaitBytes() }
             s.client.close()
             assertEquals(listOf(GoodbyeOutcome.LimitReached), goodbyes(s.facts()).map { it.outcome })
-            assertIs<SocketException>(withTimeout(HANG_GUARD) { writing.await() })
+            assertIs<TransportException>(withTimeout(HANG_GUARD) { writing.await() })
             assertTrue(!s.client.isOpen)
         }
 
@@ -228,7 +228,7 @@ class TlsGoodbyeTests {
                 withContext(Dispatchers.IO) { peer.awaitBytes() }
                 client.close()
                 val failure = withTimeout(HANG_GUARD) { opening.await() }.exceptionOrNull()
-                assertIs<SocketException>(failure)
+                assertIs<TransportException>(failure)
                 assertTrue(!client.isOpen)
             }
         }
@@ -299,7 +299,7 @@ class TlsGoodbyeTests {
             withTimeout(HANG_GUARD) { clock.awaitSleepUntil(GOODBYE_LIMIT) }
             clock.advance(GOODBYE_LIMIT)
             assertEquals(listOf(GoodbyeOutcome.LimitReached), goodbyes(s.facts()).map { it.outcome })
-            assertIs<SocketException>(withTimeout(HANG_GUARD) { writing.await() })
+            assertIs<TransportException>(withTimeout(HANG_GUARD) { writing.await() })
             assertTrue(!s.client.isOpen)
         }
     }

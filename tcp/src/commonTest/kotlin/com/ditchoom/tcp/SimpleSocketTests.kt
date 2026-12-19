@@ -20,11 +20,9 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.HarnessConfig
 import com.ditchoom.testkit.scaled
-import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.byteStream
 import com.ditchoom.transport.orThrow
@@ -241,7 +239,8 @@ class SimpleSocketTests {
             val buffer =
                 try {
                     clientToServer.readBuffer(5.seconds)
-                } catch (e: SocketTimeoutException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Timeout) throw e
                     throw AssertionError("the client's read timed out: $clientToServer; server: $server\n${accepts.describe()}", e)
                 }
             val dataReceivedFromServer = buffer.readText(buffer.remaining())
@@ -507,9 +506,10 @@ class ClientCancellationTests {
                         client.readBuffer(30.seconds)
                     } catch (_: kotlinx.coroutines.CancellationException) {
                         // Expected when cancelled
-                    } catch (_: SocketClosedException) {
+                    } catch (thrown: TransportException) {
+                        if (thrown.failure !is TransportFailure.Closed) throw thrown
                         // Also acceptable if socket was closed
-                    } catch (_: SocketException) {
+                    } catch (_: TransportException) {
                         // May get this on some platforms
                     }
                 }
@@ -575,9 +575,10 @@ class ClientCancellationTests {
                         }
                     } catch (_: kotlinx.coroutines.CancellationException) {
                         // Expected when cancelled
-                    } catch (_: SocketClosedException) {
+                    } catch (thrown: TransportException) {
+                        if (thrown.failure !is TransportFailure.Closed) throw thrown
                         // Also acceptable
-                    } catch (_: SocketException) {
+                    } catch (_: TransportException) {
                         // May get this on some platforms
                     }
                 }
@@ -648,9 +649,10 @@ class ClientCancellationTests {
                         client.readInto(buffer, 30.seconds)
                     } catch (_: kotlinx.coroutines.CancellationException) {
                         // Expected
-                    } catch (_: SocketClosedException) {
+                    } catch (thrown: TransportException) {
+                        if (thrown.failure !is TransportFailure.Closed) throw thrown
                         // Also acceptable
-                    } catch (_: SocketException) {
+                    } catch (_: TransportException) {
                         // May get this on some platforms
                     }
                 }

@@ -3,8 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -44,7 +44,7 @@ class RefusedPortTests {
                     }
                 }
             outcome.getOrNull()?.close()
-            assertTrue(outcome.exceptionOrNull() is SocketException, "a connect to 127.0.0.1:$REFUSED_PORT gave $outcome")
+            assertTrue(outcome.exceptionOrNull() is TransportException, "a connect to 127.0.0.1:$REFUSED_PORT gave $outcome")
         }
 
     private companion object {

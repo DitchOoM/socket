@@ -37,8 +37,9 @@ import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -124,7 +125,8 @@ class ReofferPumpTests {
                             sessionEnded?.await()
                             try {
                                 client.writeAvailable("xyz".toReadBuffer(), Duration.INFINITE)
-                            } catch (_: SocketClosedException) {
+                            } catch (thrown: TransportException) {
+                                if (thrown.failure !is TransportFailure.Closed) throw thrown
                                 // The client ended first.
                             }
                             serverDone.await()

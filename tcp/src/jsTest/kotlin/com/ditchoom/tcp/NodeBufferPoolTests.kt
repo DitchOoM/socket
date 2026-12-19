@@ -5,8 +5,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,7 +72,8 @@ class NodeBufferPoolTests {
                 val buffer =
                     try {
                         client.readBuffer(5.seconds)
-                    } catch (_: SocketClosedException) {
+                    } catch (thrown: TransportException) {
+                        if (thrown.failure !is TransportFailure.Closed) throw thrown
                         break
                     }
                 val remaining = buffer.remaining()
@@ -156,7 +158,8 @@ class NodeBufferPoolTests {
                 val buffer =
                     try {
                         client.readBuffer(5.seconds)
-                    } catch (_: SocketClosedException) {
+                    } catch (thrown: TransportException) {
+                        if (thrown.failure !is TransportFailure.Closed) throw thrown
                         break
                     }
                 val remaining = buffer.remaining()

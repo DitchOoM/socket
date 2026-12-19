@@ -3,9 +3,9 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -51,7 +51,8 @@ class AppleConnectTimeoutTests {
                             )
                         socket.close()
                         fail("a TLS connect to a server that never answers must not succeed")
-                    } catch (e: SocketTimeoutException) {
+                    } catch (e: TransportException) {
+                        if (e.failure !is TransportFailure.Timeout) throw e
                         e
                     }
                 val context = assertIs<TimeoutContext.Connect>(error.context)

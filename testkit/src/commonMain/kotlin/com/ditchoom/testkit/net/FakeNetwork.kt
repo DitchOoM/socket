@@ -30,15 +30,12 @@ import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.virtualClocks
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.Unresolved
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -246,15 +243,16 @@ class FakeNetwork(
         val dialing = faults.load()
         withTimeout(config.connectTimeout) {
             if (monitor.state.value !is NetworkState.Up) {
-                throw SocketConnectionException.NetworkUnreachable(dialed, PlatformDetail.Text("The fake network is offline."))
+                throw TransportException(
+                    TransportFailure.Connect.NetworkUnreachable(dialed, PlatformDetail.Text("The fake network is offline.")),
+                )
             }
             if (host !in hosts.load().keys || dialing.hides(host)) {
                 throw when (val name = to.identity) {
-                    is Host.Name -> SocketUnknownHostException(name, Unresolved.NoAddress)
+                    is Host.Name -> TransportException(TransportFailure.UnknownHost.NoAddress(name))
                     is Host.Literal ->
-                        SocketConnectionException.HostUnreachable(
-                            dialed,
-                            PlatformDetail.Text("$host is no host of the fake network."),
+                        TransportException(
+                            TransportFailure.Connect.HostUnreachable(dialed, PlatformDetail.Text("$host is no host of the fake network.")),
                         )
                 }
             }
@@ -263,12 +261,11 @@ class FakeNetwork(
             val oneWay = path().oneWay
             if (oneWay > Duration.ZERO) delay(oneWay * 2)
             val listener = ports.load()[Address(host, port)]
-            if (listener == null || dialing.refuses(host, port)) throw SocketConnectionException.Refused(dialed)
+            if (listener == null || dialing.refuses(host, port)) throw TransportException(TransportFailure.Connect.Refused(dialed))
             if (dialing.distrusts(host)) {
-                throw SSLHandshakeFailedException(
-                    TlsFault.Platform(PlatformDetail.Text("The certificate of $host is not trusted.")),
+                throw TransportException(
+                    TlsFault.CertificateInvalid(PlatformDetail.Text("The certificate of $host is not trusted.")),
                     null,
-                    ConnectionFailureReason.TlsBadCertificate,
                 )
             }
             val server = NetSocket(config, this@FakeNetwork)

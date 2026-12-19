@@ -19,14 +19,13 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.AcceptFailed
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CancellationException
@@ -72,7 +71,7 @@ class AcceptedConnectionFailureTests {
             val refused =
                 config.preparingAccepted<String>(remotePort = 4242, serverPort = { 7000 }) {
                     closed++
-                    throw SocketIOException(IoFault.Platform(PlatformDetail.Text("Invalid argument")))
+                    throw TransportException(IoFault.Platform(PlatformDetail.Text("Invalid argument")))
                 }
             assertNull(refused)
             assertEquals(1, closed, "what failed was given the one chance to close what it held")
@@ -100,13 +99,11 @@ class AcceptedConnectionFailureTests {
         runTestNoTimeSkipping {
             val (config, events) = observed()
             val exhausted =
-                SocketConnectionException.Other(
-                    ConnectionFailureReason.DescriptorsExhausted(descriptorExhaustion(DescriptorTable.Process)),
-                    Dialed.Target(Dial("localhost", 7000)),
-                    PlatformDetail.Text("no descriptor left"),
+                TransportException(
+                    TransportFailure.Connect.DescriptorsExhausted(Dialed.Target(Dial("localhost", 7000)), descriptorExhaustion(DescriptorTable.Process), PlatformDetail.Text("no descriptor left")),
                 )
             val thrown =
-                assertFailsWith<SocketConnectionException.Other> {
+                assertFailsWithFailure<TransportFailure.Connect> {
                     config.preparingAccepted<String>(remotePort = 1, serverPort = { 7000 }) { throw exhausted }
                 }
             assertSame(exhausted, thrown)
@@ -156,7 +153,7 @@ class AcceptedConnectionFailureTests {
             echoUntilEnd()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: SocketException) {
+        } catch (_: TransportException) {
         }
     }
 

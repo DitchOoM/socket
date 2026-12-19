@@ -14,12 +14,10 @@ import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -118,7 +116,7 @@ internal class TlsRecords(
             // Nothing sealed and plaintext left: the engine will not seal any more (its outbound is done). Returning the empty
             // count would have a caller that writes until the buffer is empty spin on it for ever; this is a closed write side.
             if (plaintextConsumed == 0 && plainText.hasRemaining() && engine.isOutboundDone) {
-                throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Write))
+                throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Write))
             }
             return BytesWritten(plaintextConsumed)
         } catch (e: Throwable) {
@@ -167,9 +165,9 @@ internal class TlsRecords(
             try {
                 engine.wrap(plainText.byteBuffer, encrypted.byteBuffer)
             } catch (e: javax.net.ssl.SSLHandshakeException) {
-                throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
+                throw TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(e.message)), e)
             } catch (e: javax.net.ssl.SSLException) {
-                throw SSLProtocolException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
+                throw TransportException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
             }
         when (checkNotNull(result.status)) {
             SSLEngineResult.Status.BUFFER_UNDERFLOW ->
@@ -397,10 +395,10 @@ internal class TlsRecords(
                         engine.unwrap(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
                     } catch (e: javax.net.ssl.SSLHandshakeException) {
                         outbound = Outbound.Cut
-                        throw failed(SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
+                        throw failed(TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(e.message)), e))
                     } catch (e: javax.net.ssl.SSLException) {
                         outbound = Outbound.Cut
-                        throw failed(SSLProtocolException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
+                        throw failed(TransportException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
                     }
                 when (checkNotNull(result.status)) {
                     SSLEngineResult.Status.BUFFER_OVERFLOW -> {
@@ -438,16 +436,17 @@ internal class TlsRecords(
         val read =
             try {
                 rawRead(this, timeout)
-            } catch (_: SocketClosedException.EndOfStream) {
-                throw failed(SocketClosedException.EndUnconfirmed())
+            } catch (thrown: TransportException) {
+                if (thrown.failure !is TransportFailure.Closed.EndOfStream) throw thrown
+                throw failed(TransportException(TransportFailure.Closed.EndUnconfirmed))
             } finally {
                 working?.let { storage(it).resetForRead() }
             }
-        if (read < 1) throw failed(SocketClosedException.EndUnconfirmed())
+        if (read < 1) throw failed(TransportException(TransportFailure.Closed.EndUnconfirmed))
     }
 
     /** [why], which every later read fails with as well. */
-    private fun failed(why: SocketException): SocketException = why.also { inbound = Inbound.Failed(it) }
+    private fun failed(why: TransportException): TransportException = why.also { inbound = Inbound.Failed(it) }
 
     /** Where [unwrap] starts a pass: reading when every byte read was opened, opening when the engine may hold more. */
     private enum class NextPass { Read, Open }
@@ -463,7 +462,7 @@ internal class TlsRecords(
         data object Open : Inbound
 
         class Failed(
-            val why: SocketException,
+            val why: TransportException,
         ) : Inbound
     }
 

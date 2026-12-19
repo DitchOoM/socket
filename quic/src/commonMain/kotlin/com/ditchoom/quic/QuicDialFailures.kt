@@ -7,10 +7,11 @@ import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
-import com.ditchoom.transport.ConnectionFailure
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
@@ -55,29 +56,29 @@ internal fun QuicConnectionEnd.dialFailure(
     when (this) {
         is QuicConnectionEnd.Refused.ServerCertificate -> Untrusted(refusal)
         is QuicConnectionEnd.Refused.EarlyData -> EarlyDataRefused(reason, change)
-        is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(ConnectionFailureReason.AccessDenied(denial.access), dialed)
+        is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(TransportFailure.Connect.AccessDenied(dialed, denial.access), dialed)
         is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(refusal.reason(), dialed)
         is QuicConnectionEnd.ByASide.ByPeerTransport ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert == TLS_NO_APPLICATION_PROTOCOL -> NoCommonProtocol(offered)
-                error is QuicError.CryptoError -> Unreachable(ConnectionFailureReason.TlsHandshake, dialed)
-                else -> Unreachable(ConnectionFailureReason.Refused, dialed)
+                error is QuicError.CryptoError -> Unreachable(TlsFault.HandshakeFailed(PlatformDetail.None), dialed)
+                else -> Unreachable(TransportFailure.Connect.Refused(dialed), dialed)
             }
-        is QuicConnectionEnd.ByASide.ByPeerApplication -> Unreachable(ConnectionFailureReason.Refused, dialed)
+        is QuicConnectionEnd.ByASide.ByPeerApplication -> Unreachable(TransportFailure.Connect.Refused(dialed), dialed)
         is QuicConnectionEnd.ByASide.ByLocal ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert in CERTIFICATE_ALERTS -> Untrusted(TrustFailure.Alerted(error.tlsAlert))
-                else -> Unreachable(ConnectionFailureReason.TlsHandshake, dialed)
+                else -> Unreachable(TlsFault.HandshakeFailed(PlatformDetail.None), dialed)
             }
         is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Lifecycle.NeverSent -> Unreachable(ConnectionFailureReason.Timeout, dialed)
         is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.reason(), dialed)
-        is QuicConnectionEnd.Network -> Unreachable(ConnectionFailureReason.NetworkUnreachable, dialed)
+        is QuicConnectionEnd.Network -> Unreachable(TransportFailure.Connect.NetworkUnreachable(dialed), dialed)
         is QuicConnectionEnd.OurFailure.Loop -> throw thrown
         is QuicConnectionEnd.OurFailure.Caller -> throw thrown
         is QuicConnectionEnd.OurFailure.Processing -> throw thrown
         // A loop stopped by its owner, or a server-side lifecycle a client's connect never reaches.
         is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Lifecycle ->
-            Unreachable(ConnectionFailureReason.Unknown(toString()), dialed)
+            Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(toString())), dialed)
     }
 
 /** Why no listener was bound on [port] when its socket could not be opened as this fault says. */

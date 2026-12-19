@@ -5,9 +5,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 
 /**
  * Translates a platform read that returns a [ReadBuffer] (and signals end/reset by throwing
@@ -39,10 +38,13 @@ internal suspend inline fun translateRead(read: () -> ReadBuffer): Outcome<ReadB
         } else {
             Outcome.ok(buffer)
         }
-    } catch (_: SocketClosedException.ConnectionReset) {
+    } catch (thrown: TransportException) {
+        if (thrown.failure !is TransportFailure.Closed.ConnectionReset) throw thrown
         Outcome.failed(LinkFailures.peerReset)
-    } catch (_: SocketClosedException.EndOfStream) {
+    } catch (thrown: TransportException) {
+        if (thrown.failure !is TransportFailure.Closed.EndOfStream) throw thrown
         Outcome.failed(End.PeerFinished)
-    } catch (expired: SocketTimeoutException) {
+    } catch (expired: TransportException) {
+        if (expired.failure !is TransportFailure.Timeout) throw expired
         if (expired.context is TimeoutContext.Read) Outcome.failed(LinkFailures.deadline) else throw expired
     }

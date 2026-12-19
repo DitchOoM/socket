@@ -9,16 +9,11 @@ import com.ditchoom.io.loop.uring.linux.sockaddr_storage
 import com.ditchoom.io.loop.uring.linux.socklen_tVar
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.*
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
@@ -81,7 +76,7 @@ internal fun throwUnlessConnected(
 }
 
 /**
- * Maps a POSIX errno value to the appropriate [SocketException] subtype.
+ * Maps a POSIX errno value to the appropriate [TransportException] subtype.
  *
  * This is the single source of truth for errno → exception mapping on Linux.
  * All call sites (throwSocketException, throwFromResult, handleReadError,
@@ -92,7 +87,7 @@ internal fun mapErrnoToException(
     errorCode: Int,
     operation: String,
     context: WhileDialing = WhileDialing.Not,
-): SocketException {
+): TransportException {
     val errorMessage = strerror(errorCode)?.toKString() ?: "Unknown error"
     val message = "$operation failed: $errorMessage (errno=$errorCode)"
     return when (errorCode) {
@@ -100,9 +95,9 @@ internal fun mapErrnoToException(
             connectFailure(
                 context,
                 PlatformDetail.Text(message),
-            ) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
-        ECONNRESET, ECONNABORTED -> SocketClosedException.ConnectionReset(PlatformDetail.Text(message))
-        ENOTCONN, EPIPE, ESHUTDOWN -> SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
+            ) { TransportException(TransportFailure.Connect.Refused(it, PlatformDetail.of(message))) }
+        ECONNRESET, ECONNABORTED -> TransportException(TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)))
+        ENOTCONN, EPIPE, ESHUTDOWN -> TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)))
         // The socket's fd is gone underneath an in-flight op — the connection is closed.
         // EBADF: the read path won the peer-close race, ran closeInternal() (fd → -1), and a
         //   concurrent send/recv then hit the closed fd. ECANCELED: io_uring cancels in-flight
@@ -111,33 +106,35 @@ internal fun mapErrnoToException(
         //   "socket closed", so they must surface as SocketClosedException — not the generic
         //   SocketIOException — to honour the read/write contract regardless of which errno the
         //   kernel happens to deliver. See LinuxConcurrentCloseTests + LinuxExceptionMappingTests.
-        EBADF, ECANCELED -> SocketClosedException.General(ClosedFault.Platform(PlatformDetail.Text(message)))
+        EBADF, ECANCELED -> TransportException(ClosedFault.Platform(PlatformDetail.Text(message)))
         ENETUNREACH ->
             connectFailure(context, PlatformDetail.Text(message)) {
-                SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message))
+                TransportException(
+                    TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
+                )
             }
         EHOSTUNREACH ->
             connectFailure(context, PlatformDetail.Text(message)) {
-                SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(message))
+                TransportException(
+                    TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(message)),
+                )
             }
         ETIMEDOUT, ETIME ->
-            SocketTimeoutException(
-                TimeoutContext.Platform(PlatformDetail.Text("$operation timed out")),
-                LocalStall.Unsupported,
+            TransportException(
+                TransportFailure.Timeout.Platform(PlatformDetail.Text("$operation timed out"), LocalStall.Unsupported),
             )
         EAGAIN, EWOULDBLOCK ->
-            SocketTimeoutException(
-                TimeoutContext.Platform(PlatformDetail.Text("$operation timed out")),
-                LocalStall.Unsupported,
+            TransportException(
+                TransportFailure.Timeout.Platform(PlatformDetail.Text("$operation timed out"), LocalStall.Unsupported),
             )
         // The kernel could not allocate memory for the operation — a typed connect failure
         // rather than an opaque I/O error, so callers can branch on ConnectionFailureReason.OutOfMemory.
         ENOMEM ->
             reasonFailure(context, ConnectionFailureReason.OutOfMemory, PlatformDetail.Text(message)) {
-                SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, PlatformDetail.Text(message))
+                TransportException(TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)))
             }
         EMFILE, ENFILE -> descriptorsExhausted(errorCode, message, context)
-        else -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
+        else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
     }
 }
 
@@ -147,7 +144,7 @@ private fun descriptorsExhausted(
     errorCode: Int,
     message: String,
     context: WhileDialing,
-): SocketException {
+): TransportException {
     val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
     val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
     return reasonFailure(context, reason, PlatformDetail.Text(message)) {

@@ -7,8 +7,6 @@ import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.ConnectionFailure
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
@@ -16,6 +14,7 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -76,7 +75,7 @@ internal suspend fun ConnectionScope.bindOn(
     val server = config.allocateServer(reach)
     if (config.serverTls != null && server !is TlsTerminatingServer) {
         withContext(NonCancellable) { server.close() }
-        return Outcome.failed(NotBound(at, ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)))
+        return Outcome.failed(NotBound(at, TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)))
     }
     val accepted =
         try {

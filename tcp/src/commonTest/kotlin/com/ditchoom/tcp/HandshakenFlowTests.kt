@@ -4,8 +4,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -150,7 +150,7 @@ class HandshakenFlowTests {
             assertSame(good, flow.first())
             assertEquals(1, refusals.size)
             assertEquals(1, refusals.single().first)
-            assertIs<SSLHandshakeFailedException>(refusals.single().second)
+            assertIs<TransportFailure.Tls>(assertIs<TransportException>(refusals.single().second).failure)
         }
 
     @Test

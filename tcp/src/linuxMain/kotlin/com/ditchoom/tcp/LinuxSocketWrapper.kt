@@ -23,13 +23,12 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.linux.*
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.ScopedSends
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.tls.Tls
@@ -144,7 +143,7 @@ open class LinuxSocketWrapper(
             // Receives into the buffer's own memory, so one without it is refused: a staged copy would take the bytes
             // and drop them.
             if (buffer.nativeMemoryAccess == null && buffer.managedMemoryAccess == null) {
-                throw SocketIOException(IoFault.BufferNotAddressable)
+                throw TransportException(IoFault.BufferNotAddressable)
             }
             val bytesRead =
                 buffer.withNativeAddress { address, _ ->
@@ -159,7 +158,7 @@ open class LinuxSocketWrapper(
                     buffer
                 }
                 // The peer's end ends reads only: this side may still write, until it closes.
-                bytesRead == 0 -> throw SocketClosedException.EndOfStream()
+                bytesRead == 0 -> throw TransportException(TransportFailure.Closed.EndOfStream)
                 else -> {
                     handleReadError(-bytesRead)
                 }
@@ -209,7 +208,7 @@ open class LinuxSocketWrapper(
 
     private fun handleReadError(errorCode: Int): Nothing {
         val ex = mapErrnoToException(errorCode, "recv")
-        if (ex is SocketClosedException) closeInternal()
+        if ((ex is TransportException && ex.failure is TransportFailure.Closed)) closeInternal()
         throw ex
     }
 
@@ -224,12 +223,12 @@ open class LinuxSocketWrapper(
         deadline: Duration,
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        if (!descriptor.isOpen) throw SocketClosedException.General()
+        if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         val written = packer.value.writeGroupWithin(buffers, deadline)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()
-            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         buffers.movedPastWritten()
         return Outcome.ok(BytesWritten(written))
@@ -252,14 +251,14 @@ open class LinuxSocketWrapper(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
-        if (!descriptor.isOpen) throw SocketClosedException.General()
+        if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
         // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
         val written = packer.value.writeWithin(buffer, deadline)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()
-            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
@@ -300,7 +299,7 @@ open class LinuxSocketWrapper(
         releaseBuffers()
         // Told last: the end, then what the connection still holds once its pools gave their memory back.
         scopedReads.close()
-        if (packer.isInitialized()) packer.value.close(SocketClosedException.General())
+        if (packer.isInitialized()) packer.value.close(TransportException(ClosedFault.Closed))
     }
 
     /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
@@ -310,6 +309,6 @@ open class LinuxSocketWrapper(
         descriptor.abort()
         releaseBuffers()
         scopedReads.close()
-        if (packer.isInitialized()) packer.value.close(SocketClosedException.General())
+        if (packer.isInitialized()) packer.value.close(TransportException(ClosedFault.Closed))
     }
 }

@@ -3,7 +3,8 @@ package com.ditchoom.tcp.internal.nio
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.TransportException
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
 
@@ -42,7 +43,7 @@ internal class ReadCarry {
         }
     }
 
-    fun closed() = SocketClosedException.General()
+    fun closed() = TransportException(ClosedFault.Closed)
 
     sealed interface State {
         data object Empty : State

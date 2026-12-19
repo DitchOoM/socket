@@ -20,9 +20,10 @@ import com.ditchoom.io.write
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import kotlinx.cinterop.addressOf
@@ -102,7 +103,8 @@ class LinuxDirectTcpTests {
             val data =
                 try {
                     from.readBuffer(10.seconds)
-                } catch (e: SocketClosedException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Closed) throw e
                     error("stream ended after $got of $size bytes: $e")
                 }
             try {
@@ -300,7 +302,7 @@ class LinuxDirectTcpTests {
     fun aReadThatTimedOutLosesNoBytesSentAfterwards() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withPair { client, peer ->
-                assertFailsWith<SocketTimeoutException> { client.readBuffer(100.milliseconds) }
+                assertFailsWithFailure<TransportFailure.Timeout> { client.readBuffer(100.milliseconds) }
                 peer.write { writeText("after-the-timeout") }.orThrow()
                 val data = client.readBuffer(5.seconds)
                 assertEquals(17, data.remaining())
@@ -316,7 +318,7 @@ class LinuxDirectTcpTests {
                 peer.write { writeText("last-words") }.orThrow()
                 peer.close()
                 client.readBuffer(5.seconds).freeIfNeeded() // the buffered bytes first
-                assertFailsWith<SocketClosedException.EndOfStream> { client.readBuffer(5.seconds) }
+                assertFailsWithFailure<TransportFailure.Closed.EndOfStream> { client.readBuffer(5.seconds) }
             }
         }
 
@@ -332,9 +334,9 @@ class LinuxDirectTcpTests {
             val side = serverSide.await()
             try {
                 raw.reset()
-                val ended = assertFailsWith<SocketClosedException>("a reset peer ends the read") { side.readBuffer(5.seconds) }
+                val ended = assertFailsWithFailure<TransportFailure.Closed>("a reset peer ends the read") { side.readBuffer(5.seconds) }
                 assertTrue(
-                    ended is SocketClosedException.ConnectionReset || ended is SocketClosedException.EndOfStream,
+                    (ended is TransportException && ended.failure is TransportFailure.Closed.ConnectionReset) || (ended is TransportException && ended.failure is TransportFailure.Closed.EndOfStream),
                     "a reset peer: $ended",
                 )
             } finally {
@@ -418,7 +420,7 @@ class LinuxDirectTcpTests {
     fun deadlinesFireWhenTheFastPathNeverFindsData() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withPair { client, _ ->
-                repeat(3) { assertFailsWith<SocketTimeoutException> { client.readBuffer(50.milliseconds) } }
+                repeat(3) { assertFailsWithFailure<TransportFailure.Timeout> { client.readBuffer(50.milliseconds) } }
             }
         }
 
@@ -495,7 +497,7 @@ class LinuxDirectTcpTests {
 
                 override fun failed(cause: Throwable) {
                     failures++
-                    assertTrue(cause is SocketClosedException)
+                    assertTrue((cause is TransportException && cause.failure is TransportFailure.Closed))
                 }
             }
         val sink = IoUringGatherSink(descriptor) {}

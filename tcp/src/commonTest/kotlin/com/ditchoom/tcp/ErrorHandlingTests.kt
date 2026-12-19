@@ -9,8 +9,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  * Tests for error handling and edge cases.
  *
  * Exception hierarchy:
- * - SocketException (base)
+ * - TransportException (base)
  *   - SocketClosedException
  *   - SocketUnknownHostException
  *   - SSLSocketException
@@ -47,7 +47,7 @@ class ErrorHandlingTests {
                 socket.open(Dial("127.0.0.1", port))
                 // Nothing listens on REFUSED_PORT; a host where something does gets a vacuous pass
                 socket.close()
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 // Expected - connection refused or similar error (covers all socket errors)
             } catch (e: TimeoutCancellationException) {
                 // Also acceptable - may timeout instead of refuse on some systems
@@ -101,8 +101,8 @@ class ErrorHandlingTests {
                 fail("Should have timed out")
             } catch (e: TimeoutCancellationException) {
                 // Expected
-            } catch (e: SocketException) {
-                // Also acceptable - some implementations throw SocketException on timeout
+            } catch (e: TransportException) {
+                // Also acceptable - some implementations throw TransportException on timeout
             }
 
             client.close()
@@ -141,8 +141,8 @@ class ErrorHandlingTests {
                     client.writeAvailable("test data that should eventually fail when the buffer is full".toReadBuffer(), 1.seconds)
                     kotlinx.coroutines.delay(5)
                 }
-            } catch (e: SocketException) {
-                // Expected - SocketException is base class, covers SocketClosedException too
+            } catch (e: TransportException) {
+                // Expected - TransportException is base class, covers SocketClosedException too
             } catch (e: Exception) {
                 // JVM may throw java.io.IOException directly on broken pipe
                 val msg = e.message?.lowercase() ?: ""
@@ -193,7 +193,7 @@ class ErrorHandlingTests {
             try {
                 client.readBuffer(1.seconds)
                 fail("Should have thrown on reading from closed connection")
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 // Expected - covers SocketClosedException
             }
 
@@ -271,7 +271,7 @@ class ErrorHandlingTests {
                 socket.open(Dial("10.255.255.1", 80))
                 socket.close()
                 // If connection succeeded, the address was routable in this network
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 // Expected - network unreachable or timeout
             } catch (e: TimeoutCancellationException) {
                 // Expected - timeout
@@ -333,7 +333,7 @@ class ErrorHandlingTests {
                 server2.bindLoopback(port = port)
                 // If we get here, the OS allowed it (unlikely)
                 server2.close()
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 // Expected - address already in use
             } catch (e: Exception) {
                 // JVM may throw java.net.BindException directly (not wrapped)

@@ -546,7 +546,8 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 throw cancel
             } catch (refused: Refusal) {
                 ended = RaceEnd.RefusedBy(refused.ip)
-            } catch (unknown: SocketUnknownHostException) {
+            } catch (unknown: TransportException) {
+                if (unknown.failure !is TransportFailure.UnknownHost) throw unknown
                 ended = RaceEnd.UnknownHost(unknown.name.ascii)
             }
         }

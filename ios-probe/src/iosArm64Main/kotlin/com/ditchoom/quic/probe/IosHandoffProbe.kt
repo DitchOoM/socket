@@ -84,7 +84,6 @@ import com.ditchoom.testkit.walk.WalkTargets
 import com.ditchoom.testkit.walk.WalkTargetsParse
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.tls.ApplicationProtocol

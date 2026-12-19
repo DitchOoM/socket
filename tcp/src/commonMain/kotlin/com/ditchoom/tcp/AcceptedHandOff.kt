@@ -4,13 +4,10 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.AcceptFailed
-import com.ditchoom.transport.ConnectionFailure
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
@@ -120,7 +117,10 @@ internal fun <Raw> handshakenFlow(
                                             }
                                         } catch (e: TimeoutCancellationException) {
                                             val late = Exception("The TLS handshake did not finish within $timeout", e)
-                                            refused(raw, SSLHandshakeFailedException(late))
+                                            refused(raw, TransportException(
+                                                TlsFault.HandshakeFailed(PlatformDetail.of(late.message)),
+                                                late,
+                                            ))
                                             return@launch
                                         } catch (e: CancellationException) {
                                             throw e
@@ -128,7 +128,10 @@ internal fun <Raw> handshakenFlow(
                                             refused(
                                                 raw,
                                                 e as? SSLSocketException
-                                                    ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e),
+                                                    ?: TransportException(
+                                                        TlsFault.HandshakeFailed(PlatformDetail.of(e.message)),
+                                                        e,
+                                                    ),
                                             )
                                             return@launch
                                         }

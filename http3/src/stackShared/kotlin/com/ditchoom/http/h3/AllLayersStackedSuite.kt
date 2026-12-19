@@ -74,7 +74,6 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.Connected
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
@@ -82,6 +81,7 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
@@ -170,7 +170,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         val server =
             TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), serverConfig, tls = serverTls).fold({ it }, { why ->
                 val reason = (why as? NotBound)?.why
-                if (reason == ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) return null
+                if (reason == TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) return null
                 fail("not bound: $why")
             })
         var client: TcpConnection? = null

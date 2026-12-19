@@ -13,8 +13,9 @@ import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.TcpConfig
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +92,7 @@ class SeatCloseTests {
             assertTrue(reader.isActive, "a cancelled write ended the link under the waiting reader")
             socket.close()
             val failure = withTimeout(10.seconds) { reader.await() }.exceptionOrNull()
-            assertIs<SocketClosedException>(failure, "the reader still waits on a seat whose channel closed")
+            assertIs<TransportFailure.Closed>(assertIs<TransportException>(failure).failure, "the reader still waits on a seat whose channel closed")
         }
 
     @Test
@@ -105,7 +106,7 @@ class SeatCloseTests {
                 socket.close()
             }.join()
             val failure = withTimeout(10.seconds) { reader.await() }.exceptionOrNull()
-            assertIs<SocketClosedException>(failure, "the reader still waits on a closed socket")
+            assertIs<TransportFailure.Closed>(assertIs<TransportException>(failure).failure, "the reader still waits on a closed socket")
             peer.socket().soTimeout = 10_000
             assertEquals(-1, peer.socket().getInputStream().read(), "the channel was left open")
         }

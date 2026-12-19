@@ -7,7 +7,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.chunk.GatherStart
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CompletableDeferred
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
@@ -132,7 +133,7 @@ abstract class EarlySendModel {
         if (sends.poll() == null) return
         completedCount.incrementAndGet()
         failures.incrementAndGet()
-        sink.completed(SocketClosedException.General())
+        sink.completed(TransportException(ClosedFault.Closed))
     }
 
     /** A close asks to wait for the sends in flight; once. */

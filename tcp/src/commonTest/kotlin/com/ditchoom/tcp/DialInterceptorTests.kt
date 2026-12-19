@@ -32,11 +32,11 @@ import com.ditchoom.sansio.call.RetryBudgetSpent
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
 import com.ditchoom.transport.ConnectFailed
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
@@ -143,7 +143,7 @@ class DialInterceptorTests {
                 TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = testServerTls()).fold({ it }, { why ->
                     val reason = (why as? NotBound)?.why
                     if (reason ==
-                        ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)
+                        TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)
                     ) {
                         return@runTestNoTimeSkipping
                     }

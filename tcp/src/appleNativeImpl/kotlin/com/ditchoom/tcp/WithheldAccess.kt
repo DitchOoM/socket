@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dialed
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess
-import com.ditchoom.transport.SocketConnectionException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 
 /** Whether Network.framework finds no path because the user withholds a kind of access from this app. */
 internal sealed interface WithheldAccess {
@@ -14,7 +14,7 @@ internal sealed interface WithheldAccess {
         val access: NetworkAccess,
     ) : WithheldAccess {
         fun connectFailure(dialed: Dialed): SocketConnectionException =
-            SocketConnectionException.Other(ConnectionFailureReason.AccessDenied(access), dialed)
+            TransportException(TransportFailure.Connect.AccessDenied(dialed, access))
     }
 }
 

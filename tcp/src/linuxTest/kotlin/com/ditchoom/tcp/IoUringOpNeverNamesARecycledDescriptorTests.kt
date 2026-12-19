@@ -9,7 +9,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.read
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.consume
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -134,7 +135,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
                     impostor?.assertNothingWasSentToIt()
                     val failure = outcome.exceptionOrNull()
                     assertTrue(
-                        failure is SocketClosedException,
+                        (failure is TransportException && failure.failure is TransportFailure.Closed),
                         "a write queued when its socket closed must fail as closed, but " +
                             (failure?.let { "threw $it" } ?: "reported success") + reused(impostor, number),
                     )

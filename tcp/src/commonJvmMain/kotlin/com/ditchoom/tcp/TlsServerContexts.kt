@@ -1,7 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
@@ -45,7 +46,7 @@ internal object TlsServerContexts {
             }
         val supported = context.supportedSSLParameters.protocols.toSet()
         val protocols = wanted.filter { it in supported }.toTypedArray()
-        if (protocols.isEmpty()) throw TlsIdentityException(TlsIdentityFault.ServerTlsUnsupported)
+        if (protocols.isEmpty()) throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported))
         return JvmServerTls(config, context, protocols)
     }
 

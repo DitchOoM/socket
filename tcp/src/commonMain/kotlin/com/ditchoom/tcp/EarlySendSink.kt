@@ -7,7 +7,7 @@ import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -140,7 +140,7 @@ internal open class EarlySendSink(
                 held.addAndFetch(-total)
                 started.decrementAndFetch()
                 lateSeq.store(0L)
-                writer.gatherFailed(SocketIOException(IoFault.SendAllocationFailed(total.bytes)))
+                writer.gatherFailed(TransportException(IoFault.SendAllocationFailed(total.bytes)))
                 return
             }
             // A late gather's writers are answered by its completion, which may already have run.

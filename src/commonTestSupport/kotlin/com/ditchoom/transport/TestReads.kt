@@ -35,11 +35,11 @@ class LocalCloseEndedRead(
 suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformBuffer =
     read(policyOf(deadline)) { copy() }.orReturn { why ->
         when (why) {
-            End.PeerFinished -> throw SocketClosedException.EndOfStream()
-            is End.PeerReset -> throw SocketClosedException.ConnectionReset()
-            is DeadlinePassed -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
+            End.PeerFinished -> throw TransportException(TransportFailure.Closed.EndOfStream)
+            is End.PeerReset -> throw TransportException(TransportFailure.Closed.ConnectionReset())
+            is DeadlinePassed -> throw TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
             is End.WeClosed -> throw LocalCloseEndedRead(why)
-            else -> throw SocketClosedException.General(ClosedFault.Answered(why))
+            else -> throw TransportException(ClosedFault.Answered(why))
         }
     }
 

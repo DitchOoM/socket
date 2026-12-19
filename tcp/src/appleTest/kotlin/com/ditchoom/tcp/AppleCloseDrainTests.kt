@@ -18,8 +18,9 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.bytesOf
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
@@ -326,7 +327,7 @@ class AppleCloseDrainTests {
                 try {
                     awaitHeld(before + 1)
                     socket.close()
-                    assertIs<SocketClosedException>(withTimeout(HANG_GUARD) { opening.await() }.exceptionOrNull())
+                    assertIs<TransportFailure.Closed>(assertIs<TransportException>(withTimeout(HANG_GUARD) { opening.await() }.exceptionOrNull()).failure)
                     awaitHeld(before)
                     assertFalse(socket.isOpen)
                 } finally {
@@ -349,7 +350,7 @@ class AppleCloseDrainTests {
                 socket.close()
                 val outcome = withTimeout(HANG_GUARD) { opening.await() }
                 assertTrue(
-                    outcome.isSuccess || outcome.exceptionOrNull() is SocketClosedException,
+                    outcome.isSuccess || (outcome.exceptionOrNull() is TransportException && outcome.exceptionOrNull().failure is TransportFailure.Closed),
                     "open ended with ${outcome.exceptionOrNull()}",
                 )
                 socket.close()

@@ -157,7 +157,8 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
                 val picked = input.picked
                 try {
                     AlpnVerdict.Answered(if (picked == null) config.noneAgreed() else config.agreedOn(picked))
-                } catch (_: SSLProtocolException) {
+                } catch (thrown: TransportException) {
+                    if (thrown.failure !is TlsFault) throw thrown
                     AlpnVerdict.FailsAsProtocolError
                 }
             }

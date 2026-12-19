@@ -18,8 +18,9 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.readString
@@ -191,7 +192,7 @@ class ServerTlsTests {
                 val plain = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { error("no connection: $it") }
                 plain.write { writeText("GET / HTTP/1.0\r\n\r\n") }.orThrow()
                 val refused = events.next<HandshakeRefused>()
-                assertIs<SSLSocketException>(refused.failure)
+                assertIs<TransportFailure.Tls>(assertIs<TransportException>(refused.failure).failure)
                 plain.close()
                 // The next client is served.
                 connectTcp(Dial(LOOPBACK, port), client()) {
@@ -228,7 +229,7 @@ class ServerTlsTests {
                         .observe(AllLayers.Info, events.observer),
             ) { port ->
                 val silent = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { error("no connection: $it") }
-                assertIs<SSLSocketException>(events.next<HandshakeRefused>().failure)
+                assertIs<TransportFailure.Tls>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 silent.close()
             }
         }

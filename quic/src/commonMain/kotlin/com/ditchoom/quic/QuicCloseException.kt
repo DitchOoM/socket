@@ -1,6 +1,5 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.SocketClosedException
 
 /**
  * Thrown when a QUIC stream or connection operation fails because the connection (or stream) is gone.

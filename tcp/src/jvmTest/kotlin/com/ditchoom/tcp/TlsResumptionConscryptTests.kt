@@ -11,7 +11,8 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.tcp.internal.seat.Whose
-import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import kotlinx.coroutines.runBlocking
@@ -42,7 +43,7 @@ class TlsResumptionConscryptTests {
                 SessionServer("TLSv1.3").use { server ->
                     fun connect() = SocketChannel.open(InetSocketAddress("127.0.0.1", server.port))
                     assertEquals("Full", connect().use { say(it, server.port, contexts, chainOnly, "other.test") })
-                    assertFailsWith<SSLSocketException> {
+                    assertFailsWithFailure<TransportFailure.Tls> {
                         connect().use {
                             say(
                                 it,

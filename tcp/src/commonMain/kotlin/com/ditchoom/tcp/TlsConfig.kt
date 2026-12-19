@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck

@@ -13,11 +13,9 @@ import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ConnectRecorder
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind

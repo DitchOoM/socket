@@ -15,7 +15,7 @@ import com.ditchoom.tcp.internal.nio.jvmBytes
 import com.ditchoom.tcp.internal.nio.util.blockingClose
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportException
 import java.io.IOException
 import java.net.SocketAddress
 import java.net.StandardSocketOptions
@@ -139,7 +139,7 @@ internal class NioSeatChannel(
     }
 
     override fun failureOf(failure: Exception): Throwable =
-        if (failure is IOException) wrapJvmException(failure) else SocketClosedException.General(ClosedFault.LoopStopped, failure)
+        if (failure is IOException) wrapJvmException(failure) else TransportException(ClosedFault.LoopStopped, failure)
 
     private companion object {
         const val INITIAL_SOURCES = 16

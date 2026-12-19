@@ -5,8 +5,9 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -311,11 +312,11 @@ class ResourceCleanupTests {
             client.close()
             assertFalse(client.isOpen, "Socket should be closed")
 
-            assertFailsWith<SocketClosedException>("Write after close should throw") {
+            assertFailsWithFailure<TransportFailure.Closed>("Write after close should throw") {
                 client.write { writeText("should fail") }.orThrow()
             }
 
-            assertFailsWith<SocketClosedException>("Read after close should throw") {
+            assertFailsWithFailure<TransportFailure.Closed>("Read after close should throw") {
                 client.readString(deadline = 1.seconds)
             }
 

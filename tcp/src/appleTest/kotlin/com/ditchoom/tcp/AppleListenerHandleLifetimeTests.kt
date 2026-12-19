@@ -2,8 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -104,7 +105,7 @@ class AppleListenerHandleLifetimeTests {
             for ((i, client) in clients.withIndex()) {
                 val outcome = runCatching { client.readBuffer(3.seconds) }
                 assertTrue(
-                    outcome.exceptionOrNull() is SocketClosedException,
+                    (outcome.exceptionOrNull() is TransportException && outcome.exceptionOrNull().failure is TransportFailure.Closed),
                     "client $i: the server closed but its connection stayed open: $outcome",
                 )
                 client.close()

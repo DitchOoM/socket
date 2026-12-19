@@ -8,8 +8,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.X509PinFields
-import com.ditchoom.transport.CertificateHashPinningException
-import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.TrustFailure
 
 /** Where this platform checks a run-to-completion client's server chain against a trust store, for [options]. */

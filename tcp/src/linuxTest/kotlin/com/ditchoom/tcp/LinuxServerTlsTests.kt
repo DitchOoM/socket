@@ -12,15 +12,14 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
@@ -131,7 +130,7 @@ class LinuxServerTlsTests {
             ) { port ->
                 // TLS 1.3 completes the client's handshake before the server's verdict: the client sees it on its first read.
                 assertFails { dial(port, connecting(null)) { roundTrip("x") } }
-                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
                 assertEquals(ConnectionFailureReason.TlsBadCertificate, why.reason)
                 dial(port, connecting(clientPem)) { roundTrip("ok") }
@@ -148,7 +147,7 @@ class LinuxServerTlsTests {
                 TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 assertFails { dial(port, connecting(strangerPem)) { roundTrip("x") } }
-                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
                 assertTrue(chain.verdict.fault in setOf(ChainFault.UntrustedIssuer, ChainFault.Other), "${chain.verdict}")
@@ -183,7 +182,7 @@ class LinuxServerTlsTests {
                         tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)),
                     )
                 assertFails { dial(port, config) { roundTrip("x") } }
-                assertIs<NoApplicationProtocolException>(events.next<HandshakeRefused>().failure)
+                assertIs<TransportFailure.Tls.NoApplicationProtocol>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
             }
         }
 
@@ -213,7 +212,7 @@ class LinuxServerTlsTests {
                 val junk = TlsIdentity.pem(text("not a certificate"), text(LinuxTestIdentities.CLIENT_KEY_PEM))
                 val failure = TcpConnection.connect(Dial("127.0.0.1", port), connecting(junk)).fold({ null }, { it })
                 assertEquals(
-                    ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.Unreadable),
+                    TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable),
                     assertIs<Unreachable>(failure).why,
                 )
             }

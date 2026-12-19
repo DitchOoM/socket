@@ -41,7 +41,7 @@ internal class ScriptedChunks : ChunkReads {
     }
 
     /** The link's reads end with [thrown], a wait included. */
-    fun fail(thrown: SocketException) {
+    fun fail(thrown: TransportException) {
         arrivals.close(thrown)
     }
 
@@ -52,8 +52,8 @@ internal class ScriptedChunks : ChunkReads {
         val late = if (got == null) late() else ReadBuffer.EMPTY_BUFFER
         return when {
             late.hasRemaining() -> late
-            got == null -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
-            got.exceptionOrNull() is SocketException -> throw got.exceptionOrNull()!!
+            got == null -> throw TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
+            got.exceptionOrNull() is TransportException -> throw got.exceptionOrNull()!!
             got.isClosed -> end.receive().also { end.trySend(it) }.erased()
             else -> got.getOrThrow().also { given += it }
         }
@@ -102,7 +102,7 @@ internal interface LinkRig {
     fun end(with: End)
 
     /** After what was sent, the link is lost. */
-    fun fail(thrown: SocketException)
+    fun fail(thrown: TransportException)
 
     /** What the engine counts of the chunks it gave out; an engine that does not count passes these. */
     fun everyChunkWentBack(message: String = "")
@@ -128,7 +128,7 @@ internal class ScriptedRig(
 
     override fun end(with: End) = chunks.end(with)
 
-    override fun fail(thrown: SocketException) = chunks.fail(thrown)
+    override fun fail(thrown: TransportException) = chunks.fail(thrown)
 
     override fun everyChunkWentBack(message: String) = assertEquals(chunks.given.toList(), chunks.back.toList(), message)
 
@@ -161,7 +161,7 @@ internal class MemoryRig(
             else -> error("not an end of a read: $with")
         }
 
-    override fun fail(thrown: SocketException) = memory.close()
+    override fun fail(thrown: TransportException) = memory.close()
 
     override fun everyChunkWentBack(message: String) = Unit
 

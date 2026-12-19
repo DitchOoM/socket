@@ -9,8 +9,8 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.asWriteException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -76,4 +76,4 @@ fun WriteResult.settle(deadline: Duration) {
 
 /** A link that took none of the bytes of a write within [deadline], and has not failed. */
 @InternalSocketApi
-fun notTaken(deadline: Duration) = SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+fun notTaken(deadline: Duration) = TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))

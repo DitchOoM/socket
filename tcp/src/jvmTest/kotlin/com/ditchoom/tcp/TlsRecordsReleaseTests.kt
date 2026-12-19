@@ -2,8 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.readText
 import com.ditchoom.tcp.internal.seat.Whose
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -72,7 +73,7 @@ class TlsRecordsReleaseTests {
             if (next >= pieces.size) {
                 waiting?.complete(Unit)
                 gate?.await()
-                throw SocketClosedException.EndOfStream()
+                throw TransportException(TransportFailure.Closed.EndOfStream)
             }
             val piece = pieces[next++]
             room.room().byteBuffer.put(ByteBuffer.wrap(piece))
@@ -99,7 +100,7 @@ class TlsRecordsReleaseTests {
             val wire = seal(f.server, "hello")
             wire[wire.size - 1] = (wire[wire.size - 1] + 1).toByte()
             val records = f.records(f.wireOf(listOf(wire)))
-            assertFailsWith<SocketException> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
+            assertFailsWith<TransportException> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
             f.end(records)
             f.assertAllBack("a record that failed its check")
         }
@@ -110,7 +111,7 @@ class TlsRecordsReleaseTests {
             val f = Fixture()
             val wire = seal(f.server, "a record that is cut")
             val records = f.records(f.wireOf(listOf(wire.copyOf(10))))
-            assertFailsWith<SocketClosedException> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
+            assertFailsWithFailure<TransportFailure.Closed> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
             f.end(records)
             f.assertAllBack("the stream ended in the middle of a record")
         }

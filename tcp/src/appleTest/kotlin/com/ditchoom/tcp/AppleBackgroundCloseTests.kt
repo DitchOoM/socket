@@ -9,9 +9,10 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.harness.NonDrainingPeer
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineStart
@@ -119,7 +120,7 @@ class AppleBackgroundCloseTests {
             // The peer reads nothing, so a close that waited for the drain would never return: the test's own timeout fails it.
             client.close()
             assertTrue(!awaitUnreleased(own, 1.seconds), "the drain cancelled the connection while the peer had read nothing")
-            assertFailsWith<SocketClosedException> { client.writeAvailable(chunk(16), Duration.INFINITE) }
+            assertFailsWithFailure<TransportFailure.Closed> { client.writeAvailable(chunk(16), Duration.INFINITE) }
             peer.close()
             assertTrue(awaitUnreleased(base, 10.seconds), "the connection was not released after the peer went")
         }
@@ -181,7 +182,8 @@ class AppleBackgroundCloseTests {
                 launch(Dispatchers.Default) {
                     try {
                         while (got < total) got += server.readBuffer(5.seconds).remaining()
-                    } catch (_: SocketTimeoutException) {
+                    } catch (thrown: TransportException) {
+                        if (thrown.failure !is TransportFailure.Timeout) throw thrown
                     }
                 }
             var written = 0

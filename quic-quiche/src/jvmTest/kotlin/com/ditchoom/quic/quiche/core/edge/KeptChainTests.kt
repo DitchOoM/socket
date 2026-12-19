@@ -10,7 +10,8 @@ import com.ditchoom.quic.quiche.core.conn.ChainGap
 import com.ditchoom.quic.quiche.core.conn.LeafPart
 import com.ditchoom.quic.quiche.core.conn.PeerChain
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -72,7 +73,7 @@ class KeptChainTests {
     private fun kept(chain: PeerChain) = KeptChain().also { it.keep(chain) }
 
     private fun rejectionOf(kept: KeptChain): PeerCertificateRejection =
-        assertFailsWith<ServerCertificateRejectedException> {
+        assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> {
             kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF.bytes), LEAF)
         }.rejection
 

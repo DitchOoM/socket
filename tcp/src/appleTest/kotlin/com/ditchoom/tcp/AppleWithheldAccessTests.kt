@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess
 import kotlin.test.Test
 import kotlin.test.assertEquals

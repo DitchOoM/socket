@@ -33,7 +33,6 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tcp_receive
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
@@ -41,21 +40,12 @@ import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.ResolveFailure
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedSends
-import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketOperation
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.SocketUnknownHostException
-import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
-import com.ditchoom.transport.Unresolved
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.tls.Tls
@@ -221,15 +211,15 @@ internal open class NWSocketWrapper(
      *    fires, so a gave-up caller can never free a buffer a live receive is still filling.
      */
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
-        if (closedLocally) throw SocketClosedException.General()
-        val conn = connection ?: throw SocketClosedException.General()
+        if (closedLocally) throw TransportException(ClosedFault.Closed)
+        val conn = connection ?: throw TransportException(ClosedFault.Closed)
         // A send that failed after its write returned: this read is where the caller learns of it.
         val sendFailure = packerCell.value?.sink?.failure()
         if (sendFailure != null) throw sendFailure
         return readMutex.withLock {
             val pending = inFlightRead ?: startReceive(conn).also { inFlightRead = it }
             // The close sets its flag before it ends the read in flight, and this stores the read before it looks at the flag: one of them sees the other.
-            if (closedLocally) pending.completeExceptionally(SocketClosedException.General())
+            if (closedLocally) pending.completeExceptionally(TransportException(ClosedFault.Closed))
             val waited =
                 try {
                     if (deadline.isInfinite()) {
@@ -256,7 +246,7 @@ internal open class NWSocketWrapper(
                 // Deadline elapsed: leave the native receive outstanding (single-flight) and abandon only
                 // the wait — the next read() re-awaits this same receive. Do NOT cancel the connection
                 // (RFC §3.2, Axis 2).
-                WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
+                WithinDeadline.Expired -> throw TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
             }
         }
     }
@@ -290,7 +280,7 @@ internal open class NWSocketWrapper(
                 // no data and no error, or with ECANCELED on force-cancel. Neither is the peer's EOF.
                 closedLocally ->
                     deferred.completeExceptionally(
-                        SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)),
+                        TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)),
                     )
                 // The error before `is_complete`: NW reports a peer's RST as is_complete together with
                 // ECONNRESET, and reading `is_complete` first turned the reset into a clean EOF.
@@ -299,7 +289,7 @@ internal open class NWSocketWrapper(
                     deferred.completeExceptionally(mapSocketException(errorDomain, errorDesc, errorCode = errorCode))
                 }
                 // The peer's end ends reads only: this side may still write, until it closes.
-                isComplete?.boolValue == true -> deferred.completeExceptionally(SocketClosedException.EndOfStream())
+                isComplete?.boolValue == true -> deferred.completeExceptionally(TransportException(TransportFailure.Closed.EndOfStream))
                 else -> {
                     deferred.complete(EMPTY_BUFFER)
                 }
@@ -357,8 +347,8 @@ internal open class NWSocketWrapper(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
-        if (closedLocally) throw SocketClosedException.General()
-        val conn = connection ?: throw SocketClosedException.General()
+        if (closedLocally) throw TransportException(ClosedFault.Closed)
+        val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val packer = packerFor(conn)
         // The default Deadline.UntilClosed passes an infinite deadline: suspend on back-pressure
         // (RFC_WRITE_TIMEOUT_CONTRACT §1). An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE
@@ -372,7 +362,7 @@ internal open class NWSocketWrapper(
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()
-            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
@@ -388,13 +378,13 @@ internal open class NWSocketWrapper(
         deadline: Duration,
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        if (closedLocally) throw SocketClosedException.General()
-        val conn = connection ?: throw SocketClosedException.General()
+        if (closedLocally) throw TransportException(ClosedFault.Closed)
+        val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val written = packerFor(conn).writeGroupWithin(buffers, deadline)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()
-            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         buffers.movedPastWritten()
         return Outcome.ok(BytesWritten(written))
@@ -412,8 +402,8 @@ internal open class NWSocketWrapper(
      */
     internal suspend fun shutdownWrite(): WriteShutdown {
         if (config.tls != null) return WriteShutdown.Unsupported
-        if (closedLocally) throw SocketClosedException.General()
-        val conn = connection ?: throw SocketClosedException.General()
+        if (closedLocally) throw TransportException(ClosedFault.Closed)
+        val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val sent = CompletableDeferred<Unit>()
         nw_helper_send_tcp_final(conn) { domain, code, description ->
             if (domain == 0) sent.complete(Unit) else sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
@@ -453,14 +443,14 @@ internal open class NWSocketWrapper(
         val held = holding
         if (held !is Holding.Connection || closedLocally) {
             closeInternal()
-            sending?.writer?.close(SocketClosedException.General())
+            sending?.writer?.close(TransportException(ClosedFault.Closed))
             return
         }
         closedLocally = true
         connectionReady = false
         // The connection stays up for the goodbye, so nothing cancels the receive a parked read waits on: this side's close ends it.
-        inFlightRead?.completeExceptionally(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
-        sending?.writer?.close(SocketClosedException.General())
+        inFlightRead?.completeExceptionally(TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)))
+        sending?.writer?.close(TransportException(ClosedFault.Closed))
         held.release.closeGracefully(
             owed = sending?.sink?.whenSent(),
             goodbye =
@@ -483,7 +473,7 @@ internal open class NWSocketWrapper(
         scopedSends.close()
         closedLocally = true
         connectionReady = false
-        val closed = SocketClosedException.General()
+        val closed = TransportException(ClosedFault.Closed)
         // Before the connection's own failure for the cancel: what is parked on a send fails as closed.
         packerCell.value?.let {
             it.sink.end(closed)
@@ -503,14 +493,14 @@ internal open class NWSocketWrapper(
             errorString: String?,
             context: WhileDialing = WhileDialing.Not,
             errorCode: Int = 0,
-        ): SocketException {
+        ): TransportException {
             val message = errorString ?: "Socket error"
             val msgLower = message.lowercase()
             // The errno decides when NW gave one; the message text is the fallback below.
             if (errorDomain == SocketErrorTypePosix) {
                 when (errorCode) {
-                    ECONNRESET, ECONNABORTED -> return SocketClosedException.ConnectionReset(PlatformDetail.Text(message))
-                    EPIPE -> return SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
+                    ECONNRESET, ECONNABORTED -> return TransportException(TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)))
+                    EPIPE -> return TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)))
                     EMFILE, ENFILE -> {
                         val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
                         val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
@@ -525,29 +515,23 @@ internal open class NWSocketWrapper(
                 SocketErrorTypeTls -> {
                     when {
                         context is WhileDialing.To && errorCode in SEC_TRUST_REFUSALS ->
-                            ServerCertificateRejectedException(
-                                PeerCertificateRejection.ChainNotVerified(
+                            TransportException(
+                                TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.ChainNotVerified(
                                     serverName = context.dialed.dial.identity.certificateHost,
                                     verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
                                     trustStore = TrustStoreUsed.SystemAnchors,
                                     chain = PresentedChain.NotReported,
-                                ),
+                                )),
                             )
                         // A certificate rejection is a distinct typed reason from a generic handshake
                         // failure — pick TlsBadCertificate when the NW/Sec error names a cert.
                         msgLower.contains("certificate") ||
                             msgLower.contains("cert") ||
                             msgLower.contains("trust") ->
-                            SSLHandshakeFailedException(
-                                TlsFault.Platform(PlatformDetail.Text(message)),
-                                reason = ConnectionFailureReason.TlsBadCertificate,
-                            )
+                            TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text(message)))
                         msgLower.contains("handshake") ->
-                            SSLHandshakeFailedException(
-                                TlsFault.Platform(PlatformDetail.Text(message)),
-                                reason = ConnectionFailureReason.TlsHandshake,
-                            )
-                        else -> SSLProtocolException(TlsFault.Platform(PlatformDetail.Text(message)))
+                            TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(message)))
+                        else -> TransportException(TlsFault.Platform(PlatformDetail.Text(message)))
                     }
                 }
                 SocketErrorTypePosix -> {
@@ -565,39 +549,57 @@ internal open class NWSocketWrapper(
                                 context,
                                 ConnectionFailureReason.OutOfMemory,
                                 PlatformDetail.Text(message),
-                            ) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, PlatformDetail.Text(message)) }
+                            ) { TransportException(
+                                TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)),
+                            ) }
                         msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->
                             connectFailure(
                                 context,
                                 PlatformDetail.Text(message),
-                            ) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
+                            ) { TransportException(
+                                TransportFailure.Connect.Refused(it, PlatformDetail.of(message)),
+                            ) }
                         msgLower.contains("timed out") || msgLower.contains("timeout") ->
-                            SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text(message)), LocalStall.Unsupported)
+                            TransportException(
+                                TransportFailure.Timeout.Platform(PlatformDetail.Text(message), LocalStall.Unsupported),
+                            )
                         msgLower.contains("reset") || msgLower.contains("connection abort") ->
-                            SocketClosedException.ConnectionReset(PlatformDetail.Text(message))
+                            TransportException(
+                                TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)),
+                            )
                         msgLower.contains("broken pipe") ->
-                            SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
+                            TransportException(
+                                TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)),
+                            )
                         msgLower.contains("not connected") || msgLower.contains("socket is not connected") ->
-                            SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
+                            TransportException(
+                                TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)),
+                            )
                         msgLower.contains("network") && msgLower.contains("unreachable") ->
                             connectFailure(
                                 context,
                                 PlatformDetail.Text(message),
-                            ) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
+                            ) { TransportException(
+                                TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
+                            ) }
                         msgLower.contains("host") && msgLower.contains("unreachable") ->
                             connectFailure(
                                 context,
                                 PlatformDetail.Text(message),
-                            ) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(message)) }
+                            ) { TransportException(
+                                TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(message)),
+                            ) }
                         msgLower.contains("unreachable") ->
                             connectFailure(
                                 context,
                                 PlatformDetail.Text(message),
-                            ) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
-                        else -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
+                            ) { TransportException(
+                                TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
+                            ) }
+                        else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
                     }
                 }
-                else -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
+                else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
             }
         }
 
@@ -606,14 +608,13 @@ internal open class NWSocketWrapper(
             context: WhileDialing,
             message: String,
             why: ResolveFailure,
-        ): SocketException =
+        ): TransportException =
             when (context) {
                 is WhileDialing.To ->
                     when (val target = context.dialed.dial.identity) {
                         is Host.Name ->
-                            SocketUnknownHostException(
-                                target,
-                                Unresolved.Failed(why),
+                            TransportException(
+                                TransportFailure.UnknownHost.ResolveFailed(target, why),
                                 SocketIOException(IoFault.Platform(PlatformDetail.Text(message))),
                             )
                         is Host.Literal ->
@@ -623,7 +624,7 @@ internal open class NWSocketWrapper(
                                 PlatformDetail.Text(message),
                             )
                     }
-                WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
+                WhileDialing.Not -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
             }
     }
 }
