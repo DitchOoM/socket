@@ -725,6 +725,26 @@ sealed interface com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagra
     }
 }
 
+sealed interface com.ditchoom.io.datagram/Membership { // com.ditchoom.io.datagram/Membership|null[0]
+    final object Added : com.ditchoom.io.datagram/Membership { // com.ditchoom.io.datagram/Membership.Added|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/Membership.Added.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/Membership.Added.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/Membership.Added.toString|toString(){}[0]
+    }
+
+    final object HostClosed : com.ditchoom.io.datagram/Membership { // com.ditchoom.io.datagram/Membership.HostClosed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/Membership.HostClosed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/Membership.HostClosed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/Membership.HostClosed.toString|toString(){}[0]
+    }
+
+    final object Removed : com.ditchoom.io.datagram/Membership { // com.ditchoom.io.datagram/Membership.Removed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/Membership.Removed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/Membership.Removed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/Membership.Removed.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io.datagram/PeerAddress { // com.ditchoom.io.datagram/PeerAddress|null[0]
     final class Endpoint : com.ditchoom.io.datagram/PeerAddress { // com.ditchoom.io.datagram/PeerAddress.Endpoint|null[0]
         constructor <init>(com.ditchoom.address/SocketAddress) // com.ditchoom.io.datagram/PeerAddress.Endpoint.<init>|<init>(com.ditchoom.address.SocketAddress){}[0]
@@ -855,6 +875,32 @@ sealed interface com.ditchoom.io.datagram/SendResult { // com.ditchoom.io.datagr
 
         final val count // com.ditchoom.io.datagram/SendResult.Took.count|{}count[0]
             final fun <get-count>(): kotlin/Int // com.ditchoom.io.datagram/SendResult.Took.count.<get-count>|<get-count>(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.datagram/TurnCause { // com.ditchoom.io.datagram/TurnCause|null[0]
+    final class TimerFired : com.ditchoom.io.datagram/TurnCause { // com.ditchoom.io.datagram/TurnCause.TimerFired|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.io.datagram/TurnCause.TimerFired.<init>|<init>(kotlin.time.Duration){}[0]
+
+        final val late // com.ditchoom.io.datagram/TurnCause.TimerFired.late|{}late[0]
+            final fun <get-late>(): kotlin.time/Duration // com.ditchoom.io.datagram/TurnCause.TimerFired.late.<get-late>|<get-late>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/TurnCause.TimerFired.toString|toString(){}[0]
+    }
+
+    final class WokenBeforeTimer : com.ditchoom.io.datagram/TurnCause { // com.ditchoom.io.datagram/TurnCause.WokenBeforeTimer|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.io.datagram/TurnCause.WokenBeforeTimer.<init>|<init>(kotlin.time.Duration){}[0]
+
+        final val early // com.ditchoom.io.datagram/TurnCause.WokenBeforeTimer.early|{}early[0]
+            final fun <get-early>(): kotlin.time/Duration // com.ditchoom.io.datagram/TurnCause.WokenBeforeTimer.early.<get-early>|<get-early>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/TurnCause.WokenBeforeTimer.toString|toString(){}[0]
+    }
+
+    final object Woken : com.ditchoom.io.datagram/TurnCause { // com.ditchoom.io.datagram/TurnCause.Woken|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/TurnCause.Woken.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/TurnCause.Woken.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/TurnCause.Woken.toString|toString(){}[0]
     }
 }
 
@@ -1501,6 +1547,34 @@ final class com.ditchoom.io.datagram/EngineFellBack : com.ditchoom.io.datagram/U
         final fun <get-why>(): kotlin/String // com.ditchoom.io.datagram/EngineFellBack.why.<get-why>|<get-why>(){}[0]
 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/EngineFellBack.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.io.datagram/HostMembership : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/HostMembership|null[0]
+    constructor <init>(com.ditchoom.io.datagram/Membership, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/HostMembership.<init>|<init>(com.ditchoom.io.datagram.Membership;com.ditchoom.sansio.Where.Link){}[0]
+
+    final val at // com.ditchoom.io.datagram/HostMembership.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.io.datagram/HostMembership.at.<get-at>|<get-at>(){}[0]
+    final val change // com.ditchoom.io.datagram/HostMembership.change|{}change[0]
+        final fun <get-change>(): com.ditchoom.io.datagram/Membership // com.ditchoom.io.datagram/HostMembership.change.<get-change>|<get-change>(){}[0]
+    final val level // com.ditchoom.io.datagram/HostMembership.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.io.datagram/HostMembership.level.<get-level>|<get-level>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/HostMembership.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.io.datagram/HostTurned : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/HostTurned|null[0]
+    constructor <init>(kotlin/Long, com.ditchoom.io.datagram/TurnCause, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/HostTurned.<init>|<init>(kotlin.Long;com.ditchoom.io.datagram.TurnCause;com.ditchoom.sansio.Where.Link){}[0]
+
+    final val at // com.ditchoom.io.datagram/HostTurned.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.io.datagram/HostTurned.at.<get-at>|<get-at>(){}[0]
+    final val cause // com.ditchoom.io.datagram/HostTurned.cause|{}cause[0]
+        final fun <get-cause>(): com.ditchoom.io.datagram/TurnCause // com.ditchoom.io.datagram/HostTurned.cause.<get-cause>|<get-cause>(){}[0]
+    final val level // com.ditchoom.io.datagram/HostTurned.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.io.datagram/HostTurned.level.<get-level>|<get-level>(){}[0]
+    final val turn // com.ditchoom.io.datagram/HostTurned.turn|{}turn[0]
+        final fun <get-turn>(): kotlin/Long // com.ditchoom.io.datagram/HostTurned.turn.<get-turn>|<get-turn>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/HostTurned.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.io.datagram/LinkBindRefused : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkBindRefused|null[0]
