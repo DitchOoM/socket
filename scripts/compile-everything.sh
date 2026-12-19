@@ -10,6 +10,7 @@
 #                                                    @Experimental opt-in, is only visible here: part 1 compiles with the opt-ins the modules set)
 #   LINUX_HOST=alien scripts/compile-everything.sh   adds part 3 (Linux ktlint + ABI check over ssh); skipped when unset
 #
+# Part 0  Always: `scripts/reorg/align-modules.py --check` (a package declared by two modules fails the CI build-linux job before any Gradle task).
 # Part 1  `./gradlew compileEverything` (root build.gradle.kts): every Kotlin source set of every project of this
 #         build, for JVM, Android and, on macOS, macOS and iOS, and the metadata compilation of every shared source set
 #         (what several targets share is type-checked once, apart from their own compilations): libraries, tests, instrumented tests, benchmarks
@@ -53,6 +54,9 @@ failed=()
 start=$(date +%s)
 step() { echo; echo "==== $*"; }
 run() { local name=$1; shift; if ! "$@"; then failed+=("$name"); fi; }
+
+step "part 0: repo shape (no package is declared by two modules)"
+run "split packages (align-modules.py --check)" python3 scripts/reorg/align-modules.py --check
 
 step "part 1: compileEverything"
 if [ "${SKIP_ROOT:-0}" = "1" ]; then echo "skipped: SKIP_ROOT=1"; else
