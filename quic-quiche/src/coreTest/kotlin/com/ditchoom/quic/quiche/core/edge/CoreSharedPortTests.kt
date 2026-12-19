@@ -155,8 +155,8 @@ class CoreSharedPortTests {
         from.socket.send(stunRequest(), to.socket.localAddress)
         val got = withTimeout(WAIT) { to.stun.receive() }
         assertEquals<MultiplexedProtocol>(MultiplexedProtocol.Stun, got.protocol)
-        assertEquals(STUN_REQUEST.size, got.datagram.payload.remaining())
-        got.datagram.payload.freeIfNeeded()
+        assertEquals(STUN_REQUEST.size, got.payload.remaining())
+        got.payload.freeIfNeeded()
     }
 
     private fun stunRequest(): ReadBuffer = bytes(STUN_REQUEST)

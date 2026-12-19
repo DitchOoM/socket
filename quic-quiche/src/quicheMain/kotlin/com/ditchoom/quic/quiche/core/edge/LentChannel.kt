@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -16,7 +16,10 @@ import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceivedDatagram
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.receiveEach
 
 /**
  * A datagram channel the caller lent a connection or a server, such as the QUIC branch of a demultiplexed port that
@@ -36,7 +39,8 @@ internal class LentChannel(
     /** Whether the caller's channel is still open: only its close ends a lent io. */
     fun isOpen(): Boolean = channel.isOpen
 
-    suspend fun receive(): DatagramReadResult = channel.receive()
+    /** Receives datagram after datagram, each lent to [each], until the caller's channel ends. */
+    suspend fun receiveEach(each: (ReceivedDatagram) -> Unit): UdpReceive.Closed = channel.receiveEach { each(it) }
 
     suspend fun send(
         payload: ReadBuffer,

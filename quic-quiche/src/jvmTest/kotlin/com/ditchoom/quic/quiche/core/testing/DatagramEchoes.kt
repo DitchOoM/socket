@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.testing
 
@@ -8,7 +8,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,8 +62,8 @@ internal class DatagramEchoes(
         awaited.set(sequence)
         channel.send(payload)
         while (true) {
-            when (val result = channel.receive()) {
-                is DatagramReadResult.Received -> {
+            when (val result = channel.receiveCopied()) {
+                is CopiedReceive.Received -> {
                     val back = result.datagram.payload
                     val echoed = back.getLong(back.position())
                     back.freeIfNeeded()
@@ -71,7 +73,7 @@ internal class DatagramEchoes(
                     }
                     late.incrementAndGet()
                 }
-                is DatagramReadResult.Closed -> fail("the echo ended early: ${result.reason}; $this")
+                is CopiedReceive.Closed -> fail("the echo ended early: ${result.reason}; $this")
             }
         }
     }

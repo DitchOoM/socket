@@ -47,7 +47,10 @@ internal abstract class NodeDatagramChannelCore(
     private var closed = false
 
     // UNLIMITED so a burst of `message` events never blocks the event loop; receive() drains in order.
-    private val incoming = Channel<DatagramReadResult>(Channel.UNLIMITED)
+    private val incoming = Channel<Arrival>(Channel.UNLIMITED)
+
+    private val lender = DatagramLender()
+    private val closedResult = UdpReceive.Closed()
 
     override val isOpen: Boolean get() = !closed
 
@@ -57,38 +60,16 @@ internal abstract class NodeDatagramChannelCore(
     // Node `dgram` exposes exactly one control-plane knob: setTTL. No ECN/DSCP/DF send, no recv cmsg
     // (§7.1 Node column). Everything else degrades correctly per §7.2.
     override val capabilities: DatagramCapabilities =
-        DatagramCapabilities(
-            ecnSend = false,
-            ecnReceive = false,
-            dscpSend = false,
-            dontFragment = false,
-            hopLimitSend = true, // dgram.setTTL
-            hopLimitReceive = false,
-            localAddressReceive = false,
-            sourceAddressSelect = false,
-            multicast = false, // design-for, defer to Phase 5
-            // `dgram.send` takes a JS Uint8Array — there is no native-address concept on this platform
-            // to require. An affirmative false.
-            requiresNativeMemoryBuffers = false,
-        )
+        DatagramCapabilities {
+            present(DatagramCapability.HopLimitSend) // dgram.setTTL
+            // `dgram.send` takes a JS Uint8Array: there is no native-address concept to require, so SendBuffers stays AnyBuffer.
+        }
 
     init {
         socket.on("message") { msg, rinfo ->
             if (!closed) {
                 val payload = PlatformBuffer.wrapNodeBuffer(msg)
-                incoming.trySend(
-                    DatagramReadResult.Received(
-                        // All five args explicit: a defaulted localAddress rides the default-args
-                        // bridge and boxes the value class (see LocalAddress's KDoc).
-                        Datagram(
-                            payload = payload,
-                            peer = SocketAddress(IpAddress(rinfo.address), Port(rinfo.port)),
-                            ecn = Ecn.Unknown,
-                            localAddress = LocalAddress.Unknown,
-                            hopLimit = HopLimit.Unknown,
-                        ),
-                    ),
-                )
+                incoming.trySend(Arrival(payload, SocketAddress(IpAddress(rinfo.address), Port(rinfo.port))))
             }
         }
         // A dgram socket `error` makes the channel unusable (ICMP unreachable on a connected socket,
@@ -101,23 +82,31 @@ internal abstract class NodeDatagramChannelCore(
     private var appliedTtl = -1
 
     private fun applyControlPlane(options: DatagramSendOptions) {
-        // Only hopLimit is honored (capabilities.hopLimitSend). ECN/DSCP/DF/fromLocal are advisory or
+        // Only hopLimit is honored (DatagramCapability.HopLimitSend). ECN/DSCP/DF/source are advisory or
         // correctness-critical caps Node lacks (advertised absent) — a documented no-op here, never a
         // silent wrong value.
-        val ttl = options.hopLimit
+        val ttl = options.hopLimit.hopsOr(-1)
         if (ttl in 1..255 && ttl != appliedTtl) {
             socket.setTTL(ttl)
             appliedTtl = ttl
         }
     }
 
-    override suspend fun receive(): DatagramReadResult {
-        if (closed) return DatagramReadResult.Closed()
-        return try {
-            incoming.receive()
-        } catch (_: ClosedReceiveChannelException) {
-            DatagramReadResult.Closed()
-        }
+    /** A datagram Node delivered, waiting for a receive: the wrapped Node Buffer (no copy) and its source. */
+    private class Arrival(
+        val payload: PlatformBuffer,
+        val peer: SocketAddress,
+    )
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        if (closed) return closedResult
+        val arrival =
+            try {
+                incoming.receive()
+            } catch (_: ClosedReceiveChannelException) {
+                return closedResult
+            }
+        return lender.lend(arrival.payload, arrival.peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
     }
 
     /**

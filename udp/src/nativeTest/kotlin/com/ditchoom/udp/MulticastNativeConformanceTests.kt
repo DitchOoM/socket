@@ -87,7 +87,10 @@ class MulticastNativeConformanceTests {
     fun multicastChannelAdvertisesTheCapability() =
         mcTest {
             val ch = bindMc(0)
-            assertTrue(ch.capabilities.multicast, "a bindMulticast channel must advertise multicast=true")
+            assertTrue(
+                (ch.capabilities[DatagramCapability.Multicast] == Support.Present),
+                "a bindMulticast channel must advertise multicast=true",
+            )
             assertTrue(ch.isOpen)
         }
 
@@ -95,9 +98,9 @@ class MulticastNativeConformanceTests {
     fun ttlAndLoopbackOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive(1)
-            ch.setLoopbackEnabled(true)
-            ch.setLoopbackEnabled(false)
+            ch.setTimeToLive(HopLimitPreference.Hops(1))
+            ch.setLoopback(MulticastLoopback.Delivered)
+            ch.setLoopback(MulticastLoopback.Suppressed)
             ch.setOutboundInterface(MulticastInterface.Default)
         }
 
@@ -105,7 +108,7 @@ class MulticastNativeConformanceTests {
     fun outOfRangeTtlIsRejected() =
         mcTest {
             val ch = bindMc(0)
-            assertFailsWith<IllegalArgumentException> { ch.setTimeToLive(999) }
+            assertFailsWith<IllegalArgumentException> { ch.setTimeToLive(HopLimitPreference.Hops(999)) }
         }
 
     @Test
@@ -203,15 +206,15 @@ class MulticastNativeConformanceTests {
                 return null // this interface cannot join (no route / blocked) — try the next candidate
             }
             runCatching { sender.setOutboundInterface(iface) }
-            sender.setLoopbackEnabled(true)
-            sender.setTimeToLive(1)
+            sender.setLoopback(MulticastLoopback.Delivered)
+            sender.setTimeToLive(HopLimitPreference.Hops(1))
             val got = CompletableDeferred<String?>()
             val job =
                 launch {
                     try {
-                        val r = receiver.receive()
+                        val r = receiver.receiveCopied()
                         got.complete(
-                            if (r is DatagramReadResult.Received) {
+                            if (r is CopiedReceive.Received) {
                                 r.datagram.payload
                                     .readByteArray(r.datagram.payload.remaining())
                                     .decodeToString()

@@ -252,7 +252,7 @@ private fun makeSocketOn(
         if (fd < 0) return MadeSocket.Failed(refusalOfOpen(fd))
         if (probing) return MadeSocket.Ready(fd, 4, keyAt(block.address + QN_SPEC_LOCAL), 0L, 0L, 0, false)
         val family = if (bind.family == PeerFamily.V6) 6 else 4
-        if (spec.fragmentation == Fragmentation.Never) {
+        if (spec.fragmentation == Fragmentation.DontFragment) {
             val refused = calls.udpSetDontFragment(fd, family)
             if (refused < 0) {
                 calls.close(fd)

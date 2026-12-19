@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche
 
@@ -20,13 +20,16 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.ERRNO_NOT_SURFACED
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MAX_UDP_DATAGRAM_SIZE
+import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
+import com.ditchoom.udp.UdpReceive
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.hostOsSockAddrLayout
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +99,7 @@ class RouteProbeConcurrencyTests {
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
         override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
-        override suspend fun receive(): DatagramReadResult = DatagramReadResult.Closed()
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = UdpReceive.Closed()
 
         override suspend fun send(
             payload: ReadBuffer,

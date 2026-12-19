@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
 
@@ -50,7 +51,7 @@ object SockAddrWire {
     ): Int {
         val b0 = u8(0) and 0xFF
         val b1 = u8(1) and 0xFF
-        val family = if (layout.hasLenByte) b1 else b0 or (b1 shl 8)
+        val family = if (layout.header == SockAddrHeader.LengthByte) b1 else b0 or (b1 shl 8)
         return when (family) {
             layout.afInet -> 4
             layout.afInet6 -> 6
@@ -114,7 +115,11 @@ object SockAddrWire {
     }
 
     /** The bytes of a sockaddr of the given family: 16 for IPv4, 28 for IPv6. */
-    fun sizeOf(v6: Boolean): Int = if (v6) V6_SIZE else V4_SIZE
+    fun sizeOf(family: IpFamily): Int =
+        when (family) {
+            IpFamily.V4 -> V4_SIZE
+            IpFamily.V6 -> V6_SIZE
+        }
 
     /**
      * Writes the sockaddr of [layout] byte by byte through [put] (offset, value), every byte of it including the zeros,
@@ -123,21 +128,22 @@ object SockAddrWire {
      */
     inline fun write(
         layout: SockAddrLayout,
-        v6: Boolean,
+        family: IpFamily,
         port: Int,
         hi: Long,
         lo: Long,
         scopeId: Int,
         put: (Int, Byte) -> Unit,
     ): Int {
-        val size = sizeOf(v6)
-        val family = if (v6) layout.afInet6 else layout.afInet
-        if (layout.hasLenByte) {
+        val size = sizeOf(family)
+        val v6 = family == IpFamily.V6
+        val familyField = if (v6) layout.afInet6 else layout.afInet
+        if (layout.header == SockAddrHeader.LengthByte) {
             put(0, size.toByte())
-            put(1, family.toByte())
+            put(1, familyField.toByte())
         } else {
-            put(0, (family and 0xFF).toByte())
-            put(1, ((family shr 8) and 0xFF).toByte())
+            put(0, (familyField and 0xFF).toByte())
+            put(1, ((familyField shr 8) and 0xFF).toByte())
         }
         putBigEndian(PORT_AT, 2, port.toLong(), put)
         if (v6) {
@@ -156,10 +162,10 @@ object SockAddrWire {
     fun write(
         buffer: WriteBuffer,
         layout: SockAddrLayout,
-        v6: Boolean,
+        family: IpFamily,
         port: Int,
         hi: Long,
         lo: Long,
         scopeId: Int = 0,
-    ): Int = write(layout, v6, port, hi, lo, scopeId) { _, byte -> buffer.writeByte(byte) }
+    ): Int = write(layout, family, port, hi, lo, scopeId) { _, byte -> buffer.writeByte(byte) }
 }

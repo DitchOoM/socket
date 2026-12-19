@@ -44,7 +44,7 @@ class SocketAddressCodecTests {
         val bytes = encodeToBytes(jvmAddr("127.0.0.1", 8080))
         assertEquals(SOCKADDR_IN_SIZE, bytes.size)
         // family field
-        if (layout.hasLenByte) {
+        if (layout.header == SockAddrHeader.LengthByte) {
             assertEquals(SOCKADDR_IN_SIZE, bytes[0]) // sin_len
             assertEquals(layout.afInet, bytes[1]) // single-byte family
         } else {
@@ -64,7 +64,7 @@ class SocketAddressCodecTests {
     fun ipv6_layout_family_and_address_bytes() {
         val bytes = encodeToBytes(jvmAddr("2001:db8::1", 443))
         assertEquals(SOCKADDR_IN6_SIZE, bytes.size)
-        val af = if (layout.hasLenByte) bytes[1] else (bytes[0] or (bytes[1] shl 8))
+        val af = if (layout.header == SockAddrHeader.LengthByte) bytes[1] else (bytes[0] or (bytes[1] shl 8))
         assertEquals(layout.afInet6, af)
         // port 443 = 0x01BB
         assertEquals(0x01, bytes[2])

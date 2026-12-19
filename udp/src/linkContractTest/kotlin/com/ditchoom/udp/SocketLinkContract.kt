@@ -452,7 +452,7 @@ internal abstract class SocketLinkContract {
     @Test
     fun aLinkThatForbidsFragmentationOpensAndCarriesADatagramThePathTakes() =
         tidy {
-            val a = rig(fragmentation = Fragmentation.Never)
+            val a = rig(fragmentation = Fragmentation.DontFragment)
             val b = rig()
             a.queue(b.local, ByteArray(1200) { 3 })
             a.flush()

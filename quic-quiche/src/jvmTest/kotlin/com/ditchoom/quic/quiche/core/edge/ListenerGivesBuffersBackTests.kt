@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -37,10 +37,14 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -177,10 +181,10 @@ class ListenerGivesBuffersBackTests {
         val sender = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
         try {
             if (!sender.reaches(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))) return null
-            val got = withTimeoutOrNull(2.seconds) { server.receive() } as? DatagramReadResult.Received ?: return null
+            val got = withTimeoutOrNull(2.seconds) { server.receiveCopied() } as? CopiedReceive.Received ?: return null
             got.datagram.payload.freeIfNeeded()
             server.send(probe(), got.datagram.peer)
-            val back = withTimeoutOrNull(2.seconds) { sender.receive() } as? DatagramReadResult.Received ?: return null
+            val back = withTimeoutOrNull(2.seconds) { sender.receiveCopied() } as? CopiedReceive.Received ?: return null
             back.datagram.payload.freeIfNeeded()
             return client to dialled
         } finally {
@@ -239,8 +243,8 @@ class ListenerGivesBuffersBackTests {
             val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
                 val reached = sender.reaches(UdpSocket.resolve(Host(host), Port(server.localAddress.port.number)))
-                val got = if (reached) withTimeoutOrNull(5.seconds) { server.receive() } else null
-                (got as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded()
+                val got = if (reached) withTimeoutOrNull(5.seconds) { server.receiveCopied() } else null
+                (got as? CopiedReceive.Received)?.datagram?.payload?.freeIfNeeded()
                 step("received")
             } finally {
                 server.close()
@@ -339,7 +343,7 @@ class ListenerGivesBuffersBackTests {
                         )
                     }
                 // The connection is on its loop and its first flight is out.
-                val first = withTimeoutOrNull(10.seconds) { silent.receive() } as? DatagramReadResult.Received ?: fail("no first flight")
+                val first = withTimeoutOrNull(10.seconds) { silent.receiveCopied() } as? CopiedReceive.Received ?: fail("no first flight")
                 first.datagram.payload.freeIfNeeded()
                 val placed =
                     OnSetupLane.run { loops.place(BufferPool.io, quicheApi) as Placement.Placed }
@@ -365,7 +369,7 @@ class ListenerGivesBuffersBackTests {
     private class Deaf(
         private val delegate: AddressedDatagramChannel,
     ) : AddressedDatagramChannel by delegate {
-        override suspend fun receive(): DatagramReadResult = awaitCancellation()
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = awaitCancellation()
     }
 
     @Test

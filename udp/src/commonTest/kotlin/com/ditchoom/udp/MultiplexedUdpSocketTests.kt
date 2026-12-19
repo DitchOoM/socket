@@ -51,12 +51,12 @@ class MultiplexedUdpSocketTests {
     private class FakeChannel(
         override val localAddress: SocketAddress,
     ) : AddressedDatagramChannel {
-        private val inbound = Channel<Datagram>(Channel.UNLIMITED)
+        private val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
         val sent = mutableListOf<SentDatagram>()
         private var open = true
 
         override val isOpen: Boolean get() = open
-        override val capabilities: DatagramCapabilities = DatagramCapabilities()
+        override val capabilities: DatagramCapabilities = DatagramCapabilities.None
         override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
         fun deliver(
@@ -67,7 +67,7 @@ class MultiplexedUdpSocketTests {
             val payload = BufferFactory.deterministic().allocate(payloadSize.bytes)
             repeat(payloadSize) { i -> payload.writeByte(if (i == 0) firstByte else i.toByte()) }
             payload.resetForRead()
-            inbound.trySend(Datagram(payload, from))
+            inbound.trySend(CopiedDatagram(payload, from))
         }
 
         /** A zero-length datagram — legal UDP, and classifiable by nothing. */
@@ -75,12 +75,15 @@ class MultiplexedUdpSocketTests {
             val payload = BufferFactory.deterministic().allocate(1.bytes)
             payload.resetForRead()
             payload.setLimit(0)
-            inbound.trySend(Datagram(payload, from))
+            inbound.trySend(CopiedDatagram(payload, from))
         }
 
-        override suspend fun receive(): DatagramReadResult =
-            inbound.receiveCatching().getOrNull()?.let { DatagramReadResult.Received(it) }
-                ?: DatagramReadResult.Closed()
+        private val lender = DatagramLender()
+
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+            val took = inbound.receiveCatching()
+            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else UdpReceive.Closed()
+        }
 
         override suspend fun send(
             payload: ReadBuffer,
@@ -126,9 +129,9 @@ class MultiplexedUdpSocketTests {
                         .mapTo(media) { it.protocol }
                 }
 
-            val firstQuic = assertIs<DatagramReadResult.Received>(mux.quic.receive())
+            val firstQuic = assertIs<CopiedReceive.Received>(mux.quic.receiveCopied())
             assertEquals(0xC0.toByte(), firstQuic.datagram.payload.readByte())
-            val secondQuic = assertIs<DatagramReadResult.Received>(mux.quic.receive())
+            val secondQuic = assertIs<CopiedReceive.Received>(mux.quic.receiveCopied())
             assertEquals(0x50, secondQuic.datagram.payload.readByte())
 
             collector.join()
@@ -153,7 +156,7 @@ class MultiplexedUdpSocketTests {
             channel.deliver(0x40, from = peer) // same byte from anyone else: a QUIC short header
 
             assertEquals(MultiplexedProtocol.TurnChannel, mux.datagrams.first().protocol)
-            assertIs<DatagramReadResult.Received>(mux.quic.receive())
+            assertIs<CopiedReceive.Received>(mux.quic.receiveCopied())
         }
 
     /**
@@ -169,7 +172,7 @@ class MultiplexedUdpSocketTests {
             mux.quic.close()
             runCurrent()
 
-            assertIs<DatagramReadResult.Closed>(mux.quic.receive(), "the QUIC stack sees a closed channel")
+            assertIs<CopiedReceive.Closed>(mux.quic.receiveCopied(), "the QUIC stack sees a closed channel")
             assertFalse(mux.quic.isOpen)
             assertTrue(channel.isOpen, "the socket itself is untouched")
 
@@ -195,7 +198,7 @@ class MultiplexedUdpSocketTests {
             runCurrent()
 
             assertFalse(channel.isOpen)
-            assertIs<DatagramReadResult.Closed>(mux.quic.receive())
+            assertIs<CopiedReceive.Closed>(mux.quic.receiveCopied())
             assertEquals(emptyList(), mux.datagrams.toList(), "the consumer flow completes instead of hanging")
         }
 
@@ -246,8 +249,8 @@ class MultiplexedUdpSocketTests {
 
             assertEquals(3, mux.dropped.value.nonQuicOverflow, "5 delivered, 2 buffered → 3 dropped")
             assertEquals(0, mux.dropped.value.quicOverflow)
-            assertIs<DatagramReadResult.Received>(
-                mux.quic.receive(),
+            assertIs<CopiedReceive.Received>(
+                mux.quic.receiveCopied(),
                 "QUIC still got its datagram while the media branch was overflowing",
             )
         }

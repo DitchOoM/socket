@@ -69,15 +69,14 @@ internal class MulticastNioDatagramChannel(
         }
     }
 
-    override suspend fun setTimeToLive(ttl: Int) {
-        require(ttl in 0..255) { "ttl out of range: $ttl" }
-        setOption(StandardSocketOptions.IP_MULTICAST_TTL, ttl, MulticastOperation.SetTimeToLive)
+    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops) {
+        setOption(StandardSocketOptions.IP_MULTICAST_TTL, hops.value, MulticastOperation.SetTimeToLive)
     }
 
-    override suspend fun setLoopbackEnabled(enabled: Boolean) =
+    override suspend fun setLoopback(loopback: MulticastLoopback) =
         // NIO normalizes IP_MULTICAST_LOOP so `true` means loopback ENABLED (the raw setsockopt sense is
         // inverted; the JDK hides that). Enabled is the kernel default and what same-host tests need.
-        setOption(StandardSocketOptions.IP_MULTICAST_LOOP, enabled, MulticastOperation.SetLoopbackEnabled)
+        setOption(StandardSocketOptions.IP_MULTICAST_LOOP, loopback == MulticastLoopback.Delivered, MulticastOperation.SetLoopback)
 
     override suspend fun setOutboundInterface(networkInterface: MulticastInterface) {
         // Default resolves to a concrete multicast-capable interface (NIO's IP_MULTICAST_IF has no "any").

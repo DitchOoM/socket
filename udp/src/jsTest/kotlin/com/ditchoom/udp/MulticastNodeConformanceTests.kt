@@ -68,7 +68,7 @@ class MulticastNodeConformanceTests {
     fun multicastChannelAdvertisesTheCapability() =
         mcTest {
             val ch = bindMc(0)
-            assertTrue(ch.capabilities.multicast)
+            assertTrue((ch.capabilities[DatagramCapability.Multicast] == Support.Present))
             assertTrue(ch.isOpen)
         }
 
@@ -76,16 +76,16 @@ class MulticastNodeConformanceTests {
     fun ttlAndLoopbackOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive(1)
-            ch.setLoopbackEnabled(true)
-            ch.setLoopbackEnabled(false)
+            ch.setTimeToLive(HopLimitPreference.Hops(1))
+            ch.setLoopback(MulticastLoopback.Delivered)
+            ch.setLoopback(MulticastLoopback.Suppressed)
         }
 
     @Test
     fun outOfRangeTtlIsRejected() =
         mcTest {
             val ch = bindMc(0)
-            assertFailsWith<IllegalArgumentException> { ch.setTimeToLive(999) }
+            assertFailsWith<IllegalArgumentException> { ch.setTimeToLive(HopLimitPreference.Hops(999)) }
         }
 
     @Test
@@ -115,17 +115,17 @@ class MulticastNodeConformanceTests {
                 try {
                     val group = UdpSocket.resolve(Host("239.59.59.59"), Port(port))
                     receiver.joinGroup(MulticastMembership(group))
-                    sender.setLoopbackEnabled(true)
-                    sender.setTimeToLive(1)
+                    sender.setLoopback(MulticastLoopback.Delivered)
+                    sender.setTimeToLive(HopLimitPreference.Hops(1))
                     sender.send(payload("mc-node"), to = group)
-                    withTimeoutOrNull(2_000) { receiver.receive() }
+                    withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {
                     null
                 }
             // Conditional assertion: a delivered datagram MUST be the exact bytes (a real regression still
             // fails); a Node host that can't route loopback multicast logs a hard skip, never a silent pass.
             when (got) {
-                is DatagramReadResult.Received ->
+                is CopiedReceive.Received ->
                     assertEquals(
                         "mc-node",
                         got.datagram.payload
@@ -148,16 +148,16 @@ class MulticastNodeConformanceTests {
                 try {
                     val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // unassigned link-local group
                     receiver.joinGroup(MulticastMembership(group))
-                    sender.setLoopbackEnabled(true)
-                    sender.setTimeToLive(1)
+                    sender.setLoopback(MulticastLoopback.Delivered)
+                    sender.setTimeToLive(HopLimitPreference.Hops(1))
                     sender.send(payload("mc-node-v6"), to = group)
-                    withTimeoutOrNull(2_000) { receiver.receive() }
+                    withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {
                     null
                 }
             // Conditional, like the IPv4 e2e: exact bytes if delivered, a loud skip if v6 multicast isn't routed.
             when (got) {
-                is DatagramReadResult.Received ->
+                is CopiedReceive.Received ->
                     assertEquals(
                         "mc-node-v6",
                         got.datagram.payload

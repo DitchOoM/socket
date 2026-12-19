@@ -30,18 +30,22 @@ class UdpJvmConformanceTests {
             socket.close()
             // Send-side: IP_TOS (ECN + DSCP) is standard on JVM/Android NIO; IP_DONTFRAGMENT is jdk.net's (JDK 19+), which ART's
             // libcore has not got, so the capability is reported as absent there rather than claimed.
-            assertTrue(caps.ecnSend, "IP_TOS should be supported")
-            assertTrue(caps.dscpSend, "IP_TOS should be supported")
-            assertEquals(!onAndroidRuntime, caps.dontFragment, "IP_DONTFRAGMENT is supported at the JDK-21 floor and absent on ART")
+            assertTrue((caps[DatagramCapability.EcnSend] == Support.Present), "IP_TOS should be supported")
+            assertTrue((caps[DatagramCapability.DscpSend] == Support.Present), "IP_TOS should be supported")
+            assertEquals(
+                !onAndroidRuntime,
+                (caps[DatagramCapability.DontFragment] == Support.Present),
+                "IP_DONTFRAGMENT is supported at the JDK-21 floor and absent on ART",
+            )
             // Receive-side ancillary data is unreachable through NIO — firmly absent (§7.1).
-            assertFalse(caps.ecnReceive)
-            assertFalse(caps.hopLimitReceive)
-            assertFalse(caps.localAddressReceive)
-            assertFalse(caps.sourceAddressSelect)
+            assertFalse((caps[DatagramCapability.EcnReceive] == Support.Present))
+            assertFalse((caps[DatagramCapability.HopLimitReceive] == Support.Present))
+            assertFalse((caps[DatagramCapability.LocalAddressReceive] == Support.Present))
+            assertFalse((caps[DatagramCapability.SourceAddressSelect] == Support.Present))
             // No unicast TTL option on NIO (only multicast TTL).
-            assertFalse(caps.hopLimitSend)
+            assertFalse((caps[DatagramCapability.HopLimitSend] == Support.Present))
             // Multicast is design-for/defer (§10.3).
-            assertFalse(caps.multicast)
+            assertFalse((caps[DatagramCapability.Multicast] == Support.Present))
         }
 
     @Test
@@ -53,12 +57,17 @@ class UdpJvmConformanceTests {
             b.send(
                 BufferFactory.Default.wrap("cp".encodeToByteArray()),
                 to = a.localAddress,
-                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = 55, fromLocal = b.localAddress),
+                options =
+                    DatagramSendOptions(
+                        ecn = EcnPreference.Ect0,
+                        hopLimit = HopLimitPreference.Hops(55),
+                        source = SourceAddress.From(b.localAddress),
+                    ),
             )
-            val d = assertIs<DatagramReadResult.Received>(withTimeout(5_000) { a.receive() }).datagram
+            val d = assertIs<CopiedReceive.Received>(withTimeout(5_000) { a.receiveCopied() }).datagram
             assertEquals(Ecn.Unknown, d.ecn)
             assertFalse(d.hopLimit.isKnown)
-            assertFalse(d.localAddress.isKnown)
+            assertFalse(d.localAddress.fold({ true }, { false }))
             a.close()
             b.close()
         }

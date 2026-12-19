@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche
 
@@ -7,7 +7,13 @@ import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.lendTo
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
@@ -24,7 +30,7 @@ import kotlin.time.TimeSource
  * `recv_pkt_num` also precedes the CID lookup and returns `Done` with or without the fix. Only a
  * genuine packet the peer really sent, that quiche has never seen, reaches
  * `get_or_create_recv_path_id`. This holds exactly that packet aside and hands it over on a later
- * `receive()`, with its original source address, so it arrives as the network would have delivered it.
+ * `receiveCopied()`, with its original source address, so it arrives as the network would have delivered it.
  *
  * Handed to `serveQuic`, the same production seam a demultiplexed port uses, so
  * nothing about the server under test is test-only.
@@ -101,8 +107,8 @@ internal class HoldbackDatagramChannel(
     suspend fun awaitDelivered(): Unit = deliveredSignal.await()
 
     /**
-     * Deliver the withheld datagram on the next `receive()`. The reader coroutine is parked in
-     * `delegate.receive()` at this point, so the handover happens when the next datagram arrives —
+     * Deliver the withheld datagram on the next `receiveCopied()`. The reader coroutine is parked in
+     * `delegate.receiveCopied()` at this point, so the handover happens when the next datagram arrives —
      * which is what the caller's follow-up write provides.
      */
     fun release() {
@@ -130,18 +136,20 @@ internal class HoldbackDatagramChannel(
         delegate.close()
     }
 
-    override suspend fun receive(): DatagramReadResult {
+    private val lender = DatagramLender()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         val releasing = hold
         if (releasing is Hold.ReleaseRequested) {
             hold = Hold.Delivered
             val payload = releasing.datagram.datagram.payload
             record(Ingress.Released, dcidPrefix(shortHeaderDcid(payload)), payload.remaining())
             deliveredSignal.complete(Unit)
-            return releasing.datagram
+            return releasing.datagram.lendTo(lender, handler)
         }
         while (true) {
-            val result = delegate.receive()
-            if (result is DatagramReadResult.Received) {
+            val result = delegate.receiveCopied()
+            if (result is CopiedReceive.Received) {
                 val length = result.datagram.payload.remaining()
                 val dcid = shortHeaderDcid(result.datagram.payload)
                 if (dcid == null) {
@@ -161,7 +169,7 @@ internal class HoldbackDatagramChannel(
                     record(Ingress.Passed, dcidPrefix(dcid), length)
                 }
             }
-            return result
+            return result.lendTo(lender, handler)
         }
     }
 
@@ -207,13 +215,13 @@ internal class HoldbackDatagramChannel(
         }
 
         class Withheld(
-            val datagram: DatagramReadResult.Received,
+            val datagram: CopiedReceive.Received,
         ) : Hold {
             override fun toString(): String = "Withheld"
         }
 
         class ReleaseRequested(
-            val datagram: DatagramReadResult.Received,
+            val datagram: CopiedReceive.Received,
         ) : Hold {
             override fun toString(): String = "ReleaseRequested"
         }

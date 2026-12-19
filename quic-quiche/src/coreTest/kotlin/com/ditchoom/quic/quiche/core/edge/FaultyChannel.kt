@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -8,10 +8,12 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.DatagramSendOptions
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceiveStep
 import kotlinx.coroutines.awaitCancellation
 
 /** What a [FaultyChannel] does with one send. */
@@ -38,7 +40,7 @@ internal class FaultyChannel(
     override val capabilities: DatagramCapabilities get() = inner.capabilities
     override val maxWritableSize: ByteCount get() = inner.maxWritableSize
 
-    override suspend fun receive(): DatagramReadResult = inner.receive()
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = inner.receiveStep(handler)
 
     override suspend fun send(
         payload: ReadBuffer,

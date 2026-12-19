@@ -1,11 +1,8 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.SocketAddress
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import kotlin.jvm.JvmInline
 
 // File-level so the [Ecn] entry constructors can reference them (an enum's entries are initialized
@@ -118,7 +115,7 @@ enum class EcnPreference {
  * advertised by [DatagramCapabilities.hopLimitReceive]).
  *
  * Zero-alloc by construction: `@JvmInline` over the raw octet, stored as a bare `Int` field in
- * [Datagram]. Never use `HopLimit?` or put it in a generic position — that boxes.
+ * [ReceivedDatagram]. Never use `HopLimit?` or put it in a generic position — that boxes.
  */
 @ExperimentalDatagramApi
 @JvmInline
@@ -149,86 +146,104 @@ value class HopLimit private constructor(
 }
 
 /**
- * One received datagram: a zero-copy [payload] plus who sent it plus the read-side control plane.
- *
- * **Ownership:** [payload] transfers to the caller — release or pool it as usual. Each [DatagramSource.receive] returns exactly one whole message; datagram
- * boundaries are never dissolved (contrast the byte-stream shape, where reads are an unframed river).
- *
- * Control-plane read fields ([ecn], [localAddress], [hopLimit]) carry the §7.2 **typed absent states**
- * ([Ecn.Unknown], [LocalAddress.Unknown], [HopLimit.Unknown]) when the platform cannot report them —
- * consumers query [HopLimit.isKnown] / [LocalAddress.isKnown], never assume. Whether a field is *ever*
- * populated is advertised by [DatagramSource.capabilities]. The absent states are flat (bare `Int` /
- * bare reference fields): a received datagram still costs exactly one allocation — provided the
- * receive path passes all five constructor arguments explicitly; a defaulted [localAddress] rides
- * the default-arguments bridge, which boxes it transiently (see [LocalAddress]'s KDoc).
+ * The send-side DiffServ request: [OsDefault] leaves the OS marking alone, [Code] stamps a codepoint. Advisory — a platform
+ * without [DatagramCapability.DscpSend] sends unmarked. No sentinel: the "leave it" state is a value of its own.
  */
 @ExperimentalDatagramApi
-class Datagram(
-    /** The message bytes; ownership transfers to the caller. */
-    val payload: PlatformBuffer,
-    /** The source endpoint. On a connected source this equals [ConnectedDatagramSource.peer]. */
-    val peer: SocketAddress,
-    /** Received ECN codepoint, or [Ecn.Unknown] if the platform cannot report it. */
-    val ecn: Ecn = Ecn.Unknown,
-    /** Which local IP received this datagram (IP_PKTINFO), or [LocalAddress.Unknown]. */
-    val localAddress: LocalAddress = LocalAddress.Unknown,
-    /** Received TTL / hop limit, or [HopLimit.Unknown]. */
-    val hopLimit: HopLimit = HopLimit.Unknown,
-)
+sealed interface Dscp {
+    /** No per-send DiffServ change is requested. */
+    data object OsDefault : Dscp
+
+    /** Stamp the DiffServ codepoint [value] (0..63, the upper 6 bits of the TOS / Traffic Class octet). */
+    data class Code(
+        val value: Int,
+    ) : Dscp {
+        init {
+            require(value in 0..DSCP_MAX) { "dscp must be 0..63: $value" }
+        }
+
+        override fun toString(): String = "Dscp.Code($value)"
+    }
+}
+
+private const val DSCP_MAX = 63
 
 /**
- * The send-side control plane. Every field defaults to "unset / OS default". A field's real effect
- * is bounded by [DatagramSink.capabilities]: an **advisory** cap the platform lacks ([dscp],
- * [hopLimit]) is a documented no-op; a **correctness-critical** cap it lacks ([dontFragment]) is
- * advertised absent and never silently no-op'd (see §7.2). Reuse a single instance across sends to
- * stay zero-alloc; [Default] is the shared "everything unset" value.
+ * Whether the network may split a datagram. [DontFragment] sets the IP Don't-Fragment bit (quiche sets it for PMTU).
+ * **Correctness-critical:** a platform without [DatagramCapability.DontFragment] advertises it absent and never silently
+ * ignores it.
+ */
+@ExperimentalDatagramApi
+enum class Fragmentation {
+    /** The OS default: the datagram may be fragmented. */
+    Allowed,
+
+    /** Set the IP Don't-Fragment bit. */
+    DontFragment,
+}
+
+/**
+ * The send-side TTL / hop limit request, distinct from the read-side [HopLimit] (as [EcnPreference] is from [Ecn]): the
+ * received "unreported" state cannot be asked for, and "leave the OS default" cannot be read. Advisory.
+ */
+@ExperimentalDatagramApi
+sealed interface HopLimitPreference {
+    /** No per-send TTL / hop limit change is requested. */
+    data object OsDefault : HopLimitPreference
+
+    /** Send with a TTL / hop limit of [value] (0..255). */
+    data class Hops(
+        val value: Int,
+    ) : HopLimitPreference {
+        init {
+            require(value in 0..HOP_LIMIT_MAX) { "hop limit must be 0..255: $value" }
+        }
+
+        override fun toString(): String = "HopLimitPreference.Hops($value)"
+    }
+}
+
+/**
+ * Which local IP a datagram leaves from. [Os] lets routing choose; [From] pins the source (IP_PKTINFO) for a multi-homed
+ * reply. A platform without [DatagramCapability.SourceAddressSelect] sends from the OS's choice.
+ */
+@ExperimentalDatagramApi
+sealed interface SourceAddress {
+    /** OS routing picks the source. */
+    data object Os : SourceAddress
+
+    /** Leave from [address]. */
+    data class From(
+        val address: SocketAddress,
+    ) : SourceAddress {
+        override fun toString(): String = "SourceAddress.From($address)"
+    }
+}
+
+/**
+ * The send-side control plane. Every field defaults to "OS default". A field's real effect is bounded by
+ * [DatagramSink.capabilities]: an **advisory** one the platform lacks ([dscp], [hopLimit]) is a documented no-op; a
+ * **correctness-critical** one it lacks ([fragmentation]) is advertised absent and never silently no-op'd (see §7.2).
+ * Reuse a single instance across sends to stay zero-alloc; [Default] is the shared "everything OS default" value.
  */
 @ExperimentalDatagramApi
 class DatagramSendOptions(
     /** ECN request for the outgoing datagram; [EcnPreference.OsDefault] asks for no stamp. */
     val ecn: EcnPreference = EcnPreference.OsDefault,
-    /** DiffServ codepoint (0..63, the upper 6 TOS bits); `-1` leaves the OS default. Advisory. */
-    val dscp: Int = -1,
-    /** Set the IP Don't-Fragment bit (quiche sets this for PMTU). Correctness-critical. */
-    val dontFragment: Boolean = false,
-    /** TTL / hop limit; `-1` leaves the OS default. Advisory. */
-    val hopLimit: Int = -1,
-    /** Pin the source local IP (IP_PKTINFO) for a multi-homed reply, or `null` for OS routing. */
-    val fromLocal: SocketAddress? = null,
+    /** DiffServ request. Advisory. */
+    val dscp: Dscp = Dscp.OsDefault,
+    /** [Fragmentation.DontFragment] sets the IP Don't-Fragment bit. Correctness-critical. */
+    val fragmentation: Fragmentation = Fragmentation.Allowed,
+    /** TTL / hop limit request. Advisory. */
+    val hopLimit: HopLimitPreference = HopLimitPreference.OsDefault,
+    /** The source local IP (IP_PKTINFO) for a multi-homed reply, or [SourceAddress.Os]. */
+    val source: SourceAddress = SourceAddress.Os,
 ) {
     @ExperimentalDatagramApi
     companion object {
-        /** The shared "everything unset / OS default" options — the zero-alloc default send path. */
+        /** The shared "everything OS default" options: the zero-alloc default send path. */
         val Default: DatagramSendOptions = DatagramSendOptions()
     }
-}
-
-/**
- * The result of a datagram read.
- *
- * [Received] carries the whole [Datagram]; [Closed] signals the source will yield no more datagrams
- * (the socket/connection ended), always with a typed [Closed.reason] the consumer can downcast
- * (e.g. a QUIC error). Raw UDP and QUIC datagrams share it.
- */
-@ExperimentalDatagramApi
-sealed interface DatagramReadResult {
-    /** A datagram was received. */
-    @ExperimentalDatagramApi
-    data class Received(
-        val datagram: Datagram,
-    ) : DatagramReadResult
-
-    /**
-     * The source is closed and will produce no further datagrams. [reason] is always non-null and
-     * typed: [DatagramCloseReason.Normal] for an orderly close (the default — bare `Closed()` stays
-     * source-compatible), [DatagramCloseReason.OsError] for a raw platform failure, or a downstream
-     * taxonomy arm (e.g. a QUIC error) via [DatagramCloseReason] supertyping. Implementations may
-     * cache their terminal instance; repeated post-close receives may return the same object.
-     */
-    @ExperimentalDatagramApi
-    data class Closed(
-        val reason: DatagramCloseReason = DatagramCloseReason.Normal,
-    ) : DatagramReadResult
 }
 
 /**

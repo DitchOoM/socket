@@ -28,11 +28,21 @@ internal const val SOCKADDR_IN_SIZE: Int = SockAddrWire.V4_SIZE
 /** `sizeof(sockaddr_in6)` — IPv6 wire length. */
 internal const val SOCKADDR_IN6_SIZE: Int = SockAddrWire.V6_SIZE
 
+/** How a `sockaddr` starts: BSD/Darwin prefix a one-byte length then a one-byte family; Linux and Windows have a host-order `u16` family. */
+@InternalDatagramLoopApi
+enum class SockAddrHeader {
+    /** `[len][family]`. */
+    LengthByte,
+
+    /** A host-order `u16` family, no length byte. */
+    FamilyU16,
+}
+
 /**
  * The platform-specific bits of the C `sockaddr` layout, supplied per target so [SocketAddressCodec]
  * itself stays pure-common.
  *
- * @property hasLenByte BSD/Darwin prefix the struct with a 1-byte length then a 1-byte `sa_family`
+ * @property header BSD/Darwin prefix the struct with a 1-byte length then a 1-byte `sa_family`
  *   (`sin_len`/`sin6_len`); Linux/Windows use a 2-byte `sa_family` (host byte order) with no length
  *   byte.
  * @property afInet the OS `AF_INET` constant (2 everywhere).
@@ -40,9 +50,10 @@ internal const val SOCKADDR_IN6_SIZE: Int = SockAddrWire.V6_SIZE
  *   Windows 23. quiche compares `sa_family` against the value baked into the target it was compiled
  *   for; a mismatch makes it reject the sockaddr ("unsupported address type", ffi.rs) — a hard panic.
  */
+
 @InternalDatagramLoopApi
 data class SockAddrLayout(
-    val hasLenByte: Boolean,
+    val header: SockAddrHeader,
     val afInet: Int,
     val afInet6: Int,
 )
@@ -78,15 +89,15 @@ class SocketAddressCodec(
         context: EncodeContext,
     ) {
         when (val ip = value.ip) {
-            is IpAddress.V4 -> SockAddrWire.write(buffer, layout, false, value.port.number, 0L, ip.bits.toLong() and IPV4_MASK)
-            is IpAddress.V6 -> SockAddrWire.write(buffer, layout, true, value.port.number, ip.hi, ip.lo)
+            is IpAddress.V4 -> SockAddrWire.write(buffer, layout, IpFamily.V4, value.port.number, 0L, ip.bits.toLong() and IPV4_MASK)
+            is IpAddress.V6 -> SockAddrWire.write(buffer, layout, IpFamily.V6, value.port.number, ip.hi, ip.lo)
         }
     }
 
     /**
      * Decode C `sockaddr` bytes into a [SocketAddress]. Provided for symmetry, testing, and generic
      * codec use; the QUIC datapath does not use it (received sources arrive already decoded as
-     * `Datagram.peer`, and quiche's own `send_info` decode stays internal to the driver). Produces a
+     * `ReceivedDatagram.peer`, and quiche's own `send_info` decode stays internal to the driver). Produces a
      * common [SocketAddress] of the address in the bytes; a port of 0 is no [Port] and throws [com.ditchoom.address.PortOutOfRange].
      */
     override fun decode(

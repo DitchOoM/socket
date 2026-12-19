@@ -15,7 +15,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * [com.ditchoom.udp.DatagramCapabilities.requiresNativeMemoryBuffers] must describe what the
+ * the [com.ditchoom.udp.DatagramCapability.SendBuffers] capability must describe what the
  * send path actually does (buffer #328).
  *
  * The flag exists so a consumer that allocates its own outbound datagrams — webrtc builds every STUN
@@ -56,7 +56,7 @@ internal suspend fun assertNativeMemoryRequirementMatchesSendPath() {
     val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
     val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
     try {
-        val requiresNative = sender.capabilities.requiresNativeMemoryBuffers
+        val requiresNative = (sender.capabilities[DatagramCapability.SendBuffers] == BufferMemory.NativeOnly)
 
         // GC heap on every platform — see the KDoc on why this is not BufferFactory.Default.
         val payload = BufferFactory.managed().allocate(5.bytes)
@@ -68,21 +68,21 @@ internal suspend fun assertNativeMemoryRequirementMatchesSendPath() {
         if (requiresNative) {
             assertTrue(
                 outcome.isFailure,
-                "capabilities.requiresNativeMemoryBuffers is true, so a heap payload must be " +
+                "(capabilities[DatagramCapability.SendBuffers] == BufferMemory.NativeOnly) is true, so a heap payload must be " +
                     "rejected — if this send succeeded the flag is over-claiming and pushes " +
                     "consumers onto explicit-free buffers they do not need",
             )
         } else {
             assertTrue(
                 outcome.isSuccess,
-                "capabilities.requiresNativeMemoryBuffers is false, so a heap payload must send — " +
+                "(capabilities[DatagramCapability.SendBuffers] == BufferMemory.NativeOnly) is false, so a heap payload must send — " +
                     "a consumer that believed that claim would fail at transmit time: " +
                     "${outcome.exceptionOrNull()}",
             )
             // ...and it must genuinely reach the peer. A send that silently dropped the datagram would
             // satisfy the assertion above while breaking the consumer just as badly.
-            val received = withTimeout(5_000) { receiver.receive() }
-            val datagram = assertIs<DatagramReadResult.Received>(received).datagram
+            val received = withTimeout(5_000) { receiver.receiveCopied() }
+            val datagram = assertIs<CopiedReceive.Received>(received).datagram
             val delivered = datagram.payload
             assertEquals("hello", delivered.readText(delivered.remaining()))
             delivered.freeNativeMemory()

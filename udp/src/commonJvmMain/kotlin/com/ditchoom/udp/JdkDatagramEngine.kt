@@ -24,7 +24,7 @@ import java.nio.channels.DatagramChannel
  * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
  * [PortShare.BesideWildcard] ([DatagramRefusal.Unsupported]: the kernel's choice among sockets of one port is not a thing
  * the JDK's channel promises), and a second socket beside the first ([Beside.Unsupported]). Batching is always one datagram per
- * call, whatever [UdpBatching] says. [Fragmentation.Never] sets the JDK's `IP_DONTFRAGMENT` where the JDK has it and is otherwise
+ * call, whatever [UdpBatching] says. [Fragmentation.DontFragment] sets the JDK's `IP_DONTFRAGMENT` where the JDK has it and is otherwise
  * not applied; the socket still opens.
  *
  * [factory] gives the one slot-sized scratch a full receive pass needs for its last slot, and nothing else.
@@ -116,7 +116,7 @@ class JdkDatagramEngine(
                 channel.setOption(StandardSocketOptions.SO_RCVBUF, sizes.receive.inWholeBytes.toInt())
                 channel.setOption(StandardSocketOptions.SO_SNDBUF, sizes.send.inWholeBytes.toInt())
             }
-            if (spec.fragmentation == Fragmentation.Never) forbidFragmentation(channel)
+            if (spec.fragmentation == Fragmentation.DontFragment) forbidFragmentation(channel)
             channel.bind(bind)
             if (peer != null) channel.connect(peer)
             channel.configureBlocking(false)

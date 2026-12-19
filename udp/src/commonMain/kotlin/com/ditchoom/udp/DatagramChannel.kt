@@ -11,8 +11,8 @@ import com.ditchoom.transport.LocalAddress
  *
  * There is **no framing driver** here (no `StreamProcessor`, no `peekFrameSize`): the kernel already
  * delivers one whole message per [receive], so a datagram source never dissolves message boundaries
- * the way the byte-stream shape does. [receive] returns exactly one [Datagram] (with its source
- * [Datagram.peer]) or a [DatagramReadResult.Closed].
+ * the way the byte-stream shape does. [receive] runs its block on exactly one [ReceivedDatagram] (with its source
+ * [ReceivedDatagram.peer]), lent for the block, or answers [UdpReceive.Closed]; [receiveEach] does so until the source ends.
  *
  * The addressing mode is a *type*, not a runtime state: a [ConnectedDatagramSource] has one fixed
  * [ConnectedDatagramSource.peer]; an [AddressedDatagramSource] receives from many peers and is bound
@@ -25,14 +25,20 @@ import com.ditchoom.transport.LocalAddress
  */
 @ExperimentalDatagramApi
 interface DatagramSource {
-    /** Whether the source is open. Once closed, [receive] yields [DatagramReadResult.Closed]. */
+    /** Whether the source is open. Once closed, [receive] answers [UdpReceive.Closed]. */
     val isOpen: Boolean
 
     /** The read-side control-plane capabilities of this source (§7.2). Consult, never assume. */
     val capabilities: DatagramCapabilities
 
-    /** Receives the next datagram, or [DatagramReadResult.Closed] once the source ends. */
-    suspend fun receive(): DatagramReadResult
+    /**
+     * The member behind the [receive] and [receiveEach] extensions: suspends until a datagram arrived, runs [handler] once on it
+     * (lent for the call: see [ReceivedDatagram]), and answers [ReceiveStep.Delivered], or answers [UdpReceive.Closed] once the
+     * source ends. Allocates nothing per datagram. One receive at a time. A receive cancelled before the datagram is taken
+     * takes nothing.
+     */
+    @InternalDatagramLoopApi
+    suspend fun receiveStep(handler: DatagramHandler): ReceiveStep
 }
 
 /**
@@ -88,7 +94,7 @@ interface AddressedDatagramSource : DatagramSource {
  *
  * **Ownership is not transferred**: the sink borrows the payload for the duration of the call and
  * never frees it — the caller frees it, or returns it to its pool, afterwards. Note this runs the
- * opposite way from the receive side, where [Datagram.payload] ownership transfers *out*; either way
+ * opposite way from the receive side, where the datagram is lent to the receive block; either way
  * the buffer belongs to whoever allocated it. A borrowing sink must also take no lasting reference on
  * the payload: on a pooled buffer, a `slice()` retained past the call pins the chunk and quietly
  * drains the pool.
@@ -183,7 +189,7 @@ interface AddressedDatagramSink : DatagramSink {
  * A bidirectional datagram endpoint, mode-agnostic:
  * the tightest type per direction AND per addressing mode. You cannot send through this base type —
  * obtain a [ConnectedDatagramChannel] or [AddressedDatagramChannel], which know their destination
- * story. (Receiving is mode-agnostic, so [receive] stays reachable here.)
+ * story. (Receiving is mode-agnostic, so [receive] and [receiveEach] stay reachable here.)
  */
 @ExperimentalDatagramApi
 interface DatagramChannel :

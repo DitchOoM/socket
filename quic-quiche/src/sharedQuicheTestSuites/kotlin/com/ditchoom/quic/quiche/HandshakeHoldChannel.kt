@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche
 
@@ -6,7 +6,13 @@ import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.quic.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.lendTo
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.Volatile
 
@@ -76,10 +82,12 @@ internal class HandshakeHoldChannel(
     private val state: HoldState = HoldState(),
 ) : AddressedDatagramChannel by delegate,
     HandshakeHold by state {
-    override suspend fun receive(): DatagramReadResult {
+    private val lender = DatagramLender()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         while (true) {
-            val result = delegate.receive()
-            if (result is DatagramReadResult.Received) {
+            val result = delegate.receiveCopied()
+            if (result is CopiedReceive.Received) {
                 val payload = result.datagram.payload
                 val start = payload.position()
                 if (state.drops(payload.limit() - start) { payload[start + it].toInt() and 0xff }) {
@@ -87,7 +95,7 @@ internal class HandshakeHoldChannel(
                     continue
                 }
             }
-            return result
+            return result.lendTo(lender, handler)
         }
     }
 }

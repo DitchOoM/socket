@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.testsuite.quic
 
@@ -59,22 +59,25 @@ import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.Datagram
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedDatagram
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MultiplexedProtocol
+import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.test.Test
@@ -300,8 +303,8 @@ abstract class QuicServerTestSuite {
                         mux.datagrams.collect { received ->
                             seen.send(received.protocol)
                             val reply = nativeText("pong")
-                            mux.send(reply, to = received.datagram.peer)
-                            received.datagram.payload.freeIfNeeded()
+                            mux.send(reply, to = received.peer)
+                            received.payload.freeIfNeeded()
                         }
                     }
 
@@ -334,7 +337,7 @@ abstract class QuicServerTestSuite {
                             withTimeout(5.seconds.scaled) { seen.receive() },
                             "the probe reached the non-QUIC branch, not the QUIC stack",
                         )
-                        val answered = assertIs<DatagramReadResult.Received>(withTimeout(5.seconds.scaled) { prober.receive() })
+                        val answered = assertIs<CopiedReceive.Received>(withTimeout(5.seconds.scaled) { prober.receiveCopied() })
                         assertEquals(
                             "pong",
                             answered.datagram.payload.readText(answered.datagram.payload.remaining()),
@@ -384,7 +387,7 @@ abstract class QuicServerTestSuite {
                         launch {
                             mux.datagrams.collect { received ->
                                 seen.send(received.protocol)
-                                received.datagram.payload.freeIfNeeded()
+                                received.payload.freeIfNeeded()
                             }
                         }
                     try {
@@ -574,16 +577,16 @@ abstract class QuicServerTestSuite {
         }
 
     /** The next datagram, or `null` after two seconds — closing the socket to end the wait. */
-    private suspend fun AddressedDatagramChannel.receiveWithin(): Datagram? =
+    private suspend fun AddressedDatagramChannel.receiveWithin(): CopiedDatagram? =
         coroutineScope {
-            val pending = async { receive() }
+            val pending = async { receiveCopied() }
             val result = withTimeoutOrNull(2.seconds.scaled) { pending.await() }
             if (result == null) {
                 close()
-                (pending.await() as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded()
+                (pending.await() as? CopiedReceive.Received)?.datagram?.payload?.freeIfNeeded()
                 null
             } else {
-                (result as? DatagramReadResult.Received)?.datagram
+                (result as? CopiedReceive.Received)?.datagram
             }
         }
 
@@ -591,22 +594,19 @@ abstract class QuicServerTestSuite {
     private class SourceRecordingChannel(
         private val delegate: AddressedDatagramChannel,
     ) : AddressedDatagramChannel by delegate {
-        private val seen = Mutex()
-        private val hosts = linkedSetOf<String>()
+        private val hosts = AtomicReference<Set<String>>(emptySet())
 
-        suspend fun sources(): Set<String> = seen.withLock { hosts.toSet() }
+        fun sources(): Set<String> = hosts.load()
 
-        override suspend fun receive(): DatagramReadResult {
-            val result = delegate.receive()
-            if (result is DatagramReadResult.Received) {
-                seen.withLock {
-                    hosts +=
-                        result.datagram.peer.ip
-                            .toString()
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep =
+            delegate.receiveStep { datagram ->
+                val host = datagram.peer.ip.toString()
+                while (true) {
+                    val now = hosts.load()
+                    if (hosts.compareAndSet(now, now + host)) break
                 }
+                handler.handle(datagram)
             }
-            return result
-        }
     }
 
     /**

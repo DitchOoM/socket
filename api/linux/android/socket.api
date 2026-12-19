@@ -1249,8 +1249,6 @@ public final class com/ditchoom/transport/LocalAddress {
 	public static final fun fold-impl (Lcom/ditchoom/address/SocketAddress;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public fun hashCode ()I
 	public static fun hashCode-impl (Lcom/ditchoom/address/SocketAddress;)I
-	public static final fun isKnown-impl (Lcom/ditchoom/address/SocketAddress;)Z
-	public static final fun orNull-impl (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/address/SocketAddress;
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (Lcom/ditchoom/address/SocketAddress;)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()Lcom/ditchoom/address/SocketAddress;

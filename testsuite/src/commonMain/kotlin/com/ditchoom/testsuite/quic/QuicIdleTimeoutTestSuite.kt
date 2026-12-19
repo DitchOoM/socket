@@ -1,3 +1,5 @@
+@file:OptIn(InternalDatagramLoopApi::class)
+
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.address.BindTo
@@ -7,7 +9,6 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
@@ -31,7 +32,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
@@ -248,12 +251,19 @@ private class DeafenableChannel(
     /** From now on every datagram received is dropped; the channel keeps sending. */
     fun deafen() = deaf.store(true)
 
-    override suspend fun receive(): DatagramReadResult {
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         while (true) {
-            val read = inner.receive()
-            if (read !is DatagramReadResult.Received || !deaf.load()) return read
-            dropped.incrementAndFetch()
-            read.datagram.payload.freeIfNeeded()
+            var passed = false
+            val step =
+                inner.receiveStep { datagram ->
+                    if (deaf.load()) {
+                        dropped.incrementAndFetch()
+                    } else {
+                        passed = true
+                        handler.handle(datagram)
+                    }
+                }
+            if (step != ReceiveStep.Delivered || passed) return step
         }
     }
 }

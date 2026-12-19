@@ -6,10 +6,8 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoopGroup
@@ -183,20 +181,16 @@ internal abstract class NioDatagramChannelCore(
     private val dontFragmentOption: SocketOption<*>? = optionNamed("IP_DONTFRAGMENT")
 
     override val capabilities: DatagramCapabilities =
-        DatagramCapabilities(
-            ecnSend = ipTosOption != null,
-            ecnReceive = false, // NIO exposes no receive-side ancillary data (no recv cmsg)
-            dscpSend = ipTosOption != null,
-            dontFragment = dontFragmentOption != null,
-            hopLimitSend = false, // NIO has no unicast TTL option (only IP_MULTICAST_TTL)
-            hopLimitReceive = false,
-            localAddressReceive = false, // no IP_PKTINFO on NIO
-            sourceAddressSelect = false,
-            multicast = false, // design-for, defer to Phase 5
-            // NIO's DatagramChannel.send accepts a heap ByteBuffer and copies it into a direct buffer
-            // internally, so a heap payload is slower here but never fatal. An affirmative false.
-            requiresNativeMemoryBuffers = false,
-        )
+        DatagramCapabilities {
+            // NIO exposes no receive-side ancillary data (no recv cmsg), no unicast TTL option (only IP_MULTICAST_TTL) and no
+            // IP_PKTINFO, so those stay absent; SendBuffers stays AnyBuffer: DatagramChannel.send accepts a heap ByteBuffer
+            // and copies it into a direct one internally, slower but never fatal.
+            if (ipTosOption != null) {
+                present(DatagramCapability.EcnSend)
+                present(DatagramCapability.DscpSend)
+            }
+            if (dontFragmentOption != null) present(DatagramCapability.DontFragment)
+        }
 
     // IP_TOS / IP_DONTFRAGMENT are socket-wide on NIO (there is no per-datagram ancillary send path), so
     // apply only on change to avoid a redundant setsockopt on every send.
@@ -205,8 +199,9 @@ internal abstract class NioDatagramChannelCore(
 
     private fun applyControlPlane(options: DatagramSendOptions) {
         val tosOpt = ipTosOption
-        if (tosOpt != null && (options.ecn != EcnPreference.OsDefault || options.dscp >= 0)) {
-            val dscpBits = if (options.dscp >= 0) options.dscp else 0
+        val dscpCode = options.dscp.codeOr(NO_DSCP)
+        if (tosOpt != null && (options.ecn != EcnPreference.OsDefault || dscpCode != NO_DSCP)) {
+            val dscpBits = if (dscpCode != NO_DSCP) dscpCode else 0
             val ecnBits = if (options.ecn != EcnPreference.OsDefault) options.ecn.codepoint else 0
             val tos = (dscpBits shl 2) or ecnBits
             if (tos != appliedTos) {
@@ -215,51 +210,46 @@ internal abstract class NioDatagramChannelCore(
             }
         }
         val dfOpt = dontFragmentOption
-        if (dfOpt != null && options.dontFragment != appliedDontFragment) {
+        val dontFragment = options.fragmentation == Fragmentation.DontFragment
+        if (dfOpt != null && dontFragment != appliedDontFragment) {
             @Suppress("UNCHECKED_CAST")
-            runCatching { channel.setOption(dfOpt as SocketOption<Boolean>, options.dontFragment) }
-                .onSuccess { appliedDontFragment = options.dontFragment }
+            runCatching { channel.setOption(dfOpt as SocketOption<Boolean>, dontFragment) }
+                .onSuccess { appliedDontFragment = dontFragment }
         }
     }
 
-    /** Off the Android main thread, where even a non-blocking `recvfrom` is a violation: see [offTheAndroidMainThread]. */
-    override suspend fun receive(): DatagramReadResult =
-        offTheAndroidMainThread(onAbandoned = { (it as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded() }) {
-            receiveInPlace()
-        }
+    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
+    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    private val lender = DatagramLender()
 
-    private suspend fun receiveInPlace(): DatagramReadResult {
+    /** The last source seen: a sender's next datagram names the same one, so its wrapper is made once. */
+    private var lastPeer = InternedJvmSocketAddress(InetSocketAddress(0))
+
+    /** Off the Android main thread, where even a non-blocking `recvfrom` is a violation: see [offTheAndroidMainThread]. */
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = offTheAndroidMainThread { receiveInPlace(handler) }
+
+    private suspend fun receiveInPlace(handler: DatagramHandler): ReceiveStep {
         while (true) {
             when (val now = life.get()) {
                 is Life.Closed -> return now.result
                 Life.Open -> Unit
             }
-            var payload: PlatformBuffer? = null
-            // Ownership of `payload` transfers to the caller only on the Received path. Tracking that
-            // explicitly, and freeing in `finally` otherwise, is what makes the staging buffer safe on
-            // *every* exit: the two Closed arms, a spurious wakeup's `continue`, cancellation, and any
-            // other IOException from channel.receive() (PortUnreachableException,
-            // ENETUNREACH/EHOSTUNREACH/ECONNABORTED when a network is torn down under the socket) —
-            // without it, that last path drops one receiveBufferSize pooled buffer per throw, at the
-            // driver's retry rate.
-            var handedOff = false
+            // The read below may not suspend at all, so it is not the cancellation point the wait always was: check here, as
+            // entering the wait did.
+            currentCoroutineContext().ensureActive()
+            if (scratch.acquire() == ScratchCell.Acquired.Retired) return closedResult()
             try {
-                // The read below may not suspend at all, so it is not the cancellation point the wait
-                // always was: check here, as entering the wait did.
-                currentCoroutineContext().ensureActive()
-                val buffer = bufferFactory.allocate(receiveBufferSize)
-                payload = buffer
+                val buffer = scratch.buffer
                 val byteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
                 byteBuffer.clear()
-                // The channel is non-blocking, so read first: a datagram already queued (the common case
-                // under load) costs one syscall and no wait. Only an empty socket waits for readiness.
-                // Both modes receive via channel.receive(): on a connected socket the reported sender IS
-                // the connected peer (value-equal via InternedJvmSocketAddress).
+                // The channel is non-blocking, so read first: a datagram already queued (the common case under load) costs
+                // one syscall and no wait. Only an empty socket waits for readiness. Both modes receive via
+                // channel.receive(): on a connected socket the reported sender IS the connected peer (value-equal via
+                // InternedJvmSocketAddress).
                 val sender = socketCalls.during { channel.receive(byteBuffer) } as InetSocketAddress?
                 if (sender == null) {
-                    // Give the staging buffer back while waiting: a wait can last the connection's life.
-                    payload = null
-                    buffer.freeNativeMemory()
+                    // The buffer is the endpoint's own, so holding it across the wait costs nothing; retire at close frees it
+                    // when this receive lets go.
                     seat.awaitIncoming()
                     continue // re-check closed, then read what woke us
                 }
@@ -267,24 +257,15 @@ internal abstract class NioDatagramChannelCore(
                 // Expose exactly the received datagram as the readable window [0, length).
                 buffer.position(0)
                 buffer.setLimit(length)
-                handedOff = true
-                return DatagramReadResult.Received(
-                    Datagram(
-                        payload = buffer,
-                        peer = InternedJvmSocketAddress(sender),
-                        ecn = Ecn.Unknown,
-                        localAddress = LocalAddress.Unknown,
-                        hopLimit = HopLimit.Unknown,
-                    ),
-                )
+                if (lastPeer.inet != sender) lastPeer = InternedJvmSocketAddress(sender)
+                return lender.lend(buffer, lastPeer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
             } catch (_: ClosedChannelException) {
-                // close() races a receive: the channel (or its key on the loop) can be gone by the time
-                // the receive reads or registers. The contract is that a receive on a closed channel
-                // *yields* Closed, so this must not escape as an exception: a caller draining in a loop
-                // would take a spurious failure purely from shutdown ordering.
+                // close() races a receive: the channel (or its key on the loop) can be gone by the time the receive reads or
+                // registers. The contract is that a receive on a closed channel *yields* Closed, so this must not escape as
+                // an exception: a caller draining in a loop would take a spurious failure purely from shutdown ordering.
                 return closedResult()
             } finally {
-                if (!handedOff) payload?.freeNativeMemory()
+                scratch.release()
             }
         }
     }
@@ -400,15 +381,16 @@ internal abstract class NioDatagramChannelCore(
 
     /** Any thread, first call only: waits end, the loop lets go of the key, and the channel closes. */
     private fun end(reason: DatagramCloseReason) {
-        if (!life.compareAndSet(Life.Open, Life.Closed(DatagramReadResult.Closed(reason)))) return
+        if (!life.compareAndSet(Life.Open, Life.Closed(UdpReceive.Closed(reason)))) return
         seat.close()
         socketCalls.close()
+        scratch.retire()
     }
 
-    private fun closedResult(): DatagramReadResult =
+    private fun closedResult(): UdpReceive.Closed =
         when (val now = life.get()) {
             is Life.Closed -> now.result
-            Life.Open -> DatagramReadResult.Closed()
+            Life.Open -> UdpReceive.Closed()
         }
 
     /** Whether the channel is still open; a closed one keeps the one result every later receive returns. */
@@ -416,7 +398,7 @@ internal abstract class NioDatagramChannelCore(
         data object Open : Life
 
         class Closed(
-            val result: DatagramReadResult.Closed,
+            val result: UdpReceive.Closed,
         ) : Life
     }
 }

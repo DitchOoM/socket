@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -19,9 +19,11 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -66,9 +68,9 @@ class CoreSharedPortDatagramTests {
                             },
                         )
                         val got =
-                            when (val result = withTimeout(WAIT) { channel.receive() }) {
-                                is DatagramReadResult.Received -> result.datagram.payload
-                                is DatagramReadResult.Closed -> fail("echo $n ended: ${result.reason}")
+                            when (val result = withTimeout(WAIT) { channel.receiveCopied() }) {
+                                is CopiedReceive.Received -> result.datagram.payload
+                                is CopiedReceive.Closed -> fail("echo $n ended: ${result.reason}")
                             }
                         assertContentEquals(sent, got.readByteArray(got.remaining()), "echo $n")
                         got.freeIfNeeded()
@@ -82,12 +84,12 @@ class CoreSharedPortDatagramTests {
 
     private suspend fun echoAll(channel: ConnectedDatagramChannel) {
         while (true) {
-            when (val result = channel.receive()) {
-                is DatagramReadResult.Received -> {
+            when (val result = channel.receiveCopied()) {
+                is CopiedReceive.Received -> {
                     channel.send(result.datagram.payload)
                     result.datagram.payload.freeIfNeeded()
                 }
-                is DatagramReadResult.Closed -> return
+                is CopiedReceive.Closed -> return
             }
         }
     }

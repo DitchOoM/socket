@@ -37,8 +37,8 @@ class CloseDuringSocketCallTests {
     fun closeReturnsWhileAReceiveIsInProgressAndTheReceiveClosesTheSocket() {
         val socket = ReceiveHoldsCloseChannel()
         val channel = AddressedNioDatagramChannel(socket, InternedJvmSocketAddress(InetSocketAddress("127.0.0.1", 1)))
-        val received = AtomicReference<DatagramReadResult>()
-        val receiver = thread(name = "receiver") { received.set(runBlocking { channel.receive() }) }
+        val received = AtomicReference<CopiedReceive>()
+        val receiver = thread(name = "receiver") { received.set(runBlocking { channel.receiveCopied() }) }
         assertTrue(socket.receiveEntered.await(WAIT_S, TimeUnit.SECONDS), "the receive never reached the socket")
 
         val closeReturned = CountDownLatch(1)
@@ -53,7 +53,7 @@ class CloseDuringSocketCallTests {
         receiver.join(WAIT_S * 1000)
         assertTrue(returned, "close() waited for the receive in progress on another thread")
         assertEquals(0, closesDuringReceive, "the socket was closed under the receive")
-        assertIs<DatagramReadResult.Closed>(received.get(), "the receive in progress yields Closed")
+        assertIs<CopiedReceive.Closed>(received.get(), "the receive in progress yields Closed")
         assertEquals(1, socket.closes.get(), "the receive closed the socket as it returned")
     }
 

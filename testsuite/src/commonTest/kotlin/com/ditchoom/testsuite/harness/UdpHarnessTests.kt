@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.testsuite.harness
 
@@ -11,9 +11,11 @@ import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -46,7 +48,7 @@ class UdpHarnessTests {
     }
 
     private suspend fun DatagramChannel.recvText(timeoutMs: Long): String {
-        val received = withTimeout(timeoutMs) { receive() } as DatagramReadResult.Received
+        val received = withTimeout(timeoutMs) { receiveCopied() } as CopiedReceive.Received
         val payload = received.datagram.payload
         return payload.readByteArray(payload.remaining()).decodeToString()
     }
@@ -59,7 +61,7 @@ class UdpHarnessTests {
         val out = mutableListOf<String>()
         withTimeoutOrNull(budgetMs) {
             while (out.size < expected) {
-                val received = receive() as DatagramReadResult.Received
+                val received = receiveCopied() as CopiedReceive.Received
                 val payload = received.datagram.payload
                 out += payload.readByteArray(payload.remaining()).decodeToString()
             }

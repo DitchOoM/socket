@@ -59,5 +59,5 @@ private fun ipv4WildcardAt(port: Int): LinkSpec =
         share = PortShare.Alone,
         buffers = SocketBufferSizes.PlatformDefault,
         batching = UdpBatching.OneDatagramPerCall,
-        fragmentation = Fragmentation.Never,
+        fragmentation = Fragmentation.DontFragment,
     )

@@ -111,10 +111,9 @@ class AppleCorePinnedRadioTests {
                 return null
             }
         try {
-            return probe.localAddress
-                .orNull()
-                ?.ip
-                .toString() ?: throw AssertionError("a ready connection reported no local address")
+            return probe.localAddress.fold(known = {
+                it.ip.toString()
+            }, unknown = { throw AssertionError("a ready connection reported no local address") })
         } finally {
             probe.close()
         }

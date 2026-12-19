@@ -57,8 +57,8 @@ internal suspend fun assertSendReturnsPooledChunkToPool() {
         // The fix must not be "stop slicing and let the send consume the payload": the window the send
         // transmits has to be a view, so the caller's cursor is where it was and the bytes are intact.
         assertEquals(before, subject.remaining(), "send must not consume the caller's payload buffer")
-        val received = withTimeout(5_000) { receiver.receive() }
-        val datagram = assertIs<DatagramReadResult.Received>(received).datagram
+        val received = withTimeout(5_000) { receiver.receiveCopied() }
+        val datagram = assertIs<CopiedReceive.Received>(received).datagram
         val payload = datagram.payload
         assertEquals("hello", payload.readText(payload.remaining()))
         payload.freeNativeMemory()

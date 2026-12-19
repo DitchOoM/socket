@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -21,7 +21,9 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -138,7 +140,7 @@ class CoreDatagramTests {
                     val channel = client.connection.datagramChannel()
                     assertEquals(0.bytes, channel.maxWritableSize)
                     assertIs<DatagramRefusal.NotNegotiated>(assertFailsWith<QuicDatagramRefused> { send(channel, ByteArray(4)) }.refusal)
-                    val receive = assertFailsWith<QuicDatagramRefused> { channel.receive() }
+                    val receive = assertFailsWith<QuicDatagramRefused> { channel.receiveCopied() }
                     assertIs<DatagramRefusal.NotNegotiated>(receive.refusal)
                 } finally {
                     client.connection.close(QuicError.NoError)
@@ -178,7 +180,7 @@ class CoreDatagramTests {
                         kept.map { it[1].toInt() and 0xFF },
                         "the newest datagrams are kept, in order",
                     )
-                    assertFailsWith<TimeoutCancellationException> { withTimeout(QUIET) { channel.receive() } }
+                    assertFailsWith<TimeoutCancellationException> { withTimeout(QUIET) { channel.receiveCopied() } }
                 } finally {
                     client.connection.close(QuicError.NoError)
                 }
@@ -236,10 +238,10 @@ class CoreDatagramTests {
             withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
                 val channel = client.connection.datagramChannel()
-                val parked = async { channel.receive() }
+                val parked = async { channel.receiveCopied() }
                 delay(SETTLE)
                 client.connection.close(QuicError.NoError)
-                assertIs<DatagramReadResult.Closed>(withTimeout(WAIT) { parked.await() })
+                assertIs<CopiedReceive.Closed>(withTimeout(WAIT) { parked.await() })
                 assertFailsWith<QuicCloseException> { send(channel, ByteArray(4)) }
             }
         }
@@ -260,7 +262,7 @@ class CoreDatagramTests {
 
     private suspend fun receive(channel: ConnectedDatagramChannel): ByteArray =
         withTimeout(WAIT) {
-            val received = assertIs<DatagramReadResult.Received>(channel.receive())
+            val received = assertIs<CopiedReceive.Received>(channel.receiveCopied())
             val payload = received.datagram.payload
             val bytes = payload.readByteArray(payload.remaining())
             payload.freeIfNeeded()
@@ -270,14 +272,14 @@ class CoreDatagramTests {
     /** Echoes every datagram of [channel] back until the connection ends. */
     private suspend fun echo(channel: ConnectedDatagramChannel) {
         while (true) {
-            when (val result = channel.receive()) {
-                is DatagramReadResult.Received -> {
+            when (val result = channel.receiveCopied()) {
+                is CopiedReceive.Received -> {
                     val payload = result.datagram.payload
                     val bytes = payload.readByteArray(payload.remaining())
                     payload.freeIfNeeded()
                     send(channel, bytes)
                 }
-                is DatagramReadResult.Closed -> return
+                is CopiedReceive.Closed -> return
             }
         }
     }

@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class, InternalIoApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class, InternalIoApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.benchmark.native
 
@@ -41,7 +41,9 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -313,8 +315,8 @@ internal class WireUdpEcho(
     override suspend fun op() {
         request.position(0)
         client.send(request)
-        val got = withTimeoutOrNull(1.seconds) { client.receive() }
-        if (got is DatagramReadResult.Received) got.datagram.payload.freeIfNeeded() else lost++
+        val got = withTimeoutOrNull(1.seconds) { client.receiveCopied() }
+        if (got is CopiedReceive.Received) got.datagram.payload.freeIfNeeded() else lost++
     }
 }
 
@@ -348,8 +350,8 @@ internal class WireUdpWindow(
         }
         var received = 0
         while (received < window) {
-            val got = withTimeoutOrNull(1.seconds) { client.receive() }
-            if (got is DatagramReadResult.Received) {
+            val got = withTimeoutOrNull(1.seconds) { client.receiveCopied() }
+            if (got is CopiedReceive.Received) {
                 got.datagram.payload.freeIfNeeded()
                 received++
             } else {
@@ -432,7 +434,7 @@ internal suspend fun serveWire(
         launch(Dispatchers.Default) {
             val echo: AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress(bind ?: "::"), Port(port + 1)))
             while (true) {
-                val got = echo.receive() as? DatagramReadResult.Received ?: break
+                val got = echo.receiveCopied() as? CopiedReceive.Received ?: break
                 val d = got.datagram
                 echo.send(d.payload, to = d.peer)
                 d.payload.freeIfNeeded()

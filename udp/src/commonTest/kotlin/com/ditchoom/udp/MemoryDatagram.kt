@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
@@ -32,11 +33,11 @@ import kotlinx.coroutines.channels.Channel
 internal class MemoryDatagramNetwork(
     val capabilities: DatagramCapabilities = FullMemoryCapabilities,
 ) {
-    private val endpoints = HashMap<SocketAddress, Channel<Datagram>>()
+    private val endpoints = HashMap<SocketAddress, Channel<CopiedDatagram>>()
 
     /** Bind an **addressed** endpoint at [local]; sends addressed to [local] arrive here. */
     fun bind(local: SocketAddress): MemoryAddressedDatagramChannel {
-        val inbound = Channel<Datagram>(Channel.UNLIMITED)
+        val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
         endpoints[local] = inbound
         return MemoryAddressedDatagramChannel(MemoryDatagramCore(local, inbound, this, capabilities))
     }
@@ -46,8 +47,8 @@ internal class MemoryDatagramNetwork(
         addrA: SocketAddress,
         addrB: SocketAddress,
     ): Pair<MemoryConnectedDatagramChannel, MemoryConnectedDatagramChannel> {
-        val inA = Channel<Datagram>(Channel.UNLIMITED)
-        val inB = Channel<Datagram>(Channel.UNLIMITED)
+        val inA = Channel<CopiedDatagram>(Channel.UNLIMITED)
+        val inB = Channel<CopiedDatagram>(Channel.UNLIMITED)
         endpoints[addrA] = inA
         endpoints[addrB] = inB
         val a = MemoryConnectedDatagramChannel(MemoryDatagramCore(addrA, inA, this, capabilities), peer = addrB)
@@ -57,7 +58,7 @@ internal class MemoryDatagramNetwork(
 
     fun deliver(
         to: SocketAddress,
-        datagram: Datagram,
+        datagram: CopiedDatagram,
     ) {
         // Unreliable: no endpoint bound at `to` → dropped, like a UDP packet into the void.
         endpoints[to]?.trySend(datagram)
@@ -73,7 +74,7 @@ internal class MemoryDatagramNetwork(
 @OptIn(ExperimentalDatagramApi::class)
 internal class MemoryDatagramCore(
     val localAddress: SocketAddress,
-    private val inbound: Channel<Datagram>,
+    private val inbound: Channel<CopiedDatagram>,
     private val network: MemoryDatagramNetwork,
     val capabilities: DatagramCapabilities,
 ) {
@@ -85,12 +86,16 @@ internal class MemoryDatagramCore(
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). */
     val maxWritableSize: ByteCount = 65507.bytes
 
-    suspend fun receive(): DatagramReadResult {
+    private val lender = DatagramLender()
+
+    suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         val result = inbound.receiveCatching()
-        val datagram = result.getOrNull()
-        return when {
-            datagram != null -> DatagramReadResult.Received(datagram)
-            else -> DatagramReadResult.Closed(closeReason)
+        if (!result.isSuccess) return UdpReceive.Closed(closeReason)
+        val datagram = result.getOrThrow()
+        try {
+            return lender.lend(datagram.payload, datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit, handler)
+        } finally {
+            datagram.payload.freeIfNeeded()
         }
     }
 
@@ -108,28 +113,34 @@ internal class MemoryDatagramCore(
 
         // Carry each control-plane field only if the capability set advertises both ends of it.
         val ecn =
-            if (capabilities.ecnSend && capabilities.ecnReceive && options.ecn != EcnPreference.OsDefault) {
+            if ((capabilities[DatagramCapability.EcnSend] == Support.Present) &&
+                (capabilities[DatagramCapability.EcnReceive] == Support.Present) &&
+                options.ecn != EcnPreference.OsDefault
+            ) {
                 // The stamped preference arrives as the read-side verdict — the loopback of a real stack.
                 Ecn.fromCodepoint(options.ecn.codepoint)
             } else {
                 Ecn.Unknown
             }
         val hopLimit =
-            if (capabilities.hopLimitSend && capabilities.hopLimitReceive && options.hopLimit >= 0) {
-                HopLimit.of(options.hopLimit)
+            if ((capabilities[DatagramCapability.HopLimitSend] == Support.Present) &&
+                (capabilities[DatagramCapability.HopLimitReceive] == Support.Present) &&
+                options.hopLimit is HopLimitPreference.Hops
+            ) {
+                HopLimit.of(options.hopLimit.value)
             } else {
                 HopLimit.Unknown
             }
         val localAddr =
-            if (capabilities.localAddressReceive) {
-                LocalAddress.of(options.fromLocal ?: localAddress)
+            if ((capabilities[DatagramCapability.LocalAddressReceive] == Support.Present)) {
+                LocalAddress.of(options.source.fold(osRouting = { localAddress }, from = { it }))
             } else {
                 LocalAddress.Unknown
             }
 
         network.deliver(
             dest,
-            Datagram(
+            CopiedDatagram(
                 payload = delivered,
                 peer = localAddress,
                 ecn = ecn,
@@ -159,7 +170,7 @@ internal class MemoryAddressedDatagramChannel(
 
     override val maxWritableSize: ByteCount get() = core.maxWritableSize
 
-    override suspend fun receive(): DatagramReadResult = core.receive()
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = core.receiveStep(handler)
 
     override suspend fun send(
         payload: ReadBuffer,
@@ -188,7 +199,7 @@ internal class MemoryConnectedDatagramChannel(
 
     override val maxWritableSize: ByteCount get() = core.maxWritableSize
 
-    override suspend fun receive(): DatagramReadResult = core.receive()
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = core.receiveStep(handler)
 
     override suspend fun send(
         payload: ReadBuffer,
@@ -204,17 +215,15 @@ internal class MemoryConnectedDatagramChannel(
 /** A full-capability in-memory endpoint: every control-plane field round-trips through memory. */
 @OptIn(ExperimentalDatagramApi::class)
 internal val FullMemoryCapabilities =
-    DatagramCapabilities(
-        ecnSend = true,
-        ecnReceive = true,
-        dscpSend = true,
-        dontFragment = true,
-        hopLimitSend = true,
-        hopLimitReceive = true,
-        localAddressReceive = true,
-        sourceAddressSelect = true,
-        multicast = false,
-        // Stays false even at full control-plane capability: the send here is a copy into a Channel,
-        // so a heap buffer is fine. The two are orthogonal axes, not one "how capable is this" dial.
-        requiresNativeMemoryBuffers = false,
-    )
+    DatagramCapabilities {
+        present(DatagramCapability.EcnSend)
+        present(DatagramCapability.EcnReceive)
+        present(DatagramCapability.DscpSend)
+        present(DatagramCapability.DontFragment)
+        present(DatagramCapability.HopLimitSend)
+        present(DatagramCapability.HopLimitReceive)
+        present(DatagramCapability.LocalAddressReceive)
+        present(DatagramCapability.SourceAddressSelect)
+        // Multicast stays absent. SendBuffers stays AnyBuffer even at full control-plane capability: the send here is a copy
+        // into a Channel, so a heap buffer is fine. The two are orthogonal axes, not one "how capable is this" dial.
+    }

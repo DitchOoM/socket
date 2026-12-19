@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.http.ExperimentalHttpApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.http.ExperimentalHttpApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche
 
@@ -41,7 +41,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.read
-import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.write
@@ -56,8 +55,10 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -190,10 +191,10 @@ class AndroidMainThreadSafetyTests {
             val client = UdpSocket.connect(Dial("localhost", server.localAddress.port.number))
             try {
                 client.send(text("ping"))
-                val request = assertIs<DatagramReadResult.Received>(server.receive())
+                val request = assertIs<CopiedReceive.Received>(server.receiveCopied())
                 server.send(text("pong"), to = request.datagram.peer)
                 request.datagram.payload.freeIfNeeded()
-                val reply = assertIs<DatagramReadResult.Received>(client.receive())
+                val reply = assertIs<CopiedReceive.Received>(client.receiveCopied())
                 assertEquals("pong", reply.datagram.payload.let { it.readText(it.remaining()) })
                 reply.datagram.payload.freeIfNeeded()
             } finally {

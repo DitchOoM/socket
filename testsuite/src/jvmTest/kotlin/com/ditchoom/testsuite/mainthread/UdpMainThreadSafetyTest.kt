@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.testsuite.mainthread
 
@@ -16,8 +16,10 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.receiveCopied
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -36,12 +38,12 @@ class UdpMainThreadSafetyTest {
             assertOnMainLike("UdpSocket.connect")
             try {
                 client.send(text("ping"))
-                val request = assertIs<DatagramReadResult.Received>(server.receive())
+                val request = assertIs<CopiedReceive.Received>(server.receiveCopied())
                 assertOnMainLike("receive")
                 assertEquals("ping", request.datagram.payload.utf8())
                 server.send(text("pong"), to = request.datagram.peer)
                 request.datagram.payload.freeIfNeeded()
-                val reply = assertIs<DatagramReadResult.Received>(client.receive())
+                val reply = assertIs<CopiedReceive.Received>(client.receiveCopied())
                 assertEquals("pong", reply.datagram.payload.utf8())
                 reply.datagram.payload.freeIfNeeded()
             } finally {

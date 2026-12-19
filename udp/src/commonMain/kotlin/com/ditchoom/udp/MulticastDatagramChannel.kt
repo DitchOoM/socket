@@ -19,7 +19,7 @@ import com.ditchoom.transport.PlatformDetail
  * - [joinGroup] / [leaveGroup] — start / stop receiving a group's datagrams on an interface.
  * - [setTimeToLive] — bound how many hops *outbound* multicast may travel (`IP_MULTICAST_TTL` /
  *   `IPV6_MULTICAST_HOPS`).
- * - [setLoopbackEnabled] — whether datagrams this socket sends to a group it has joined are also delivered
+ * - [setLoopback] — whether datagrams this socket sends to a group it has joined are also delivered
  *   back to this host (`IP_MULTICAST_LOOP`; on by default, which is what same-host tests rely on).
  * - [setOutboundInterface] — which interface *outbound* multicast egresses (`IP_MULTICAST_IF`).
  *
@@ -49,20 +49,31 @@ interface MulticastDatagramChannel : AddressedDatagramChannel {
     suspend fun leaveGroup(membership: MulticastMembership)
 
     /**
-     * Set the outbound multicast hop limit to [ttl] (`IP_MULTICAST_TTL` / `IPV6_MULTICAST_HOPS`), `0..255`.
+     * Set the outbound multicast hop limit to [hops] (`IP_MULTICAST_TTL` / `IPV6_MULTICAST_HOPS`), `0..255` (range-checked
+     * when the [HopLimitPreference.Hops] is built, so an out-of-range value never reaches here).
      * `1` (the kernel default) confines traffic to the local subnet; `0` prevents egress past this host.
      */
-    suspend fun setTimeToLive(ttl: Int)
+    suspend fun setTimeToLive(hops: HopLimitPreference.Hops)
 
     /**
-     * Enable or disable local loopback of this socket's own outbound multicast (`IP_MULTICAST_LOOP`).
-     * Default is enabled — required for a sender and a receiver on the *same* host (the same-host test
+     * Choose whether this socket's own outbound multicast loops back to the host (`IP_MULTICAST_LOOP`).
+     * Default is [MulticastLoopback.Delivered] — required for a sender and a receiver on the *same* host (the same-host test
      * shape) to see each other's group datagrams.
      */
-    suspend fun setLoopbackEnabled(enabled: Boolean)
+    suspend fun setLoopback(loopback: MulticastLoopback)
 
     /** Select which interface outbound multicast egresses (`IP_MULTICAST_IF`). */
     suspend fun setOutboundInterface(networkInterface: MulticastInterface)
+}
+
+/** Whether a socket's own outbound multicast is delivered back to the sending host. */
+@ExperimentalDatagramApi
+enum class MulticastLoopback {
+    /** The host's own receivers (including this socket's group membership) see what it sends. */
+    Delivered,
+
+    /** The host's own receivers do not see it. */
+    Suppressed,
 }
 
 /**
@@ -194,7 +205,7 @@ enum class MulticastOperation(
     JoinGroup("joinGroup"),
     LeaveGroup("leaveGroup"),
     SetTimeToLive("setTimeToLive"),
-    SetLoopbackEnabled("setLoopbackEnabled"),
+    SetLoopback("setLoopback"),
     SetOutboundInterface("setOutboundInterface"),
 }
 
@@ -227,24 +238,7 @@ sealed interface MulticastFault {
     }
 }
 
-/** The same platform capabilities with [DatagramCapabilities.multicast] flipped on — the one field a
- * multicast channel differs from its unicast sibling. */
+/** The same platform capabilities with [DatagramCapability.Multicast] present: the one key a multicast channel differs on from
+ * its unicast sibling. Every other key, [DatagramCapability.SendBuffers] included, is carried through. */
 @ExperimentalDatagramApi
-internal fun DatagramCapabilities.withMulticast(): DatagramCapabilities =
-    DatagramCapabilities(
-        ecnSend = ecnSend,
-        ecnReceive = ecnReceive,
-        dscpSend = dscpSend,
-        dontFragment = dontFragment,
-        hopLimitSend = hopLimitSend,
-        hopLimitReceive = hopLimitReceive,
-        localAddressReceive = localAddressReceive,
-        sourceAddressSelect = sourceAddressSelect,
-        multicast = true,
-        // Carried through, not defaulted: a multicast channel sends over the same syscall as its
-        // unicast sibling, so it has the same raw-address requirement. DatagramCapabilities is not a
-        // data class (no copy()), so every field must be restated here — and this one is
-        // correctness-critical, so omitting it would silently tell a consumer that heap payloads are
-        // sendable on the very platforms where they are not.
-        requiresNativeMemoryBuffers = requiresNativeMemoryBuffers,
-    )
+internal fun DatagramCapabilities.withMulticast(): DatagramCapabilities = with(DatagramCapability.Multicast, Support.Present)

@@ -268,7 +268,7 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/FrameFeed.kt|Z:nullable|7|burn-down: 
 src/commonMain/kotlin/com/ditchoom/transport/HeldUntilReturned.kt|N|1|(b) releasing a held value after the block returned or threw: the value own close
 src/commonMain/kotlin/com/ditchoom/transport/HostResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/Interception.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-src/commonMain/kotlin/com/ditchoom/transport/LocalAddress.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/LocalAddress.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/ObserverRuntime.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
@@ -460,7 +460,6 @@ testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicIdleTimeoutTestS
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicImpairmentTestSuite.kt|Z:throwing-timeout|3|burn-down: predates the rule, not a measured performance exception
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerLifecycleTestSuite.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerLifecycleTestSuite.kt|Z:throwing-timeout|5|burn-down: predates the rule, not a measured performance exception
-testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerTestSuite.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerTestSuite.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerTestSuite.kt|Z:throwing-timeout|13|burn-down: predates the rule, not a measured performance exception
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/StallDump.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
@@ -494,18 +493,15 @@ udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:message-excep
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkDatagramLink.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JdkPeerKeys.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/JvmSocketAddressResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/MulticastNioDatagramChannel.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
-udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/QnetDatagramEngine.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/QnetDatagramLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/UdpSocket.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramCapabilities.kt|Z:boolean-property|10|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
+udp/src/commonMain/kotlin/com/ditchoom/udp/ScratchCell.kt|Z:bare-exception|1|a second concurrent receive on one endpoint is a caller contract violation, with no ReceiveStep arm to carry it
 udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramSendError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/LastOutHandoff.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -519,14 +515,12 @@ udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedUdpSocket.kt|Z:lock|2|burn
 udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedUdpSocket.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/SocketAddressCodec.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpBindError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpConnectError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpOpen.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonTest/kotlin/com/ditchoom/udp/HostLoopback.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 udp/src/jsMain/kotlin/com/ditchoom/udp/Dgram.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/MulticastNodeDatagramChannel.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt|N|1|(b) the send callback must fire before the payload is reused: Node calls it when the datagram is handed to the kernel or fails, and close() fails the pending sends (not independently re-verified on a stuck bound socket)
 udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -538,11 +532,10 @@ udp/src/linkContractTest/kotlin/com/ditchoom/udp/SocketLinkContract.kt|S|1|a tes
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|N|1|(b) releaseDescriptor on the last out of the handoff, after the ring ops were cancelled: a local close
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
-udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/MulticastIoUringDatagramChannel.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-udp/src/linuxMain/kotlin/com/ditchoom/udp/MulticastIoUringDatagramChannel.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/SendOptionGate.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/UdpSocket.linux.kt|Z:message-exception|3|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/UdpSocket.linux.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception

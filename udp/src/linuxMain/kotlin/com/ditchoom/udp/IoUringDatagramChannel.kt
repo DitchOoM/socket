@@ -235,22 +235,22 @@ internal abstract class IoUringDatagramChannelCore(
     // send-side source selection included, so multicast is the only absent capability
     // left here, and [MulticastIoUringDatagramChannel] flips that one on for a channel that has joined.
     override val capabilities: DatagramCapabilities =
-        DatagramCapabilities(
-            ecnSend = true,
-            ecnReceive = true,
-            dscpSend = true,
-            dontFragment = true,
-            hopLimitSend = true,
-            hopLimitReceive = true,
-            localAddressReceive = true,
+        DatagramCapabilities {
+            present(DatagramCapability.EcnSend)
+            present(DatagramCapability.EcnReceive)
+            present(DatagramCapability.DscpSend)
+            present(DatagramCapability.DontFragment)
+            present(DatagramCapability.HopLimitSend)
+            present(DatagramCapability.HopLimitReceive)
+            present(DatagramCapability.LocalAddressReceive)
             // Honoured, not merely tolerated: [sendAdmitted] attaches an IP_PKTINFO / IPV6_PKTINFO
-            // control message built from DatagramSendOptions.fromLocal, and *refuses* a source it
+            // control message built from DatagramSendOptions.source, and *refuses* a source it
             // cannot pin instead of sending from the kernel's choice as though it had. Advertising
-            // this while quietly ignoring the option would be worse than advertising it absent — a
+            // this while quietly ignoring the option would be worse than advertising it absent: a
             // consumer would stop compensating for something that never started working.
-            sourceAddressSelect = true,
-            multicast = false, // design-for, defer (§10.3)
-        )
+            present(DatagramCapability.SourceAddressSelect)
+            // Multicast stays absent (design-for, defer).
+        }
 
     /** Request per-packet ancillary data (ECN/TTL/dst-IP) so [receive] can populate the read plane. */
     private fun enableReceiveControlPlane() {
@@ -292,20 +292,22 @@ internal abstract class IoUringDatagramChannelCore(
 
     /** The socket-wide options [options] needs in force; the TOS octet is -1 when it names neither ECN nor DSCP. */
     private fun sendWire(options: DatagramSendOptions): SendOptionGate.Wire {
-        val named = options.ecn != EcnPreference.OsDefault || options.dscp >= 0
+        val dscpCode = options.dscp.codeOr(NO_DSCP)
+        val named = options.ecn != EcnPreference.OsDefault || dscpCode != NO_DSCP
         val tos =
             if (named) {
-                ((if (options.dscp >= 0) options.dscp else 0) shl 2) or
+                ((if (dscpCode != NO_DSCP) dscpCode else 0) shl 2) or
                     (if (options.ecn != EcnPreference.OsDefault) options.ecn.codepoint else 0)
             } else {
                 -1
             }
-        return SendOptionGate.Wire(tos, options.dontFragment, if (options.hopLimit >= 0) options.hopLimit else -1)
+        return SendOptionGate.Wire(tos, options.fragmentation == Fragmentation.DontFragment, options.hopLimit.hopsOr(-1))
     }
 
     private fun applyControlPlane(options: DatagramSendOptions) {
-        if (options.ecn != EcnPreference.OsDefault || options.dscp >= 0) {
-            val dscpBits = if (options.dscp >= 0) options.dscp else 0
+        val dscpCode = options.dscp.codeOr(NO_DSCP)
+        if (options.ecn != EcnPreference.OsDefault || dscpCode != NO_DSCP) {
+            val dscpBits = if (dscpCode != NO_DSCP) dscpCode else 0
             val ecnBits = if (options.ecn != EcnPreference.OsDefault) options.ecn.codepoint else 0
             val tos = (dscpBits shl 2) or ecnBits
             if (tos != appliedTos) {
@@ -313,17 +315,19 @@ internal abstract class IoUringDatagramChannelCore(
                 appliedTos = tos
             }
         }
-        if (options.dontFragment != appliedDf) {
+        val dontFragment = options.fragmentation == Fragmentation.DontFragment
+        if (dontFragment != appliedDf) {
             if (ipv6) {
-                setIntOption(IPPROTO_IPV6, IPV6_DONTFRAG, if (options.dontFragment) 1 else 0)
+                setIntOption(IPPROTO_IPV6, IPV6_DONTFRAG, if (dontFragment) 1 else 0)
             } else {
-                setIntOption(IPPROTO_IP, IP_MTU_DISCOVER, if (options.dontFragment) IP_PMTUDISC_DO else IP_PMTUDISC_DONT)
+                setIntOption(IPPROTO_IP, IP_MTU_DISCOVER, if (dontFragment) IP_PMTUDISC_DO else IP_PMTUDISC_DONT)
             }
-            appliedDf = options.dontFragment
+            appliedDf = dontFragment
         }
-        if (options.hopLimit >= 0 && options.hopLimit != appliedTtl) {
-            setIntOption(if (ipv6) IPPROTO_IPV6 else IPPROTO_IP, if (ipv6) IPV6_UNICAST_HOPS else IP_TTL, options.hopLimit)
-            appliedTtl = options.hopLimit
+        val hops = options.hopLimit.hopsOr(-1)
+        if (hops >= 0 && hops != appliedTtl) {
+            setIntOption(if (ipv6) IPPROTO_IPV6 else IPPROTO_IP, if (ipv6) IPV6_UNICAST_HOPS else IP_TTL, hops)
+            appliedTtl = hops
         }
     }
 
@@ -379,11 +383,14 @@ internal abstract class IoUringDatagramChannelCore(
         return ControlPlane(ecn, hopLimit, localAddress)
     }
 
-    override suspend fun receive(): DatagramReadResult {
-        // One payload per received datagram, reused across the internal idle re-arm (submitAndWait
-        // times out ~every second when no data arrives). Handed out on success; freed on any
-        // non-delivery exit so an idle socket does not leak a 64 KiB buffer per second.
-        val payload = bufferFactory.allocate(receiveBufferSize)
+    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one (the idle re-arm included), freed at close. */
+    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    private val lender = DatagramLender()
+    private val closedResult = UdpReceive.Closed()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        if (scratch.acquire() == ScratchCell.Acquired.Retired) return closedResult
+        val payload = scratch.buffer
         val basePtr = payload.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         try {
             while (true) {
@@ -392,13 +399,10 @@ internal abstract class IoUringDatagramChannelCore(
                 // submission that names it. Taken per iteration — an idle re-arm that spans a close
                 // leaves and is refused on the next lap rather than pinning the descriptor open.
                 when (handoff.enter()) {
-                    LastOutHandoff.Admission.Refused -> {
-                        payload.freeNativeMemory()
-                        return DatagramReadResult.Closed()
-                    }
+                    LastOutHandoff.Admission.Refused -> return closedResult
                     LastOutHandoff.Admission.Admitted -> Unit
                 }
-                val outcome: DatagramReadResult? =
+                val outcome: ReceiveStep? =
                     try {
                         beforeSubmit()
                         memScoped {
@@ -436,7 +440,7 @@ internal abstract class IoUringDatagramChannelCore(
                             when {
                                 // Before the `n >= 0` arm on purpose: a nop completes with 0, which would
                                 // otherwise read as a valid empty datagram.
-                                handoff.closed -> DatagramReadResult.Closed()
+                                handoff.closed -> closedResult
                                 // UDP has no EOF: n >= 0 is a whole datagram (n == 0 is a valid empty one).
                                 n >= 0 -> {
                                     val peer =
@@ -448,36 +452,25 @@ internal abstract class IoUringDatagramChannelCore(
                                         val cp = parseControlPlane(msg.ptr)
                                         payload.position(0)
                                         payload.setLimit(n)
-                                        DatagramReadResult.Received(
-                                            Datagram(
-                                                payload = payload,
-                                                peer = peer,
-                                                ecn = cp.ecn,
-                                                localAddress = cp.localAddress,
-                                                hopLimit = cp.hopLimit,
-                                            ),
-                                        )
+                                        // The handler runs while this receiver is still admitted: a close from
+                                        // inside it waits for the leave below, as for any other party.
+                                        lender.lend(payload, peer, cp.ecn, cp.localAddress, cp.hopLimit, handler)
                                     }
                                 }
                                 // Idle re-arm — the deadline fired with no data; loop and re-submit.
                                 n == -ETIMEDOUT || n == -ETIME -> null
                                 // Socket closed underneath us (EBADF / ECANCELED) or a hard error.
-                                else -> DatagramReadResult.Closed(DatagramCloseReason.OsError(n))
+                                else -> UdpReceive.Closed(DatagramCloseReason.OsError(n))
                             }
                         }
                     } finally {
                         leave()
                     }
-                if (outcome is DatagramReadResult.Received) return outcome
-                if (outcome is DatagramReadResult.Closed) {
-                    payload.freeNativeMemory()
-                    return outcome
-                }
+                if (outcome != null) return outcome
                 // outcome == null → retry with the same payload buffer.
             }
-        } catch (t: Throwable) {
-            payload.freeNativeMemory()
-            throw t
+        } finally {
+            scratch.release()
         }
     }
 
@@ -539,7 +532,7 @@ internal abstract class IoUringDatagramChannelCore(
         // applied, since applying them is part of making the call that gets refused. That is not a
         // hole: those options are the caller's own request and are re-applied on change, so the socket
         // is left in the state the caller asked for either way.
-        val pin = sourcePinFor(options.fromLocal)
+        val pin = sourcePinFor(options.source)
         sendOptionGate.hold(sendWire(options), putInForce = { applyControlPlane(options) }) {
             sendWithOptionsInForce(payload, target, pin)
         }
@@ -627,7 +620,7 @@ internal abstract class IoUringDatagramChannelCore(
     private fun sendNow(msg: CPointer<msghdr>): Int = if (handoff.closed) 0 else socket_sendmsg_now(fd, msg)
 
     /**
-     * What one send must do about [DatagramSendOptions.fromLocal] on *this* socket.
+     * What one send must do about [DatagramSendOptions.source] on *this* socket.
      *
      * A sealed pair rather than the option's own nullable address, because the two cases are different
      * syscall shapes — no control message at all, versus a `PKTINFO` cmsg the kernel reads a source out
@@ -676,8 +669,12 @@ internal abstract class IoUringDatagramChannelCore(
      * actually reach a syscall, and puts the refusal in the same channel as every other send failure —
      * a typed [DatagramSendError], never a message to parse.
      */
-    private fun sourcePinFor(fromLocal: SocketAddress?): SourcePin {
-        if (fromLocal == null) return SourcePin.OsRouting
+    private fun sourcePinFor(named: SourceAddress): SourcePin {
+        val fromLocal =
+            when (named) {
+                SourceAddress.Os -> return SourcePin.OsRouting
+                is SourceAddress.From -> named.address
+            }
         val source = fromLocal.asLinuxAddress()
         if (source.namesNoAddress()) return SourcePin.OsRouting
         if ((source.family == IpFamily.V6) != ipv6) throw refusal(source, SourceAddressRejection.WrongFamily)
@@ -960,6 +957,7 @@ internal abstract class IoUringDatagramChannelCore(
      * admission until that receiver leaves.
      */
     override fun close() {
+        scratch.retire()
         when (handoff.close()) {
             LastOutHandoff.Closing.AlreadyClosed -> Unit
             LastOutHandoff.Closing.Admitted -> {
@@ -1030,7 +1028,17 @@ internal class ConnectedIoUringDatagramChannel(
     clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-) : IoUringDatagramChannelCore(fd, peer, localAddress.orNull()?.port?.number ?: 0, ipv6, clocks, receiveBufferSize, bufferFactory),
+) : IoUringDatagramChannelCore(
+        fd,
+        peer,
+        localAddress.fold(known = {
+            it.port.number
+        }, unknown = { 0 }),
+        ipv6,
+        clocks,
+        receiveBufferSize,
+        bufferFactory,
+    ),
     ConnectedDatagramChannel {
     override val peer: SocketAddress = peer
 

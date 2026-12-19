@@ -7,8 +7,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -28,7 +29,7 @@ class UdpTierASimTests {
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
     private suspend fun DatagramChannel.recvBytes(): ByteArray {
-        val datagram = (receive() as DatagramReadResult.Received).datagram
+        val datagram = (receiveCopied() as CopiedReceive.Received).datagram
         return datagram.payload.readByteArray(datagram.payload.remaining())
     }
 

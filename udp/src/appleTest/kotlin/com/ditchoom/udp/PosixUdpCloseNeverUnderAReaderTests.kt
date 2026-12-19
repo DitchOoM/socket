@@ -45,12 +45,12 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * `close()` never closes a descriptor a reader can still reach (#507).
  *
- * After #506, `close()` and a concurrent `receive()` agreed on who closes the dispatcher — but
+ * After #506, `close()` and a concurrent `receiveCopied()` agreed on who closes the dispatcher — but
  * `close()` still closed the fd first, because closing it was what unblocked an in-flight `recvfrom`.
  * A receiver admitted just before `close()` and not yet inside the syscall then called `recvfrom` on a
  * descriptor *number* that was already closed: `EBADF` while the number is free, and — once any
  * `socket()`/`open()`/`accept()` in the process has reused it — another socket's datagram, delivered
- * as a valid-looking [DatagramReadResult.Received].
+ * as a valid-looking [CopiedReceive.Received].
  *
  * The witness holds a receiver in exactly that window (the channel's `beforeDispatch` seam), runs
  * `close()`, and then opens fresh datagram sockets. `socket()` hands out the lowest free descriptor
@@ -77,7 +77,7 @@ class PosixUdpCloseNeverUnderAReaderTests {
             val channel = bound.channel
             val fresh = ArrayList<FreshSocket>()
             try {
-                val receiver = async(Dispatchers.Default) { channel.receive() }
+                val receiver = async(Dispatchers.Default) { channel.receiveCopied() }
                 withTimeout(WAIT) { parked.await() }
                 // The receiver is admitted and has not yet reached the syscall. Everything close() does
                 // happens here.
@@ -89,7 +89,7 @@ class PosixUdpCloseNeverUnderAReaderTests {
                 val freshFds = fresh.map { it.fd }
                 release.complete(Unit)
                 val result = withTimeout(WAIT) { receiver.await() }
-                assertIs<DatagramReadResult.Closed>(
+                assertIs<CopiedReceive.Closed>(
                     result,
                     "a receiver admitted before close() is owed Closed; channel fd=${bound.fd}, fresh fds=$freshFds " +
                         "(channel's number reused: ${bound.fd in freshFds}); got ${describe(result)}",
@@ -113,13 +113,13 @@ class PosixUdpCloseNeverUnderAReaderTests {
             }
         }
 
-    private fun describe(result: DatagramReadResult): String =
+    private fun describe(result: CopiedReceive): String =
         when (result) {
-            is DatagramReadResult.Received -> {
+            is CopiedReceive.Received -> {
                 val payload = result.datagram.payload
                 "Received(${payload.readText(payload.remaining())} from ${result.datagram.peer})"
             }
-            is DatagramReadResult.Closed -> "Closed(${result.reason})"
+            is CopiedReceive.Closed -> "Closed(${result.reason})"
         }
 
     /** A bound loopback datagram socket that has sent itself exactly one datagram carrying [payload]. */

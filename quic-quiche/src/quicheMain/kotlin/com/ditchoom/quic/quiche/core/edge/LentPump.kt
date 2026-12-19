@@ -1,11 +1,10 @@
-@file:OptIn(ExperimentalAtomicApi::class, ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.PathKey
@@ -16,8 +15,9 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.DatagramSendError
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceivedDatagram
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -147,19 +147,13 @@ internal class LentPump(
     }
 
     private suspend fun receiveAll() {
-        while (true) {
-            when (val got = channel.receive()) {
-                is DatagramReadResult.Received -> {
-                    keep(got)
-                    got.datagram.payload.freeIfNeeded()
-                }
-                is DatagramReadResult.Closed -> return
-            }
-        }
+        // Each datagram is lent for the call: the arrivals ring copies it out (one copy, no allocation), and what the ring
+        // does not take is dropped and counted.
+        channel.receiveEach { datagram -> keep(datagram) }
     }
 
-    private fun keep(got: DatagramReadResult.Received) {
-        val payload = got.datagram.payload
+    private fun keep(got: ReceivedDatagram) {
+        val payload = got.unguarded()
         val length = payload.remaining()
         val dropped =
             when {
@@ -168,7 +162,7 @@ internal class LentPump(
                 !arrivals.hasRoom() -> LentDrop.ArrivalsFull
                 else -> {
                     arrivals.fillNext(payload, length)
-                    arrivals.publish(length, got.datagram.peer)
+                    arrivals.publish(length, got.peer)
                     if (woken.exchange(Woken.Yes) == Woken.No) wake()
                     return
                 }
@@ -181,8 +175,8 @@ internal class LentPump(
      * setup made (a dual-stack socket reports an IPv4 peer IPv4-mapped): it is converted once, and that form is
      * remembered, so only a stranger's datagram costs a conversion.
      */
-    private fun admits(got: DatagramReadResult.Received): Boolean {
-        val source = got.datagram.peer
+    private fun admits(got: ReceivedDatagram): Boolean {
+        val source = got.peer
         return when (peers) {
             is LentPeers.One ->
                 peers.isFrom(source) || learned.isForm(source) || learns(source, peers.key)

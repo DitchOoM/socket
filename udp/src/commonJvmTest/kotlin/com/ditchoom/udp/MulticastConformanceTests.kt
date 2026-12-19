@@ -79,7 +79,10 @@ class MulticastConformanceTests {
     fun multicastChannelAdvertisesTheCapability() =
         mcTest {
             val ch = bindMc(0)
-            assertTrue(ch.capabilities.multicast, "a bindMulticast channel must advertise multicast=true")
+            assertTrue(
+                (ch.capabilities[DatagramCapability.Multicast] == Support.Present),
+                "a bindMulticast channel must advertise multicast=true",
+            )
             assertTrue(ch.isOpen)
         }
 
@@ -87,9 +90,9 @@ class MulticastConformanceTests {
     fun ttlLoopbackAndInterfaceOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive(1)
-            ch.setLoopbackEnabled(true)
-            ch.setLoopbackEnabled(false)
+            ch.setTimeToLive(HopLimitPreference.Hops(1))
+            ch.setLoopback(MulticastLoopback.Delivered)
+            ch.setLoopback(MulticastLoopback.Suppressed)
             val nif = usableMulticastInterface()
             if (nif != null) ch.setOutboundInterface(MulticastInterface.ByName(nif.name))
         }
@@ -148,17 +151,17 @@ class MulticastConformanceTests {
 
             val sender = bindMc(0)
             runCatching { sender.setOutboundInterface(iface) }
-            sender.setTimeToLive(1)
-            sender.setLoopbackEnabled(true)
+            sender.setTimeToLive(HopLimitPreference.Hops(1))
+            sender.setLoopback(MulticastLoopback.Delivered)
             sender.sendForMulticastE2e(payload("multicast-hello"), group)?.let { refusal ->
                 return@mcTest logSkip("send refused on ${nif.name} — $refusal")
             }
 
             // Conditional assertion: if a datagram arrives it MUST be the exact bytes (a real
             // corruption/misroute regression still fails); if this host doesn't route loopback multicast,
-            // log a hard skip. NIO receive() is cancellable, so withTimeoutOrNull returns cleanly.
-            when (val got = withTimeoutOrNull(4_000) { receiver.receive() }) {
-                is DatagramReadResult.Received ->
+            // log a hard skip. NIO receiveCopied() is cancellable, so withTimeoutOrNull returns cleanly.
+            when (val got = withTimeoutOrNull(4_000) { receiver.receiveCopied() }) {
+                is CopiedReceive.Received ->
                     assertEquals(
                         "multicast-hello",
                         got.datagram.payload
@@ -187,16 +190,16 @@ class MulticastConformanceTests {
 
             val sender = UdpSocket.bindMulticast(freePort(), IpFamily.V6).also { opened.add(it) }
             runCatching { sender.setOutboundInterface(iface) }
-            sender.setTimeToLive(1)
-            sender.setLoopbackEnabled(true)
+            sender.setTimeToLive(HopLimitPreference.Hops(1))
+            sender.setLoopback(MulticastLoopback.Delivered)
             sender.sendForMulticastE2e(payload("multicast-hello-v6"), group)?.let { refusal ->
                 return@mcTest logSkip("IPv6 send refused on ${nif.name} — $refusal")
             }
 
             // Same conditional posture as the IPv4 e2e: exact bytes if delivered, a loud skip if the host
             // doesn't route link-local v6 multicast on loopback.
-            when (val got = withTimeoutOrNull(4_000) { receiver.receive() }) {
-                is DatagramReadResult.Received ->
+            when (val got = withTimeoutOrNull(4_000) { receiver.receiveCopied() }) {
+                is CopiedReceive.Received ->
                     assertEquals(
                         "multicast-hello-v6",
                         got.datagram.payload

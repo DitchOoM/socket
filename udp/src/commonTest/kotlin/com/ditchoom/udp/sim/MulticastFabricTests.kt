@@ -15,12 +15,17 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.DatagramCapability
+import com.ditchoom.udp.HopLimitPreference
 import com.ditchoom.udp.MulticastDatagramChannel
 import com.ditchoom.udp.MulticastException
 import com.ditchoom.udp.MulticastInterface
+import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
 import com.ditchoom.udp.OutboundDatagram
+import com.ditchoom.udp.Support
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -70,7 +75,7 @@ class MulticastFabricTests {
 
     /** Receive one datagram, decode it, and free its payload — ownership of a received payload is ours. */
     private suspend fun MulticastDatagramChannel.recvText(): String {
-        val d = (receive() as DatagramReadResult.Received).datagram
+        val d = (receiveCopied() as CopiedReceive.Received).datagram
         val text = d.payload.readByteArray(d.payload.remaining()).decodeToString()
         d.payload.freeNativeMemory()
         return text
@@ -92,7 +97,7 @@ class MulticastFabricTests {
             assertEquals("hello-group", joined.recvText())
             // notJoined never joined → nothing queued; a receive would block, so assert emptiness via close.
             notJoined.close()
-            assertTrue(notJoined.receive() is DatagramReadResult.Closed)
+            assertTrue(notJoined.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -127,7 +132,7 @@ class MulticastFabricTests {
 
             assertEquals("for-group", onGroup.recvText())
             onOther.close()
-            assertTrue(onOther.receive() is DatagramReadResult.Closed)
+            assertTrue(onOther.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -147,7 +152,7 @@ class MulticastFabricTests {
 
             member.close()
             // "second" must not have been delivered — the next read is Closed, not "second".
-            assertTrue(member.receive() is DatagramReadResult.Closed)
+            assertTrue(member.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -185,14 +190,14 @@ class MulticastFabricTests {
             val other = fabric.open(addr(2))
             sender.joinGroup(membership(group))
             other.joinGroup(membership(group))
-            sender.setLoopbackEnabled(false)
+            sender.setLoopback(MulticastLoopback.Suppressed)
 
             sender.sendText("no-self", group)
 
             // The other member still receives it; only the sender's self-copy is suppressed.
             assertEquals("no-self", other.recvText())
             sender.close()
-            assertTrue(sender.receive() is DatagramReadResult.Closed)
+            assertTrue(sender.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -207,7 +212,7 @@ class MulticastFabricTests {
 
             sender.sendText("who-sent-this", group)
 
-            val d = (member.receive() as DatagramReadResult.Received).datagram
+            val d = (member.receiveCopied() as CopiedReceive.Received).datagram
             assertEquals(senderAddr, d.peer)
             assertEquals("who-sent-this", d.payload.readByteArray(d.payload.remaining()).decodeToString())
             d.payload.freeNativeMemory()
@@ -272,7 +277,7 @@ class MulticastFabricTests {
 
             assertEquals("v6-only", onV6.recvText())
             onV4.close()
-            assertTrue(onV4.receive() is DatagramReadResult.Closed)
+            assertTrue(onV4.receiveCopied() is CopiedReceive.Closed)
             fabric.close()
         }
 
@@ -296,7 +301,7 @@ class MulticastFabricTests {
             assertEquals("scoped", onEth0.recvText()) // matching interface
             assertEquals("scoped", onDefault.recvText()) // Default acts as a wildcard on the member side
             onEth1.close()
-            assertTrue(onEth1.receive() is DatagramReadResult.Closed) // eth1 mismatch → never delivered
+            assertTrue(onEth1.receiveCopied() is CopiedReceive.Closed) // eth1 mismatch → never delivered
             fabric.close()
         }
 
@@ -356,7 +361,7 @@ class MulticastFabricTests {
             member.joinGroup(membership(group))
 
             sender.sendText("later", group)
-            // receive() suspends; the test scheduler auto-advances virtual time to fire the held delivery.
+            // receiveCopied() suspends; the test scheduler auto-advances virtual time to fire the held delivery.
             assertEquals("later", member.recvText())
             assertEquals(50L, testScheduler.currentTime) // proves the 50 ms hold was actually applied
             fabric.close()
@@ -373,7 +378,7 @@ class MulticastFabricTests {
 
             sender.sendText("AAAA", group)
 
-            val d = (member.receive() as DatagramReadResult.Received).datagram
+            val d = (member.receiveCopied() as CopiedReceive.Received).datagram
             val bytes = d.payload.readByteArray(d.payload.remaining())
             d.payload.freeNativeMemory()
             assertEquals('A'.code.toByte(), bytes[0]) // untouched
@@ -409,10 +414,10 @@ class MulticastFabricTests {
         runTest {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val e = fabric.open(addr(1))
-            assertTrue(e.capabilities.multicast)
-            e.setTimeToLive(4)
+            assertTrue((e.capabilities[DatagramCapability.Multicast] == Support.Present))
+            e.setTimeToLive(HopLimitPreference.Hops(4))
             e.setOutboundInterface(MulticastInterface.ByName("lo"))
-            assertFailsWith<IllegalArgumentException> { e.setTimeToLive(999) }
+            assertFailsWith<IllegalArgumentException> { e.setTimeToLive(HopLimitPreference.Hops(999)) }
             fabric.close()
         }
 

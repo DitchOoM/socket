@@ -11,6 +11,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
@@ -19,13 +20,16 @@ import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.Datagram
+import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.Ecn
 import com.ditchoom.udp.HopLimit
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -123,7 +127,7 @@ class ImpairedDatagramPipe(
             peer = clientAddress,
         )
 
-    /** Close both directions; parked [DatagramChannel.receive] calls then observe [DatagramReadResult.Closed]. */
+    /** Close both directions; parked [DatagramChannel.receive] calls then observe [CopiedReceive.Closed]. */
     fun close() {
         toServer.close()
         toClient.close()
@@ -141,18 +145,17 @@ class ImpairedDatagramPipe(
         override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
 
-        override suspend fun receive(): DatagramReadResult {
+        private val lender = DatagramLender()
+
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val result = inbound.receiveCatching()
-            val payload = result.getOrNull() ?: return DatagramReadResult.Closed()
-            return DatagramReadResult.Received(
-                Datagram(
-                    payload = payload,
-                    peer = peer,
-                    ecn = Ecn.Unknown,
-                    localAddress = LocalAddress.Unknown,
-                    hopLimit = HopLimit.Unknown,
-                ),
-            )
+            if (!result.isSuccess) return UdpReceive.Closed()
+            val payload = result.getOrThrow()
+            try {
+                return lender.lend(payload, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+            } finally {
+                payload.freeIfNeeded()
+            }
         }
 
         override suspend fun send(

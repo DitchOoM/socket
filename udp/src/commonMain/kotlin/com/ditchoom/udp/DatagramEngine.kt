@@ -87,16 +87,6 @@ enum class PortShare {
     BesideWildcard,
 }
 
-/** Whether a datagram may be cut on the way. */
-@InternalDatagramLoopApi
-enum class Fragmentation {
-    /** The path may fragment. */
-    Allowed,
-
-    /** Every datagram is sent with Don't Fragment set, and one the path cannot carry is refused as too large. */
-    Never,
-}
-
 /** The kernel buffers a socket asks for. */
 @InternalDatagramLoopApi
 sealed interface SocketBufferSizes {

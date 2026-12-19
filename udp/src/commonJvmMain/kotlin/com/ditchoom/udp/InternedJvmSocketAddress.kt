@@ -76,7 +76,7 @@ fun hostOsSockAddrLayout(): SockAddrLayout {
             isWindows -> 23
             else -> 10
         }
-    return SockAddrLayout(hasLenByte = isBsd, afInet = 2, afInet6 = afInet6)
+    return SockAddrLayout(header = if (isBsd) SockAddrHeader.LengthByte else SockAddrHeader.FamilyU16, afInet = 2, afInet6 = afInet6)
 }
 
 /**

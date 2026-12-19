@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.testsuite.udptoxi
 
@@ -30,10 +30,12 @@ import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.asWriteException
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.Datagram
+import com.ditchoom.udp.CopiedDatagram
+import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -372,10 +374,10 @@ private class Relay private constructor(
         scope.launch { drain(toClient, clientFacing) }
     }
 
-    private suspend fun receiveOrNull(channel: DatagramChannel): Datagram? =
-        when (val r = channel.receive()) {
-            is DatagramReadResult.Received -> r.datagram
-            is DatagramReadResult.Closed -> null
+    private suspend fun receiveOrNull(channel: DatagramChannel): CopiedDatagram? =
+        when (val r = channel.receiveCopied()) {
+            is CopiedReceive.Received -> r.datagram
+            is CopiedReceive.Closed -> null
         }
 
     /**

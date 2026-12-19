@@ -79,10 +79,7 @@ class RouteSourceResolutionTests {
                 )
                 assertEquals(
                     "127.0.0.1",
-                    channel.localAddress
-                        .orNull()
-                        ?.ip
-                        .toString(),
+                    channel.localAddress.fold(known = { it.ip.toString() }, unknown = { "unknown" }),
                 )
             } finally {
                 channel.close()

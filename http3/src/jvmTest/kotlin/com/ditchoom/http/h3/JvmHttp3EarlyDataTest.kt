@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.transport.InternalSocketApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.http.h3
 
@@ -50,8 +50,14 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.lendTo
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -358,15 +364,17 @@ private class HandshakeDropChannel(
         drop = Drop.Passing
     }
 
-    override suspend fun receive(): DatagramReadResult {
+    private val lender = DatagramLender()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         while (true) {
-            val result = delegate.receive()
-            if (result is DatagramReadResult.Received && drop is Drop.Dropping && carriesHandshake(result.datagram.payload)) {
+            val result = delegate.receiveCopied()
+            if (result is CopiedReceive.Received && drop is Drop.Dropping && carriesHandshake(result.datagram.payload)) {
                 result.datagram.payload.freeNativeMemory()
                 firstDrop.complete(Unit)
                 continue
             }
-            return result
+            return result.lendTo(lender, handler)
         }
     }
 

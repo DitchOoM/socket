@@ -65,8 +65,8 @@ class IoUringTeardownKeepsItsWorkerTests {
                 try {
                     val text = "cycle-$cycle"
                     sender.send(payload(text), to = receiver.localAddress)
-                    val received = withTimeout(RECEIVE_TIMEOUT_MILLIS) { receiver.receive() }
-                    val datagram = assertIs<DatagramReadResult.Received>(received).datagram
+                    val received = withTimeout(RECEIVE_TIMEOUT_MILLIS) { receiver.receiveCopied() }
+                    val datagram = assertIs<CopiedReceive.Received>(received).datagram
                     assertEquals(
                         text,
                         datagram.payload.readByteArray(datagram.payload.remaining()).decodeToString(),

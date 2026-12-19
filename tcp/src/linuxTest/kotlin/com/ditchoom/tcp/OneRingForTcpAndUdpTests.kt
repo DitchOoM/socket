@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalSocketApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.tcp
 
@@ -17,8 +17,10 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -75,7 +77,7 @@ class OneRingForTcpAndUdpTests {
                 }
                 serverScope.launch {
                     while (true) {
-                        val got = udpServer.receive() as? DatagramReadResult.Received ?: break
+                        val got = udpServer.receiveCopied() as? CopiedReceive.Received ?: break
                         udpServer.send(got.datagram.payload, to = got.datagram.peer)
                         got.datagram.payload.freeIfNeeded()
                     }
@@ -101,7 +103,7 @@ class OneRingForTcpAndUdpTests {
                                     n
                                 }.fold({ it }, { error("tcp read: $it") })
                     }
-                    (udpClient.receive() as DatagramReadResult.Received).datagram.payload.freeIfNeeded()
+                    (udpClient.receiveCopied() as CopiedReceive.Received).datagram.payload.freeIfNeeded()
                 }
 
                 assertEquals(1, IoUringManager.liveRings, "TCP and UDP of one process are on one ring")

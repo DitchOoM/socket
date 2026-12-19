@@ -44,7 +44,7 @@ class ReceiveCancellationTests {
                         bufferFactory = BufferFactory.deterministic(),
                     )
                 try {
-                    val parked = async(start = CoroutineStart.DEFAULT) { socket.receive() }
+                    val parked = async(start = CoroutineStart.DEFAULT) { socket.receiveCopied() }
                     // Long enough that the receive is inside the platform's wait; the other ordering is
                     // a receive cancelled before it waits, which must end too.
                     delay(200.milliseconds)
@@ -63,9 +63,9 @@ class ReceiveCancellationTests {
                         payload.writeInt(0x51554943)
                         payload.resetForRead()
                         sender.send(payload, UdpSocket.resolve(Host("127.0.0.1"), Port(socket.localAddress.port.number)))
-                        val next = withTimeoutOrNull(2.seconds) { socket.receive() }
+                        val next = withTimeoutOrNull(2.seconds) { socket.receiveCopied() }
                         val received =
-                            assertIs<DatagramReadResult.Received>(next, "the socket must still receive after a cancelled receive")
+                            assertIs<CopiedReceive.Received>(next, "the socket must still receive after a cancelled receive")
                         assertEquals(0x51554943, received.datagram.payload.readInt())
                         received.datagram.payload.freeNativeMemory()
                     } finally {

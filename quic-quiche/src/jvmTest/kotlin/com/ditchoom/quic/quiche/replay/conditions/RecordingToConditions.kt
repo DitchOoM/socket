@@ -147,7 +147,7 @@ internal object RecordingToConditions {
         val spans = ArrayList<ClosedRange<Duration>>()
         var awayFrom = Duration.INFINITE
         for (path in sorted.filterIsInstance<TraceEvent.PathState>()) {
-            val elsewhere = path.local.orNull()?.let { it.ip.toString() !in hosts } ?: false
+            val elsewhere = path.local.fold(known = { it.ip.toString() !in hosts }, unknown = { false })
             val left = awayFrom != Duration.INFINITE
             val back =
                 when (path.phase) {

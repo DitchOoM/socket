@@ -29,7 +29,7 @@ import platform.posix.socket
 import kotlin.concurrent.AtomicReference
 
 /**
- * How a Darwin POSIX UDP socket leaves from the source a send names ([com.ditchoom.udp.DatagramSendOptions.fromLocal]).
+ * How a Darwin POSIX UDP socket leaves from the source a send names ([com.ditchoom.udp.DatagramSendOptions.source]).
  *
  * The source rides a control message: `IP_PKTINFO` (`ipi_spec_dst`) for an IPv4 destination —
  * including an IPv4-mapped one on a dual-stack socket, where an `IPV6_PKTINFO` is ignored — and
@@ -50,12 +50,16 @@ internal class DarwinSourcePinning {
     /** IPv4 sources this socket has seen the host hold, as their 32 bits. Copy-on-write; see [verify]. */
     private val heldIpv4 = AtomicReference<Set<Long>>(emptySet())
 
-    /** What a send must do about its named [fromLocal] when it goes to [to]; throws the refusals. */
+    /** What a send must do about its [named] source when it goes to [to]; throws the refusals. */
     fun pinFor(
-        fromLocal: SocketAddress?,
+        named: SourceAddress,
         to: SocketAddress,
     ): SourcePin {
-        if (fromLocal == null) return SourcePin.OsRouting
+        val fromLocal =
+            when (named) {
+                SourceAddress.Os -> return SourcePin.OsRouting
+                is SourceAddress.From -> named.address
+            }
         val source = fromLocal.asAppleAddress().kernelIp()
         // 0.0.0.0, ::, ::ffff:0.0.0.0 name no address: the caller left the choice to the kernel.
         if (source.isUnspecified()) return SourcePin.OsRouting
