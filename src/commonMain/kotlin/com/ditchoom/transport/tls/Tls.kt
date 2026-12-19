@@ -2,6 +2,7 @@ package com.ditchoom.transport.tls
 
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 
 /**
@@ -94,6 +95,6 @@ enum class TlsVersion(
         @InternalSocketApi
         fun ofWire(wire: Int): TlsVersion =
             entries.firstOrNull { it.wire == wire }
-                ?: throw SSLProtocolException("The handshake settled on wire version 0x${wire.toString(16)}, which is not TLS")
+                ?: throw SSLProtocolException(TlsFault.NotATlsWireVersion(wire))
     }
 }

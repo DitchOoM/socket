@@ -428,7 +428,8 @@ class ServerCertificateRejectedException(
 class TlsIdentityException(
     val fault: TlsIdentityFault,
     cause: Throwable? = null,
-) : SSLSocketException("TLS identity unusable: ${fault.description}", cause) {
+) : SSLSocketException(cause) {
+    override val message: String get() = "TLS identity unusable: ${fault.description}"
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsIdentityUnusable(fault)
 }
 
@@ -439,7 +440,8 @@ class TlsIdentityException(
 class ClientCertificateRejectedException(
     val rejection: PeerCertificateRejection,
     cause: Throwable? = null,
-) : SSLSocketException(rejection.description, cause) {
+) : SSLSocketException(cause) {
+    override val message: String get() = rejection.description
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsBadCertificate
 }
 
