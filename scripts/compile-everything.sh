@@ -5,6 +5,7 @@
 #
 #   scripts/compile-everything.sh                 both parts
 #   SKIP_PUBLISHED=1 scripts/compile-everything.sh   part 1 only (no publish, no consumer builds)
+#   LINUX_HOST=alien scripts/compile-everything.sh   adds part 3 (Linux ktlint + ABI check over ssh); skipped when unset
 #
 # Part 1  `./gradlew compileEverything` (root build.gradle.kts): every Kotlin source set of every project of this
 #         build, for JVM, Android and, on macOS, macOS and iOS: libraries, tests, instrumented tests, benchmarks
@@ -13,7 +14,10 @@
 #         .ci/android-minsdk-consumer and scripts/footprint (app and kmp, probes tcp http quic h3). The host's
 #         publications are put into a temporary repository first (-Dmaven.repo.local, deleted at the end), so
 #         they compile against this working tree, not against what is on Maven Central.
-# Not covered here, by design: Linux, Windows, JS and wasm compilations (their lanes build them) and
+# Part 3  Only with LINUX_HOST set: the Linux source sets' ktlint and the Linux ABI dumps, which a Mac never checks.
+#         Syncs this tree to $LINUX_HOST:git/compile-everything-linux (deleted at the end) and runs
+#         `ktlintCheck checkKotlinAbi` there; LINUX_JAVA_HOME overrides the remote JDK (default: the remote's own).
+# Not covered here, by design: Linux compilations (part 3 lints them, it does not compile tests), Windows, JS and wasm compilations (their lanes build them) and
 # .ci/validate-resolution (no Kotlin sources: it only resolves).
 set -uo pipefail
 
@@ -75,6 +79,22 @@ if [ "${SKIP_PUBLISHED:-0}" != "1" ]; then
       done
     fi
   fi
+fi
+
+step "part 3: Linux ktlint + ABI check"
+if [ -z "${LINUX_HOST:-}" ]; then
+  echo "skipped: set LINUX_HOST (an ssh host with a JDK) to lint the Linux source sets and check the Linux ABI dumps"
+else
+  remote=git/compile-everything-linux
+  ssh_opts=(-o RemoteCommand=none -o RequestTTY=no)
+  if rsync -az --delete --exclude .git --exclude build --exclude .gradle --exclude '*.kexe' --exclude node_modules --exclude .kotlin --exclude local.properties \
+    -e "ssh ${ssh_opts[*]}" "$root/" "$LINUX_HOST:$remote/" &&
+    ssh "${ssh_opts[@]}" "$LINUX_HOST" "cd $remote && ${LINUX_JAVA_HOME:+JAVA_HOME=$LINUX_JAVA_HOME }./gradlew ktlintCheck checkKotlinAbi --continue -PappleTargets=false --no-daemon --console=plain --no-build-cache --no-scan --no-watch-fs --max-workers=${MAX_WORKERS:-4} -Pkotlin.incremental=false </dev/null"; then
+    :
+  else
+    failed+=("Linux ktlint + ABI check on $LINUX_HOST")
+  fi
+  ssh "${ssh_opts[@]}" "$LINUX_HOST" "rm -rf $remote" || true
 fi
 
 end=$(date +%s)

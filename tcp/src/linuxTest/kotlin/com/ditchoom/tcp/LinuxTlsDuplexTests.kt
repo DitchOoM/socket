@@ -7,7 +7,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -29,34 +28,34 @@ class LinuxTlsDuplexTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 connectTcp(
-                        "127.0.0.1",
-                        server.port,
-                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
-                    ) {
-                        val socket = this
-                        coroutineScope {
-                            val echoed =
-                                async(Dispatchers.Default) {
-                                    var total = 0
-                                    while (total < MESSAGES * SIZE) {
-                                        val got = socket.readBuffer(30.seconds)
-                                        total += got.remaining()
-                                        got.freeIfNeeded()
-                                    }
-                                    total
+                    "127.0.0.1",
+                    server.port,
+                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                ) {
+                    val socket = this
+                    coroutineScope {
+                        val echoed =
+                            async(Dispatchers.Default) {
+                                var total = 0
+                                while (total < MESSAGES * SIZE) {
+                                    val got = socket.readBuffer(30.seconds)
+                                    total += got.remaining()
+                                    got.freeIfNeeded()
                                 }
-                            launch(Dispatchers.Default) {
-                                val message = BufferFactory.Default.allocate(SIZE.bytes)
-                                repeat(MESSAGES) {
-                                    message.resetForWrite()
-                                    repeat(SIZE) { message.writeByte(7) }
-                                    message.resetForRead()
-                                    while (message.hasRemaining()) socket.writeAvailable(message, 30.seconds)
-                                }
+                                total
                             }
-                            assertEquals(MESSAGES * SIZE, echoed.await())
+                        launch(Dispatchers.Default) {
+                            val message = BufferFactory.Default.allocate(SIZE.bytes)
+                            repeat(MESSAGES) {
+                                message.resetForWrite()
+                                repeat(SIZE) { message.writeByte(7) }
+                                message.resetForRead()
+                                while (message.hasRemaining()) socket.writeAvailable(message, 30.seconds)
+                            }
                         }
-                    }.orReturn { error("no connection: $it") }
+                        assertEquals(MESSAGES * SIZE, echoed.await())
+                    }
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }
@@ -69,13 +68,13 @@ class LinuxTlsDuplexTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 connectTcp(
-                        "127.0.0.1",
-                        server.port,
-                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
-                    ) {
-                        val socket = this
-                        assertFailsWith<SocketTimeoutException> { socket.readBuffer(300.milliseconds) }
-                    }.orReturn { error("no connection: $it") }
+                    "127.0.0.1",
+                    server.port,
+                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                ) {
+                    val socket = this
+                    assertFailsWith<SocketTimeoutException> { socket.readBuffer(300.milliseconds) }
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }
