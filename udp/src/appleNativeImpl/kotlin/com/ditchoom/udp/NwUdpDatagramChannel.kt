@@ -96,7 +96,11 @@ internal class NwUdpDatagramChannel(
      */
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         if (closedFlag.value != 0 || terminal.isCompleted) return closedResult
-        if (scratch.acquire() == ScratchCell.Acquired.Retired) return closedResult
+        when (scratch.acquire()) {
+            ScratchCell.Acquired.Held -> Unit
+            ScratchCell.Acquired.Retired -> return closedResult
+            ScratchCell.Acquired.Overlapped -> return ReceiveStep.Overlapped
+        }
         try {
             return receiveInto(scratch.buffer, handler)
         } finally {

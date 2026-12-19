@@ -132,7 +132,17 @@ sealed interface UdpReceive<out R> {
 sealed interface ReceiveStep {
     /** The handler ran on one datagram. */
     data object Delivered : ReceiveStep
+
+    /** A receive was already under way on this endpoint: the caller broke the one-receiver contract, and nothing was received. */
+    data object Overlapped : ReceiveStep
 }
+
+/**
+ * Thrown by [receive] and [receiveEach] when a receive starts while another is still under way on the same endpoint: receives
+ * are confined to one coroutine. Nothing was received and the running receive is undisturbed.
+ */
+class ConcurrentReceiveException :
+    IllegalStateException("a receive is already under way on this endpoint; confine receives to one coroutine")
 
 /** What an engine hands each received datagram to, once, on the thread the receive resumed on. */
 @InternalDatagramLoopApi
@@ -189,6 +199,7 @@ suspend inline fun <R : Any> DatagramSource.receive(crossinline block: (Received
     return when (val step = receiveStep(handler)) {
         ReceiveStep.Delivered -> UdpReceive.Received(once.take())
         is UdpReceive.Closed -> step
+        ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
     }
 }
 
@@ -208,6 +219,7 @@ suspend inline fun DatagramSource.receiveEach(crossinline each: (ReceivedDatagra
         when (val step = receiveStep(handler)) {
             ReceiveStep.Delivered -> Unit
             is UdpReceive.Closed -> return step
+            ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
         }
     }
 }

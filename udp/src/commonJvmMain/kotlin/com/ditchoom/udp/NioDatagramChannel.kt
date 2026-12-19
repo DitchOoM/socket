@@ -237,7 +237,11 @@ internal abstract class NioDatagramChannelCore(
             // The read below may not suspend at all, so it is not the cancellation point the wait always was: check here, as
             // entering the wait did.
             currentCoroutineContext().ensureActive()
-            if (scratch.acquire() == ScratchCell.Acquired.Retired) return closedResult()
+            when (scratch.acquire()) {
+                ScratchCell.Acquired.Held -> Unit
+                ScratchCell.Acquired.Retired -> return closedResult()
+                ScratchCell.Acquired.Overlapped -> return ReceiveStep.Overlapped
+            }
             try {
                 val buffer = scratch.buffer
                 val byteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer

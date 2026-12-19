@@ -27,6 +27,9 @@ class ScratchCell(
 
         /** The endpoint ended: there is no buffer to receive into. */
         Retired,
+
+        /** Another receive holds the buffer: a second concurrent receive on one endpoint, which the contract forbids. */
+        Overlapped,
     }
 
     private val phase = AtomicReference(Phase.Unallocated)
@@ -35,12 +38,12 @@ class ScratchCell(
     lateinit var buffer: PlatformBuffer
         private set
 
-    /** Takes the buffer, cleared for a receive. One receive at a time. */
+    /** Takes the buffer, cleared for a receive. One receive at a time: a second answers [Acquired.Overlapped]. */
     fun acquire(): Acquired {
         while (true) {
             when (phase.load()) {
                 Phase.Retired -> return Acquired.Retired
-                Phase.Held -> throw IllegalStateException("one receive at a time")
+                Phase.Held -> return Acquired.Overlapped
                 Phase.Unallocated -> {
                     if (phase.compareAndSet(Phase.Unallocated, Phase.Held)) {
                         // Held before the buffer exists, so a retire racing the allocation sees a holder and leaves the free to it.

@@ -501,7 +501,6 @@ udp/src/commonJvmMain/kotlin/com/ditchoom/udp/QnetDatagramLink.kt|Z:nullable|3|b
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/UdpSocket.jvm.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/ScratchCell.kt|Z:bare-exception|1|a second concurrent receive on one endpoint is a caller contract violation, with no ReceiveStep arm to carry it
 udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramSendError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/LastOutHandoff.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception

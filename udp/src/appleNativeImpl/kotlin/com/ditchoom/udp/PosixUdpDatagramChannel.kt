@@ -165,7 +165,11 @@ internal class PosixUdpDatagramChannel(
     private val closedResult = UdpReceive.Closed()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
-        if (scratch.acquire() == ScratchCell.Acquired.Retired) return closedResult
+        when (scratch.acquire()) {
+            ScratchCell.Acquired.Held -> Unit
+            ScratchCell.Acquired.Retired -> return closedResult
+            ScratchCell.Acquired.Overlapped -> return ReceiveStep.Overlapped
+        }
         val payload = scratch.buffer
         val ptr = payload.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         try {
