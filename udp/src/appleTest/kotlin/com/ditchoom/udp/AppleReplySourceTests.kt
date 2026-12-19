@@ -67,7 +67,7 @@ class AppleReplySourceTests {
                 val sender = bind(client)
                 sender.send(payload(), resolve(dialled, port))
                 val arrived = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "$client -> $dialled: nothing arrived")
-                val local = arrived.localAddress.orNull()
+                val local = arrived.localAddress.fold(known = { it }, unknown = { null })
                 arrived.payload.freeNativeMemory()
                 assertNotNull(local, "$client -> $dialled: the datagram did not report the address it was sent to")
                 assertTrue(sameAddress(local, dialled), "$client -> $dialled: reported ${local.ip} as the address it was sent to")
@@ -232,7 +232,7 @@ class AppleReplySourceTests {
     }
 
     /** The next datagram, or `null` after [window] — closing the socket to end the wait. */
-    private suspend fun AddressedDatagramChannel.receiveWithin(window: Duration): Datagram? =
+    private suspend fun AddressedDatagramChannel.receiveWithin(window: Duration): CopiedDatagram? =
         coroutineScope {
             val pending = async(Dispatchers.Default) { receiveCopied() }
             val result = withTimeoutOrNull(window) { pending.await() }
