@@ -23,15 +23,15 @@ private fun policyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) 
 
 /**
  * A read answered [End.WeClosed]: this side's own `close()` (a test's teardown closing the server and the sockets it accepted) ended it.
- * A [SocketClosedException] still, and typed so that a server handler a teardown cut short can be told from one that failed.
+ * Typed so that a server handler a teardown cut short can be told from one that failed.
  */
 class LocalCloseEndedRead(
     val end: End.WeClosed,
-) : SocketClosedException() {
+) : Exception() {
     override val message: String get() = "A read answered $end"
 }
 
-/** The next chunk, copied; the caller frees it. Throws [SocketClosedException] when the link ended, a timeout when the deadline passed. */
+/** The next chunk, copied; the caller frees it. Throws a [TransportException] when the link ended, a timeout when the deadline passed. */
 suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformBuffer =
     read(policyOf(deadline)) { copy() }.orReturn { why ->
         when (why) {

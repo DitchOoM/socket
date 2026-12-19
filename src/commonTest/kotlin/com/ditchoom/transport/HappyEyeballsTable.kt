@@ -547,8 +547,9 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             } catch (refused: Refusal) {
                 ended = RaceEnd.RefusedBy(refused.ip)
             } catch (unknown: TransportException) {
-                if (unknown.failure !is TransportFailure.UnknownHost) throw unknown
-                ended = RaceEnd.UnknownHost(unknown.name.ascii)
+                val failure = unknown.failure
+                if (failure !is TransportFailure.UnknownHost) throw unknown
+                ended = RaceEnd.UnknownHost(failure.name.ascii)
             }
         }
 
@@ -581,8 +582,5 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
 
     private class Refusal(
         val ip: String,
-    ) : RuntimeException("refused by $ip"),
-        ConnectionFailure {
-        override val reason: ConnectionFailureReason get() = ConnectionFailureReason.Refused
-    }
+    ) : RuntimeException("refused by $ip")
 }

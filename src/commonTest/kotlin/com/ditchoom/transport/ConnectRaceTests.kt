@@ -2,6 +2,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.FailureFacts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -276,7 +277,7 @@ class ConnectRaceTests {
                     race(Address.Silent, Address.Fatal(10.milliseconds), Address.Connects(1.milliseconds), script = script)
                 }
 
-            assertEquals(ConnectionFailureReason.TlsBadCertificate, error.reason)
+            assertEquals(FailureFacts.Cause.Trust, error.cause)
             assertEquals(listOf(0L, 250L), script.startedAt, "the third address is never tried")
             assertEquals(260L, testScheduler.currentTime, "the silent attempt did not hold the race open")
             assertEquals(listOf<Address>(Address.Silent), script.cancelled)

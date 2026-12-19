@@ -2,8 +2,8 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.FailureFacts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
