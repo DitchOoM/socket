@@ -17,8 +17,8 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import kotlinx.cinterop.ExperimentalForeignApi
