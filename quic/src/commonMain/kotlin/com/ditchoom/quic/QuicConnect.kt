@@ -281,9 +281,9 @@ private class QuicDial(
  */
 suspend fun ConnectionScope.bindQuic(
     engine: QuicEngine,
+    at: BindTo,
     alpn: Alpn,
     tls: QuicTlsConfig,
-    at: BindTo = BindTo.Ephemeral,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
 ): Outcome<QuicListener> {
@@ -303,14 +303,14 @@ suspend fun ConnectionScope.bindQuic(
  */
 suspend fun <R> ConnectionScope.bindQuic(
     engine: QuicEngine,
+    at: BindTo,
     alpn: Alpn,
     tls: QuicTlsConfig,
-    at: BindTo = BindTo.Ephemeral,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     block: @IoDsl suspend QuicListener.() -> R,
 ): Outcome<R> =
-    bindQuic(engine, alpn, tls, at, options, config).fold(
+    bindQuic(engine, at, alpn, tls, options, config).fold(
         { listener ->
             try {
                 Outcome.ok(listener.block())
@@ -324,13 +324,13 @@ suspend fun <R> ConnectionScope.bindQuic(
 /** [bindQuic] with an owner of its own for [block]: the listener, its connections and its socket end when [block] does. */
 suspend fun <R> bindQuic(
     engine: QuicEngine,
+    at: BindTo,
     alpn: Alpn,
     tls: QuicTlsConfig,
-    at: BindTo = BindTo.Ephemeral,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     block: @IoDsl suspend QuicListener.() -> R,
-): Outcome<R> = connectionScope(config) { bindQuic(engine, alpn, tls, at, options, config, block) }
+): Outcome<R> = connectionScope(config) { bindQuic(engine, at, alpn, tls, options, config, block) }
 
 /** The context a serve runs in: it carries the watch, when there is one, so the server's connections tell their facts to it. */
 private fun TransportConfig.serveContext(): CoroutineContext =

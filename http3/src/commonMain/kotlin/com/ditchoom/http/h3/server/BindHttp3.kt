@@ -89,7 +89,7 @@ suspend fun ConnectionScope.bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Unit,
 ): Outcome<Http3Server> =
-    bindQuic(engine, H3, tls, at, quicOptions.forHttp3Server(webTransport.transport()), config = config)
+    bindQuic(engine, at, H3, tls, quicOptions.forHttp3Server(webTransport.transport()), config = config)
         .fold({ listener ->
             Outcome.ok(
                 serving(listener, config, qpackCapacity, replaySafety, Http3WebTransport(webTransport, onWebTransport), onRequest),
