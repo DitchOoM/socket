@@ -224,7 +224,7 @@ class ConventionsPluginTest {
     fun `runtime rules forbid an edge and a path`() {
         val f = Fixture()
         f.include("a", "mid", "monitor")
-        f.module("monitor", "layer(LayerGroup.Contracts)", extraPlugins = "`maven-publish`")
+        f.module("monitor", "layer(LayerGroup.Vocabulary)", extraPlugins = "`maven-publish`")
         f.module("mid", "layer(LayerGroup.Contracts)", "api(project(\":monitor\"))", extraPlugins = "`maven-publish`")
         f.module(
             "a",

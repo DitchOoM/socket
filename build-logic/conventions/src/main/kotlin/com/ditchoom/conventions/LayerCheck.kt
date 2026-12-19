@@ -99,7 +99,7 @@ internal object LayerCheck {
                 if (allowed) {
                     null
                 } else {
-                    "$where via '$configuration': undeclared peer, both are in ${own.label}; ${from.path} must declare mayUse(\"${to.label}\") in its layer block"
+                    "$where via '$configuration': undeclared peer, both are in ${own.label}; ${from.path} must declare ${if (to is Target.Published) "mayUsePublished" else "mayUse"}(\"${to.label}\") in its layer block"
                 }
             }
             else -> null
