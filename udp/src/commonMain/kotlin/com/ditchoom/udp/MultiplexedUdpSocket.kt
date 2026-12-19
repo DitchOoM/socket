@@ -9,6 +9,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import kotlinx.coroutines.CoroutineScope
@@ -21,8 +23,6 @@ import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
 
 /** Datagrams buffered per branch before the oldest is dropped (see [MultiplexedDropCounts]). */
 private const val DEFAULT_BRANCH_CAPACITY = 64

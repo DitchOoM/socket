@@ -36,7 +36,6 @@ import com.ditchoom.io.datagram.DatagramWake
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkEnded
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.io.datagram.Udp
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.io.write

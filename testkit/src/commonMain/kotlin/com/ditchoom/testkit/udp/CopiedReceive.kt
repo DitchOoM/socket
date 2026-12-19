@@ -7,14 +7,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.DatagramSource
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpReceive

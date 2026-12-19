@@ -12,6 +12,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
@@ -26,8 +28,6 @@ import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpReceive
 import kotlinx.coroutines.CoroutineScope

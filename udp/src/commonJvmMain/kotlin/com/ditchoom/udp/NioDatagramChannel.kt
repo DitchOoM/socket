@@ -10,6 +10,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.Readiness
 import com.ditchoom.io.loop.edge.ReadinessSeat
@@ -29,8 +31,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import java.nio.channels.DatagramChannel as NioChannel
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
 private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes

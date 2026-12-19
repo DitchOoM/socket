@@ -24,7 +24,6 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendResult
-import com.ditchoom.io.datagram.Udp
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Level
@@ -334,7 +333,10 @@ internal abstract class SocketLinkContract {
             assertWaits(opened.link)
             assertSame(RoomWake.Signalled, opened.link.roomWake)
             val limit = opened.link.maxPayload(PeerKey.Unknown)
-            assertTrue(limit.fold(known = { it.inWholeBytes >= 1000 }, unknown = { false }), "loopback carries at least a QUIC datagram: $limit")
+            assertTrue(
+                limit.fold(known = { it.inWholeBytes >= 1000 }, unknown = { false }),
+                "loopback carries at least a QUIC datagram: $limit",
+            )
         }
 
     @Test
@@ -421,7 +423,12 @@ internal abstract class SocketLinkContract {
 
                     override suspend fun sleepUntil(time: Nanos) = Unit
                 }
-            val watch = Watch.of(listOf(Observation.Kept(DatagramLayer.Info, recorder)), DrainStart { error("nothing is delivered live") }, clock)
+            val watch =
+                Watch.of(
+                    listOf(Observation.Kept(DatagramLayer.Info, recorder)),
+                    DrainStart { error("nothing is delivered live") },
+                    clock,
+                )
             val at = Where.Link("udp#7")
             val opened = engine.open(specOf(loopback4(), batching = batching, watch = watch, at = at)) as Opened.Link
             val taken = engine.open(specOf(opened.local, batching = batching, watch = watch, at = Where.Link("udp#8")))

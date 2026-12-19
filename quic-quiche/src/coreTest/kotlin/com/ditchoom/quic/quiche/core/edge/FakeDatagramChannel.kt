@@ -9,6 +9,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.net.FakeDatagramPort
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -20,8 +22,6 @@ import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpReceive

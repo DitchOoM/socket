@@ -7,6 +7,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
@@ -21,8 +23,6 @@ import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.udp.HopLimitPreference
 import com.ditchoom.udp.MulticastDatagramChannel
 import com.ditchoom.udp.MulticastException

@@ -145,7 +145,8 @@ class DatagramHostAllocationTest {
                 override suspend fun sleepUntil(time: Nanos) = Unit
             }
 
-        fun watch() = Watch.of(listOf(Observation.Kept(DatagramLayer.Warning, recorder)), DrainStart { error("nothing is delivered live") }, clock)
+        fun watch() =
+            Watch.of(listOf(Observation.Kept(DatagramLayer.Warning, recorder)), DrainStart { error("nothing is delivered live") }, clock)
         pingsThrough(watch(), watch())
         assertEquals(0, recorder.recording().all.size, "a clean pass tells nothing at Warning")
     }

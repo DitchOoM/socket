@@ -40,7 +40,7 @@ enum class Ecn(
     Unknown(UNKNOWN_CODEPOINT),
     ;
 
-        companion object {
+    companion object {
         /** Map the low 2 bits of a TOS/TClass octet to an [Ecn]; [Unknown] for out-of-range input. */
         fun fromCodepoint(value: Int): Ecn {
             val field = value and ECN_FIELD_MASK

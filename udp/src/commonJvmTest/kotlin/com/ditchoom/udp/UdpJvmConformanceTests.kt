@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -8,6 +7,8 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -19,7 +20,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import com.ditchoom.io.datagram.Ecn
 
 /** The JVM half of `UdpConformanceTests`: the JVM NIO capability row (RFC §7.1, which Apple reports differently: it knows the received local address) and the interned send target (RFC §4), which names a JVM-only type. */
 @OptIn(ExperimentalDatagramApi::class)

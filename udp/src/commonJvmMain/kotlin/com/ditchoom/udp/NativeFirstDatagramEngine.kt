@@ -11,7 +11,6 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.EngineFellBack
-import com.ditchoom.io.datagram.Udp
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Watch
@@ -49,6 +48,9 @@ internal class NativeFirstDatagramEngine(
         absent: QnetEngineLoad.Absent,
     ) {
         if (spec.watch === Watch.Off || !told.compareAndSet(false, true)) return
-        spec.watch.tell(DatagramLayer, Level.Warning) { EngineFellBack("qnet", "jdk", absent.why.message ?: absent.why.toString(), spec.at) }
+        spec.watch.tell(
+            DatagramLayer,
+            Level.Warning,
+        ) { EngineFellBack("qnet", "jdk", absent.why.message ?: absent.why.toString(), spec.at) }
     }
 }

@@ -16,6 +16,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
@@ -62,8 +64,6 @@ import platform.posix.read
 import platform.posix.sendto
 import platform.posix.sockaddr_storage
 import platform.posix.write
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
 
 /**
  * Apple (K/N) [AddressedDatagramChannel] backed by blocking POSIX `recvmsg`/`sendto`/`sendmsg` — the

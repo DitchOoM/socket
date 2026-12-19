@@ -7,8 +7,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramsSent
 import com.ditchoom.io.datagram.SendBlocked
 import com.ditchoom.io.datagram.SendWait
-import com.ditchoom.io.datagram.Udp
-import com.ditchoom.io.datagram.UdpObserved
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where

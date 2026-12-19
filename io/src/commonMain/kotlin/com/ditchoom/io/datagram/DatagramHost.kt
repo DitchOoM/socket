@@ -399,7 +399,11 @@ class DatagramHost(
         for (i in 0 until n) {
             val at = firstAt
             if (observing && at != null) {
-                watch.tell(DatagramLayer, Level.Warning, passes) { PeerRefused(unroutedTo[i], DatagramRefusal.Address.Unavailable, false, at) }
+                watch.tell(
+                    DatagramLayer,
+                    Level.Warning,
+                    passes,
+                ) { PeerRefused(unroutedTo[i], DatagramRefusal.Address.Unavailable, false, at) }
             }
             machine.onPeerRefused(unroutedTo[i], unroutedFrom[i], DatagramRefusal.Address.Unavailable, now)
             unroutedTo[i] = PeerKey.Unknown
@@ -431,7 +435,11 @@ class DatagramHost(
         entry.link.close()
         if (observing) {
             entry.told.turned(now.raw)
-            watch.tell(DatagramLayer, Level.Problem, passes) { LinkEnded(closing, entry.told.totals(), entry.told.lifetime(), entry.told.at) }
+            watch.tell(
+                DatagramLayer,
+                Level.Problem,
+                passes,
+            ) { LinkEnded(closing, entry.told.totals(), entry.told.lifetime(), entry.told.at) }
         }
         machine.onLinkLost(entry.local, why, now)
     }

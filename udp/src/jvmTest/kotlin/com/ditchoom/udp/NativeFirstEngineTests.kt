@@ -12,7 +12,6 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.EngineFellBack
 import com.ditchoom.io.datagram.LinkWaits
-import com.ditchoom.io.datagram.Udp
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Level

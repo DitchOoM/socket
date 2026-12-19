@@ -10,6 +10,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramRoomWait
@@ -59,8 +61,6 @@ import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpReceive

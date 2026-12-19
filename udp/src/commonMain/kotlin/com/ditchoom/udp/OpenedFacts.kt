@@ -5,7 +5,6 @@ package com.ditchoom.udp
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkBindRefused
 import com.ditchoom.io.datagram.LinkOpened
-import com.ditchoom.io.datagram.Udp
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.tell
@@ -19,7 +18,10 @@ import com.ditchoom.sansio.tell
 internal fun Opened.told(spec: LinkSpec): Opened {
     when (this) {
         is Opened.Link ->
-            spec.watch.tell(DatagramLayer, Level.Info) { LinkOpened(local, granted, link.capability.send, link.capability.receive, spec.at) }
+            spec.watch.tell(
+                DatagramLayer,
+                Level.Info,
+            ) { LinkOpened(local, granted, link.capability.send, link.capability.receive, spec.at) }
         is Opened.Refused -> spec.watch.tell(DatagramLayer, Level.Warning) { LinkBindRefused(spec.local, refusal, spec.at) }
     }
     return this
