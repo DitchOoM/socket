@@ -16,7 +16,7 @@ import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.freeIfData
+import com.ditchoom.quic.quiche.freeIfData
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent

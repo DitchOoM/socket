@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ByteSink
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Outcome
@@ -29,4 +30,9 @@ interface OwnedStream :
 /** A double whose send side finishes apart from its read side. */
 interface OwnedHalfCloseable : OwnedStream {
     suspend fun finishWriting()
+}
+
+/** Frees the buffer of an owned read that got bytes; nothing to free for an end or a deadline. */
+fun Outcome<ReadBuffer>.freeIfData() {
+    fold({ it.freeIfNeeded() }, {})
 }

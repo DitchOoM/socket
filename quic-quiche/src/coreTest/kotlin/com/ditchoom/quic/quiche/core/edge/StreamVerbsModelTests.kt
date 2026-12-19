@@ -37,7 +37,7 @@ class StreamVerbsModelTests {
                         }
                     }
                 }.awaitAll()
-            assertEquals(Streams.TAKES.toSet(), taken.keys, "every way was taken: $taken")
+            assertEquals(Take.entries.toSet(), taken.keys, "every way was taken: $taken")
         }
 
     /**
@@ -60,17 +60,11 @@ class StreamVerbsModelTests {
         private val far: QuicStream,
     ) : ModelLink {
         override val input = near.receive
-        override val takes get() = TAKES
+        override val takes get() = Take.entries
 
         override suspend fun send(text: String) = far.send.write(bytesOf(text)).fold({ }, { throw AssertionError("not sent: $it") })
 
         override suspend fun end() = far.send.finish().fold({ }, { throw AssertionError("not finished: $it") })
-
-        override suspend fun owned(): ReadBuffer = throw UnsupportedOperationException()
-
-        companion object {
-            val TAKES = Take.entries - Take.Owned
-        }
     }
 
     private companion object {

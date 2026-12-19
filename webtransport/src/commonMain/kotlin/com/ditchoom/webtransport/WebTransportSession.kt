@@ -160,6 +160,6 @@ interface WebTransportSession {
  * [WebTransportSession.receiveDatagram] again and again until the session ends, and answers how: [each] runs on every datagram
  * in turn, lent as [WebTransportSession.receiveDatagram] lends it.
  */
-suspend inline fun WebTransportSession.receiveEachDatagram(each: Lent.() -> Unit): com.ditchoom.outcome.Failure {
+suspend fun WebTransportSession.receiveEachDatagram(each: Lent.() -> Unit): com.ditchoom.outcome.Failure {
     while (true) receiveDatagram(each).fold({ }, { return it })
 }

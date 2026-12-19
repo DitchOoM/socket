@@ -200,7 +200,6 @@ class ScopedReadsTests {
             inBlock.await()
             assertFailsWith<ReadInProgress> { link.read { } }
             assertFailsWith<ReadInProgress> { link.read(TextCodec) { _: String -> } }
-            assertFailsWith<ReadInProgress> { link.scopedReads.owned { Outcome.failed(End.PeerFinished) } }
             letGo.complete(Unit)
             assertEquals("abc", first.await().value())
             assertEquals("def", link.read { readString() }.value())
@@ -316,16 +315,6 @@ class ScopedReadsTests {
             link.scopedReads.close()
             everyChunkWentBackOnce()
             assertSame<Any>(LinkFailures.weClosed, link.read { }.failure())
-        }
-
-    @Test
-    fun theOwnedReadAnswersKeptBytesFirst() =
-        runTest {
-            chunks.send("abc")
-            link.read { readByte() }.value()
-            val kept = assertIs<ReadBuffer>(link.scopedReads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
-            assertEquals("bc", kept.readText(2))
-            assertTrue(link.scopedReads.owned { Outcome.failed(End.PeerFinished) }.isPeerFinished())
         }
 
     @Test

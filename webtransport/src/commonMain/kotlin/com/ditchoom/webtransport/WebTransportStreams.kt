@@ -38,7 +38,7 @@ interface WebTransportIn : Resettable {
  * [WebTransportIn.read] again and again until the stream ends, and answers how. With a bounded [policy], a wait that passes it
  * ends the loop as [DeadlinePassed] (the stream is still open then).
  */
-suspend inline fun WebTransportIn.readEach(
+suspend fun WebTransportIn.readEach(
     policy: Deadline = Deadline.UntilClosed,
     block: Lent.() -> Unit,
 ): Failure {

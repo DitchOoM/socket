@@ -25,7 +25,7 @@ class ScopedReadsModelTests {
     fun everyByteOfAMemoryLinkIsSeenOnceAndInOrder() = model(Take.entries) { HandedOver(MemoryRig()) }
 
     @Test
-    fun everyByteKeptInTheLinksOwnBufferIsSeenOnceAndInOrder() = model(KeptHere.TAKES) { KeptHere() }
+    fun everyByteKeptInTheLinksOwnBufferIsSeenOnceAndInOrder() = model(Take.entries) { KeptHere() }
 
     private fun model(
         takes: List<Take>,
@@ -56,12 +56,6 @@ class ScopedReadsModelTests {
         override suspend fun end() = rig.end(End.PeerFinished)
 
         override fun close() = rig.close()
-
-        override suspend fun owned(): ReadBuffer =
-            when (val read = rig.owned().bufferOrNull()) {
-                is ReadBuffer -> read
-                else -> ReadBuffer.EMPTY_BUFFER
-            }
     }
 
     private class KeptHere : ModelLink {
@@ -71,19 +65,13 @@ class ScopedReadsModelTests {
                 override val readPolicy = Deadline.UntilClosed
                 override val scopedReads = link
             }
-        override val takes get() = TAKES
+        override val takes get() = Take.entries
 
         override suspend fun send(text: String) = link.arrive(text)
 
         override suspend fun end() = link.finish()
 
         override fun close() = link.close()
-
-        override suspend fun owned(): ReadBuffer = throw UnsupportedOperationException()
-
-        companion object {
-            val TAKES = Take.entries - Take.Owned
-        }
     }
 
     private companion object {

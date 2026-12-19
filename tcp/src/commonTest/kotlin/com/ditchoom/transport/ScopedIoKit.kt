@@ -106,9 +106,6 @@ internal interface LinkRig {
     /** After what was sent, the link is lost. */
     fun fail(thrown: SocketException)
 
-    /** The deprecated owned read, waiting for ever. */
-    suspend fun owned(): Outcome<ReadBuffer>
-
     /** What the engine counts of the chunks it gave out; an engine that does not count passes these. */
     fun everyChunkWentBack(message: String = "")
 
@@ -134,8 +131,6 @@ internal class ScriptedRig(
     override fun end(with: End) = chunks.end(with)
 
     override fun fail(thrown: SocketException) = chunks.fail(thrown)
-
-    override suspend fun owned(): Outcome<ReadBuffer> = link.scopedReads.owned { outcomeOf(chunks.next(Duration.INFINITE)) }
 
     override fun everyChunkWentBack(message: String) = assertEquals(chunks.given.toList(), chunks.back.toList(), message)
 
@@ -169,8 +164,6 @@ internal class MemoryRig(
         }
 
     override fun fail(thrown: SocketException) = memory.close()
-
-    override suspend fun owned(): Outcome<ReadBuffer> = memory.read(Duration.INFINITE)
 
     override fun everyChunkWentBack(message: String) = Unit
 

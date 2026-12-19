@@ -129,7 +129,6 @@ internal abstract class ScopedReceiveTests(
             assertSame(end, link.read { readString() }.failure())
             assertSame(end, link.readEach(TextCodec) { _: String -> error("received") })
             assertSame(end, link.readEach { error("read") })
-            assertTrue(rig.reads.owned { error("read") }.isPeerReset())
         }
         assertEquals(taken, rig.chunksTaken())
         link.scopedReads.close()

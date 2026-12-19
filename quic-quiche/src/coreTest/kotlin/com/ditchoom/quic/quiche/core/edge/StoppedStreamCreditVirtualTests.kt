@@ -14,7 +14,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
-import com.ditchoom.transport.freeIfData
+import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch

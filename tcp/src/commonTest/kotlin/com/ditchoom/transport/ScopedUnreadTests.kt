@@ -144,9 +144,8 @@ internal abstract class ScopedUnreadTests(
             assertEquals(listOf("ab", "ab"), seen)
             assertEquals(End.PeerFinished, link.read { error("run a third time") }.failure())
             // Not lost: the other verbs still have them.
-            val owned = assertIs<ReadBuffer>(rig.reads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
-            assertEquals("ab", owned.readText(2))
-            assertTrue(rig.reads.owned { Outcome.failed(End.PeerFinished) }.isPeerFinished())
+            assertEquals("ab", link.read { readString() }.value())
+            assertEquals(End.PeerFinished, link.read { error("none left") }.failure())
         }
 
     @Test
@@ -188,17 +187,6 @@ internal abstract class ScopedUnreadTests(
             assertEquals("one", link.read(TextCodec) { text: String -> text }.value())
             link.read { assertEquals(5, remaining) }.value()
             assertEquals("two", link.read(TextCodec) { text: String -> text }.value())
-        }
-
-    @Test
-    fun theOwnedReadTakesWhatABlockLeftAtOnce() =
-        runTest {
-            rig.send("ab")
-            link.read { }.value()
-            val owned = assertIs<ReadBuffer>(rig.reads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
-            assertEquals("ab", owned.readText(2))
-            rig.send("c")
-            assertEquals("c", link.read { readString() }.value())
         }
 
     @Test
