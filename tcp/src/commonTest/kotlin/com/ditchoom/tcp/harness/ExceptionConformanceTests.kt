@@ -19,6 +19,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
+import com.ditchoom.transport.isClosedFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineStart
@@ -284,7 +285,7 @@ class ExceptionConformanceTests {
                     val thrown = readResult.await()
                     assertNotNull(thrown, "expected the parked read to throw")
                     assertTrue(
-                        (thrown is TransportException && thrown.failure is TransportFailure.Closed),
+                        thrown.isClosedFailure(),
                         "expected SocketClosedException, got " +
                             "${thrown::class.simpleName}(${thrown.message})",
                     )

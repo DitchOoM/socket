@@ -16,6 +16,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
+import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -147,7 +148,7 @@ class AbortTests {
                 client.abort()
                 // The write has no deadline: only the abort ends it, and a write it did not wake never returns (the guard fails it).
                 val error = withTimeout(HANG_GUARD) { failure.await() }
-                assertTrue((error is TransportException && error.failure is TransportFailure.Closed), "the parked write failed with $error")
+                assertTrue(error.isClosedFailure(), "the parked write failed with $error")
                 var delivered = 0L
                 var ended: Any? = null
                 while (ended == null) {

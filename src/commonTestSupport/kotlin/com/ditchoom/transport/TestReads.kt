@@ -82,3 +82,6 @@ fun Lent.consume(): Int = remaining.also { skip() }
 fun Outcome<Unit>.orThrow(deadline: Duration = Duration.INFINITE) {
     fold({ }, { throw it.asWriteException(deadline) })
 }
+
+/** Whether this is an exception that carries a closed-connection failure: a [TransportException], or a test's own [LocalCloseEndedRead]. */
+fun Throwable?.isClosedFailure(): Boolean = (this as? FailureException)?.failure is TransportFailure.Closed

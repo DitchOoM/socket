@@ -16,6 +16,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.bytesOf
+import com.ditchoom.transport.isClosedFailure
 import com.ditchoom.transport.isNodeJs
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
@@ -294,7 +295,7 @@ class NodeAbortTests {
                         assertAbortedAtOnce(link, what)
                         val failure = withTimeout(GUARD) { reading.await() }.exceptionOrNull()
                         assertTrue(
-                            (failure is TransportException && failure.failure is TransportFailure.Closed),
+                            failure.isClosedFailure(),
                             "$what: the parked read failed with $failure",
                         )
                         assertPeerSawReset(link, what)

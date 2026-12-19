@@ -10,6 +10,7 @@ import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.yield
@@ -85,7 +86,7 @@ class WriteWithinTests {
         runTestNoTimeSkipping {
             sink.mode = Sink.Mode.Fails
             val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.writeWithin(bytes("abcd"), 5.seconds) } }
-            assertTrue((write.await().exceptionOrNull() as? TransportException)?.failure is TransportFailure.Closed)
+            assertTrue(write.await().exceptionOrNull().isClosedFailure())
         }
 
     @Test

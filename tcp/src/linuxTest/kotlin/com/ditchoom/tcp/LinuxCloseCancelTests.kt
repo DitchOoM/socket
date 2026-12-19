@@ -4,6 +4,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.isClosedFailure
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +87,7 @@ class LinuxCloseCancelTests {
             // with SocketClosedException — NOT SocketTimeoutException, the #83 symptom.
             val thrown = withTimeout(5.seconds) { readResult.await() }
             assertTrue(
-                (thrown is TransportException && thrown.failure is TransportFailure.Closed),
+                thrown.isClosedFailure(),
                 "parked read should fail with SocketClosedException after close(), was: $thrown",
             )
 

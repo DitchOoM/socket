@@ -21,6 +21,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -209,7 +210,7 @@ class WriteTimeoutContractTests {
                         client.writeAvailable("after-write-timeout".toReadBuffer(), deadline)
                     }
                 assertTrue(
-                    ((second.exceptionOrNull() as? TransportException)?.failure is TransportFailure.Closed),
+                    second.exceptionOrNull().isClosedFailure(),
                     "a write after a destructive write-timeout should throw SocketClosedException, not " +
                         "${second.exceptionOrNull()?.let { it::class.simpleName } ?: "succeed"} (RFC write §4)",
                 )
