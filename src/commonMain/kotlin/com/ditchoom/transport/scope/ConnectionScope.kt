@@ -5,6 +5,7 @@ package com.ditchoom.transport
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ScopeEnd
@@ -178,6 +179,15 @@ class ConnectionScope private constructor(
         table.leave(held)
     }
 
+    /** [held] ended on its own with [end]: its place is free again, and what it left is told, unless the owner's end took it (and tells it). */
+    @InternalSocketApi
+    fun leave(
+        held: Placed,
+        end: OwnedEnd,
+    ) {
+        if (table.leave(held)) tellUnfinished(end)
+    }
+
     // ---- ending ---------------------------------------------------------------------------------------------------
 
     private fun makeChild(
@@ -340,7 +350,13 @@ class ConnectionScope private constructor(
         config.watch.tell(Scopes, if (end.unfinished.isEmpty() && end.unseen == 0) Level.Info else Level.Warning) {
             ScopeItemEnded(at, owned.at, end.unfinished.size, end.unseen, end.unfinished.firstOrNull()?.why)
         }
+        tellUnfinished(end)
         return end
+    }
+
+    /** Each thing [end] left, in its own typed account: one fact per thing, built only when somebody watches. */
+    private fun tellUnfinished(end: OwnedEnd) {
+        for (one in end.unfinished) config.watch.tell(Scopes, Level.Warning) { ScopeUnfinishedTold(at, one) }
     }
 
     /** [graceful] until the owner's limit passes or an immediate end overtakes it; then it is cancelled and [Owned.endImmediately] runs. */
@@ -479,6 +495,9 @@ private class CloseFailedUnfinished(
     override val at: Where.Link,
     override val why: UnfinishedWhy,
 ) : Unfinished {
+    /** What is told of a close that threw is its [why], which the fact carries. */
+    override fun describe(out: FactWriter) = Unit
+
     companion object {
         fun end(
             at: Where.Link,

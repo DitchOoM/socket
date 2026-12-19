@@ -6,8 +6,10 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -78,7 +80,11 @@ class FakeUnfinished(
     override val at: Where.Link,
     override val why: UnfinishedWhy,
     val items: List<Pair<String, TcpDelivery>>,
-) : Unfinished
+) : Unfinished {
+    override fun describe(out: FactWriter) {
+        items.forEach { (name, delivery) -> out.put(name, Shown(delivery.toString())) }
+    }
+}
 
 /**
  * A connection the test holds by hand: its graceful end waits for [release], and every call and its cancel are logged.

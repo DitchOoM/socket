@@ -371,6 +371,7 @@ final class com.ditchoom.http/HttpUnfinished : com.ditchoom.transport/Unfinished
     final val why // com.ditchoom.http/HttpUnfinished.why|{}why[0]
         final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.http/HttpUnfinished.why.<get-why>|<get-why>(){}[0]
 
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.http/HttpUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http/HttpUnfinished.toString|toString(){}[0]
 }
 

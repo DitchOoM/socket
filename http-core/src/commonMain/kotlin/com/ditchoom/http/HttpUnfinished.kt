@@ -1,7 +1,10 @@
 package com.ditchoom.http
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.group
 import com.ditchoom.transport.Unfinished
 import com.ditchoom.transport.UnfinishedWhy
 
@@ -56,5 +59,18 @@ public class HttpUnfinished
         override val why: UnfinishedWhy,
         public val requests: List<RequestUnfinished>,
     ) : Unfinished {
+        override fun describe(out: FactWriter) {
+            for (request in requests) {
+                when (request) {
+                    is RequestUnfinished.NotSent -> out.group("request${request.id}", Shown("NotSent")) { put("id", request.id) }
+                    is RequestUnfinished.SentNoAck ->
+                        out.group("request${request.id}", Shown("SentNoAck")) {
+                            put("id", request.id)
+                            put("bodySent", request.bodySent)
+                        }
+                }
+            }
+        }
+
         override fun toString(): String = "HttpUnfinished($at, $why, requests=${requests.size})"
     }

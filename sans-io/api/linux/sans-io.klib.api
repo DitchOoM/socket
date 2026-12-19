@@ -245,6 +245,8 @@ abstract interface com.ditchoom.transport/Unfinished { // com.ditchoom.transport
         abstract fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/Unfinished.at.<get-at>|<get-at>(){}[0]
     abstract val why // com.ditchoom.transport/Unfinished.why|{}why[0]
         abstract fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.transport/Unfinished.why.<get-why>|<get-why>(){}[0]
+
+    abstract fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Unfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 sealed interface <#A: com.ditchoom.sansio/Kept> com.ditchoom.sansio/WhenFull { // com.ditchoom.sansio/WhenFull|null[0]

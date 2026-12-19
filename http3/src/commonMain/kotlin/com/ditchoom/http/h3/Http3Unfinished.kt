@@ -5,7 +5,10 @@ package com.ditchoom.http.h3
 import com.ditchoom.outcome.Delivery
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.group
 import com.ditchoom.transport.Unfinished
 import com.ditchoom.transport.UnfinishedWhy
 
@@ -60,5 +63,16 @@ class Http3Unfinished internal constructor(
     override val why: UnfinishedWhy,
     val requests: List<Http3RequestUnfinished>,
 ) : Unfinished {
+    override fun describe(out: FactWriter) {
+        for (request in requests) {
+            val word =
+                when (request) {
+                    is Http3RequestUnfinished.NotSent -> "NotSent"
+                    is Http3RequestUnfinished.SentNoAck -> "SentNoAck"
+                }
+            out.group("request${request.streamId.id}", Shown(word)) { put("stream", request.streamId.id) }
+        }
+    }
+
     override fun toString(): String = "Http3Unfinished($at, $why, requests=${requests.size})"
 }

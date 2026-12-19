@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.quic.AckInClose
+import com.ditchoom.quic.OwedMoment
+import com.ditchoom.quic.PacketNumbers
 import com.ditchoom.quic.quiche.core.observe.CloseSpace
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
@@ -57,6 +60,41 @@ internal fun FlightRing.idIssuedAt(
     at: Duration,
 ) = TraceEvent.IdIssued(at, aAt(i), AtLimit.entries[subAt(i)].name)
 
+/**
+ * Emits record [i], a stream's account ([com.ditchoom.quic.quiche.core.observe.DriverActions.owed]), with the record after it,
+ * which completes it, as one line at [at]; a ring that no longer holds the second half emits none.
+ */
+internal fun FlightRing.emitOwed(
+    i: Int,
+    at: Duration,
+    emit: TraceSink,
+) {
+    if (i + 1 < size && kindAt(i + 1) == FlightKind.CloseOwedSplit) {
+        emit.emit(TraceEvent.StreamOwed(at, OwedMoment.entries[subAt(i)].name, aAt(i), bAt(i), aAt(i + 1), bAt(i + 1)))
+    }
+}
+
+/** Emits record [i], a close's acknowledgement state, with the record after it, as one line at [at]; none when the ring lost the second half. */
+internal fun FlightRing.emitAcks(
+    i: Int,
+    at: Duration,
+    emit: TraceSink,
+) {
+    if (i + 1 < size && kindAt(i + 1) == FlightKind.CloseAcksCounts) {
+        emit.emit(
+            TraceEvent.AcksAtClose(
+                at,
+                AckInClose.entries[subAt(i)].name,
+                PacketNumbers.NotVisible.toString(),
+                aAt(i),
+                bAt(i),
+                aAt(i + 1),
+                bAt(i + 1),
+            ),
+        )
+    }
+}
+
 /** A connection's end as its trace says it: not yet, or the line naming it. */
 internal sealed interface EndLine {
     object Running : EndLine
@@ -92,6 +130,9 @@ internal inline fun FlightRing.emitLine(
         FlightKind.CloseAsked -> emit.emit(closeAskedAt(i, at))
         FlightKind.PassEnded -> emit.emit(passAt(i, at))
         FlightKind.IdIssued -> emit.emit(idIssuedAt(i, at))
+        FlightKind.CloseOwed -> emitOwed(i, at, emit)
+        FlightKind.CloseAcks -> emitAcks(i, at, emit)
+        FlightKind.CloseOwedSplit, FlightKind.CloseAcksCounts -> Unit
         FlightKind.ConnEnd ->
             when (val line = end) {
                 is EndLine.Ended -> emit.emit(TraceEvent.Error(at, END_TYPE, line.text))

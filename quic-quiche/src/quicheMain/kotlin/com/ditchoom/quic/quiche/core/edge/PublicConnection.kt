@@ -296,12 +296,13 @@ internal class CoreQuicConnection(
         val outcome = core.close(choice, by)
         core.edge.freed.await()
         core.hold.letGo()
-        return reportOf(outcome, how, why)
+        return reportOf(outcome, by, how, why)
     }
 
     /** What the ended connection left undelivered, as its own [QuicUnfinished]: one report, whoever asked and however often. */
     private fun reportOf(
         outcome: CloseOutcome,
+        by: CloseAsker,
         how: Shutdown,
         asked: UnfinishedWhy,
     ): ShutdownReport {
@@ -334,9 +335,11 @@ internal class CoreQuicConnection(
             }
         // The layer's own account of what it left, told first: it is the upper layer's word. It is shown what the connection holds.
         val layer = ownership.load().layer.owed(linkName(), why, QuicLeft(streams, datagrams))
-        if (undelivered.size == 0 && datagrams == 0) return if (layer.isEmpty()) ShutdownReport.Clean else shutdownReportOf(layer)
-        val quic = QuicUnfinished(linkName(), why, streams, datagrams)
-        return shutdownReportOf(layer + quic)
+        val unfinished =
+            if (undelivered.size == 0 && datagrams == 0) layer else layer + QuicUnfinished(linkName(), why, streams, datagrams)
+        // An owner that asked tells what its end left itself; this tells what a close the app (or the library) asked left.
+        if (by !is CloseAsker.Owner) core.edge.watch.reported(unfinished)
+        return if (unfinished.isEmpty()) ShutdownReport.Clean else shutdownReportOf(unfinished)
     }
 
     private fun coreChoiceOf(

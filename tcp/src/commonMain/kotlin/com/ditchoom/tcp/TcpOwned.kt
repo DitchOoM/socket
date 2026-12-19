@@ -10,7 +10,9 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Counted
@@ -62,7 +64,15 @@ data class TcpUnfinished internal constructor(
      * kernel's send queue; Apple: what Network.framework still holds), [Counted.NotVisible] on JVM, Android and Node. Never a guess.
      */
     val sentNoAck: Counted,
-) : Unfinished
+) : Unfinished {
+    override fun describe(out: FactWriter) {
+        out.put("notSent", notSent)
+        when (sentNoAck) {
+            is Counted.Known -> out.put("sentNoAck", sentNoAck.bytes)
+            Counted.NotVisible -> out.put("sentNoAck", Shown("NotVisible"))
+        }
+    }
+}
 
 /** What a connection owes at one moment. */
 private class Owing(
@@ -213,7 +223,7 @@ internal class OwnedTcp(
                     withTimeoutOrNull(how.within) { gracefully(CloseAsker.App) }
                         ?: withContext(NonCancellable) { immediately(CloseAsker.App, UnfinishedWhy.LimitReached) }
             }
-        held.load()?.let { it.owner.leave(it.place) }
+        held.load()?.let { it.owner.leave(it.place, end) }
         return shutdownReportOf(end.unfinished, end.unseen)
     }
 

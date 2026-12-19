@@ -536,7 +536,9 @@ class ConnectionScopeTests {
             assertEquals(1, item.unfinished)
             assertSame(UnfinishedWhy.Immediate, item.why)
             assertTrue(item.item.toString().contains("a"))
-            val ended = assertIs<ScopeShutdownEnded>(facts[2])
+            val told = assertIs<ScopeUnfinishedTold>(facts[2])
+            assertTrue(told.toString().contains("item=a, why=Immediate, m=NotSent"), "the fact carries the item's own account: $told")
+            val ended = assertIs<ScopeShutdownEnded>(facts[3])
             assertEquals(1, ended.unfinished)
             assertTrue(asked.at.toString().startsWith("scope#"))
         }

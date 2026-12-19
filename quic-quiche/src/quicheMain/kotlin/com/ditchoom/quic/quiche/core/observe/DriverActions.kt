@@ -1,6 +1,9 @@
 package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.io.loop.Confined
+import com.ditchoom.quic.AckInClose
+import com.ditchoom.quic.OwedMoment
+import com.ditchoom.quic.PacketCounts
 import com.ditchoom.quic.QuicError
 
 /**
@@ -36,6 +39,27 @@ internal class DriverActions(
         seq: Long,
         atLimit: Int,
     ) = ring.put(FlightKind.IdIssued, newest(), atLimit, 0, 0, 0, seq, 0L)
+
+    /** A stream's send side when the connection's account of [moment] was read: [written] bytes, [sent] in a packet, [acked] acknowledged. */
+    fun owed(
+        moment: OwedMoment,
+        stream: Long,
+        written: Long,
+        sent: Long,
+        acked: Long,
+    ) {
+        ring.put(FlightKind.CloseOwed, newest(), moment.ordinal, 0, 0, 0, stream, written)
+        ring.put(FlightKind.CloseOwedSplit, newest(), moment.ordinal, 0, 0, 0, sent, acked)
+    }
+
+    /** A close was handed to quiche: whether its packet holds an ACK, and what quiche had counted. */
+    fun acksAtClose(
+        ackInClose: AckInClose,
+        counts: PacketCounts,
+    ) {
+        ring.put(FlightKind.CloseAcks, newest(), ackInClose.ordinal, 0, 0, 0, counts.sent, counts.received)
+        ring.put(FlightKind.CloseAcksCounts, newest(), 0, 0, 0, 0, counts.lost, counts.bytesAcked.inWholeBytes)
+    }
 
     private fun newest(): Long = if (ring.size == 0) 0L else ring.nanosAt(ring.size - 1)
 
