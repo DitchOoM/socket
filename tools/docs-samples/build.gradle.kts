@@ -38,6 +38,8 @@ kotlin {
     jvmToolchain(25)
     compilerOptions {
         suppressWarnings.set(true)
+        // The HTTP family (`Origin`, `Url`, the request types) is experimental until its 1.0: a user of it opts in once in their build.
+        optIn.add("com.ditchoom.http.ExperimentalHttpApi")
     }
 }
 
@@ -81,6 +83,8 @@ dependencies {
 val defaultImports =
     listOf(
         "com.ditchoom.address.*",
+        "com.ditchoom.http.Origin",
+        "com.ditchoom.http.Url",
         "com.ditchoom.transport.*",
         "com.ditchoom.tcp.*",
         "com.ditchoom.quic.*",
