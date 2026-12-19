@@ -49,11 +49,7 @@ class LoopGuardTests {
             }.apply { isDaemon = true }
         holder.start()
         held.await()
-        try {
-            blockedBy("monitor", BlockingCall.Monitor) { synchronized(monitor) { } }
-        } finally {
-            release.countDown()
-        }
+        blockedBy("monitor", BlockingCall.Monitor, letGo = release::countDown) { synchronized(monitor) { } }
     }
 
     @Test
@@ -62,6 +58,13 @@ class LoopGuardTests {
         assertNull(blockingCallOf(Thread.State.TIMED_WAITING, poll))
         assertNull(blockingCallOf(Thread.State.RUNNABLE, listOf("sun.nio.ch.KQueue.poll(Native Method)", "x.Loop.run")))
         assertNull(blockingCallOf(Thread.State.RUNNABLE, listOf("x.Loop.run")))
+    }
+
+    @Test
+    fun theJvmLoadingAClassIsNotBlockingWork() {
+        val loading = listOf("jdk.internal.loader.BuiltinClassLoader.loadClassOrNull", "java.lang.ClassLoader.loadClass", "x.Loop.run")
+        assertNull(blockingCallOf(Thread.State.BLOCKED, loading))
+        assertEquals(BlockingCall.Monitor, blockingCallOf(Thread.State.BLOCKED, listOf("x.Cache.get", "x.Loop.run")))
     }
 
     @Test
@@ -93,10 +96,12 @@ class LoopGuardTests {
     private fun blockedBy(
         what: String,
         expected: BlockingCall,
+        letGo: () -> Unit = {},
         block: () -> Unit,
     ) {
         val name = "red-loop-$what"
-        val ticket = registered(name, block)
+        val (thread, ticket) = loopThread(name, block)
+        thread.start()
         try {
             val failure = assertFailsWith<LoopBlockingError> { runBlocking { guardLoops { awaitCancellation() } } }
             val seen = failure.found.single { it.loop == name }
@@ -104,6 +109,11 @@ class LoopGuardTests {
             assertTrue(failure.message!!.contains(name), "the failure names the loop")
             assertTrue(seen.stack.isNotEmpty(), "the failure carries the stack")
         } finally {
+            // The blocked call ends (a sleep, a latch and runBlocking are interruptible; the monitor is let go by its holder), so no
+            // thread and no coroutine of this test outlives it for the next test to find.
+            thread.interrupt()
+            letGo()
+            thread.join(30_000)
             ticket.stopped()
         }
     }
@@ -124,14 +134,5 @@ class LoopGuardTests {
                 },
             )
         return thread to ticket
-    }
-
-    private fun registered(
-        name: String,
-        block: () -> Unit,
-    ): com.ditchoom.io.GaugeTicket {
-        val (thread, ticket) = loopThread(name, block)
-        thread.start()
-        return ticket
     }
 }

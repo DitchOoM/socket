@@ -77,6 +77,40 @@ public final class com/ditchoom/sansio/testkit/Conversation {
 public final class com/ditchoom/sansio/testkit/Conversation$Companion {
 }
 
+public final class com/ditchoom/sansio/testkit/CountGateKt {
+	public static final fun assertHold (Ljava/util/List;Ljava/lang/String;Ljava/util/Set;)V
+	public static synthetic fun assertHold$default (Ljava/util/List;Ljava/lang/String;Ljava/util/Set;ILjava/lang/Object;)V
+	public static final fun forcedBursts (IILkotlin/jvm/functions/Function1;)V
+	public static final fun violations (Ljava/util/List;Ljava/util/Set;)Ljava/util/List;
+	public static synthetic fun violations$default (Ljava/util/List;Ljava/util/Set;ILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class com/ditchoom/sansio/testkit/CountLaw {
+	public final fun getAllowed ()J
+	public final fun getCounted ()J
+	public final fun getName ()Ljava/lang/String;
+	public final fun verdict ()Lcom/ditchoom/sansio/testkit/CountVerdict;
+}
+
+public final class com/ditchoom/sansio/testkit/CountLaws {
+	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/CountLaws;
+	public final fun atMost (Ljava/lang/String;JJJ)Lcom/ditchoom/sansio/testkit/CountLaw;
+	public static synthetic fun atMost$default (Lcom/ditchoom/sansio/testkit/CountLaws;Ljava/lang/String;JJJILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/CountLaw;
+	public final fun perUnit (Ljava/lang/String;JJJJLjava/lang/String;)Lcom/ditchoom/sansio/testkit/CountLaw;
+	public static synthetic fun perUnit$default (Lcom/ditchoom/sansio/testkit/CountLaws;Ljava/lang/String;JJJJLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/CountLaw;
+}
+
+public abstract interface class com/ditchoom/sansio/testkit/CountVerdict {
+}
+
+public final class com/ditchoom/sansio/testkit/CountVerdict$Broke : com/ditchoom/sansio/testkit/CountVerdict {
+	public final fun getSays ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/CountVerdict$Holds : com/ditchoom/sansio/testkit/CountVerdict {
+	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/CountVerdict$Holds;
+}
+
 public abstract interface class com/ditchoom/sansio/testkit/CutDown {
 }
 

@@ -3,7 +3,8 @@ package com.ditchoom.sansio.testkit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
+import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The count gate: red when a count is over what the work allows, and the failure says which count, how many, and the bound. */
@@ -31,8 +32,11 @@ class CountGateTests {
     @Test
     fun aPartialGroupStillCostsItsCall() {
         val law = CountLaws.perUnit("calls", counted = 3, units = 17, perUnit = 1, over = 8)
-        assertNull(law.violation(), "17 pieces of work in groups of 8 is 3 calls")
-        assertEquals("calls: counted 4, at most 3 allowed (17 units at 1 per 8)", CountLaws.perUnit("calls", 4, 17, 1, 8).violation())
+        assertSame(CountVerdict.Holds, law.verdict(), "17 pieces of work in groups of 8 is 3 calls")
+        assertEquals(
+            "calls: counted 4, at most 3 allowed (17 units at 1 per 8)",
+            assertIs<CountVerdict.Broke>(CountLaws.perUnit("calls", 4, 17, 1, 8).verdict()).says,
+        )
     }
 
     @Test
@@ -43,8 +47,11 @@ class CountGateTests {
 
     @Test
     fun slackIsPartOfTheBoundAndShownInIt() {
-        assertNull(CountLaws.atMost("wakes", counted = 12, bound = 10, slack = 2).violation())
-        assertEquals("wakes: counted 13, at most 12 allowed (bound 10 + slack 2)", CountLaws.atMost("wakes", 13, 10, 2).violation())
+        assertSame(CountVerdict.Holds, CountLaws.atMost("wakes", counted = 12, bound = 10, slack = 2).verdict())
+        assertEquals(
+            "wakes: counted 13, at most 12 allowed (bound 10 + slack 2)",
+            assertIs<CountVerdict.Broke>(CountLaws.atMost("wakes", 13, 10, 2).verdict()).says,
+        )
     }
 
     @Test

@@ -133,3 +133,20 @@ suspend fun <T> unguardedLoops(
         LoopGuardLifts.restore()
     }
 }
+
+/**
+ * Runs [body] (a hold a test fixture puts on a loop's own thread to force an order: a latch the loop waits on inside a wrapped
+ * socket, say) with the guard lifted, so the fixture says where it blocks a loop on purpose and the rest of the test stays
+ * guarded. [why] is said where the fixture is read, nowhere else.
+ */
+fun <T> holdingALoopOnPurpose(
+    @Suppress("UNUSED_PARAMETER") why: String,
+    body: () -> T,
+): T {
+    LoopGuardLifts.lift()
+    try {
+        return body()
+    } finally {
+        LoopGuardLifts.restore()
+    }
+}

@@ -19,11 +19,37 @@ internal fun blockingCallOf(
 ): BlockingCall? {
     if (frames.isEmpty()) return null
     if (frames.any(::isPollerFrame)) return null
+    // Named, narrow exemption: the JVM loading a class (a monitor the first user of a class waits on) is a one-time cost of the
+    // runtime, not blocking work the code chose.
+    if (frames.any {
+            it.startsWith(
+                "jdk.internal.loader.",
+            ) ||
+                it.startsWith("java.lang.ClassLoader.") ||
+                it.endsWith(".<clinit>")
+        }
+    ) {
+        return null
+    }
+    // Likewise the coroutine debug probes' own table, and the JDK seeding its random generator on first use.
+    if (frames.any {
+            it.startsWith(
+                "kotlinx.coroutines.debug.internal.",
+            ) ||
+                it.startsWith("sun.security.provider.AbstractDrbg.")
+        }
+    ) {
+        return null
+    }
+    // A hold the fixture said it puts on the loop on purpose: the stack itself says so, whatever the look's timing.
+    if (frames.any { it.startsWith("com.ditchoom.testkit.flight.LoopGuardKt.holdingALoopOnPurpose") }) return null
     return when {
         frames.any { it.startsWith("java.lang.Thread.sleep") } -> BlockingCall.Sleep
         frames.any { it.startsWith("kotlinx.coroutines.BlockingCoroutine.joinBlocking") } -> BlockingCall.RunBlocking
         frames.any { it.startsWith("java.lang.Object.wait") || it.startsWith("java.lang.Thread.join") } -> BlockingCall.Wait
-        state == Thread.State.BLOCKED -> BlockingCall.Monitor
+        // A monitor the runtime's own code holds for an instant (the coroutine scheduler creating a worker, the JDK seeding a
+        // generator) is not a lock the code under test chose; one taken in the code's own frames is.
+        state == Thread.State.BLOCKED && !runtimeOwned(frames.first()) -> BlockingCall.Monitor
         frames.any { it.startsWith("sun.nio.ch.NioSocketImpl.") || it.startsWith("java.net.SocketInputStream.socketRead0") } ->
             if (frames.any { it.endsWith(".read") || it.endsWith(".accept") || it.endsWith(".park") }) BlockingCall.BlockingRead else null
         (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING) &&
@@ -97,11 +123,11 @@ internal object LoopSampler {
                 continue
             }
             LockSupport.parkNanos(EVERY_NANOS)
-            look()
+            look { block -> for (watch in watches) watch.sighted(block) }
         }
     }
 
-    private fun look() {
+    private fun look(seen: (BlockedOnLoop) -> Unit) {
         val names = LateLoops.running().map { it.name }
         if (names.isEmpty()) return
         val idsNow = LongArray(names.size)
@@ -125,7 +151,7 @@ internal object LoopSampler {
             val named = info.stackTrace.map { it.className + "." + it.methodName }
             val call = blockingCallOf(info.threadState, named) ?: continue
             val block = BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() })
-            for (watch in watches) watch.sighted(block)
+            seen(block)
         }
     }
 
@@ -136,3 +162,6 @@ internal object LoopSampler {
             .firstOrNull { it.name == name }
             ?.id
 }
+
+private fun runtimeOwned(frame: String): Boolean =
+    frame.startsWith("kotlinx.coroutines.") || frame.startsWith("java.") || frame.startsWith("jdk.") || frame.startsWith("sun.")

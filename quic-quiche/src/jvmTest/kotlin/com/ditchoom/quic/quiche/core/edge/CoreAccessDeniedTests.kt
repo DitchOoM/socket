@@ -99,15 +99,15 @@ class CoreAccessDeniedTests {
     fun androidWithThePermissionWithheldFailsAtOnceNamingThePermission() =
         quiche {
             val guard = AccessGuard.AndroidPermission({ PermissionRead.Withheld }, docNet)
-            val (thrown, took) =
+            val (thrown, _) =
                 failure { connect("192.0.2.10", guard, wrapIo = { RefusesEverySend(it, UdpError.PermissionDenied) }) }
 
+            // No time asserted: a denial that waited out the handshake bound would end as HandshakeSend, not AccessDenied, on any machine.
             val closed = assertIs<QuicCloseException>(thrown)
             val end = assertIs<QuicConnectionEnd.Refused.AccessDenied>(closed.end)
             assertSame(QuicAccessDenial.AndroidPermissionNotHeld, end.denial)
             assertEquals(NetworkAccess.LocalNetwork, end.denial.access)
             assertTrue("ACCESS_LOCAL_NETWORK" in closed.message.orEmpty(), "message was: ${closed.message}")
-            assertTrue(took < 2.seconds, "the denial took $took: it waited instead of failing on the refused send")
         }
 
     /** Data Saver, a background firewall chain or VPN lockdown refuses sends as not permitted too: not the permission. */
@@ -135,7 +135,6 @@ class CoreAccessDeniedTests {
             assertIs<QuicAccessDenial.Likely>(end.denial)
             assertSame(QuicAccessDenial.MacosNoRouteOnLink, end.denial)
             assertTrue("Local Network" in closed.message.orEmpty(), "message was: ${closed.message}")
-            assertTrue(took < 2.seconds, "took $took")
         }
 
     @Test

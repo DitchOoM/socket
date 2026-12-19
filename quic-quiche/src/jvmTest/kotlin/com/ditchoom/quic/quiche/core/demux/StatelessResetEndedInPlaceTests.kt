@@ -35,6 +35,7 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -96,7 +97,9 @@ class StatelessResetEndedInPlaceTests {
                 val loopGoes = CountDownLatch(1)
                 client.loop.port.arm(MonotonicClock.now()) {
                     loopHeld.countDown()
-                    loopGoes.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                    holdingALoopOnPurpose("the loop's pass is held where it begins, so the caller sends in place") {
+                        loopGoes.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                    }
                 }
                 try {
                     assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")

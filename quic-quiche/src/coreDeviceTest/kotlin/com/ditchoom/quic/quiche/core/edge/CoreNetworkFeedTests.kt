@@ -31,6 +31,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.quic.quiche.loadQuicheApi
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.trace.TraceEvent
@@ -101,7 +102,9 @@ class CoreNetworkFeedTests {
 
         override fun promote() {
             promoteArrived = true
-            promoteGate?.await(10, TimeUnit.SECONDS)
+            holdingALoopOnPurpose("the loop's promote is held to show the old socket carries until it runs") {
+                promoteGate?.await(10, TimeUnit.SECONDS)
+            }
             real.promote()
         }
 

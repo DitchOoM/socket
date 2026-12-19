@@ -507,13 +507,26 @@ public class CoreDefaultsCheck {
         }
         // S: the test sources.
         int skipScanned = 0;
-        try (Stream<Path> walk = Files.walk(root)) {
-            for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
-                String path = root.relativize(file).toString().replace('\\', '/');
-                if (!inSkipScope(path)) continue;
-                skipScanned++;
-                hits.addAll(ruleSilentSkip(path, Files.readString(file)));
+        List<Path> kotlinFiles = new ArrayList<>();
+        Files.walkFileTree(root, new java.nio.file.SimpleFileVisitor<>() {
+            @Override
+            public java.nio.file.FileVisitResult preVisitDirectory(Path dir, java.nio.file.attribute.BasicFileAttributes attrs) {
+                String name = dir.getFileName() == null ? "" : dir.getFileName().toString();
+                return name.equals("build") || name.equals(".git") || name.equals(".gradle") || name.equals("node_modules") || name.equals(".claude")
+                    ? java.nio.file.FileVisitResult.SKIP_SUBTREE : java.nio.file.FileVisitResult.CONTINUE;
             }
+
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
+                if (file.toString().endsWith(".kt")) kotlinFiles.add(file);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+        for (Path file : kotlinFiles.stream().sorted().toList()) {
+            String path = root.relativize(file).toString().replace('\\', '/');
+            if (!inSkipScope(path)) continue;
+            skipScanned++;
+            hits.addAll(ruleSilentSkip(path, Files.readString(file)));
         }
         if (skipScanned == 0) {
             System.err.println("CoreDefaultsCheck: rule S found no test source under " + root + "; refusing to pass an empty scan");

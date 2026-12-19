@@ -15,8 +15,20 @@ public class CountLaw internal constructor(
     public val allowed: Long,
     private val reading: String,
 ) {
-    /** Null when the count holds; otherwise the sentence that says which count, how many, and the bound it broke. */
-    public fun violation(): String? = if (counted > allowed) "$name: counted $counted, at most $allowed allowed ($reading)" else null
+    /** Whether the count holds; when it does not, the sentence that says which count, how many, and the bound it broke. */
+    public fun verdict(): CountVerdict =
+        if (counted > allowed) CountVerdict.Broke("$name: counted $counted, at most $allowed allowed ($reading)") else CountVerdict.Holds
+}
+
+/** What a [CountLaw] says of its count. */
+public sealed interface CountVerdict {
+    /** The count is within what the work allows. */
+    public object Holds : CountVerdict
+
+    /** The count is over: [says] names it. */
+    public class Broke internal constructor(
+        public val says: String,
+    ) : CountVerdict
 }
 
 /** The laws a count gate is made of. */
@@ -42,8 +54,8 @@ public object CountLaws {
         over: Long = 1L,
         unit: String = "unit",
     ): CountLaw {
-        require(over > 0 && perUnit >= 0) { "a rate is perUnit over a positive number of units" }
-        val allowed = (units + over - 1) / over * perUnit
+        val groupOf = maxOf(over, 1L)
+        val allowed = (units + groupOf - 1) / groupOf * perUnit
         return CountLaw(name, counted, allowed, "$units ${unit}s at $perUnit per $over")
     }
 }
@@ -51,7 +63,8 @@ public object CountLaws {
 /** The sentences of every broken law, then each count in [counts] that no law names: a new count has to say what it is allowed. */
 public fun List<CountLaw>.violations(counts: Set<String> = emptySet()): List<String> {
     val known = map { it.name }.toSet()
-    return mapNotNull { it.violation() } + (counts - known).sorted().map { "$it: no law, a new count" }
+    return map { it.verdict() }.filterIsInstance<CountVerdict.Broke>().map { it.says } +
+        (counts - known).sorted().map { "$it: no law, a new count" }
 }
 
 /** Fails with every broken law in one message, so a failing gate shows the whole picture and not the first line. */
@@ -76,10 +89,11 @@ public inline fun forcedBursts(
     burst: Int,
     handOver: (groupSize: Int) -> Unit,
 ) {
-    require(units >= 0 && burst > 0) { "a burst has a positive size" }
     var left = units
+    // A burst of no size would never hand anything over: it is one unit.
+    val size = maxOf(burst, 1)
     while (left > 0) {
-        val group = minOf(burst, left)
+        val group = minOf(size, left)
         handOver(group)
         left -= group
     }

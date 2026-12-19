@@ -835,8 +835,8 @@ testkit/src/appleMain/kotlin/com/ditchoom/testkit/skip/TestSkip.apple.kt|Z:nulla
 testkit/src/blockingMain/kotlin/com/ditchoom/testkit/flight/RecordedBlocking.kt|Z:suspend-outside-edge|1|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmFlightFiles.kt|Z:throw-outside-edge|1|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmKernelCounters.kt|Z:lock|1|burn-down: predates the rule, not a measured performance exception
-testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmLoopWatch.kt|Z:lock|1|burn-down: predates the rule, not a measured performance exception
-testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmLoopWatch.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmLoopWatch.kt|Z:lock|1|new in b3: the JVM sampler thread holds its state in a synchronized list and a volatile thread; to burn down with atomics (no perf reason)
+testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/JvmLoopWatch.kt|Z:nullable|3|new in b3: the JVM sampler thread holds its state in a synchronized list and a volatile thread; to burn down with atomics (no perf reason)
 testkit/src/commonJvmMain/kotlin/com/ditchoom/testkit/flight/LateLoopStacks.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/FakeTcpConnection.kt|Z:suspend-outside-edge|4|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/StrictNativeMemory.kt|Z:throw-outside-edge|1|burn-down: predates the rule, not a measured performance exception
@@ -861,9 +861,9 @@ testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/HeavyCapture.kt|Z:null
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/JobTree.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/KernelCounters.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LateLoopCapture.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LoopGuard.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LoopGuard.kt|Z:suspend-outside-edge|3|burn-down: predates the rule, not a measured performance exception
-testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LoopGuard.kt|Z:throw-outside-edge|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LoopGuard.kt|Z:nullable|1|new in b3: the JVM sampler thread holds its state in a synchronized list and a volatile thread; to burn down with atomics (no perf reason)
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LoopGuard.kt|Z:suspend-outside-edge|3|test kit edge: guardLoops/unguardedLoops wrap a whole test body and fail it with LoopBlockingError; that is the kit API, not library code
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/LoopGuard.kt|Z:throw-outside-edge|2|test kit edge: guardLoops/unguardedLoops wrap a whole test body and fail it with LoopBlockingError; that is the kit API, not library code
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/ReplayEvidence.kt|Z:suspend-outside-edge|1|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/ReplayEvidence.kt|Z:throw-outside-edge|2|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/flight/TestFlights.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
