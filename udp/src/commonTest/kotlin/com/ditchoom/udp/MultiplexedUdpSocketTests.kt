@@ -67,7 +67,7 @@ class MultiplexedUdpSocketTests {
             val payload = BufferFactory.deterministic().allocate(payloadSize.bytes)
             repeat(payloadSize) { i -> payload.writeByte(if (i == 0) firstByte else i.toByte()) }
             payload.resetForRead()
-            inbound.trySend(CopiedCopiedDatagram(payload, from))
+            inbound.trySend(CopiedDatagram(payload, from))
         }
 
         /** A zero-length datagram — legal UDP, and classifiable by nothing. */
@@ -75,7 +75,7 @@ class MultiplexedUdpSocketTests {
             val payload = BufferFactory.deterministic().allocate(1.bytes)
             payload.resetForRead()
             payload.setLimit(0)
-            inbound.trySend(CopiedCopiedDatagram(payload, from))
+            inbound.trySend(CopiedDatagram(payload, from))
         }
 
         private val lender = DatagramLender()
@@ -91,7 +91,7 @@ class MultiplexedUdpSocketTests {
             options: DatagramSendOptions,
         ) {
             val start = payload.position()
-            sent += SentCopiedDatagram(payload.readByte(), to)
+            sent += SentDatagram(payload.readByte(), to)
             payload.position(start) // a send must not consume the caller's buffer
         }
 
