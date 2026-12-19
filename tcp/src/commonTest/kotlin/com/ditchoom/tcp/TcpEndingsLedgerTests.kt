@@ -69,10 +69,7 @@ class TcpEndingsLedgerTests {
                 fail("not bound: $why")
             })
         val handling = CompletableDeferred<Unit>()
-        // The server takes a connection when the kernel completes the handshake, before the client's connect may have seen it
-        // complete; a handler that throws resets at once, and a reset in that window fails the connect instead of ending a
-        // connection. A throwing handler waits for the client to hold its connection.
-        val clientConnected = CompletableDeferred<Unit>()
+        val clients = ClientsHold()
         val serving =
             launch(Dispatchers.Default) {
                 server.serve {
@@ -80,7 +77,7 @@ class TcpEndingsLedgerTests {
                     when (ending) {
                         Ending.HandlerReturns -> Unit
                         Ending.HandlerThrows -> {
-                            clientConnected.await()
+                            clients.awaitAClient()
                             error("handler bug")
                         }
                         Ending.PeerClosesFirst, Ending.ServerStopsWhileHandlerWaits -> {
@@ -96,7 +93,7 @@ class TcpEndingsLedgerTests {
         try {
             val client = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
             connectTcp(Dial("127.0.0.1", server.port), client, tls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext) {
-                clientConnected.complete(Unit)
+                clients.holds()
                 withTimeout(10.seconds) { handling.await() }
                 if (ending == Ending.ServerStopsWhileHandlerWaits) serving.cancelAndJoin()
             }.orReturn { fail("$ending tls=$tls: no connection: $it") }
