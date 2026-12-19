@@ -2741,7 +2741,7 @@ to the global queue, about 5 us per message in this prototype); a lock-free retu
 also holds the buffer for a long time under load: the release came 160 us (64 KiB) to 2 ms (1 MiB) after the send in bulk, so a connection needs about 16-32 buffers
 in flight to keep the window full (peak 17-22 at 64 KiB and 1 MiB), a real memory cost per busy connection; an idle request/response connection needs 1.
 
-**Integrity.** All 56 runs of the rounds plus 24 extra runs with the destructor overwriting every released buffer with 0xDD and a 4-buffer pool
+**Integrity.** All 112 runs of the rounds plus 24 extra runs with the destructor overwriting every released buffer with 0xDD and a 4-buffer pool
 (constant reuse, 6.9 GB checked) had 0 bad bytes at the receiver and 0 at the client's echo check. The buffer was never reused before its destructor.
 
 Not measured (rule stopped the work): UDP receive memcpy vs `dispatch_data_apply`; Linux SEND_ZC; JVM.
