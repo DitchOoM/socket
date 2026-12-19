@@ -302,14 +302,14 @@ internal class Downloads(
  * One candidate, so the 0-RTT block below runs exactly once: a raced connect runs it once per attempt
  * (see [QuicResumption.ResumeWithEarlyData]), and the streams it hands out must be the winner's.
  */
-private suspend fun singleCandidate(url: InteropUrl): QuicPeer.Candidates {
+private suspend fun singleCandidate(url: InteropUrl): Dial.Endpoints {
     val address =
-        when (val resolution = HostResolver.platform().resolve(url.host)) {
+        when (val resolution = HostResolver.platform().resolve(Host(url.host) as Host.Name)) {
             is Resolution.Resolved -> resolution.candidates.first()
             is Resolution.NoAddress -> throw IllegalStateException("${url.host} has no address")
             is Resolution.Failed -> throw IllegalStateException("${url.host} did not resolve: ${resolution.why}")
         }
-    return candidatesDial(listOf(SocketAddress(address, Port(url.port))), identity = Host(url.host))
+    return candidatesDial(listOf(SocketAddress(address, Port(url.port))), identity = url.host)
 }
 
 /**
@@ -317,7 +317,7 @@ private suspend fun singleCandidate(url: InteropUrl): QuicPeer.Candidates {
  * failed, prints the connection's statistics and keeps its replay trace.
  */
 private suspend fun <T> InteropHost.connection(
-    peer: QuicPeer,
+    peer: Dial,
     options: QuicOptions,
     block: suspend (QuicConnection) -> T,
 ): T {
@@ -369,7 +369,7 @@ private class FirstTicket : QuicSessionCache {
 
 /** The first connection of `resumption` and `zerortt`: it fetches [url] and answers the ticket the server issued. */
 private suspend fun InteropHost.firstTicket(
-    peer: QuicPeer,
+    peer: Dial,
     options: QuicOptions,
     url: InteropUrl,
     downloads: Downloads,
@@ -383,7 +383,7 @@ private suspend fun InteropHost.firstTicket(
 
 /** Every request is written in the first flight as 0-RTT; the responses are read once connected. */
 private suspend fun InteropHost.zeroRtt(
-    peer: QuicPeer,
+    peer: Dial,
     options: QuicOptions,
     ticket: QuicSessionTicket,
     urls: List<InteropUrl>,

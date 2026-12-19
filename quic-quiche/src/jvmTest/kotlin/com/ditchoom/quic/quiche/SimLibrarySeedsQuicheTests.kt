@@ -53,8 +53,8 @@ class SimLibrarySeedsQuicheTests {
         api.configSetApplicationProtos(config, alpn.nativeMemoryAccess!!.nativeAddress, alpn.remaining())
         alpn.freeNativeMemory()
         val identity = Host("localhost")
-        val name = factory.allocate((serverName.length + 1).bytes)
-        name.writeText(serverName)
+        val name = factory.allocate((identity.toString().length + 1).bytes)
+        name.writeText(identity.toString())
         name.writeByte(0)
         name.resetForRead()
         val scid = testScid(factory, Random(1))
@@ -70,7 +70,7 @@ class SimLibrarySeedsQuicheTests {
             val conn =
                 api.connect(
                     name.nativeMemoryAccess!!.nativeAddress,
-                    serverName.length,
+                    identity.toString().length,
                     scid.nativeMemoryAccess!!.nativeAddress,
                     QUIC_ISSUED_CONN_ID_LEN,
                     local.address,

@@ -11,7 +11,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.address.Dial
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.fold

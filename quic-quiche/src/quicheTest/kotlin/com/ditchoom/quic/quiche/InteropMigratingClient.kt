@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
+import com.ditchoom.address.Dial
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.quiche.core.edge.CoreClient
@@ -25,16 +25,16 @@ import kotlin.time.TimeSource
  * a transfer that broke: the first is a result, the second a failed download.
  */
 internal suspend fun InteropHost.downloadAllMigrating(
-    peer: QuicPeer.Candidates,
+    peer: Dial.Endpoints,
     options: QuicOptions,
     urls: List<InteropUrl>,
     downloads: Downloads,
 ) {
-    val endpoint = peer.endpoints.first()
+    val endpoint = peer.first
     val capture = connectionCapture()
     try {
         val client =
-            connectCoreClient(endpoint.address.toString(), endpoint.port, peer.serverName, capture.options(options), CONNECT_TIMEOUT)
+            connectCoreClient(endpoint.ip.toString(), endpoint.port.number, peer.identity.certificateHost, capture.options(options), CONNECT_TIMEOUT)
         client.connection.public().asBlock { connection -> transferMoving(client, connection, urls, downloads) }
     } catch (failure: Exception) {
         capture.keep()

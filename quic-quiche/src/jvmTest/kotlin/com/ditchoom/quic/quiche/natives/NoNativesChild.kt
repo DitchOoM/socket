@@ -24,7 +24,7 @@ internal object NoNativesChild {
         recordedBlocking {
             repeat(2) {
                 report {
-                    when (val connect = connectQuic("127.0.0.1", 9, options)) {
+                    when (val connect = connectQuic(Dial("127.0.0.1", 9), options)) {
                         is QuicConnect.Refused -> connect.refusal
                         else -> connect
                     }

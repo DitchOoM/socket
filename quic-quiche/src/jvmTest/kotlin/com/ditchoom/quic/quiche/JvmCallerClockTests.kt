@@ -62,8 +62,8 @@ class JvmCallerClockTests {
         alpn.freeNativeMemory()
 
         val identity = Host("localhost")
-        val serverNameBuf = bufferFactory.allocate((serverName.length + 1).bytes)
-        serverNameBuf.writeText(serverName)
+        val serverNameBuf = bufferFactory.allocate((identity.toString().length + 1).bytes)
+        serverNameBuf.writeText(identity.toString())
         serverNameBuf.writeByte(0)
         serverNameBuf.resetForRead()
         val scid = testScid(bufferFactory, Random(42))
@@ -76,7 +76,7 @@ class JvmCallerClockTests {
         val conn =
             api.connect(
                 serverNameBuf.nativeMemoryAccess!!.nativeAddress,
-                serverName.length,
+                identity.toString().length,
                 scid.nativeMemoryAccess!!.nativeAddress,
                 QUIC_ISSUED_CONN_ID_LEN,
                 connectLocal.address,

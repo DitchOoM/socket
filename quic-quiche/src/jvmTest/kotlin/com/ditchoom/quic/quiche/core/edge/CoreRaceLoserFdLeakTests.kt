@@ -120,7 +120,7 @@ class CoreRaceLoserFdLeakTests {
             val peer =
                 candidatesDial(
                     gate.ports.map { SocketAddress(IpAddress("127.0.0.1"), Port(it)) },
-                    serverName = "localhost",
+                    identity = "localhost",
                 )
             val transport = TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Simultaneous)
             // Pays for the quiche dlopen, the pools and the loop threads before the baseline, so none is read as a leak.

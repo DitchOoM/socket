@@ -106,7 +106,7 @@ fun main(args: Array<String>) {
                         }
                     }
                 try {
-                    val port = listener.port.number
+                    val port = listener.port
                     linkedMapOf(
                         "bulk_mbps" to bulk(port, options, (BULK_BYTES * scale).toLong()),
                         "streams_mbps" to parallelStreams(port, options, (STREAM_BYTES * scale).toLong()),
