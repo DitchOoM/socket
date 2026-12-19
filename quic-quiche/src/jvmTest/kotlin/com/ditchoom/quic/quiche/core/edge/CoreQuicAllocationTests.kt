@@ -23,10 +23,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
 import java.time.Instant
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicLongArray
 import java.util.concurrent.locks.LockSupport
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
@@ -293,15 +294,25 @@ private suspend fun roundTrip(
 }
 
 /**
- * Runs a caller's tasks on one thread of its own, taking them from a bounded array queue so a hand-off allocates no
- * queue node. The queue holds the few tasks one sequential caller has in flight. An idle thread parks by
+ * Runs a caller's tasks on one thread of its own, taking them from a bounded array ring so a hand-off allocates no
+ * queue node. The ring holds the few tasks one sequential caller has in flight. A hand-off never waits: producers claim
+ * a slot by compare-and-set (a bounded multi-producer, single-consumer ring after Vyukov), because a loop thread that
+ * resumes a reader through a lock would park behind the reader's own take, and a loop only waits in its poller. A ring
+ * that is full throws, which is a test that has more than [QUEUE] resumes in flight. An idle thread parks by
  * [LockSupport], which allocates nothing: a blocking take would make a condition node on the caller's thread every time
  * it waited, and the gates would count the dispatcher's wait as the caller's.
  */
 internal class ArrayQueueDispatcher(
     name: String,
 ) : CoroutineDispatcher() {
-    private val queue = ArrayBlockingQueue<Runnable>(QUEUE)
+    private val slots = arrayOfNulls<Runnable>(QUEUE)
+
+    /** Per slot: its position while it is free for that position's producer, the position plus one once it is filled. */
+    private val turns = AtomicLongArray(QUEUE) { it.toLong() }
+    private val tail = AtomicLong()
+
+    /** The next position to take; only [thread] reads or writes it. */
+    private var head = 0L
 
     /** Tasks dispatched and not yet taken, counted beside the queue so a probe reads it without taking the queue's lock. */
     private val queued = AtomicInteger()
@@ -311,7 +322,7 @@ internal class ArrayQueueDispatcher(
         Thread({
             val me = Thread.currentThread()
             while (!me.isInterrupted) {
-                val task = queue.poll()
+                val task = take()
                 if (task == null) {
                     LockSupport.park(this)
                 } else {
@@ -333,13 +344,42 @@ internal class ArrayQueueDispatcher(
         block: Runnable,
     ) {
         queued.incrementAndGet()
-        queue.put(block)
+        put(block)
         LockSupport.unpark(thread)
+    }
+
+    private fun put(block: Runnable) {
+        while (true) {
+            val position = tail.get()
+            val slot = (position and MASK).toInt()
+            val turn = turns.get(slot)
+            if (turn == position) {
+                if (tail.compareAndSet(position, position + 1)) {
+                    slots[slot] = block
+                    turns.set(slot, position + 1)
+                    return
+                }
+            } else if (turn < position) {
+                queued.decrementAndGet()
+                throw IllegalStateException("more than $QUEUE tasks wait for $thread")
+            }
+        }
+    }
+
+    private fun take(): Runnable? {
+        val slot = (head and MASK).toInt()
+        if (turns.get(slot) != head + 1) return null
+        val task = slots[slot]
+        slots[slot] = null
+        turns.set(slot, head + QUEUE)
+        head++
+        return task
     }
 
     fun close() = thread.interrupt()
 
     private companion object {
         const val QUEUE = 64
+        const val MASK = QUEUE - 1L
     }
 }
