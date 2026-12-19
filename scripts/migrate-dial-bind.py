@@ -427,7 +427,7 @@ def main(roots):
         else:
             for d, ds, fs in os.walk(root):
                 ds[:] = [x for x in ds if x not in ('build', '.git', '.gradle', 'node_modules', 'out', 'api')]
-                files += [os.path.join(d, f) for f in fs if f.endswith(('.kt', '.md', '.kts'))]
+                files += [os.path.join(d, f) for f in fs if f.endswith(('.kt', '.md'))]
         for f in files:
             try:
                 t = open(f, encoding='utf-8').read()
