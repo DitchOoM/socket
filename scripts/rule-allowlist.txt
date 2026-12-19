@@ -390,9 +390,9 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/DeadlineWait.kt|Z:nullable|2|burn-dow
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/EarlySendSink.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/SocketTransport.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/SuspendingSocketInputStream.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpListener.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpListener.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOpen.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/WithinDeadline.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbPlatform.kt|S|2|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AcceptedConnectionOptionsTests.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it

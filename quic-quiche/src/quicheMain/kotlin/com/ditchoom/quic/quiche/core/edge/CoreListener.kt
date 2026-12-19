@@ -3,11 +3,13 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicAccept
+import com.ditchoom.quic.QuicArrival
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
+import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,20 +46,24 @@ internal class CoreListener(
 
     /**
      * Each handler runs on its own: one that throws has its connection closed at once by its block, and the listener
-     * and the other connections go on.
+     * and the other connections go on. [group] and [onDrain] are the owner's: the owner's listener takes them and calls
+     * this with its own handler only, so a listener is never served unowned.
      */
-    override suspend fun serve(handler: suspend QuicConnection.() -> Unit) =
-        supervisorScope {
-            while (true) {
-                when (val accepted = next()) {
-                    is Listened.Closed -> break
-                    // ATOMIC: the offer made this connection the handler's to close (its block ends it), so the handler starts
-                    // even when the server is stopped before its coroutine was first dispatched.
-                    is Listened.Ready ->
-                        launch(Dispatchers.Default, CoroutineStart.ATOMIC) { handled(accepted.connection, handler) }
-                }
+    override suspend fun serve(
+        group: (QuicArrival) -> ConnectionScope,
+        onDrain: suspend QuicConnection.() -> Unit,
+        handler: suspend QuicConnection.() -> Unit,
+    ) = supervisorScope {
+        while (true) {
+            when (val accepted = next()) {
+                is Listened.Closed -> break
+                // ATOMIC: the offer made this connection the handler's to close (its block ends it), so the handler starts
+                // even when the server is stopped before its coroutine was first dispatched.
+                is Listened.Ready ->
+                    launch(Dispatchers.Default, CoroutineStart.ATOMIC) { handled(accepted.connection, handler) }
             }
         }
+    }
 
     /**
      * Runs [handler] as [connection]'s block. An exception it throws has closed that connection at once and goes no

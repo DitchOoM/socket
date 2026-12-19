@@ -50,6 +50,8 @@ class Accept internal constructor(
     val number: Long,
     /** What the connection's facts are named by (`tcp#12`). */
     val at: Where.Link,
+    /** The owner that bound the server: where a connection goes unless `group` says otherwise. */
+    val owner: ConnectionScope,
 ) {
     override fun toString(): String = "Accept(#$number, $at)"
 }
@@ -65,17 +67,18 @@ interface TcpListener {
 
     /**
      * Runs [handler] for every accepted connection, each in its own coroutine, with the connection as the receiver. Each
-     * connection belongs to the owner [group] picks for it before its handler runs (the owner that bound this server when
-     * `null`): it ends gracefully when its handler returns, as [onThrow] says when the handler throws ([OnThrow.Cut], a reset
-     * with no close_notify, when `null` and the owner says nothing), and with its owner. [onDrain] runs on a connection when
-     * its owner drains it, right before its graceful end: your own "please move" for raw TCP. A handler that throws ends only
-     * its own connection, never the server. Returns once the server stopped accepting and every handler returned; cancel it
-     * to stop. A connection whose owner already ended is closed, and its handler never runs.
+     * connection belongs to the owner [group] picks for it before its handler runs (by default [Accept.owner]: the owner that
+     * bound this server), and a throw out of [handler] ends it as that owner's [OnThrow] says ([OnThrow.Cut], a reset with no
+     * close_notify, unless `owner.group(onThrow = ...)` sets another); the connection ends gracefully when its handler returns,
+     * and with its owner. [onDrain] runs on a connection when its owner drains it, right before its graceful end: your own
+     * "please move" for raw TCP. A throw out of [onDrain] is told to the observer (`ScopeDrainThrew`, naming the connection and
+     * the cause) and changes nothing else: the goodbye follows whatever the owner's [OnThrow] says. A handler that throws ends
+     * only its own connection, never the server. Returns once the server stopped accepting and every handler returned; cancel
+     * it to stop. A connection whose owner already ended is closed, and its handler never runs.
      */
     suspend fun serve(
-        group: ((Accept) -> ConnectionScope)? = null,
-        onThrow: OnThrow? = null,
-        onDrain: (suspend TcpConnection.() -> Unit)? = null,
+        group: (Accept) -> ConnectionScope = { it.owner },
+        onDrain: suspend TcpConnection.() -> Unit = {},
         handler: @IoDsl suspend TcpConnection.() -> Unit,
     )
 
@@ -111,9 +114,8 @@ internal class SocketServer(
     override val port: Int get() = server.port()
 
     override suspend fun serve(
-        group: ((Accept) -> ConnectionScope)?,
-        onThrow: OnThrow?,
-        onDrain: (suspend TcpConnection.() -> Unit)?,
+        group: (Accept) -> ConnectionScope,
+        onDrain: suspend TcpConnection.() -> Unit,
         handler: suspend TcpConnection.() -> Unit,
     ) = coroutineScope {
         accepted.collect { socket ->
@@ -126,8 +128,8 @@ internal class SocketServer(
                 var ending = HandlerEnding.Cancelled
                 try {
                     val at = observeAccepted(socket)
-                    val chosen = group?.invoke(Accept(numbers.fetchAndAdd(1L), at)) ?: owner
-                    held = socket.takenOnto(chosen, at, onThrow ?: chosen.onThrow, onDrain)
+                    val chosen = group(Accept(numbers.fetchAndAdd(1L), at, owner))
+                    held = socket.takenOnto(chosen, at, if (chosen === owner) onThrow else chosen.onThrow, onDrain)
                     if (held == null) {
                         // The owner ended first: the connection was closed for it, and its handler never runs.
                         refused = true

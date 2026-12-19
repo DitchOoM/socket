@@ -27,6 +27,7 @@ import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.Interceptors
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -97,6 +98,12 @@ class TransportConfig private constructor(
     /** The clocks every deadline, age and expiry of what this config makes is read on ([withClocks]); the process's by default. */
     @property:InternalIoApi
     val clocks: Clocks,
+    /**
+     * Where an owner's ending work runs (the graceful ends, the limits, a drain's spread): `Dispatchers.IO` by default, off the
+     * caller's thread. A simulation gives it the dispatcher its test drives, as it gives [clocks] the virtual time ([withEndWork]).
+     */
+    @property:InternalIoApi
+    val endWork: CoroutineDispatcher,
     /** How much a connection may owe its peer from `write(value, codec)` before a writer waits ([withSendBudget]). */
     @property:InternalIoApi
     val sendBudget: SendBudget,
@@ -151,6 +158,7 @@ class TransportConfig private constructor(
         reach: Reach = this.reach,
         descriptorLimit: DescriptorLimitPolicy = this.descriptorLimit,
         clocks: Clocks = this.clocks,
+        endWork: CoroutineDispatcher = this.endWork,
         sendBudget: SendBudget = this.sendBudget,
         interceptors: List<Interceptor> = this.interceptors,
     ): TransportConfig =
@@ -173,6 +181,7 @@ class TransportConfig private constructor(
             reach,
             descriptorLimit,
             clocks,
+            endWork,
             sendBudget,
             interceptors,
         )
@@ -380,6 +389,10 @@ class TransportConfig private constructor(
             watch = Watch.of(observing, ObserverDrains, clocks.monotonic, disclosure),
         )
 
+    /** This configuration running an owner's ending work on [dispatcher]: a simulation's, which its test steps. Production never sets it. */
+    @InternalIoApi
+    fun withEndWork(dispatcher: CoroutineDispatcher): TransportConfig = with(endWork = dispatcher)
+
     /**
      * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is
      * its own `tls`.
@@ -415,6 +428,7 @@ class TransportConfig private constructor(
             slowStep == other.slowStep &&
             descriptorLimit == other.descriptorLimit &&
             clocks === other.clocks &&
+            endWork == other.endWork &&
             sendBudget == other.sendBudget &&
             interceptors == other.interceptors &&
             reachKey() == other.reachKey()
@@ -459,6 +473,7 @@ class TransportConfig private constructor(
         h = 31 * h + slowStep.hashCode()
         h = 31 * h + descriptorLimit.hashCode()
         h = 31 * h + clocks.hashCode()
+        h = 31 * h + endWork.hashCode()
         h = 31 * h + sendBudget.hashCode()
         h = 31 * h + interceptors.size
         return 31 * h + reachKey().hashCode()
@@ -496,6 +511,7 @@ class TransportConfig private constructor(
                 reach = Reach.Os,
                 descriptorLimit = DescriptorLimitPolicy.RaiseToHard,
                 clocks = Clocks.System,
+                endWork = blockingWork,
                 sendBudget = SendBudget.Default,
                 interceptors = emptyList(),
             )

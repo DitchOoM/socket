@@ -94,8 +94,8 @@ import platform.posix.POLLIN
 import platform.posix.POLLOUT
 import platform.posix.SOCK_STREAM
 import platform.posix.close
-import platform.posix.ioctl
 import platform.posix.errno
+import platform.posix.ioctl
 import platform.posix.memcpy
 import platform.posix.memset
 import platform.posix.socket

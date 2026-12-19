@@ -1442,6 +1442,13 @@ public final class com/ditchoom/quic/QuicAppErrorCode : com/ditchoom/outcome/Wir
 public final class com/ditchoom/quic/QuicAppErrorCode$Companion {
 }
 
+public final class com/ditchoom/quic/QuicArrival {
+	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun getNumber ()J
+	public final fun getOwner ()Lcom/ditchoom/transport/ConnectionScope;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/quic/QuicBufferFactoryKt {
 	public static final fun quicBufferFactory (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/buffer/BufferFactory;
 }
@@ -2711,11 +2718,16 @@ public abstract interface class com/ditchoom/quic/QuicListener {
 	public abstract fun accept (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun closeAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getPort ()I
-	public abstract fun serve (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun serve (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serve$default (Lcom/ditchoom/quic/QuicListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun stopAccepting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/QuicListener$Companion {
+}
+
+public final class com/ditchoom/quic/QuicListener$DefaultImpls {
+	public static synthetic fun serve$default (Lcom/ditchoom/quic/QuicListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/QuicLoss {

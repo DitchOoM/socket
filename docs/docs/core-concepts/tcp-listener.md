@@ -23,7 +23,7 @@ bindTcp(7000) {
 Bound on an owner, the server and the connections it accepts end with the owner. `stopAccepting()` stops new
 connections and leaves the existing ones running; the owner's `shutdown(how)` ends them all, gracefully (a FIN, and
 `close_notify` under TLS) or immediately (a reset). A handler that throws is `OnThrow.Cut` by default: its connection is reset.
-`serve(group, onThrow, onDrain)` picks another owner per connection, another `OnThrow`, and what a drain runs before the end.
+`serve(group, onDrain)` picks another owner per connection (by default the one that bound the server; `owner.group(onThrow = ...)` makes a group with another `OnThrow`, which then rules a handler's throw), and what a drain runs before the end. A throw out of `onDrain` is told to the observer as `ScopeDrainThrew` and changes nothing else: the connection's goodbye follows either way.
 
 ```kotlin
 suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit> {
