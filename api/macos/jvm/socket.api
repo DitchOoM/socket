@@ -1287,7 +1287,7 @@ public abstract class com/ditchoom/transport/OutcomeOpen : com/ditchoom/transpor
 public abstract interface class com/ditchoom/transport/Owned {
 	public fun endAfterThrow (Lcom/ditchoom/sansio/ScopeEnd;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun endGracefully-8Mi8wO0 (Lcom/ditchoom/sansio/ScopeEnd;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun endImmediately (Lcom/ditchoom/sansio/ScopeEnd;Lcom/ditchoom/transport/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun endImmediately (Lcom/ditchoom/sansio/ScopeEnd;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public abstract fun getOnThrow ()Lcom/ditchoom/transport/OnThrow;
 }
@@ -1304,9 +1304,9 @@ public final class com/ditchoom/transport/OwnedEnd {
 
 public final class com/ditchoom/transport/OwnedEnd$Companion {
 	public final fun getClean ()Lcom/ditchoom/transport/OwnedEnd;
-	public final fun of (Lcom/ditchoom/transport/Unfinished;I)Lcom/ditchoom/transport/OwnedEnd;
+	public final fun of (Lcom/ditchoom/sansio/Unfinished;I)Lcom/ditchoom/transport/OwnedEnd;
 	public final fun of (Ljava/util/List;I)Lcom/ditchoom/transport/OwnedEnd;
-	public static synthetic fun of$default (Lcom/ditchoom/transport/OwnedEnd$Companion;Lcom/ditchoom/transport/Unfinished;IILjava/lang/Object;)Lcom/ditchoom/transport/OwnedEnd;
+	public static synthetic fun of$default (Lcom/ditchoom/transport/OwnedEnd$Companion;Lcom/ditchoom/sansio/Unfinished;IILjava/lang/Object;)Lcom/ditchoom/transport/OwnedEnd;
 	public static synthetic fun of$default (Lcom/ditchoom/transport/OwnedEnd$Companion;Ljava/util/List;IILjava/lang/Object;)Lcom/ditchoom/transport/OwnedEnd;
 	public final fun unseen ()Lcom/ditchoom/transport/OwnedEnd;
 }
@@ -1703,14 +1703,14 @@ public final class com/ditchoom/transport/ScopeItemEnded : com/ditchoom/sansio/F
 	public final fun component2 ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun component3 ()I
 	public final fun component4 ()I
-	public final fun component5 ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public final fun component5 ()Lcom/ditchoom/sansio/UnfinishedWhy;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public final fun getItem ()Lcom/ditchoom/sansio/Where$Link;
 	public fun getLevel-al5wPf0 ()I
 	public final fun getUnfinished ()I
 	public final fun getUnseen ()I
-	public final fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public final fun getWhy ()Lcom/ditchoom/sansio/UnfinishedWhy;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
@@ -1791,11 +1791,11 @@ public final class com/ditchoom/transport/ScopeStillEnding : com/ditchoom/sansio
 
 public final class com/ditchoom/transport/ScopeUnfinishedTold : com/ditchoom/sansio/Fact, com/ditchoom/transport/ScopeObserved {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where;
-	public final fun component2 ()Lcom/ditchoom/transport/Unfinished;
+	public final fun component2 ()Lcom/ditchoom/sansio/Unfinished;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
-	public final fun getUnfinished ()Lcom/ditchoom/transport/Unfinished;
+	public final fun getUnfinished ()Lcom/ditchoom/sansio/Unfinished;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }

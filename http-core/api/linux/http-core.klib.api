@@ -572,15 +572,15 @@ final class com.ditchoom.http/HeadTooLarge : com.ditchoom.http/HttpRejected { //
     final fun toString(): kotlin/String // com.ditchoom.http/HeadTooLarge.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/HttpUnfinished : com.ditchoom.transport/Unfinished { // com.ditchoom.http/HttpUnfinished|null[0]
-    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.transport/UnfinishedWhy, kotlin.collections/List<com.ditchoom.http/RequestUnfinished>) // com.ditchoom.http/HttpUnfinished.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.UnfinishedWhy;kotlin.collections.List<com.ditchoom.http.RequestUnfinished>){}[0]
+final class com.ditchoom.http/HttpUnfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.http/HttpUnfinished|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/UnfinishedWhy, kotlin.collections/List<com.ditchoom.http/RequestUnfinished>) // com.ditchoom.http/HttpUnfinished.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.sansio.UnfinishedWhy;kotlin.collections.List<com.ditchoom.http.RequestUnfinished>){}[0]
 
     final val at // com.ditchoom.http/HttpUnfinished.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http/HttpUnfinished.at.<get-at>|<get-at>(){}[0]
     final val requests // com.ditchoom.http/HttpUnfinished.requests|{}requests[0]
         final fun <get-requests>(): kotlin.collections/List<com.ditchoom.http/RequestUnfinished> // com.ditchoom.http/HttpUnfinished.requests.<get-requests>|<get-requests>(){}[0]
     final val why // com.ditchoom.http/HttpUnfinished.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.http/HttpUnfinished.why.<get-why>|<get-why>(){}[0]
+        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.http/HttpUnfinished.why.<get-why>|<get-why>(){}[0]
 
     final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.http/HttpUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http/HttpUnfinished.toString|toString(){}[0]
