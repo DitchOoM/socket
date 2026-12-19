@@ -123,17 +123,16 @@ interface QuicListener {
 
     /**
      * Runs [handler] once for every connection, with the connection as its receiver. Each connection belongs to the owner
-     * [group] picks for it before its handler runs (the owner that bound this listener when `null`). When [handler] returns or
-     * throws, its connection's open plain-form streams are reset and the connection closes: gracefully after a return, after
-     * a throw as [onThrow] says (`null`: the owner's setting). [onDrain] runs on a connection when its owner drains it, right
-     * before its graceful end: your own "please move" for raw QUIC (HTTP/3 and WebTransport say theirs on the wire
-     * themselves). A handler that throws ends only its own connection. Returns once the listener closed and every handler
-     * returned.
+     * [group] picks for it before its handler runs (by default [QuicArrival.owner]: the owner that bound this listener), and
+     * a throw out of [handler] ends it as that owner's [OnThrow] says (`owner.group(onThrow = ...)` sets one for a group). When
+     * [handler] returns or throws, its connection's open plain-form streams are reset and the connection closes: gracefully
+     * after a return, at once after a throw under [OnThrow.Cut]. [onDrain] runs on a connection when its owner drains it, right
+     * before its graceful end: your own "please move" for raw QUIC (HTTP/3 and WebTransport say theirs on the wire themselves).
+     * A handler that throws ends only its own connection. Returns once the listener closed and every handler returned.
      */
     suspend fun serve(
-        group: ((QuicArrival) -> ConnectionScope)? = null,
-        onThrow: OnThrow? = null,
-        onDrain: (suspend QuicConnection.() -> Unit)? = null,
+        group: (QuicArrival) -> ConnectionScope = { it.owner },
+        onDrain: suspend QuicConnection.() -> Unit = {},
         handler: @IoDsl suspend QuicConnection.() -> Unit,
     )
 
@@ -170,6 +169,8 @@ class QuicArrival internal constructor(
     val number: Long,
     /** What the connection's facts are named by (`quic#12`). */
     val at: Where.Link,
+    /** The owner that bound the listener: where a connection goes unless `group` says otherwise. */
+    val owner: ConnectionScope,
 ) {
     override fun toString(): String = "QuicArrival(#$number, $at)"
 }

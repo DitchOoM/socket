@@ -38,7 +38,7 @@ internal class OwnedQuic(
     private val connection: QuicConnection,
     override val at: Where.Link,
     override val onThrow: OnThrow,
-    private val onDrain: (suspend QuicConnection.() -> Unit)? = null,
+    private val onDrain: suspend QuicConnection.() -> Unit,
 ) : Owned {
     private val placed = AtomicReference<Placed?>(null)
 
@@ -53,12 +53,12 @@ internal class OwnedQuic(
         by: ScopeEnd,
         within: Duration,
     ): OwnedEnd {
-        if (onDrain != null && by.isDrain()) runDrain(onDrain)
+        if (by.isDrain()) runDrain()
         return connection.closeAs(Shutdown.Graceful(within), CloseAsker.Owner(by), UnfinishedWhy.LimitReached).ownedEnd()
     }
 
     /** Our own "please move": runs once, right before a drain's graceful end; what it throws never stops the end. */
-    private suspend fun runDrain(onDrain: suspend QuicConnection.() -> Unit) {
+    private suspend fun runDrain() {
         try {
             connection.onDrain()
         } catch (e: CancellationException) {
@@ -73,6 +73,9 @@ internal class OwnedQuic(
         why: UnfinishedWhy,
     ): OwnedEnd = connection.closeAs(Shutdown.Immediate, CloseAsker.Owner(by), why).ownedEnd()
 }
+
+/** An `onDrain` that says nothing: the connection's goodbye alone. */
+private val NoDrain: suspend QuicConnection.() -> Unit = {}
 
 private fun ShutdownReport.ownedEnd(): OwnedEnd =
     when (this) {
@@ -97,7 +100,7 @@ suspend fun ConnectionScope.takenOnto(
     connection: QuicConnection,
     onThrow: OnThrow,
 ): Outcome<QuicConnection> {
-    val owned = OwnedQuic(connection, connection.linkName(), onThrow)
+    val owned = OwnedQuic(connection, connection.linkName(), onThrow, NoDrain)
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
     owned.placed(place)
     connection.ownedWith(onThrow)
@@ -144,15 +147,14 @@ internal class OwnedQuicListener(
         while (true) {
             when (val next = inner.accept()) {
                 is QuicAccept.Closed -> return next
-                is QuicAccept.Accepted -> if (adopted(next.connection, scope, onThrow, null)) return next
+                is QuicAccept.Accepted -> if (adopted(next.connection, scope, onThrow, NoDrain)) return next
             }
         }
     }
 
     override suspend fun serve(
-        group: ((QuicArrival) -> ConnectionScope)?,
-        onThrow: OnThrow?,
-        onDrain: (suspend QuicConnection.() -> Unit)?,
+        group: (QuicArrival) -> ConnectionScope,
+        onDrain: suspend QuicConnection.() -> Unit,
         handler: suspend QuicConnection.() -> Unit,
     ) {
         val numbers = AtomicLong(0L)
@@ -161,8 +163,8 @@ internal class OwnedQuicListener(
         inner.serve {
             val connection = this
             val at = connection.linkName()
-            val chosen = group?.invoke(QuicArrival(numbers.fetchAndAdd(1L), at)) ?: own
-            val throws = onThrow ?: if (chosen === own) ownThrow else chosen.onThrow
+            val chosen = group(QuicArrival(numbers.fetchAndAdd(1L), at, own))
+            val throws = if (chosen === own) ownThrow else chosen.onThrow
             if (this@OwnedQuicListener.adopted(connection, chosen, throws, onDrain, at)) {
                 try {
                     handler()
@@ -182,7 +184,7 @@ internal class OwnedQuicListener(
         connection: QuicConnection,
         owner: ConnectionScope,
         throws: OnThrow,
-        onDrain: (suspend QuicConnection.() -> Unit)?,
+        onDrain: suspend QuicConnection.() -> Unit,
         at: Where.Link = connection.linkName(),
     ): Boolean {
         live.addAndFetch(1)

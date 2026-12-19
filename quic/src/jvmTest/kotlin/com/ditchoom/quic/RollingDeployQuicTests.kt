@@ -173,7 +173,7 @@ class RollingDeployQuicTests {
                 "getPort" -> 4433
                 "serve" -> {
                     @Suppress("UNCHECKED_CAST")
-                    val handler = args[3] as suspend QuicConnection.() -> Unit
+                    val handler = args[2] as suspend QuicConnection.() -> Unit
 
                     @Suppress("UNCHECKED_CAST")
                     val answer = args.last() as Continuation<Any?>

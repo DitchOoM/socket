@@ -585,7 +585,7 @@ abstract interface com.ditchoom.quic/QuicListener { // com.ditchoom.quic/QuicLis
 
     abstract suspend fun accept(): com.ditchoom.quic/QuicAccept // com.ditchoom.quic/QuicListener.accept|accept(){}[0]
     abstract suspend fun closeAll() // com.ditchoom.quic/QuicListener.closeAll|closeAll(){}[0]
-    abstract suspend fun serve(kotlin/Function1<com.ditchoom.quic/QuicArrival, com.ditchoom.transport/ConnectionScope>? = ..., com.ditchoom.transport/OnThrow? = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit>? = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit>) // com.ditchoom.quic/QuicListener.serve|serve(kotlin.Function1<com.ditchoom.quic.QuicArrival,com.ditchoom.transport.ConnectionScope>?;com.ditchoom.transport.OnThrow?;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>?;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>){}[0]
+    abstract suspend fun serve(kotlin/Function1<com.ditchoom.quic/QuicArrival, com.ditchoom.transport/ConnectionScope> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit>) // com.ditchoom.quic/QuicListener.serve|serve(kotlin.Function1<com.ditchoom.quic.QuicArrival,com.ditchoom.transport.ConnectionScope>;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>){}[0]
     abstract suspend fun stopAccepting() // com.ditchoom.quic/QuicListener.stopAccepting|stopAccepting(){}[0]
 
     final object Companion // com.ditchoom.quic/QuicListener.Companion|null[0]
@@ -5173,6 +5173,8 @@ final class com.ditchoom.quic/QuicArrival { // com.ditchoom.quic/QuicArrival|nul
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.quic/QuicArrival.at.<get-at>|<get-at>(){}[0]
     final val number // com.ditchoom.quic/QuicArrival.number|{}number[0]
         final fun <get-number>(): kotlin/Long // com.ditchoom.quic/QuicArrival.number.<get-number>|<get-number>(){}[0]
+    final val owner // com.ditchoom.quic/QuicArrival.owner|{}owner[0]
+        final fun <get-owner>(): com.ditchoom.transport/ConnectionScope // com.ditchoom.quic/QuicArrival.owner.<get-owner>|<get-owner>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicArrival.toString|toString(){}[0]
 }

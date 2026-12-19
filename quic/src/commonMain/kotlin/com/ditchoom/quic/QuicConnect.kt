@@ -397,11 +397,10 @@ private class ObservedListener(
     override suspend fun accept(): QuicAccept = listener.accept().also { if (it is QuicAccept.Accepted) accepted(it.connection) }
 
     override suspend fun serve(
-        group: ((QuicArrival) -> ConnectionScope)?,
-        onThrow: OnThrow?,
-        onDrain: (suspend QuicConnection.() -> Unit)?,
+        group: (QuicArrival) -> ConnectionScope,
+        onDrain: suspend QuicConnection.() -> Unit,
         handler: suspend QuicConnection.() -> Unit,
-    ) = listener.serve(group, onThrow, onDrain) {
+    ) = listener.serve(group, onDrain) {
             this@ObservedListener.accepted(this)
             try {
                 handler()

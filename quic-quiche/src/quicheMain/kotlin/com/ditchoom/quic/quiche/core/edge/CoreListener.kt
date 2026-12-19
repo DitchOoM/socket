@@ -10,7 +10,6 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.OnThrow
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,13 +46,12 @@ internal class CoreListener(
 
     /**
      * Each handler runs on its own: one that throws has its connection closed at once by its block, and the listener
-     * and the other connections go on. [group], [onThrow] and [onDrain] are the owner's: the owner's listener takes them and calls
+     * and the other connections go on. [group] and [onDrain] are the owner's: the owner's listener takes them and calls
      * this with its own handler only, so a listener is never served unowned.
      */
     override suspend fun serve(
-        group: ((QuicArrival) -> ConnectionScope)?,
-        onThrow: OnThrow?,
-        onDrain: (suspend QuicConnection.() -> Unit)?,
+        group: (QuicArrival) -> ConnectionScope,
+        onDrain: suspend QuicConnection.() -> Unit,
         handler: suspend QuicConnection.() -> Unit,
     ) = supervisorScope {
             while (true) {
