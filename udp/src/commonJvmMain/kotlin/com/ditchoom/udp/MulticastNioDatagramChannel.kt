@@ -1,7 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.SocketException

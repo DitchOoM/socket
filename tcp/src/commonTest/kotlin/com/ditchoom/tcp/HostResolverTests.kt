@@ -2,17 +2,17 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.happyEyeballsOrder
@@ -36,14 +36,14 @@ import kotlin.time.Duration.Companion.seconds
  * address when the first does not answer.
  */
 class HostResolverTests {
-    private val v6a = ResolvedAddress("2001:db8::1", IpFamily.V6)
-    private val v6b = ResolvedAddress("2001:db8::2", IpFamily.V6)
-    private val v4a = ResolvedAddress("192.0.2.1", IpFamily.V4)
-    private val v4b = ResolvedAddress("192.0.2.2", IpFamily.V4)
+    private val v6a = IpAddress("2001:db8::1")
+    private val v6b = IpAddress("2001:db8::2")
+    private val v4a = IpAddress("192.0.2.1")
+    private val v4b = IpAddress("192.0.2.2")
 
     /** RFC 5737 TEST-NET-1: never routed, so a SYN there is dropped or refused, never answered. */
-    private val unreachable = ResolvedAddress("192.0.2.1", IpFamily.V4)
-    private val loopback = ResolvedAddress("127.0.0.1", IpFamily.V4)
+    private val unreachable = IpAddress("192.0.2.1")
+    private val loopback = IpAddress("127.0.0.1")
 
     private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
 
@@ -69,7 +69,7 @@ class HostResolverTests {
     @Test
     fun localhostIsLoopbackWithoutAQueryIPv4First() =
         runTestNoTimeSkipping {
-            val loopback = listOf(ResolvedAddress("127.0.0.1", IpFamily.V4), ResolvedAddress("::1", IpFamily.V6))
+            val loopback = listOf(IpAddress("127.0.0.1"), IpAddress("::1"))
             for (name in listOf("localhost", "LocalHost.", "api.localhost")) {
                 assertEquals(loopback, assertIs<Resolution.Resolved>(HostResolver.platform().resolve(name), name).candidates, name)
             }
@@ -84,7 +84,10 @@ class HostResolverTests {
                 val answer = resolved.candidates.single()
                 assertEquals(family, answer.family, literal)
                 // The JDK writes ::1 out in full; any spelling of the same address is itself.
-                assertTrue(answer.ip == literal || (literal == "::1" && answer.ip == "0:0:0:0:0:0:0:1"), "$literal answered ${answer.ip}")
+                assertTrue(
+                    answer.toString() == literal || (literal == "::1" && answer.toString() == "0:0:0:0:0:0:0:1"),
+                    "$literal answered $answer",
+                )
             }
         }
 

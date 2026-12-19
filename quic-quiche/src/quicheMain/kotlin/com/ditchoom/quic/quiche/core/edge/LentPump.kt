@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -15,7 +16,6 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.DatagramSendError
 import kotlinx.coroutines.CoroutineExceptionHandler

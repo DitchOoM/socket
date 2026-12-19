@@ -1,33 +1,32 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpParse
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
-import com.ditchoom.transport.SocketAddressResolver
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * The Node.js hostname resolver installed as [SocketAddress.resolve]'s (RFC §10.1: DNS happens once, out of band).
- * Numeric literals resolve synchronously with no lookup ([SocketAddress.ofLiteral]); a hostname performs
+ * The Node.js hostname resolver behind [UdpSocket.resolve] (RFC §10.1: DNS happens once, out of band).
+ * Numeric literals resolve synchronously with no lookup; a hostname performs
  * real DNS via Node's `dns.lookup`, which runs off the event loop and returns a **numeric** address —
  * so the resulting [SocketAddress] always owns a numeric host for zero-alloc reuse as a send target.
  */
 @ExperimentalDatagramApi
-internal object NodeSocketAddressResolver : SocketAddressResolver {
-    override suspend fun resolve(
+internal object NodeSocketAddressResolver {
+    suspend fun resolve(
         host: String,
         port: Int,
     ): SocketAddress {
         require(port in 0..65535) { "port out of range: $port" }
-        // Literal fast path — no DNS. ofLiteral throws for a non-literal; fall through to dns.lookup.
-        val literal =
-            try {
-                SocketAddress.ofLiteral(host, port)
-            } catch (_: IllegalArgumentException) {
-                null
-            }
-        if (literal != null) return literal
+        // Literal fast path — no DNS. A host that is no literal falls through to dns.lookup.
+        when (val parsed = IpAddress.parse(host)) {
+            is IpParse.Parsed -> return SocketAddress(parsed.address, Port(port))
+            is IpParse.Invalid -> Unit
+        }
 
         val numericAddress =
             suspendCancellableCoroutine { cont ->
@@ -43,7 +42,7 @@ internal object NodeSocketAddressResolver : SocketAddressResolver {
                     }
                 }
             }
-        return SocketAddress.ofLiteral(numericAddress, port)
+        return SocketAddress(IpAddress(numericAddress), Port(port))
     }
 }
 

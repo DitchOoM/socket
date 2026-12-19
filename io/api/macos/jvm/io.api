@@ -1679,6 +1679,21 @@ public final class com/ditchoom/io/datagram/PayloadLimit$Companion {
 	public final fun of-3wCwBdA (I)I
 }
 
+public abstract interface class com/ditchoom/io/datagram/PeerAddress {
+}
+
+public final class com/ditchoom/io/datagram/PeerAddress$Endpoint : com/ditchoom/io/datagram/PeerAddress {
+	public fun <init> (Lcom/ditchoom/address/SocketAddress;)V
+	public final fun getAddress ()Lcom/ditchoom/address/SocketAddress;
+}
+
+public final class com/ditchoom/io/datagram/PeerAddress$NoEndpoint : com/ditchoom/io/datagram/PeerAddress {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/PeerAddress$NoEndpoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/datagram/PeerFamily : java/lang/Enum {
 	public static final field Unknown Lcom/ditchoom/io/datagram/PeerFamily;
 	public static final field V4 Lcom/ditchoom/io/datagram/PeerFamily;
@@ -1705,10 +1720,15 @@ public final class com/ditchoom/io/datagram/PeerKey {
 
 public final class com/ditchoom/io/datagram/PeerKey$Companion {
 	public final fun getUnknown ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun of (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun v4 (IJ)Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun v4-Qn1smSk (II)Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun v6 (IJJI)Lcom/ditchoom/io/datagram/PeerKey;
 	public static synthetic fun v6$default (Lcom/ditchoom/io/datagram/PeerKey$Companion;IJJIILjava/lang/Object;)Lcom/ditchoom/io/datagram/PeerKey;
+}
+
+public final class com/ditchoom/io/datagram/PeerKeyKt {
+	public static final fun endpoint (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/io/datagram/PeerAddress;
 }
 
 public final class com/ditchoom/io/datagram/PlatformDomain : java/lang/Enum {
@@ -1879,6 +1899,11 @@ public final class com/ditchoom/io/datagram/Udp : com/ditchoom/sansio/Layer {
 }
 
 public abstract interface class com/ditchoom/io/datagram/UdpObserved : com/ditchoom/sansio/Observed {
+}
+
+public final class com/ditchoom/io/datagram/UnresolvedZone : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getName ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/io/decode/DeclaresDecodeCost {

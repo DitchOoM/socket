@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicPreSendHold
@@ -16,8 +18,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.AddressFamily
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -118,7 +118,7 @@ private suspend fun routeHost(
 }
 
 /** The wildcard of [peer]'s family: an IPv6 peer needs an IPv6 socket on the native stack. */
-internal fun anyHostFor(peer: SocketAddress): String = if (peer.family == AddressFamily.IPv6) "::" else "0.0.0.0"
+internal fun anyHostFor(peer: SocketAddress): String = if (peer.ip.family == IpFamily.V6) "::" else "0.0.0.0"
 
 /** The most datagrams one batch of a client socket carries. */
 internal const val CLIENT_BATCH = 64

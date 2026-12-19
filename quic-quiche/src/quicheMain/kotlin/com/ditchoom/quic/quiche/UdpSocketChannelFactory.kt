@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.forEach
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpConnectError
@@ -94,7 +94,7 @@ internal open class UdpSocketChannelFactory(
      * while a wildcard-bound primary socket reaches it looking healthy.
      */
     internal suspend fun openPrimaryChannel(): ConnectedDatagramChannel =
-        openChannel.open(peer.host, peer.port, bindHostFor(null), 0, receiveBufferSize, recvBufferFactory)
+        openChannel.open(peer.ip.toString(), peer.port.number, bindHostFor(null), 0, receiveBufferSize, recvBufferFactory)
 
     /**
      * The local host every socket this factory opens binds: [localHost] when the caller named one, and
@@ -197,8 +197,8 @@ internal open class UdpSocketChannelFactory(
             try {
                 probe =
                     openChannel.open(
-                        peer.host,
-                        RouteProbePort.next(avoiding = peer.port).number,
+                        peer.ip.toString(),
+                        RouteProbePort.next(avoiding = peer.port.number).number,
                         null,
                         0,
                         receiveBufferSize,
@@ -231,8 +231,8 @@ internal open class UdpSocketChannelFactory(
             }
         return when {
             local == null -> RouteSource.Unresolved(RouteProbeFailure.SourceAddressUnknown)
-            namesNoInterface(local.host) -> RouteSource.Unresolved(RouteProbeFailure.SourceAddressUnnamed(local.host))
-            else -> RouteSource.Resolved(local.host)
+            namesNoInterface(local.ip.toString()) -> RouteSource.Unresolved(RouteProbeFailure.SourceAddressUnnamed(local.ip.toString()))
+            else -> RouteSource.Resolved(local.ip.toString())
         }
     }
 

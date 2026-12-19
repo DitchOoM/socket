@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.Utf8
@@ -49,8 +50,6 @@ import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
@@ -287,7 +286,7 @@ abstract class QuicServerTestSuite {
             wrapTestBody {
                 val socket = UdpSocket.bind(localHost = "127.0.0.1")
                 val mux = socket.demultiplex(this)
-                val port = mux.localAddress.port
+                val port = mux.localAddress.port.number
 
                 // The media half: one collector, echoing each probe back from the shared port.
                 val seen = Channel<MultiplexedProtocol.NonQuic>(Channel.UNLIMITED)
@@ -387,7 +386,7 @@ abstract class QuicServerTestSuite {
                         // 127.0.0.1 rather than "localhost": the shared adapter matches each datagram's source against
                         // the peer, and a name that resolved to ::1 while the server bound 127.0.0.1 would look like a
                         // hang rather than a mismatch.
-                        val peer = QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port)
+                        val peer = QuicCandidate(IpAddress("127.0.0.1"), listener.port)
                         val reply =
                             connectionScope {
                                 val connection =
@@ -403,7 +402,7 @@ abstract class QuicServerTestSuite {
 
                         // The port is still shared: a non-QUIC datagram addressed to it reaches the media branch rather
                         // than being swallowed by the QUIC connection that was on the same port.
-                        val prober = UdpSocket.connect("127.0.0.1", mux.localAddress.port, localHost = "127.0.0.1")
+                        val prober = UdpSocket.connect("127.0.0.1", mux.localAddress.port.number, localHost = "127.0.0.1")
                         try {
                             prober.send(stunProbe())
                             assertEquals(
@@ -478,8 +477,7 @@ abstract class QuicServerTestSuite {
                         for ((client, dialled) in dials) {
                             val socket = SourceRecordingChannel(UdpSocket.bind(localHost = client))
                             try {
-                                val family = if (':' in dialled) IpFamily.V6 else IpFamily.V4
-                                val peer = QuicCandidate(ResolvedAddress(dialled, family), listener.port)
+                                val peer = QuicCandidate(IpAddress(dialled), listener.port)
                                 val reply =
                                     connectionScope {
                                         val connection =
@@ -537,7 +535,7 @@ abstract class QuicServerTestSuite {
         val sender = UdpSocket.bind(localHost = client)
         try {
             try {
-                sender.send(probePayload(), UdpSocket.resolve(dialled, server.localAddress.port))
+                sender.send(probePayload(), UdpSocket.resolve(dialled, server.localAddress.port.number))
             } catch (e: Exception) {
                 return PairProbe.NotCarried("the send to $dialled failed: $e")
             }
@@ -547,12 +545,12 @@ abstract class QuicServerTestSuite {
             try {
                 server.send(probePayload(), request.peer)
             } catch (e: Exception) {
-                return PairProbe.NotCarried("the reply to ${request.peer.host} failed: $e")
+                return PairProbe.NotCarried("the reply to ${request.peer.ip} failed: $e")
             }
             val reply =
                 sender.receiveWithin() ?: return PairProbe.NotCarried("the reply from $dialled never arrived at $client")
             reply.payload.freeIfNeeded()
-            println("[QuicServerTestSuite] $client -> $dialled: a plain round trip arrives, the reply from ${reply.peer.host}")
+            println("[QuicServerTestSuite] $client -> $dialled: a plain round trip arrives, the reply from ${reply.peer.ip}")
             return PairProbe.Carried
         } finally {
             server.close()
@@ -591,7 +589,13 @@ abstract class QuicServerTestSuite {
 
         override suspend fun receive(): DatagramReadResult {
             val result = delegate.receive()
-            if (result is DatagramReadResult.Received) seen.withLock { hosts += result.datagram.peer.host }
+            if (result is DatagramReadResult.Received) {
+                seen.withLock {
+                    hosts +=
+                        result.datagram.peer.ip
+                            .toString()
+                }
+            }
             return result
         }
     }

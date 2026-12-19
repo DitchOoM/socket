@@ -2,11 +2,13 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -17,8 +19,8 @@ import kotlin.test.assertEquals
  * routes a peer's packets into the wrong stack, which is the failure this table exists to prevent.
  */
 class MultiplexedProtocolTests {
-    private val relay = SocketAddress.ofLiteral("192.0.2.10", 3478)
-    private val peer = SocketAddress.ofLiteral("192.0.2.20", 51234)
+    private val relay = SocketAddress(IpAddress("192.0.2.10"), Port(3478))
+    private val peer = SocketAddress(IpAddress("192.0.2.20"), Port(51234))
 
     /** The expected classification of [b] for an endpoint with no TURN allocation. */
     private fun expected(b: Int) =

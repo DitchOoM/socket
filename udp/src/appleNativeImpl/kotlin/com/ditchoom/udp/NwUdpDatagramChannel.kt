@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
@@ -9,7 +10,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_receive
 import com.ditchoom.udp.nw.nw_udp_send

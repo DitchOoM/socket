@@ -139,17 +139,6 @@ final enum class com.ditchoom.transport.trace/TraceSilencePhase : kotlin/Enum<co
     final fun values(): kotlin/Array<com.ditchoom.transport.trace/TraceSilencePhase> // com.ditchoom.transport.trace/TraceSilencePhase.values|values#static(){}[0]
 }
 
-final enum class com.ditchoom.transport/AddressFamily : kotlin/Enum<com.ditchoom.transport/AddressFamily> { // com.ditchoom.transport/AddressFamily|null[0]
-    enum entry IPv4 // com.ditchoom.transport/AddressFamily.IPv4|null[0]
-    enum entry IPv6 // com.ditchoom.transport/AddressFamily.IPv6|null[0]
-
-    final val entries // com.ditchoom.transport/AddressFamily.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport/AddressFamily> // com.ditchoom.transport/AddressFamily.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): com.ditchoom.transport/AddressFamily // com.ditchoom.transport/AddressFamily.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.ditchoom.transport/AddressFamily> // com.ditchoom.transport/AddressFamily.values|values#static(){}[0]
-}
-
 final enum class com.ditchoom.transport/BindingPlatform : kotlin/Enum<com.ditchoom.transport/BindingPlatform> { // com.ditchoom.transport/BindingPlatform|null[0]
     enum entry Android // com.ditchoom.transport/BindingPlatform.Android|null[0]
     enum entry Apple // com.ditchoom.transport/BindingPlatform.Apple|null[0]
@@ -212,17 +201,6 @@ final enum class com.ditchoom.transport/InterfaceKind : kotlin/Enum<com.ditchoom
 
     final fun valueOf(kotlin/String): com.ditchoom.transport/InterfaceKind // com.ditchoom.transport/InterfaceKind.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.transport/InterfaceKind> // com.ditchoom.transport/InterfaceKind.values|values#static(){}[0]
-}
-
-final enum class com.ditchoom.transport/IpFamily : kotlin/Enum<com.ditchoom.transport/IpFamily> { // com.ditchoom.transport/IpFamily|null[0]
-    enum entry V4 // com.ditchoom.transport/IpFamily.V4|null[0]
-    enum entry V6 // com.ditchoom.transport/IpFamily.V6|null[0]
-
-    final val entries // com.ditchoom.transport/IpFamily.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport/IpFamily> // com.ditchoom.transport/IpFamily.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): com.ditchoom.transport/IpFamily // com.ditchoom.transport/IpFamily.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.ditchoom.transport/IpFamily> // com.ditchoom.transport/IpFamily.values|values#static(){}[0]
 }
 
 final enum class com.ditchoom.transport/MinimumTlsVersion : kotlin/Enum<com.ditchoom.transport/MinimumTlsVersion> { // com.ditchoom.transport/MinimumTlsVersion|null[0]
@@ -361,10 +339,6 @@ abstract fun interface com.ditchoom.transport/RedialHints { // com.ditchoom.tran
     }
 }
 
-abstract fun interface com.ditchoom.transport/SocketAddressResolver { // com.ditchoom.transport/SocketAddressResolver|null[0]
-    abstract suspend fun resolve(kotlin/String, kotlin/Int): com.ditchoom.transport/SocketAddress // com.ditchoom.transport/SocketAddressResolver.resolve|resolve(kotlin.String;kotlin.Int){}[0]
-}
-
 abstract interface com.ditchoom.transport.trace.osnet/OsNetworkSource { // com.ditchoom.transport.trace.osnet/OsNetworkSource|null[0]
     abstract val cellularSignal // com.ditchoom.transport.trace.osnet/OsNetworkSource.cellularSignal|{}cellularSignal[0]
         abstract fun <get-cellularSignal>(): com.ditchoom.transport.trace.osnet/CellularSignal // com.ditchoom.transport.trace.osnet/OsNetworkSource.cellularSignal.<get-cellularSignal>|<get-cellularSignal>(){}[0]
@@ -422,7 +396,7 @@ abstract interface com.ditchoom.transport/DatagramCloseReason { // com.ditchoom.
 
 abstract interface com.ditchoom.transport/DialTarget { // com.ditchoom.transport/DialTarget|null[0]
     abstract val dialAddress // com.ditchoom.transport/DialTarget.dialAddress|{}dialAddress[0]
-        abstract fun <get-dialAddress>(): com.ditchoom.transport/ResolvedAddress // com.ditchoom.transport/DialTarget.dialAddress.<get-dialAddress>|<get-dialAddress>(){}[0]
+        abstract fun <get-dialAddress>(): com.ditchoom.address/IpAddress // com.ditchoom.transport/DialTarget.dialAddress.<get-dialAddress>|<get-dialAddress>(){}[0]
     abstract val dialPort // com.ditchoom.transport/DialTarget.dialPort|{}dialPort[0]
         abstract fun <get-dialPort>(): kotlin/Int // com.ditchoom.transport/DialTarget.dialPort.<get-dialPort>|<get-dialPort>(){}[0]
 }
@@ -508,21 +482,6 @@ abstract interface com.ditchoom.transport/PlatformTcpListener { // com.ditchoom.
 
 abstract interface com.ditchoom.transport/ReplyNow { // com.ditchoom.transport/ReplyNow|null[0]
     abstract fun sendNow(com.ditchoom.buffer/PlatformBuffer, kotlinx.coroutines/Runnable): kotlin/Boolean // com.ditchoom.transport/ReplyNow.sendNow|sendNow(com.ditchoom.buffer.PlatformBuffer;kotlinx.coroutines.Runnable){}[0]
-}
-
-abstract interface com.ditchoom.transport/SocketAddress { // com.ditchoom.transport/SocketAddress|null[0]
-    abstract val family // com.ditchoom.transport/SocketAddress.family|{}family[0]
-        abstract fun <get-family>(): com.ditchoom.transport/AddressFamily // com.ditchoom.transport/SocketAddress.family.<get-family>|<get-family>(){}[0]
-    abstract val host // com.ditchoom.transport/SocketAddress.host|{}host[0]
-        abstract fun <get-host>(): kotlin/String // com.ditchoom.transport/SocketAddress.host.<get-host>|<get-host>(){}[0]
-    abstract val port // com.ditchoom.transport/SocketAddress.port|{}port[0]
-        abstract fun <get-port>(): kotlin/Int // com.ditchoom.transport/SocketAddress.port.<get-port>|<get-port>(){}[0]
-
-    final object Companion { // com.ditchoom.transport/SocketAddress.Companion|null[0]
-        final fun installResolver(com.ditchoom.transport/SocketAddressResolver) // com.ditchoom.transport/SocketAddress.Companion.installResolver|installResolver(com.ditchoom.transport.SocketAddressResolver){}[0]
-        final fun ofLiteral(kotlin/String, kotlin/Int): com.ditchoom.transport/SocketAddress // com.ditchoom.transport/SocketAddress.Companion.ofLiteral|ofLiteral(kotlin.String;kotlin.Int){}[0]
-        final suspend fun resolve(kotlin/String, kotlin/Int): com.ditchoom.transport/SocketAddress // com.ditchoom.transport/SocketAddress.Companion.resolve|resolve(kotlin.String;kotlin.Int){}[0]
-    }
 }
 
 abstract interface com.ditchoom.transport/SocketController : com.ditchoom.io/ByteSink { // com.ditchoom.transport/SocketController|null[0]
@@ -1877,10 +1836,10 @@ sealed interface com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport
         abstract fun <get-took>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.took.<get-took>|<get-took>(){}[0]
 
     final class Attempt : com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport/ConnectPhase.Attempt|null[0]
-        constructor <init>(com.ditchoom.transport/ResolvedAddress, kotlin/Int, com.ditchoom.transport/AttemptResult, kotlin.time/Instant, kotlin.time/Duration) // com.ditchoom.transport/ConnectPhase.Attempt.<init>|<init>(com.ditchoom.transport.ResolvedAddress;kotlin.Int;com.ditchoom.transport.AttemptResult;kotlin.time.Instant;kotlin.time.Duration){}[0]
+        constructor <init>(com.ditchoom.address/IpAddress, kotlin/Int, com.ditchoom.transport/AttemptResult, kotlin.time/Instant, kotlin.time/Duration) // com.ditchoom.transport/ConnectPhase.Attempt.<init>|<init>(com.ditchoom.address.IpAddress;kotlin.Int;com.ditchoom.transport.AttemptResult;kotlin.time.Instant;kotlin.time.Duration){}[0]
 
         final val address // com.ditchoom.transport/ConnectPhase.Attempt.address|{}address[0]
-            final fun <get-address>(): com.ditchoom.transport/ResolvedAddress // com.ditchoom.transport/ConnectPhase.Attempt.address.<get-address>|<get-address>(){}[0]
+            final fun <get-address>(): com.ditchoom.address/IpAddress // com.ditchoom.transport/ConnectPhase.Attempt.address.<get-address>|<get-address>(){}[0]
         final val port // com.ditchoom.transport/ConnectPhase.Attempt.port|{}port[0]
             final fun <get-port>(): kotlin/Int // com.ditchoom.transport/ConnectPhase.Attempt.port.<get-port>|<get-port>(){}[0]
         final val result // com.ditchoom.transport/ConnectPhase.Attempt.result|{}result[0]
@@ -1890,12 +1849,12 @@ sealed interface com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport
         final val took // com.ditchoom.transport/ConnectPhase.Attempt.took|{}took[0]
             final fun <get-took>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Attempt.took.<get-took>|<get-took>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/ResolvedAddress // com.ditchoom.transport/ConnectPhase.Attempt.component1|component1(){}[0]
+        final fun component1(): com.ditchoom.address/IpAddress // com.ditchoom.transport/ConnectPhase.Attempt.component1|component1(){}[0]
         final fun component2(): kotlin/Int // com.ditchoom.transport/ConnectPhase.Attempt.component2|component2(){}[0]
         final fun component3(): com.ditchoom.transport/AttemptResult // com.ditchoom.transport/ConnectPhase.Attempt.component3|component3(){}[0]
         final fun component4(): kotlin.time/Instant // com.ditchoom.transport/ConnectPhase.Attempt.component4|component4(){}[0]
         final fun component5(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Attempt.component5|component5(){}[0]
-        final fun copy(com.ditchoom.transport/ResolvedAddress = ..., kotlin/Int = ..., com.ditchoom.transport/AttemptResult = ..., kotlin.time/Instant = ..., kotlin.time/Duration = ...): com.ditchoom.transport/ConnectPhase.Attempt // com.ditchoom.transport/ConnectPhase.Attempt.copy|copy(com.ditchoom.transport.ResolvedAddress;kotlin.Int;com.ditchoom.transport.AttemptResult;kotlin.time.Instant;kotlin.time.Duration){}[0]
+        final fun copy(com.ditchoom.address/IpAddress = ..., kotlin/Int = ..., com.ditchoom.transport/AttemptResult = ..., kotlin.time/Instant = ..., kotlin.time/Duration = ...): com.ditchoom.transport/ConnectPhase.Attempt // com.ditchoom.transport/ConnectPhase.Attempt.copy|copy(com.ditchoom.address.IpAddress;kotlin.Int;com.ditchoom.transport.AttemptResult;kotlin.time.Instant;kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPhase.Attempt.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPhase.Attempt.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPhase.Attempt.toString|toString(){}[0]
@@ -1915,10 +1874,10 @@ sealed interface com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport
     }
 
     final class Resolve : com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport/ConnectPhase.Resolve|null[0]
-        constructor <init>(kotlin/String, kotlin.collections/List<com.ditchoom.transport/ResolvedAddress>, kotlin.time/Instant, kotlin.time/Duration) // com.ditchoom.transport/ConnectPhase.Resolve.<init>|<init>(kotlin.String;kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>;kotlin.time.Instant;kotlin.time.Duration){}[0]
+        constructor <init>(kotlin/String, kotlin.collections/List<com.ditchoom.address/IpAddress>, kotlin.time/Instant, kotlin.time/Duration) // com.ditchoom.transport/ConnectPhase.Resolve.<init>|<init>(kotlin.String;kotlin.collections.List<com.ditchoom.address.IpAddress>;kotlin.time.Instant;kotlin.time.Duration){}[0]
 
         final val addresses // com.ditchoom.transport/ConnectPhase.Resolve.addresses|{}addresses[0]
-            final fun <get-addresses>(): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/ConnectPhase.Resolve.addresses.<get-addresses>|<get-addresses>(){}[0]
+            final fun <get-addresses>(): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/ConnectPhase.Resolve.addresses.<get-addresses>|<get-addresses>(){}[0]
         final val host // com.ditchoom.transport/ConnectPhase.Resolve.host|{}host[0]
             final fun <get-host>(): kotlin/String // com.ditchoom.transport/ConnectPhase.Resolve.host.<get-host>|<get-host>(){}[0]
         final val startedAt // com.ditchoom.transport/ConnectPhase.Resolve.startedAt|{}startedAt[0]
@@ -1927,10 +1886,10 @@ sealed interface com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport
             final fun <get-took>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Resolve.took.<get-took>|<get-took>(){}[0]
 
         final fun component1(): kotlin/String // com.ditchoom.transport/ConnectPhase.Resolve.component1|component1(){}[0]
-        final fun component2(): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/ConnectPhase.Resolve.component2|component2(){}[0]
+        final fun component2(): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/ConnectPhase.Resolve.component2|component2(){}[0]
         final fun component3(): kotlin.time/Instant // com.ditchoom.transport/ConnectPhase.Resolve.component3|component3(){}[0]
         final fun component4(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Resolve.component4|component4(){}[0]
-        final fun copy(kotlin/String = ..., kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> = ..., kotlin.time/Instant = ..., kotlin.time/Duration = ...): com.ditchoom.transport/ConnectPhase.Resolve // com.ditchoom.transport/ConnectPhase.Resolve.copy|copy(kotlin.String;kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>;kotlin.time.Instant;kotlin.time.Duration){}[0]
+        final fun copy(kotlin/String = ..., kotlin.collections/List<com.ditchoom.address/IpAddress> = ..., kotlin.time/Instant = ..., kotlin.time/Duration = ...): com.ditchoom.transport/ConnectPhase.Resolve // com.ditchoom.transport/ConnectPhase.Resolve.copy|copy(kotlin.String;kotlin.collections.List<com.ditchoom.address.IpAddress>;kotlin.time.Instant;kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPhase.Resolve.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPhase.Resolve.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPhase.Resolve.toString|toString(){}[0]
@@ -2529,16 +2488,16 @@ sealed interface com.ditchoom.transport/PeerCertificates { // com.ditchoom.trans
 
 sealed interface com.ditchoom.transport/PhaseKind { // com.ditchoom.transport/PhaseKind|null[0]
     final class Attempt : com.ditchoom.transport/PhaseKind { // com.ditchoom.transport/PhaseKind.Attempt|null[0]
-        constructor <init>(com.ditchoom.transport/ResolvedAddress, kotlin/Int) // com.ditchoom.transport/PhaseKind.Attempt.<init>|<init>(com.ditchoom.transport.ResolvedAddress;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.address/IpAddress, kotlin/Int) // com.ditchoom.transport/PhaseKind.Attempt.<init>|<init>(com.ditchoom.address.IpAddress;kotlin.Int){}[0]
 
         final val address // com.ditchoom.transport/PhaseKind.Attempt.address|{}address[0]
-            final fun <get-address>(): com.ditchoom.transport/ResolvedAddress // com.ditchoom.transport/PhaseKind.Attempt.address.<get-address>|<get-address>(){}[0]
+            final fun <get-address>(): com.ditchoom.address/IpAddress // com.ditchoom.transport/PhaseKind.Attempt.address.<get-address>|<get-address>(){}[0]
         final val port // com.ditchoom.transport/PhaseKind.Attempt.port|{}port[0]
             final fun <get-port>(): kotlin/Int // com.ditchoom.transport/PhaseKind.Attempt.port.<get-port>|<get-port>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/ResolvedAddress // com.ditchoom.transport/PhaseKind.Attempt.component1|component1(){}[0]
+        final fun component1(): com.ditchoom.address/IpAddress // com.ditchoom.transport/PhaseKind.Attempt.component1|component1(){}[0]
         final fun component2(): kotlin/Int // com.ditchoom.transport/PhaseKind.Attempt.component2|component2(){}[0]
-        final fun copy(com.ditchoom.transport/ResolvedAddress = ..., kotlin/Int = ...): com.ditchoom.transport/PhaseKind.Attempt // com.ditchoom.transport/PhaseKind.Attempt.copy|copy(com.ditchoom.transport.ResolvedAddress;kotlin.Int){}[0]
+        final fun copy(com.ditchoom.address/IpAddress = ..., kotlin/Int = ...): com.ditchoom.transport/PhaseKind.Attempt // com.ditchoom.transport/PhaseKind.Attempt.copy|copy(com.ditchoom.address.IpAddress;kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PhaseKind.Attempt.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PhaseKind.Attempt.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PhaseKind.Attempt.toString|toString(){}[0]
@@ -2716,13 +2675,13 @@ sealed interface com.ditchoom.transport/Resolution { // com.ditchoom.transport/R
     }
 
     final class Resolved : com.ditchoom.transport/Resolution { // com.ditchoom.transport/Resolution.Resolved|null[0]
-        constructor <init>(kotlin.collections/List<com.ditchoom.transport/ResolvedAddress>) // com.ditchoom.transport/Resolution.Resolved.<init>|<init>(kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>){}[0]
+        constructor <init>(kotlin.collections/List<com.ditchoom.address/IpAddress>) // com.ditchoom.transport/Resolution.Resolved.<init>|<init>(kotlin.collections.List<com.ditchoom.address.IpAddress>){}[0]
 
         final val candidates // com.ditchoom.transport/Resolution.Resolved.candidates|{}candidates[0]
-            final fun <get-candidates>(): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/Resolution.Resolved.candidates.<get-candidates>|<get-candidates>(){}[0]
+            final fun <get-candidates>(): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/Resolution.Resolved.candidates.<get-candidates>|<get-candidates>(){}[0]
 
-        final fun component1(): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/Resolution.Resolved.component1|component1(){}[0]
-        final fun copy(kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> = ...): com.ditchoom.transport/Resolution.Resolved // com.ditchoom.transport/Resolution.Resolved.copy|copy(kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>){}[0]
+        final fun component1(): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/Resolution.Resolved.component1|component1(){}[0]
+        final fun copy(kotlin.collections/List<com.ditchoom.address/IpAddress> = ...): com.ditchoom.transport/Resolution.Resolved // com.ditchoom.transport/Resolution.Resolved.copy|copy(kotlin.collections.List<com.ditchoom.address.IpAddress>){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Resolution.Resolved.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/Resolution.Resolved.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/Resolution.Resolved.toString|toString(){}[0]
@@ -3563,10 +3522,10 @@ final class com.ditchoom.transport.trace.osnet/OsNetworkReading { // com.ditchoo
 }
 
 final class com.ditchoom.transport.trace/TracePath { // com.ditchoom.transport.trace/TracePath|null[0]
-    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Long, kotlin/Long) // com.ditchoom.transport.trace/TracePath.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Long;kotlin.Long){}[0]
+    constructor <init>(com.ditchoom.address/IpFamily, kotlin/Int, kotlin/Long, kotlin/Long) // com.ditchoom.transport.trace/TracePath.<init>|<init>(com.ditchoom.address.IpFamily;kotlin.Int;kotlin.Long;kotlin.Long){}[0]
 
     final val family // com.ditchoom.transport.trace/TracePath.family|{}family[0]
-        final fun <get-family>(): kotlin/Int // com.ditchoom.transport.trace/TracePath.family.<get-family>|<get-family>(){}[0]
+        final fun <get-family>(): com.ditchoom.address/IpFamily // com.ditchoom.transport.trace/TracePath.family.<get-family>|<get-family>(){}[0]
     final val hi // com.ditchoom.transport.trace/TracePath.hi|{}hi[0]
         final fun <get-hi>(): kotlin/Long // com.ditchoom.transport.trace/TracePath.hi.<get-hi>|<get-hi>(){}[0]
     final val lo // com.ditchoom.transport.trace/TracePath.lo|{}lo[0]
@@ -3574,11 +3533,11 @@ final class com.ditchoom.transport.trace/TracePath { // com.ditchoom.transport.t
     final val port // com.ditchoom.transport.trace/TracePath.port|{}port[0]
         final fun <get-port>(): kotlin/Int // com.ditchoom.transport.trace/TracePath.port.<get-port>|<get-port>(){}[0]
 
-    final fun component1(): kotlin/Int // com.ditchoom.transport.trace/TracePath.component1|component1(){}[0]
+    final fun component1(): com.ditchoom.address/IpFamily // com.ditchoom.transport.trace/TracePath.component1|component1(){}[0]
     final fun component2(): kotlin/Int // com.ditchoom.transport.trace/TracePath.component2|component2(){}[0]
     final fun component3(): kotlin/Long // com.ditchoom.transport.trace/TracePath.component3|component3(){}[0]
     final fun component4(): kotlin/Long // com.ditchoom.transport.trace/TracePath.component4|component4(){}[0]
-    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.transport.trace/TracePath // com.ditchoom.transport.trace/TracePath.copy|copy(kotlin.Int;kotlin.Int;kotlin.Long;kotlin.Long){}[0]
+    final fun copy(com.ditchoom.address/IpFamily = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.transport.trace/TracePath // com.ditchoom.transport.trace/TracePath.copy|copy(com.ditchoom.address.IpFamily;kotlin.Int;kotlin.Long;kotlin.Long){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/TracePath.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/TracePath.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport.trace/TracePath.toString|toString(){}[0]
@@ -3915,7 +3874,7 @@ final class com.ditchoom.transport/ConnectRecorder : com.ditchoom.transport/Atte
     final fun ended(kotlin/Any?, com.ditchoom.transport/AttemptResult) // com.ditchoom.transport/ConnectRecorder.ended|ended(kotlin.Any?;com.ditchoom.transport.AttemptResult){}[0]
     final fun failed(com.ditchoom.outcome/Failure) // com.ditchoom.transport/ConnectRecorder.failed|failed(com.ditchoom.outcome.Failure){}[0]
     final fun handshook() // com.ditchoom.transport/ConnectRecorder.handshook|handshook(){}[0]
-    final fun resolved(kotlin/String, kotlin.collections/List<com.ditchoom.transport/ResolvedAddress>, kotlin.time/Duration) // com.ditchoom.transport/ConnectRecorder.resolved|resolved(kotlin.String;kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>;kotlin.time.Duration){}[0]
+    final fun resolved(kotlin/String, kotlin.collections/List<com.ditchoom.address/IpAddress>, kotlin.time/Duration) // com.ditchoom.transport/ConnectRecorder.resolved|resolved(kotlin.String;kotlin.collections.List<com.ditchoom.address.IpAddress>;kotlin.time.Duration){}[0]
     final fun resolving(kotlin/String): kotlin.time/Duration // com.ditchoom.transport/ConnectRecorder.resolving|resolving(kotlin.String){}[0]
     final fun started(kotlin/Any?) // com.ditchoom.transport/ConnectRecorder.started|started(kotlin.Any?){}[0]
     final fun stillWaiting(com.ditchoom.transport/WaitKind, kotlin.time/Duration) // com.ditchoom.transport/ConnectRecorder.stillWaiting|stillWaiting(com.ditchoom.transport.WaitKind;kotlin.time.Duration){}[0]
@@ -4337,22 +4296,6 @@ final class com.ditchoom.transport/Received : com.ditchoom.sansio/Fact, com.ditc
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Received.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/Received.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Received.write|write(com.ditchoom.sansio.FactWriter){}[0]
-}
-
-final class com.ditchoom.transport/ResolvedAddress { // com.ditchoom.transport/ResolvedAddress|null[0]
-    constructor <init>(kotlin/String, com.ditchoom.transport/IpFamily) // com.ditchoom.transport/ResolvedAddress.<init>|<init>(kotlin.String;com.ditchoom.transport.IpFamily){}[0]
-
-    final val family // com.ditchoom.transport/ResolvedAddress.family|{}family[0]
-        final fun <get-family>(): com.ditchoom.transport/IpFamily // com.ditchoom.transport/ResolvedAddress.family.<get-family>|<get-family>(){}[0]
-    final val ip // com.ditchoom.transport/ResolvedAddress.ip|{}ip[0]
-        final fun <get-ip>(): kotlin/String // com.ditchoom.transport/ResolvedAddress.ip.<get-ip>|<get-ip>(){}[0]
-
-    final fun component1(): kotlin/String // com.ditchoom.transport/ResolvedAddress.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.transport/IpFamily // com.ditchoom.transport/ResolvedAddress.component2|component2(){}[0]
-    final fun copy(kotlin/String = ..., com.ditchoom.transport/IpFamily = ...): com.ditchoom.transport/ResolvedAddress // com.ditchoom.transport/ResolvedAddress.copy|copy(kotlin.String;com.ditchoom.transport.IpFamily){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ResolvedAddress.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.transport/ResolvedAddress.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.transport/ResolvedAddress.toString|toString(){}[0]
 }
 
 final class com.ditchoom.transport/SSLHandshakeFailedException : com.ditchoom.transport/SSLSocketException { // com.ditchoom.transport/SSLHandshakeFailedException|null[0]
@@ -4912,14 +4855,14 @@ final value class com.ditchoom.transport/LocalAddress { // com.ditchoom.transpor
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/LocalAddress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/LocalAddress.hashCode|hashCode(){}[0]
-    final fun orNull(): com.ditchoom.transport/SocketAddress? // com.ditchoom.transport/LocalAddress.orNull|orNull(){}[0]
+    final fun orNull(): com.ditchoom.address/SocketAddress? // com.ditchoom.transport/LocalAddress.orNull|orNull(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/LocalAddress.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.transport/LocalAddress.Companion|null[0]
         final val Unknown // com.ditchoom.transport/LocalAddress.Companion.Unknown|{}Unknown[0]
             final fun <get-Unknown>(): com.ditchoom.transport/LocalAddress // com.ditchoom.transport/LocalAddress.Companion.Unknown.<get-Unknown>|<get-Unknown>(){}[0]
 
-        final fun of(com.ditchoom.transport/SocketAddress): com.ditchoom.transport/LocalAddress // com.ditchoom.transport/LocalAddress.Companion.of|of(com.ditchoom.transport.SocketAddress){}[0]
+        final fun of(com.ditchoom.address/SocketAddress): com.ditchoom.transport/LocalAddress // com.ditchoom.transport/LocalAddress.Companion.of|of(com.ditchoom.address.SocketAddress){}[0]
     }
 }
 
@@ -5088,11 +5031,11 @@ final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, c
 final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget> = ..., kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ...): com.ditchoom.transport/SocketSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
 final fun com.ditchoom.transport/certificateHost(kotlin/String): kotlin/String // com.ditchoom.transport/certificateHost|certificateHost(kotlin.String){}[0]
 final fun com.ditchoom.transport/dialEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable){}[0]
-final fun com.ditchoom.transport/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.transport/ResolvedAddress>): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>){}[0]
+final fun com.ditchoom.transport/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>){}[0]
 final fun com.ditchoom.transport/inBackground(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport/inBackground|inBackground(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 final fun com.ditchoom.transport/levelOf(com.ditchoom.outcome/End): com.ditchoom.sansio/Level // com.ditchoom.transport/levelOf|levelOf(com.ditchoom.outcome.End){}[0]
 final fun com.ditchoom.transport/linkEnd(kotlin/Throwable): com.ditchoom.outcome/End // com.ditchoom.transport/linkEnd|linkEnd(kotlin.Throwable){}[0]
-final fun com.ditchoom.transport/resolvedInOrder(kotlin.collections/List<com.ditchoom.transport/ResolvedAddress>, kotlin/String): com.ditchoom.transport/Resolution // com.ditchoom.transport/resolvedInOrder|resolvedInOrder(kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>;kotlin.String){}[0]
+final fun com.ditchoom.transport/resolvedInOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>, kotlin/String): com.ditchoom.transport/Resolution // com.ditchoom.transport/resolvedInOrder|resolvedInOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>;kotlin.String){}[0]
 final fun com.ditchoom.transport/shutdownReportOf(kotlin.collections/List<com.ditchoom.transport/Unfinished>, kotlin/Int = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/shutdownReportOf|shutdownReportOf(kotlin.collections.List<com.ditchoom.transport.Unfinished>;kotlin.Int){}[0]
 final fun com.ditchoom.transport/tlsServerName(kotlin/String): kotlin/String? // com.ditchoom.transport/tlsServerName|tlsServerName(kotlin.String){}[0]
 final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.transport/writeString(kotlin/String, com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): com.ditchoom.io/BytesWritten // com.ditchoom.transport/writeString|writeString@com.ditchoom.io.ByteSink(kotlin.String;com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
@@ -5100,7 +5043,7 @@ final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readBuffer
 final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readInto(com.ditchoom.buffer/WriteBuffer, kotlin.time/Duration = ...): kotlin/Int // com.ditchoom.transport/readInto|readInto@com.ditchoom.io.ByteSource(com.ditchoom.buffer.WriteBuffer;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readString(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlin/String // com.ditchoom.transport/readString|readString@com.ditchoom.io.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.io/ScopedSends).com.ditchoom.transport/closeGracefully(com.ditchoom.io/ScopedReads, com.ditchoom.io/Deadline, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport/closeGracefully|closeGracefully@com.ditchoom.io.ScopedSends(com.ditchoom.io.ScopedReads;com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
-final suspend fun (com.ditchoom.transport/NameResolution).com.ditchoom.transport/candidatesFor(kotlin/String): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/candidatesFor|candidatesFor@com.ditchoom.transport.NameResolution(kotlin.String){}[0]
+final suspend fun (com.ditchoom.transport/NameResolution).com.ditchoom.transport/candidatesFor(kotlin/String): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/candidatesFor|candidatesFor@com.ditchoom.transport.NameResolution(kotlin.String){}[0]
 final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/connectRace(kotlin.collections/List<#A>, com.ditchoom.transport/ConnectPacing, kotlin/Function1<kotlin/Throwable, com.ditchoom.transport/AttemptVerdict>, kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.transport/connectRace|connectRace(kotlin.collections.List<0:0>;com.ditchoom.transport.ConnectPacing;kotlin.Function1<kotlin.Throwable,com.ditchoom.transport.AttemptVerdict>;kotlin.coroutines.SuspendFunction1<0:1,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/heldUntilReturned(kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<kotlin/Function1<#A, kotlin/Unit>, #B>): #B // com.ditchoom.transport/heldUntilReturned|heldUntilReturned(kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<kotlin.Function1<0:0,kotlin.Unit>,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.transport/connectionScope(com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.transport/Shutdown = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/ConnectionScope, #A>): #A // com.ditchoom.transport/connectionScope|connectionScope@com.ditchoom.transport.ConnectionScope(com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.transport.Shutdown;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.ConnectionScope,0:0>){0§<kotlin.Any?>}[0]

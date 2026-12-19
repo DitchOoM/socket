@@ -1,0 +1,512 @@
+public abstract interface class com/ditchoom/address/Backlog {
+}
+
+public final class com/ditchoom/address/Backlog$AtMost : com/ditchoom/address/Backlog {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/Backlog$AtMost;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/Backlog$AtMost;IILjava/lang/Object;)Lcom/ditchoom/address/Backlog$AtMost;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConnections ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/Backlog$OsDefault : com/ditchoom/address/Backlog {
+	public static final field INSTANCE Lcom/ditchoom/address/Backlog$OsDefault;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/BacklogOutOfRange : java/lang/IllegalArgumentException {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/BacklogOutOfRange;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/BacklogOutOfRange;IILjava/lang/Object;)Lcom/ditchoom/address/BacklogOutOfRange;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConnections ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/Host {
+	public static final field Companion Lcom/ditchoom/address/Host$Companion;
+	public abstract fun getSni ()Lcom/ditchoom/address/Sni;
+}
+
+public final class com/ditchoom/address/Host$Companion {
+	public final fun getLocalhost ()Lcom/ditchoom/address/Host$Name;
+	public final fun invoke (Ljava/lang/String;)Lcom/ditchoom/address/Host;
+	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/address/HostParse;
+}
+
+public final class com/ditchoom/address/Host$Literal : com/ditchoom/address/Host {
+	public fun <init> (Lcom/ditchoom/address/IpAddress;)V
+	public final fun component1 ()Lcom/ditchoom/address/IpAddress;
+	public final fun copy (Lcom/ditchoom/address/IpAddress;)Lcom/ditchoom/address/Host$Literal;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/Host$Literal;Lcom/ditchoom/address/IpAddress;ILjava/lang/Object;)Lcom/ditchoom/address/Host$Literal;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Lcom/ditchoom/address/IpAddress;
+	public fun getSni ()Lcom/ditchoom/address/Sni;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/Host$Name : com/ditchoom/address/Host {
+	public final fun component1 ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAscii ()Ljava/lang/String;
+	public fun getSni ()Lcom/ditchoom/address/Sni;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/HostParse {
+}
+
+public final class com/ditchoom/address/HostParse$Invalid : com/ditchoom/address/HostParse {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/address/HostProblem;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/address/HostProblem;
+	public final fun copy (Ljava/lang/String;Lcom/ditchoom/address/HostProblem;)Lcom/ditchoom/address/HostParse$Invalid;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/HostParse$Invalid;Ljava/lang/String;Lcom/ditchoom/address/HostProblem;ILjava/lang/Object;)Lcom/ditchoom/address/HostParse$Invalid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/address/HostProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostParse$Parsed : com/ditchoom/address/HostParse {
+	public fun <init> (Lcom/ditchoom/address/Host;)V
+	public final fun component1 ()Lcom/ditchoom/address/Host;
+	public final fun copy (Lcom/ditchoom/address/Host;)Lcom/ditchoom/address/HostParse$Parsed;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/HostParse$Parsed;Lcom/ditchoom/address/Host;ILjava/lang/Object;)Lcom/ditchoom/address/HostParse$Parsed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHost ()Lcom/ditchoom/address/Host;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/HostProblem {
+}
+
+public final class com/ditchoom/address/HostProblem$BadIpv6 : com/ditchoom/address/HostProblem {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/HostProblem$BadIpv6;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/HostProblem$BadIpv6;IILjava/lang/Object;)Lcom/ditchoom/address/HostProblem$BadIpv6;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostProblem$BadZone : com/ditchoom/address/HostProblem {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/HostProblem$BadZone;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/HostProblem$BadZone;IILjava/lang/Object;)Lcom/ditchoom/address/HostProblem$BadZone;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostProblem$Empty : com/ditchoom/address/HostProblem {
+	public static final field INSTANCE Lcom/ditchoom/address/HostProblem$Empty;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostProblem$EmptyLabel : com/ditchoom/address/HostProblem {
+	public static final field INSTANCE Lcom/ditchoom/address/HostProblem$EmptyLabel;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostProblem$Forbidden : com/ditchoom/address/HostProblem {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/HostProblem$Forbidden;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/HostProblem$Forbidden;IILjava/lang/Object;)Lcom/ditchoom/address/HostProblem$Forbidden;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostProblem$LabelTooLong : com/ditchoom/address/HostProblem {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/HostProblem$LabelTooLong;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/HostProblem$LabelTooLong;IILjava/lang/Object;)Lcom/ditchoom/address/HostProblem$LabelTooLong;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLabel ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostProblem$NameTooLong : com/ditchoom/address/HostProblem {
+	public static final field INSTANCE Lcom/ditchoom/address/HostProblem$NameTooLong;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/HostProblem$NumericLastLabel : com/ditchoom/address/HostProblem {
+	public static final field INSTANCE Lcom/ditchoom/address/HostProblem$NumericLastLabel;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/InterfaceIndex {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/address/InterfaceIndex;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getValue ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/address/InterfaceName {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/address/InterfaceName;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/InvalidHost : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/address/HostProblem;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/address/HostProblem;
+	public final fun copy (Ljava/lang/String;Lcom/ditchoom/address/HostProblem;)Lcom/ditchoom/address/InvalidHost;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/InvalidHost;Ljava/lang/String;Lcom/ditchoom/address/HostProblem;ILjava/lang/Object;)Lcom/ditchoom/address/InvalidHost;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/address/HostProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/InvalidInterfaceName : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/address/InvalidInterfaceName;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/InvalidInterfaceName;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/address/InvalidInterfaceName;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/InvalidIpAddress : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/address/IpProblem;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/address/IpProblem;
+	public final fun copy (Ljava/lang/String;Lcom/ditchoom/address/IpProblem;)Lcom/ditchoom/address/InvalidIpAddress;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/InvalidIpAddress;Ljava/lang/String;Lcom/ditchoom/address/IpProblem;ILjava/lang/Object;)Lcom/ditchoom/address/InvalidIpAddress;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/address/IpProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/IpAddress {
+	public static final field Companion Lcom/ditchoom/address/IpAddress$Companion;
+	public abstract fun getFamily ()Lcom/ditchoom/address/IpFamily;
+	public abstract fun unmapped ()Lcom/ditchoom/address/IpAddress;
+	public abstract fun withoutZone ()Lcom/ditchoom/address/IpAddress;
+}
+
+public final class com/ditchoom/address/IpAddress$Companion {
+	public final fun getLoopbackV4 ()Lcom/ditchoom/address/IpAddress$V4;
+	public final fun getLoopbackV6 ()Lcom/ditchoom/address/IpAddress$V6;
+	public final fun invoke (Ljava/lang/String;)Lcom/ditchoom/address/IpAddress;
+	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/address/IpParse;
+}
+
+public final class com/ditchoom/address/IpAddress$V4 : com/ditchoom/address/IpAddress {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/IpAddress$V4;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/IpAddress$V4;IILjava/lang/Object;)Lcom/ditchoom/address/IpAddress$V4;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBits ()I
+	public fun getFamily ()Lcom/ditchoom/address/IpFamily;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public fun unmapped ()Lcom/ditchoom/address/IpAddress;
+	public fun withoutZone ()Lcom/ditchoom/address/IpAddress;
+}
+
+public final class com/ditchoom/address/IpAddress$V6 : com/ditchoom/address/IpAddress {
+	public fun <init> (JJLcom/ditchoom/address/Zone;)V
+	public synthetic fun <init> (JJLcom/ditchoom/address/Zone;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()Lcom/ditchoom/address/Zone;
+	public final fun copy (JJLcom/ditchoom/address/Zone;)Lcom/ditchoom/address/IpAddress$V6;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/IpAddress$V6;JJLcom/ditchoom/address/Zone;ILjava/lang/Object;)Lcom/ditchoom/address/IpAddress$V6;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getFamily ()Lcom/ditchoom/address/IpFamily;
+	public final fun getHi ()J
+	public final fun getLo ()J
+	public final fun getZone ()Lcom/ditchoom/address/Zone;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public fun unmapped ()Lcom/ditchoom/address/IpAddress;
+	public fun withoutZone ()Lcom/ditchoom/address/IpAddress;
+}
+
+public final class com/ditchoom/address/IpFamily : java/lang/Enum {
+	public static final field V4 Lcom/ditchoom/address/IpFamily;
+	public static final field V6 Lcom/ditchoom/address/IpFamily;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/address/IpFamily;
+	public static fun values ()[Lcom/ditchoom/address/IpFamily;
+}
+
+public abstract interface class com/ditchoom/address/IpParse {
+}
+
+public final class com/ditchoom/address/IpParse$Invalid : com/ditchoom/address/IpParse {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/address/IpProblem;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/address/IpProblem;
+	public final fun copy (Ljava/lang/String;Lcom/ditchoom/address/IpProblem;)Lcom/ditchoom/address/IpParse$Invalid;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/IpParse$Invalid;Ljava/lang/String;Lcom/ditchoom/address/IpProblem;ILjava/lang/Object;)Lcom/ditchoom/address/IpParse$Invalid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/address/IpProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/IpParse$Parsed : com/ditchoom/address/IpParse {
+	public fun <init> (Lcom/ditchoom/address/IpAddress;)V
+	public final fun component1 ()Lcom/ditchoom/address/IpAddress;
+	public final fun copy (Lcom/ditchoom/address/IpAddress;)Lcom/ditchoom/address/IpParse$Parsed;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/IpParse$Parsed;Lcom/ditchoom/address/IpAddress;ILjava/lang/Object;)Lcom/ditchoom/address/IpParse$Parsed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Lcom/ditchoom/address/IpAddress;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/IpProblem {
+}
+
+public final class com/ditchoom/address/IpProblem$BadIpv4 : com/ditchoom/address/IpProblem {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/IpProblem$BadIpv4;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/IpProblem$BadIpv4;IILjava/lang/Object;)Lcom/ditchoom/address/IpProblem$BadIpv4;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/IpProblem$BadIpv6 : com/ditchoom/address/IpProblem {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/IpProblem$BadIpv6;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/IpProblem$BadIpv6;IILjava/lang/Object;)Lcom/ditchoom/address/IpProblem$BadIpv6;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/IpProblem$BadZone : com/ditchoom/address/IpProblem {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/IpProblem$BadZone;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/IpProblem$BadZone;IILjava/lang/Object;)Lcom/ditchoom/address/IpProblem$BadZone;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/IpProblem$Empty : com/ditchoom/address/IpProblem {
+	public static final field INSTANCE Lcom/ditchoom/address/IpProblem$Empty;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/LocalPort {
+}
+
+public final class com/ditchoom/address/LocalPort$At : com/ditchoom/address/LocalPort {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-w_eRqFc ()I
+	public final fun copy--ijqqPc (I)Lcom/ditchoom/address/LocalPort$At;
+	public static synthetic fun copy--ijqqPc$default (Lcom/ditchoom/address/LocalPort$At;IILjava/lang/Object;)Lcom/ditchoom/address/LocalPort$At;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPort-w_eRqFc ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/LocalPort$Ephemeral : com/ditchoom/address/LocalPort {
+	public static final field INSTANCE Lcom/ditchoom/address/LocalPort$Ephemeral;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/Port {
+	public static final field Companion Lcom/ditchoom/address/Port$Companion;
+	public static final field MAX I
+	public static final field MIN I
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/address/Port;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getNumber ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/address/Port$Companion {
+	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/address/PortParse;
+}
+
+public final class com/ditchoom/address/PortOutOfRange : java/lang/IllegalArgumentException {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/address/PortOutOfRange;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/PortOutOfRange;IILjava/lang/Object;)Lcom/ditchoom/address/PortOutOfRange;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNumber ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/PortParse {
+}
+
+public final class com/ditchoom/address/PortParse$Invalid : com/ditchoom/address/PortParse {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/address/PortProblem;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/address/PortProblem;
+	public final fun copy (Ljava/lang/String;Lcom/ditchoom/address/PortProblem;)Lcom/ditchoom/address/PortParse$Invalid;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/PortParse$Invalid;Ljava/lang/String;Lcom/ditchoom/address/PortProblem;ILjava/lang/Object;)Lcom/ditchoom/address/PortParse$Invalid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/address/PortProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/PortParse$Parsed : com/ditchoom/address/PortParse {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-w_eRqFc ()I
+	public final fun copy--ijqqPc (I)Lcom/ditchoom/address/PortParse$Parsed;
+	public static synthetic fun copy--ijqqPc$default (Lcom/ditchoom/address/PortParse$Parsed;IILjava/lang/Object;)Lcom/ditchoom/address/PortParse$Parsed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPort-w_eRqFc ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/PortProblem : java/lang/Enum {
+	public static final field AboveMax Lcom/ditchoom/address/PortProblem;
+	public static final field NotDecimal Lcom/ditchoom/address/PortProblem;
+	public static final field Zero Lcom/ditchoom/address/PortProblem;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/address/PortProblem;
+	public static fun values ()[Lcom/ditchoom/address/PortProblem;
+}
+
+public final class com/ditchoom/address/PunycodeKt {
+	public static final fun dnsNameOf (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/Sni {
+}
+
+public final class com/ditchoom/address/Sni$Name : com/ditchoom/address/Sni {
+	public fun <init> (Lcom/ditchoom/address/Host$Name;)V
+	public final fun component1 ()Lcom/ditchoom/address/Host$Name;
+	public final fun copy (Lcom/ditchoom/address/Host$Name;)Lcom/ditchoom/address/Sni$Name;
+	public static synthetic fun copy$default (Lcom/ditchoom/address/Sni$Name;Lcom/ditchoom/address/Host$Name;ILjava/lang/Object;)Lcom/ditchoom/address/Sni$Name;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Lcom/ditchoom/address/Host$Name;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/Sni$None : com/ditchoom/address/Sni {
+	public static final field INSTANCE Lcom/ditchoom/address/Sni$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/address/SocketAddress {
+	public static final field Companion Lcom/ditchoom/address/SocketAddress$Companion;
+	public abstract fun getIp ()Lcom/ditchoom/address/IpAddress;
+	public abstract fun getPort-w_eRqFc ()I
+}
+
+public final class com/ditchoom/address/SocketAddress$Companion {
+	public final fun invoke-Z-nsY8E (Lcom/ditchoom/address/IpAddress;I)Lcom/ditchoom/address/SocketAddress;
+}
+
+public abstract interface class com/ditchoom/address/Zone {
+}
+
+public final class com/ditchoom/address/Zone$Index : com/ditchoom/address/Zone {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-SyN4c30 ()J
+	public final fun copy-RnzJ8us (J)Lcom/ditchoom/address/Zone$Index;
+	public static synthetic fun copy-RnzJ8us$default (Lcom/ditchoom/address/Zone$Index;JILjava/lang/Object;)Lcom/ditchoom/address/Zone$Index;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIndex-SyN4c30 ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/Zone$Named : com/ditchoom/address/Zone {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-RnRIh2U ()Ljava/lang/String;
+	public final fun copy-OWqSCTE (Ljava/lang/String;)Lcom/ditchoom/address/Zone$Named;
+	public static synthetic fun copy-OWqSCTE$default (Lcom/ditchoom/address/Zone$Named;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/address/Zone$Named;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName-RnRIh2U ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/Zone$None : com/ditchoom/address/Zone {
+	public static final field INSTANCE Lcom/ditchoom/address/Zone$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

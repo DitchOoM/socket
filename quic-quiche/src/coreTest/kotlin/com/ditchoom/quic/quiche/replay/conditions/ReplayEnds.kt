@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.use
@@ -91,7 +94,6 @@ import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
@@ -330,7 +332,7 @@ internal fun replayClient(
     val connection =
         parts.connection(
             factory,
-            SocketAddress.ofLiteral(LOCALHOST, serverPort),
+            SocketAddress(IpAddress(LOCALHOST), Port(serverPort)),
             QuicConnectionIdentity(QuicSessionId(hex), QuicWireConnectionId.Known(hex)),
         )
     return ReplayClient(connection, parts, loop, scope, local, offer)

@@ -1,11 +1,13 @@
 package com.ditchoom.network
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpParse
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** Unit tests for [androidLinkAddresses], the named network's `LinkProperties` addresses → [LinkAddresses]. */
 class AndroidLinkAddressesTests {
-    private fun address(literal: String) = (NumericAddress.parse(literal) as ParsedAddress.Address).address
+    private fun address(literal: String) = (IpAddress.parse(literal) as IpParse.Parsed).address.asLinkAddress()
 
     @Test
     fun theNamedNetworkCarriesItsLinkAddresses() {

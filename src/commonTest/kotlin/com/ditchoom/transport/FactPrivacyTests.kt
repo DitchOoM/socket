@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.End
@@ -32,7 +33,7 @@ class FactPrivacyTests {
 
     private fun everyFact(): List<Fact> {
         val lost = AttemptResult.Lost(threw)
-        val address = ResolvedAddress("203.0.113.7", IpFamily.V4)
+        val address = IpAddress("203.0.113.7")
         val attempt = ConnectPhase.Attempt(address, 443, lost, start, 5.milliseconds)
         val timing = ConnectTiming(start, 9.milliseconds, listOf(attempt))
         val totals = LinkTotals(1.bytes, 2.bytes)
@@ -70,7 +71,7 @@ class FactPrivacyTests {
             ConnectTiming(
                 start,
                 9.milliseconds,
-                listOf(ConnectPhase.Resolve("api.example.com", listOf(ResolvedAddress("203.0.113.7", IpFamily.V4)), start, 4.milliseconds)),
+                listOf(ConnectPhase.Resolve("api.example.com", listOf(IpAddress("203.0.113.7")), start, 4.milliseconds)),
             )
         val line = Connected(timing, Tls.None, at).toString()
         assertEquals("Info tcp#1 Connected(timing=Timing(total=9ms, Resolve(host=api.example.com, addresses=1, took=4ms)), tls=None)", line)

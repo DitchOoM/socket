@@ -2,10 +2,11 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.transport.AddressFamily
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
-import com.ditchoom.transport.SocketAddressResolver
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.alloc
@@ -48,36 +49,52 @@ import platform.posix.socklen_t
  */
 @ExperimentalDatagramApi
 internal class AppleSocketAddress(
-    override val host: String,
-    override val port: Int,
-    override val family: AddressFamily,
-    val hi: Long,
-    val lo: Long,
+    override val ip: IpAddress,
+    /**
+     * The port as a sockaddr holds it: 0 for the ephemeral port of a bind request, which is no [Port]. Only the bind path makes
+     * an address with port 0 and never hands it out; reading [port] on one throws [com.ditchoom.address.PortOutOfRange].
+     */
+    override val portNumber: Int,
 ) : SocketAddress,
-    PackedSocketAddress {
-    override val packedHi: Long get() = hi
-    override val packedLo: Long get() = lo
+    PortNumbered {
+    override val port: Port get() = Port(portNumber)
+
+    /** The family, read off [ip]. */
+    val family: IpFamily get() = ip.family
+
+    /** The first eight bytes of an IPv6 address, as a big-endian number; 0 for IPv4. */
+    val hi: Long
+        get() =
+            when (val address = ip) {
+                is IpAddress.V4 -> 0L
+                is IpAddress.V6 -> address.hi
+            }
+
+    /** The last eight bytes of an IPv6 address, or the 32 bits of an IPv4 one, as a big-endian number. */
+    val lo: Long
+        get() =
+            when (val address = ip) {
+                is IpAddress.V4 -> address.bits.toLong() and IPV4_MASK
+                is IpAddress.V6 -> address.lo
+            }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AppleSocketAddress) return false
-        return port == other.port && family == other.family && hi == other.hi && lo == other.lo
+        return portNumber == other.portNumber && ip == other.ip
     }
 
-    override fun hashCode(): Int {
-        var h = (hi xor lo).hashCode()
-        h = 31 * h + port
-        h = 31 * h + family.ordinal
-        return h
-    }
+    override fun hashCode(): Int = 31 * ip.hashCode() + portNumber
 
-    override fun toString(): String = if (family == AddressFamily.IPv6) "[$host]:$port" else "$host:$port"
+    override fun toString(): String = if (family == IpFamily.V6) "[$ip]:$portNumber" else "$ip:$portNumber"
 }
+
+private const val IPV4_MASK = 0xFFFFFFFFL
 
 /**
  * Materialize [this] address into [storage] as BSD/Darwin network-order `sockaddr` bytes; return its
  * length — the send-target fast path (zero-alloc; [storage] is a channel-reused scratch). A foreign
- * [SocketAddress] (a common literal) is re-parsed from its numeric [SocketAddress.host].
+ * [SocketAddress] is made into an [AppleSocketAddress] first.
  */
 @ExperimentalDatagramApi
 internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
@@ -85,21 +102,21 @@ internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
     val bytes = storage.ptr.reinterpret<ByteVar>()
     for (i in 0 until sizeOf<sockaddr_storage>().toInt()) bytes[i] = 0
     return when (apple.family) {
-        AddressFamily.IPv4 -> {
+        IpFamily.V4 -> {
             val len = sizeOf<sockaddr_in>().toInt()
             bytes[0] = (len and 0xFF).toByte() // sin_len
             bytes[1] = (AF_INET and 0xFF).toByte() // sin_family (single byte on BSD)
-            bytes[2] = ((apple.port shr 8) and 0xFF).toByte()
-            bytes[3] = (apple.port and 0xFF).toByte()
+            bytes[2] = ((apple.portNumber shr 8) and 0xFF).toByte()
+            bytes[3] = (apple.portNumber and 0xFF).toByte()
             for (i in 0 until 4) bytes[4 + i] = ((apple.lo shr (24 - 8 * i)) and 0xFF).toByte()
             len.convert()
         }
-        AddressFamily.IPv6 -> {
+        IpFamily.V6 -> {
             val len = sizeOf<sockaddr_in6>().toInt()
             bytes[0] = (len and 0xFF).toByte() // sin6_len
             bytes[1] = (AF_INET6 and 0xFF).toByte() // sin6_family
-            bytes[2] = ((apple.port shr 8) and 0xFF).toByte()
-            bytes[3] = (apple.port and 0xFF).toByte()
+            bytes[2] = ((apple.portNumber shr 8) and 0xFF).toByte()
+            bytes[3] = (apple.portNumber and 0xFF).toByte()
             // offset 4..7 sin6_flowinfo = 0 (already zeroed)
             for (i in 0 until 8) bytes[8 + i] = ((apple.hi shr (56 - 8 * i)) and 0xFF).toByte()
             for (i in 0 until 8) bytes[16 + i] = ((apple.lo shr (56 - 8 * i)) and 0xFF).toByte()
@@ -108,9 +125,9 @@ internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
     }
 }
 
-/** [this] as an [AppleSocketAddress]; a foreign [SocketAddress] (a common literal) is re-parsed from its numeric host. */
+/** [this] as an [AppleSocketAddress]: itself when it already is one, otherwise made of its address and port. */
 @ExperimentalDatagramApi
-internal fun SocketAddress.asAppleAddress(): AppleSocketAddress = this as? AppleSocketAddress ?: parseNumericHost(host, port)
+internal fun SocketAddress.asAppleAddress(): AppleSocketAddress = this as? AppleSocketAddress ?: AppleSocketAddress(ip, port.number)
 
 /**
  * Decode a kernel/NW-filled BSD `sockaddr` (from `recvfrom`/`getsockname`/`nw_udp_copy_*_sockaddr`) into
@@ -126,46 +143,18 @@ internal fun sockaddrToAppleSocketAddress(addr: CPointer<sockaddr>): AppleSocket
         AF_INET -> {
             var lo = 0L
             for (i in 0 until 4) lo = (lo shl 8) or (bytes[4 + i].toLong() and 0xFF)
-            AppleSocketAddress(formatIpv4(lo), port, AddressFamily.IPv4, 0L, lo)
+            AppleSocketAddress(IpAddress.V4(lo.toInt()), port)
         }
         AF_INET6 -> {
             var hi = 0L
             var lo = 0L
             for (i in 0 until 8) hi = (hi shl 8) or (bytes[8 + i].toLong() and 0xFF)
             for (i in 0 until 8) lo = (lo shl 8) or (bytes[16 + i].toLong() and 0xFF)
-            AppleSocketAddress(formatIpv6(hi, lo), port, AddressFamily.IPv6, hi, lo)
+            AppleSocketAddress(IpAddress.V6(hi, lo), port)
         }
         else -> null
     }
 }
-
-/** Dotted-quad from the low 32 bits of [lo]. */
-private fun formatIpv4(lo: Long): String {
-    val b0 = (lo shr 24) and 0xFF
-    val b1 = (lo shr 16) and 0xFF
-    val b2 = (lo shr 8) and 0xFF
-    val b3 = lo and 0xFF
-    return "$b0.$b1.$b2.$b3"
-}
-
-/** Full (uncompressed) 8-group hex form of the 16 address bytes in [hi]+[lo] — inspectable, not equality-relevant. */
-private fun formatIpv6(
-    hi: Long,
-    lo: Long,
-): String {
-    val groups = IntArray(8)
-    for (i in 0 until 4) groups[i] = ((hi shr (48 - 16 * i)) and 0xFFFF).toInt()
-    for (i in 0 until 4) groups[4 + i] = ((lo shr (48 - 16 * i)) and 0xFFFF).toInt()
-    return groups.joinToString(":") { it.toString(16) }
-}
-
-@ExperimentalDatagramApi
-private fun parseNumericHost(
-    host: String,
-    port: Int,
-): AppleSocketAddress =
-    resolveViaGetaddrinfo(host, port, numericOnly = true)
-        ?: throw IllegalArgumentException("Not a valid numeric IP: '$host'")
 
 /**
  * Resolve [host]:[port] through `getaddrinfo` into an [AppleSocketAddress]. [numericOnly] adds
@@ -207,12 +196,12 @@ internal fun resolveViaGetaddrinfo(
     }
 
 /**
- * The Apple hostname resolver installed as [SocketAddress.resolve]'s (RFC §10.1). Numeric literals resolve with no
- * lookup; hostnames perform real DNS via `getaddrinfo` off the caller's dispatcher.
+ * The Apple hostname resolver behind [UdpSocket.resolve]. Numeric literals resolve with no lookup; hostnames perform real
+ * DNS via `getaddrinfo` off the caller's dispatcher.
  */
 @ExperimentalDatagramApi
-internal object AppleSocketAddressResolver : SocketAddressResolver {
-    override suspend fun resolve(
+internal object AppleSocketAddressResolver {
+    suspend fun resolve(
         host: String,
         port: Int,
     ): SocketAddress {

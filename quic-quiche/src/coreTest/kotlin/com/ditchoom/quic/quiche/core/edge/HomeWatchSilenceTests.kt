@@ -1,10 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpParse
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.network.NumericAddress
-import com.ditchoom.network.ParsedAddress
+import com.ditchoom.network.asLinkAddress
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
@@ -191,9 +192,9 @@ class HomeWatchSilenceTests {
     private fun linksOf(vararg links: Pair<NetworkId, String>): LinkAddresses =
         LinkAddresses.Reported(links.associate { (id, address) -> id to setOf(numeric(address)) })
 
-    private fun numeric(address: String): NumericAddress =
-        when (val parsed = NumericAddress.parse(address)) {
-            is ParsedAddress.Address -> parsed.address
-            is ParsedAddress.NotNumeric -> throw AssertionError("not numeric: $address")
+    private fun numeric(address: String): IpAddress =
+        when (val parsed = IpAddress.parse(address)) {
+            is IpParse.Parsed -> parsed.address.asLinkAddress()
+            is IpParse.Invalid -> throw AssertionError("not numeric: $address")
         }
 }

@@ -84,6 +84,7 @@ for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "win
     include(":quic-quiche-natives:$host")
 }
 include(":trace")
+include(":address")
 include(":outcome")
 include(":sans-io")
 include(":sans-io-testkit")

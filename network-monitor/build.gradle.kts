@@ -147,6 +147,7 @@ kotlin {
                             .output.classesDirs,
                     )
                     implementation(libs.kotlinx.coroutines.core)
+                    implementation(project(":address"))
                 }
             }
         }
@@ -191,6 +192,8 @@ kotlin {
         commonMain.dependencies {
             // StateFlow is on the public NetworkMonitor surface → api.
             api(libs.kotlinx.coroutines.core)
+            // The one IP address type a link's addresses are named in (NetworkInterfaceInfo, LinkAddresses).
+            api(project(":address"))
         }
         // The buildOffTheCallersThread contract, shared with :quic (neither may depend on the other).
         commonTest.get().kotlin.srcDir("../test-shared/blocking-work/kotlin")

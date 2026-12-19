@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -8,11 +9,9 @@ import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.HostResolver
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
@@ -420,7 +419,7 @@ class AppleDescriptorReleaseTests {
             withServer(readThenClose, host = null) { port ->
                 val both =
                     HostResolver {
-                        Resolution.Resolved(listOf(ResolvedAddress("127.0.0.1", IpFamily.V4), ResolvedAddress("::1", IpFamily.V6)))
+                        Resolution.Resolved(listOf(IpAddress("127.0.0.1"), IpAddress("::1")))
                     }
                 assertReleased("connect racer, staggered") {
                     val config =

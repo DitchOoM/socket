@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
@@ -18,8 +19,6 @@ import com.ditchoom.quic.raceCandidates
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectPacing
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -86,12 +85,12 @@ class QuicConnectRaceTests {
     private fun v6(
         n: Int,
         port: Int = 443,
-    ) = QuicCandidate(ResolvedAddress("2001:db8::$n", IpFamily.V6), port)
+    ) = QuicCandidate(IpAddress("2001:db8::$n"), port)
 
     private fun v4(
         n: Int,
         port: Int = 443,
-    ) = QuicCandidate(ResolvedAddress("192.0.2.$n", IpFamily.V4), port)
+    ) = QuicCandidate(IpAddress("192.0.2.$n"), port)
 
     /** One connection the scripted engine minted, so the script can tell it was closed. */
     private class Dialled(

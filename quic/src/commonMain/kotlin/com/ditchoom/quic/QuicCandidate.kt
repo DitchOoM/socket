@@ -1,7 +1,7 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
 
 /**
  * One place a QUIC handshake can be sent: an IP literal and a UDP port, never a name.
@@ -12,13 +12,13 @@ import com.ditchoom.transport.ResolvedAddress
  * type that could not say so would make the peer-to-peer case unrepresentable.
  */
 data class QuicCandidate(
-    val address: ResolvedAddress,
+    val address: IpAddress,
     val port: Int,
 ) {
     override fun toString(): String =
         when (address.family) {
-            IpFamily.V4 -> "${address.ip}:$port"
-            IpFamily.V6 -> "[${address.ip}]:$port"
+            IpFamily.V4 -> "$address:$port"
+            IpFamily.V6 -> "[$address]:$port"
         }
 }
 

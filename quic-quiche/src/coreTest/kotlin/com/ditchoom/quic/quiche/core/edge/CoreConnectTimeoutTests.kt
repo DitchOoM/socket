@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
@@ -25,8 +26,6 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.launch
@@ -134,13 +133,13 @@ class CoreConnectTimeoutTests {
     private suspend fun silentPeer(block: suspend (Int) -> Unit) {
         val silent = UdpSocket.bind(LOOPBACK, 0)
         try {
-            block(silent.localAddress.port)
+            block(silent.localAddress.port.number)
         } finally {
             silent.close()
         }
     }
 
-    private fun peerOn(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
+    private fun peerOn(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), port)), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

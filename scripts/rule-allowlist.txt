@@ -159,7 +159,6 @@ network-monitor/src/androidMain/kotlin/com/ditchoom/network/RadioNetworkRequest.
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/JvmNetworkState.kt|U|1|a route probe opens a datagram socket to ask the OS which interface it would use; it carries no data
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetworkId.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetworkId.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
-network-monitor/src/commonMain/kotlin/com/ditchoom/network/LinkAddresses.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkInterfaceInfo.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitor.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitorScript.kt|Z:message-exception|8|burn-down: predates the rule, not a measured performance exception
@@ -350,9 +349,6 @@ src/commonMain/kotlin/com/ditchoom/transport/ObserverRuntime.kt|Z:boolean-proper
 src/commonMain/kotlin/com/ditchoom/transport/ObserverRuntime.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/PlatformIOException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/PlatformTcpListener.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-src/commonMain/kotlin/com/ditchoom/transport/SocketAddress.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-src/commonMain/kotlin/com/ditchoom/transport/SocketAddress.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-src/commonMain/kotlin/com/ditchoom/transport/SocketAddress.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/SocketException.kt|Z:nullable|28|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/SocketObserved.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/SocketReads.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
@@ -606,7 +602,6 @@ udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedUdpSocket.kt|Z:message-exc
 udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/SocketAddressCodec.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/SocketAddressCodec.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpBindError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpConnectError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpOpen.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
@@ -630,7 +625,7 @@ udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|N|1|(b) rele
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
-udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
+udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxSocketAddress.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/MulticastIoUringDatagramChannel.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
@@ -659,3 +654,5 @@ webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserWebTransport
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportSupportBrowser.wasmJs.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/PathKey.kt|Z:nullable|1|burn-down: moved here from QuicTraceRecorder, where it was a local; a path-less datagram has no TracePath

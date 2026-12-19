@@ -26,7 +26,7 @@ class UdpMainThreadSafetyTest {
         runOnMainLike {
             val server = UdpSocket.bind(localHost = "127.0.0.1")
             assertOnMainLike("UdpSocket.bind")
-            val client = UdpSocket.connect("localhost", server.localAddress.port)
+            val client = UdpSocket.connect("localhost", server.localAddress.port.number)
             assertOnMainLike("UdpSocket.connect")
             try {
                 client.send(text("ping"))

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
@@ -16,7 +17,6 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.encodeToNative
 import kotlin.random.Random

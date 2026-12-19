@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.udp.InternedJvmSocketAddress
 import com.sun.management.ThreadMXBean
 import java.lang.management.ManagementFactory

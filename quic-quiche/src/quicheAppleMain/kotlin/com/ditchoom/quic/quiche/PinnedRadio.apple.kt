@@ -42,16 +42,16 @@ internal fun connectFailure(
 ): SocketConnectionException =
     when (val error = refusal.error) {
         is UdpConnectError.Unreachable ->
-            SocketConnectionException.HostUnreachable("${endpoint.address.ip}:${endpoint.port}: ${error.describe()}", refusal)
+            SocketConnectionException.HostUnreachable("${endpoint.address}:${endpoint.port}: ${error.describe()}", refusal)
         is UdpConnectError.Denied ->
             SocketConnectionException.Other(
                 ConnectionFailureReason.AccessDenied(error.access.toNetworkAccess()),
-                "${endpoint.address.ip}:${endpoint.port}: ${error.describe()}",
+                "${endpoint.address}:${endpoint.port}: ${error.describe()}",
                 refusal,
             )
         is UdpConnectError.AddressInUse, is UdpConnectError.LocalAddressUnavailable, is UdpConnectError.NotPermitted,
         is UdpConnectError.SocketUnavailable, is UdpConnectError.OsError, is UdpConnectError.PlatformError, is UdpConnectError.Transport,
-        -> SocketConnectionException.Refused(endpoint.address.ip, endpoint.port, refusal, platformError = refusal.message)
+        -> SocketConnectionException.Refused(endpoint.address.toString(), endpoint.port, refusal, platformError = refusal.message)
     }
 
 private fun DeniedAccess.toNetworkAccess(): NetworkAccess =

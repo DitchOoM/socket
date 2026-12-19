@@ -5252,16 +5252,16 @@ final class com.ditchoom.quic/QuicArrival { // com.ditchoom.quic/QuicArrival|nul
 }
 
 final class com.ditchoom.quic/QuicCandidate { // com.ditchoom.quic/QuicCandidate|null[0]
-    constructor <init>(com.ditchoom.transport/ResolvedAddress, kotlin/Int) // com.ditchoom.quic/QuicCandidate.<init>|<init>(com.ditchoom.transport.ResolvedAddress;kotlin.Int){}[0]
+    constructor <init>(com.ditchoom.address/IpAddress, kotlin/Int) // com.ditchoom.quic/QuicCandidate.<init>|<init>(com.ditchoom.address.IpAddress;kotlin.Int){}[0]
 
     final val address // com.ditchoom.quic/QuicCandidate.address|{}address[0]
-        final fun <get-address>(): com.ditchoom.transport/ResolvedAddress // com.ditchoom.quic/QuicCandidate.address.<get-address>|<get-address>(){}[0]
+        final fun <get-address>(): com.ditchoom.address/IpAddress // com.ditchoom.quic/QuicCandidate.address.<get-address>|<get-address>(){}[0]
     final val port // com.ditchoom.quic/QuicCandidate.port|{}port[0]
         final fun <get-port>(): kotlin/Int // com.ditchoom.quic/QuicCandidate.port.<get-port>|<get-port>(){}[0]
 
-    final fun component1(): com.ditchoom.transport/ResolvedAddress // com.ditchoom.quic/QuicCandidate.component1|component1(){}[0]
+    final fun component1(): com.ditchoom.address/IpAddress // com.ditchoom.quic/QuicCandidate.component1|component1(){}[0]
     final fun component2(): kotlin/Int // com.ditchoom.quic/QuicCandidate.component2|component2(){}[0]
-    final fun copy(com.ditchoom.transport/ResolvedAddress = ..., kotlin/Int = ...): com.ditchoom.quic/QuicCandidate // com.ditchoom.quic/QuicCandidate.copy|copy(com.ditchoom.transport.ResolvedAddress;kotlin.Int){}[0]
+    final fun copy(com.ditchoom.address/IpAddress = ..., kotlin/Int = ...): com.ditchoom.quic/QuicCandidate // com.ditchoom.quic/QuicCandidate.copy|copy(com.ditchoom.address.IpAddress;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicCandidate.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicCandidate.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicCandidate.toString|toString(){}[0]

@@ -15,19 +15,7 @@ internal object NodeHostResolver : HostResolver {
                 if (error != null) {
                     cont.resume(Resolution.Failed(host, failureOf(error.code as? String)))
                 } else {
-                    val list =
-                        (records as Array<dynamic>).map {
-                            ResolvedAddress(
-                                it.address as String,
-                                if ((it.family as Int) ==
-                                    6
-                                ) {
-                                    IpFamily.V6
-                                } else {
-                                    IpFamily.V4
-                                },
-                            )
-                        }
+                    val list = ipAddressesOf((records as Array<dynamic>).map { it.address as String })
                     cont.resume(resolvedInOrder(list, host))
                 }
             }

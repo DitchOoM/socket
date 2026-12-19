@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
@@ -24,8 +25,6 @@ import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -116,7 +115,7 @@ class CoreServerClosesAfterHandshakeTests {
         options: QuicOptions,
     ): QuicConnect<QuicConnection> =
         connectQuicOnCore(
-            QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost"),
+            QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), port)), "localhost"),
             options,
             TransportConfig.Default.leaked(),
             WAIT,

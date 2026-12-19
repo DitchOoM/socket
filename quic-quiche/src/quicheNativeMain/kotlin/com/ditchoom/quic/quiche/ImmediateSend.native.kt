@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.DatagramSendOptions
 
 /** The native channels complete a send through their own completion, never in place. */

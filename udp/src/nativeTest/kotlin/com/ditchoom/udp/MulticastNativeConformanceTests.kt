@@ -2,12 +2,12 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -56,7 +56,7 @@ class MulticastNativeConformanceTests {
 
     private suspend fun bindMc(
         port: Int,
-        family: AddressFamily = AddressFamily.IPv4,
+        family: IpFamily = IpFamily.V4,
     ): MulticastDatagramChannel = UdpSocket.bindMulticast(port, family).also { opened.add(it) }
 
     private fun payload(text: String): PlatformBuffer {
@@ -155,7 +155,7 @@ class MulticastNativeConformanceTests {
             var received: String? = null
             var port = 42_260
             for (iface in candidates) {
-                received = receiveOnce(iface, port++, groupHost = "ff02::114", family = AddressFamily.IPv6)
+                received = receiveOnce(iface, port++, groupHost = "ff02::114", family = IpFamily.V6)
                 if (received != null) break
             }
             // Conditional, exactly like the IPv4 e2e: exact bytes if delivered, a loud skip otherwise.
@@ -179,7 +179,7 @@ class MulticastNativeConformanceTests {
         iface: MulticastInterface,
         port: Int,
         groupHost: String = "239.58.58.58",
-        family: AddressFamily = AddressFamily.IPv4,
+        family: IpFamily = IpFamily.V4,
     ): String? {
         val receiver = bindMc(port, family)
         val sender = bindMc(0, family)

@@ -2,6 +2,11 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Zone
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
@@ -15,11 +20,9 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT
 import com.ditchoom.udp.linux.IPV6_PKTINFO
@@ -676,7 +679,7 @@ internal abstract class IoUringDatagramChannelCore(
         if (fromLocal == null) return SourcePin.OsRouting
         val source = fromLocal.asLinuxAddress()
         if (source.namesNoAddress()) return SourcePin.OsRouting
-        if ((source.family == AddressFamily.IPv6) != ipv6) throw refusal(source, SourceAddressRejection.WrongFamily)
+        if ((source.family == IpFamily.V6) != ipv6) throw refusal(source, SourceAddressRejection.WrongFamily)
         if (source.isUnscopedLinkLocal()) throw refusal(source, SourceAddressRejection.UnscopedLinkLocal)
         return SourcePin.Pinned(source)
     }
@@ -685,7 +688,7 @@ internal abstract class IoUringDatagramChannelCore(
     private fun refusal(
         source: LinuxSocketAddress,
         reason: SourceAddressRejection,
-    ) = DatagramSendException(DatagramSendError.SourceAddressUnavailable(source.host, reason))
+    ) = DatagramSendException(DatagramSendError.SourceAddressUnavailable(source.ip.toString(), reason))
 
     /**
      * Is this the unspecified address — the one the kernel reads as "choose for me"?
@@ -699,8 +702,8 @@ internal abstract class IoUringDatagramChannelCore(
      */
     private fun LinuxSocketAddress.namesNoAddress(): Boolean =
         when (family) {
-            AddressFamily.IPv4 -> lo == 0L
-            AddressFamily.IPv6 -> hi == 0L && (lo == 0L || lo == V4_MAPPED_UNSPECIFIED_LO)
+            IpFamily.V4 -> lo == 0L
+            IpFamily.V6 -> hi == 0L && (lo == 0L || lo == V4_MAPPED_UNSPECIFIED_LO)
         }
 
     /**
@@ -708,7 +711,7 @@ internal abstract class IoUringDatagramChannelCore(
      * source, and cannot even be bound, until something says on which link it means what it says.
      */
     private fun LinuxSocketAddress.isUnscopedLinkLocal(): Boolean {
-        if (family != AddressFamily.IPv6 || scopeId != 0) return false
+        if (family != IpFamily.V6 || scopeId != 0) return false
         val firstByte = (hi ushr 56) and 0xFF
         val secondByte = (hi ushr 48) and 0xFF
         return firstByte == 0xFEL && (secondByte and 0xC0L) == 0x80L
@@ -790,12 +793,12 @@ internal abstract class IoUringDatagramChannelCore(
             AddressLocality.Holds -> sendErrnoToError(errnoCode, attempted = attempted, limit = maxWritableSize)
             AddressLocality.DoesNotHold ->
                 DatagramSendError.SourceAddressUnavailable(
-                    pin.address.host,
+                    pin.address.ip.toString(),
                     SourceAddressRejection.NotAssigned(errnoCode),
                 )
             is AddressLocality.Unprobed ->
                 DatagramSendError.SourceAddressUnavailable(
-                    pin.address.host,
+                    pin.address.ip.toString(),
                     SourceAddressRejection.Undetermined(sendErrno = errnoCode, probeErrno = locality.errno),
                 )
         }
@@ -850,7 +853,7 @@ internal abstract class IoUringDatagramChannelCore(
         memScoped {
             val storage = alloc<sockaddr_storage>()
             val portless =
-                LinuxSocketAddress(address.host, 0, address.family, address.hi, address.lo, address.scopeId)
+                LinuxSocketAddress(address.ip, 0)
             val len = portless.writeSockaddr(storage)
             val probeFd = socket(if (ipv6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
             if (probeFd < 0) return@memScoped AddressLocality.Unprobed(errno)
@@ -986,12 +989,8 @@ internal abstract class IoUringDatagramChannelCore(
         offset: Int,
         port: Int,
     ): SocketAddress {
-        val lo = SockAddrWire.beUnsigned(offset, 4) { ptr[it].toInt() }
-        val b0 = (lo shr 24) and 0xFF
-        val b1 = (lo shr 16) and 0xFF
-        val b2 = (lo shr 8) and 0xFF
-        val b3 = lo and 0xFF
-        return LinuxSocketAddress("$b0.$b1.$b2.$b3", port, AddressFamily.IPv4, 0L, lo)
+        val bits = SockAddrWire.beUnsigned(offset, 4) { ptr[it].toInt() }.toInt()
+        return LinuxSocketAddress(IpAddress.V4(bits), port)
     }
 
     /** Read a host-order 32-bit interface index (`ipi6_ifindex`) from [ptr]+[offset]. */
@@ -1012,10 +1011,8 @@ internal abstract class IoUringDatagramChannelCore(
     ): SocketAddress {
         val hi = SockAddrWire.beUnsigned(offset, 8) { ptr[it].toInt() }
         val lo = SockAddrWire.beUnsigned(offset + 8, 8) { ptr[it].toInt() }
-        val groups = IntArray(8)
-        for (i in 0 until 4) groups[i] = ((hi shr (48 - 16 * i)) and 0xFFFF).toInt()
-        for (i in 0 until 4) groups[4 + i] = ((lo shr (48 - 16 * i)) and 0xFFFF).toInt()
-        return LinuxSocketAddress(groups.joinToString(":") { it.toString(16) }, port, AddressFamily.IPv6, hi, lo, scopeId)
+        val zone = if (scopeId == 0) Zone.None else Zone.Index(InterfaceIndex(scopeId.toLong()))
+        return LinuxSocketAddress(IpAddress.V6(hi, lo, zone), port)
     }
 }
 
@@ -1033,7 +1030,7 @@ internal class ConnectedIoUringDatagramChannel(
     clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-) : IoUringDatagramChannelCore(fd, peer, localAddress.orNull()?.port ?: 0, ipv6, clocks, receiveBufferSize, bufferFactory),
+) : IoUringDatagramChannelCore(fd, peer, localAddress.orNull()?.port?.number ?: 0, ipv6, clocks, receiveBufferSize, bufferFactory),
     ConnectedDatagramChannel {
     override val peer: SocketAddress = peer
 
@@ -1058,7 +1055,17 @@ internal class AddressedIoUringDatagramChannel(
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     beforeSubmit: suspend () -> Unit = {},
     beforeSendSubmit: suspend () -> Unit = {},
-) : IoUringDatagramChannelCore(fd, null, localAddress.port, ipv6, clocks, receiveBufferSize, bufferFactory, beforeSubmit, beforeSendSubmit),
+) : IoUringDatagramChannelCore(
+        fd,
+        null,
+        localAddress.port.number,
+        ipv6,
+        clocks,
+        receiveBufferSize,
+        bufferFactory,
+        beforeSubmit,
+        beforeSendSubmit,
+    ),
     AddressedDatagramChannel {
     override suspend fun send(
         payload: ReadBuffer,

@@ -1,12 +1,12 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketAddress
 
 /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IPv4). The default per-datagram staging size. */
 val MAX_UDP_DATAGRAM_SIZE: ByteCount = 65507.bytes
@@ -109,7 +109,7 @@ expect object UdpSocket {
     @InternalSocketApi
     suspend fun bindMulticast(
         port: Int,
-        family: AddressFamily = AddressFamily.IPv4,
+        family: IpFamily = IpFamily.V4,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     ): MulticastDatagramChannel
@@ -117,8 +117,7 @@ expect object UdpSocket {
     /**
      * Resolve [host]:[port] to a [SocketAddress] that owns its platform representation (zero-alloc reuse
      * as a send target, RFC §4). Numeric literals resolve without a DNS lookup; hostnames perform real
-     * DNS off the caller's thread. Delegates to [SocketAddress.resolve] after ensuring the platform
-     * resolver is installed.
+     * DNS off the caller's thread, through this platform's own resolver.
      */
     suspend fun resolve(
         host: String,

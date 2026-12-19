@@ -2,12 +2,12 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -57,7 +57,7 @@ class AppleReplySourceTests {
     fun aWildcardSocketReportsTheAddressEachDatagramWasSentTo() =
         runBlocking<Unit> {
             val server = bind(null)
-            val port = server.localAddress.port
+            val port = server.localAddress.port.number
             for ((client, dialled) in pairs()) {
                 val sender = bind(client)
                 sender.send(payload(), resolve(dialled, port))
@@ -65,24 +65,24 @@ class AppleReplySourceTests {
                 val local = arrived.localAddress.orNull()
                 arrived.payload.freeNativeMemory()
                 assertNotNull(local, "$client -> $dialled: the datagram did not report the address it was sent to")
-                assertTrue(sameAddress(local, dialled), "$client -> $dialled: reported ${local.host} as the address it was sent to")
-                assertEquals(port, local.port, "the reported address carries the socket's own port")
+                assertTrue(sameAddress(local, dialled), "$client -> $dialled: reported ${local.ip} as the address it was sent to")
+                assertEquals(port, local.port.number, "the reported address carries the socket's own port")
             }
         }
 
     @Test
-    fun aReplyNamingItsSourceLeavesFromItOverIpv4() = replyLeavesFromTheDialledAddress(AddressFamily.IPv4)
+    fun aReplyNamingItsSourceLeavesFromItOverIpv4() = replyLeavesFromTheDialledAddress(IpFamily.V4)
 
     @Test
-    fun aReplyNamingItsSourceLeavesFromItOverIpv6() = replyLeavesFromTheDialledAddress(AddressFamily.IPv6)
+    fun aReplyNamingItsSourceLeavesFromItOverIpv6() = replyLeavesFromTheDialledAddress(IpFamily.V6)
 
-    private fun replyLeavesFromTheDialledAddress(family: AddressFamily) =
+    private fun replyLeavesFromTheDialledAddress(family: IpFamily) =
         runBlocking<Unit> {
             val (client, dialled) =
                 pairs().firstOrNull { it.family == family && it.client != it.dialled }
                     ?: return@runBlocking skip("$family")
             val server = bind(null)
-            val port = server.localAddress.port
+            val port = server.localAddress.port.number
             val sender = bind(client)
             sender.send(payload(), resolve(dialled, port))
             val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
@@ -92,14 +92,14 @@ class AppleReplySourceTests {
             server.send(payload(), request.peer)
             val unpinned = assertNotNull(sender.receiveWithin(RECEIVE_WINDOW), "the unpinned reply never arrived")
             unpinned.payload.freeNativeMemory()
-            println("[AppleReplySourceTests] $client -> $dialled: an unpinned reply leaves from ${unpinned.peer.host}")
+            println("[AppleReplySourceTests] $client -> $dialled: an unpinned reply leaves from ${unpinned.peer.ip}")
 
             server.send(payload(), request.peer, DatagramSendOptions(fromLocal = resolve(dialled, port)))
             val pinned = assertNotNull(sender.receiveWithin(RECEIVE_WINDOW), "the pinned reply never arrived")
             pinned.payload.freeNativeMemory()
             assertTrue(
                 sameAddress(pinned.peer, dialled),
-                "$client dialled $dialled; the reply naming $dialled as its source arrived from ${pinned.peer.host}",
+                "$client dialled $dialled; the reply naming $dialled as its source arrived from ${pinned.peer.ip}",
             )
         }
 
@@ -118,7 +118,7 @@ class AppleReplySourceTests {
         unheld: String,
     ) = runBlocking<Unit> {
         val server = bind(null)
-        val port = server.localAddress.port
+        val port = server.localAddress.port.number
         val client = bind(loopback)
         client.send(payload(), resolve(loopback, port))
         val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
@@ -133,7 +133,7 @@ class AppleReplySourceTests {
         val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused.error)
         assertIs<SourceAddressRejection.NotAssigned>(error.reason, "reported $error")
         val leaked = client.receiveWithin(SILENCE_WINDOW)
-        assertNull(leaked?.peer?.host, "a datagram left from ${leaked?.peer?.host} while the send reported a refusal")
+        assertNull(leaked?.peer?.ip?.toString(), "a datagram left from ${leaked?.peer?.ip} while the send reported a refusal")
         leaked?.payload?.freeNativeMemory()
     }
 
@@ -143,7 +143,7 @@ class AppleReplySourceTests {
             for ((loopback, other) in listOf("::1" to "127.0.0.1", "127.0.0.1" to "::1")) {
                 val server = bind(null)
                 val client = bind(loopback)
-                client.send(payload(), resolve(loopback, server.localAddress.port))
+                client.send(payload(), resolve(loopback, server.localAddress.port.number))
                 val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
                 request.payload.freeNativeMemory()
                 val refused =
@@ -161,7 +161,7 @@ class AppleReplySourceTests {
             for ((loopback, wildcard) in listOf("127.0.0.1" to "0.0.0.0", "::1" to "::", "127.0.0.1" to "::")) {
                 val server = bind(null)
                 val client = bind(loopback)
-                client.send(payload(), resolve(loopback, server.localAddress.port))
+                client.send(payload(), resolve(loopback, server.localAddress.port.number))
                 val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
                 request.payload.freeNativeMemory()
                 server.send(payload(), request.peer, DatagramSendOptions(fromLocal = resolve(wildcard, 0)))
@@ -172,22 +172,22 @@ class AppleReplySourceTests {
 
     /** One client per family and pairing: loopback to loopback, and loopback to an interface address. */
     private fun pairs(): List<Dial> {
-        val v4 = HostUnicastAddresses.firstNonLoopback(AddressFamily.IPv4)
-        val v6 = HostUnicastAddresses.firstNonLoopback(AddressFamily.IPv6)
+        val v4 = HostUnicastAddresses.firstNonLoopback(IpFamily.V4)
+        val v6 = HostUnicastAddresses.firstNonLoopback(IpFamily.V6)
         if (v4 == null) println("[AppleReplySourceTests] SKIP IPv4 interface pair: no non-loopback IPv4 address")
         if (v6 == null) println("[AppleReplySourceTests] SKIP IPv6 interface pair: no non-loopback IPv6 address")
         return listOfNotNull(
-            Dial("127.0.0.1", "127.0.0.1", AddressFamily.IPv4),
-            v4?.let { Dial("127.0.0.1", it, AddressFamily.IPv4) },
-            Dial("::1", "::1", AddressFamily.IPv6),
-            v6?.let { Dial("::1", it, AddressFamily.IPv6) },
+            Dial("127.0.0.1", "127.0.0.1", IpFamily.V4),
+            v4?.let { Dial("127.0.0.1", it, IpFamily.V4) },
+            Dial("::1", "::1", IpFamily.V6),
+            v6?.let { Dial("::1", it, IpFamily.V6) },
         )
     }
 
     private data class Dial(
         val client: String,
         val dialled: String,
-        val family: AddressFamily,
+        val family: IpFamily,
     )
 
     private fun skip(what: String) = println("[AppleReplySourceTests] SKIP $what: this host has no non-loopback $what address")
@@ -211,8 +211,8 @@ class AppleReplySourceTests {
     private fun SocketAddress.canonical(): Pair<Long, Long> {
         val apple = this as AppleSocketAddress
         return when (apple.family) {
-            AddressFamily.IPv4 -> 0L to (0xFFFF_0000_0000L or apple.lo)
-            AddressFamily.IPv6 -> apple.hi to apple.lo
+            IpFamily.V4 -> 0L to (0xFFFF_0000_0000L or apple.lo)
+            IpFamily.V6 -> apple.hi to apple.lo
         }
     }
 

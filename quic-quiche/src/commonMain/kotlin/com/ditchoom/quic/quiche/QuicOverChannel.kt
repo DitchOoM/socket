@@ -68,6 +68,6 @@ suspend fun ConnectionScope.bindQuic(
     refusal()?.let { return Outcome.failed(it) }
     return engine
         .serveOver(channel, tls, options.offering(alpn))
-        .answer(channel.localAddress.port)
+        .answer(channel.localAddress.port.number)
         .fold({ listener -> listenedOn(listener, onThrow) }, { Outcome.failed(it) })
 }

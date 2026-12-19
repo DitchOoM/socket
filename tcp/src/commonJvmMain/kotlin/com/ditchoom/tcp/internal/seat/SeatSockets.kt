@@ -58,7 +58,7 @@ internal class SeatTcpClientConnection(
                         if (config.tls == null) plainChunks() else tlsChunks(),
                     )
                 try {
-                    withTimeout(timeout) { attempt.connect(InetSocketAddress(InetAddress.getByName(candidate.ip), port)) }
+                    withTimeout(timeout) { attempt.connect(InetSocketAddress(InetAddress.getByName(candidate.toString()), port)) }
                     attempt
                 } catch (e: Throwable) {
                     attempt.close()

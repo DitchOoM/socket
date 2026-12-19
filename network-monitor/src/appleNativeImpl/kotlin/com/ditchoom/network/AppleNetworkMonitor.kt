@@ -282,7 +282,7 @@ internal fun appleLinkAddresses(
             .filter { it.index != 0u }
             .associate { link ->
                 appleNetworkId(link.type, link.index, link.name, usesTypes) to
-                    numericAddressesOf(interfaces.filter { it.index.value == link.index.toLong() }.flatMap { it.addresses })
+                    linkAddressesOf(interfaces.filter { it.index.value == link.index.toLong() }.flatMap { it.addresses })
             },
     )
 

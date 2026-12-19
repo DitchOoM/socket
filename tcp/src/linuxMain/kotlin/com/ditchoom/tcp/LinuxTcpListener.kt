@@ -91,7 +91,7 @@ class LinuxTcpListener internal constructor(
 
     private suspend fun firstAddressOf(name: String): String {
         val candidates = config.nameResolution.candidatesFor(name)
-        return candidates.first().ip
+        return candidates.first().toString()
     }
 
     private fun isAddress(host: String): Boolean = ':' in host || host.all { it in '0'..'9' || it == '.' }

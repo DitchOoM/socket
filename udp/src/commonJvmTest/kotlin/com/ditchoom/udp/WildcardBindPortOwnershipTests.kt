@@ -141,7 +141,7 @@ class WildcardBindPortOwnershipTests {
     fun anEphemeralWildcardBindReceivesIpv4LoopbackDatagramsAddressedToItsPort() =
         runBlocking {
             val server = UdpSocket.bind(localHost = null, localPort = 0).also { opened += it }
-            val port = server.localAddress.port
+            val port = server.localAddress.port.number
 
             val client = UdpSocket.connect("127.0.0.1", port).also { opened += it }
             client.send(BufferFactory.Default.wrap("v4-loopback".encodeToByteArray()))

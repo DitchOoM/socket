@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
@@ -10,11 +11,9 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
@@ -178,7 +177,7 @@ class ConnectShapeTests {
                 TransportConfig.Default
                     .leaked()
                     .withConnectTimeout(1.seconds)
-                    .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(ResolvedAddress("192.0.2.1", IpFamily.V4))) })
+                    .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(IpAddress("192.0.2.1"))) })
             val why = assertIs<Unreachable>(dialFailure("blackhole.example", 9, config))
             assertTrue(
                 why.why == ConnectionFailureReason.Timeout ||

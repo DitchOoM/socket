@@ -90,7 +90,7 @@ private suspend fun connectOne(
         coreConnect(
             loops = loops,
             radios = radios,
-            host = endpoint.address.ip,
+            host = endpoint.address.toString(),
             port = endpoint.port,
             serverName = serverName,
             options = options,
@@ -151,7 +151,7 @@ internal suspend fun connectOverLent(
             }
         val client =
             coreConnect(
-                host = peer.address.ip,
+                host = peer.address.toString(),
                 port = peer.port,
                 serverName = serverName,
                 options = options,

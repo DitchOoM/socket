@@ -1,19 +1,19 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.EncodeException
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -32,7 +32,7 @@ class SocketAddressCodecTests {
     ) = InternedJvmSocketAddress(InetSocketAddress(InetAddress.getByName(ip), port))
 
     private fun encodeToBytes(addr: SocketAddress): List<Int> {
-        val size = if (addr.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE
+        val size = if (addr.ip.family == IpFamily.V6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE
         val buf = BufferFactory.deterministic().allocate(size.bytes)
         codec.encode(buf, addr, EncodeContext.Empty)
         buf.resetForRead()
@@ -80,12 +80,10 @@ class SocketAddressCodecTests {
 
     @Test
     fun packed_address_derivation_from_inet() {
-        val v4 = jvmAddr("127.0.0.1", 1)
-        assertEquals(0L, v4.packedHi)
-        assertEquals(0x7F000001L, v4.packedLo)
-        val v6 = jvmAddr("2001:db8::1", 1)
-        assertEquals(0x20010db800000000uL.toLong(), v6.packedHi)
-        assertEquals(1L, v6.packedLo)
+        val v4 = jvmAddr("127.0.0.1", 1).ip
+        assertEquals(IpAddress.V4(0x7F000001), v4)
+        val v6 = jvmAddr("2001:db8::1", 1).ip
+        assertEquals(IpAddress.V6(0x20010db800000000uL.toLong(), 1L), v6)
     }
 
     @Test
@@ -94,9 +92,9 @@ class SocketAddressCodecTests {
         codec.encode(buf, jvmAddr("192.168.1.5", 5555), EncodeContext.Empty)
         buf.resetForRead()
         val decoded = codec.decode(buf, DecodeContext.Empty)
-        assertEquals("192.168.1.5", decoded.host)
-        assertEquals(5555, decoded.port)
-        assertEquals(AddressFamily.IPv4, decoded.family)
+        assertEquals("192.168.1.5", decoded.ip.toString())
+        assertEquals(5555, decoded.port.number)
+        assertEquals(IpFamily.V4, decoded.ip.family)
     }
 
     @Test
@@ -105,18 +103,18 @@ class SocketAddressCodecTests {
         codec.encode(buf, jvmAddr("2001:db8::1", 443), EncodeContext.Empty)
         buf.resetForRead()
         val decoded = codec.decode(buf, DecodeContext.Empty)
-        assertEquals(443, decoded.port)
-        assertEquals(AddressFamily.IPv6, decoded.family)
+        assertEquals(443, decoded.port.number)
+        assertEquals(IpFamily.V6, decoded.ip.family)
         // decoded host re-parses to the same address
-        assertEquals(SocketAddress.ofLiteral("2001:db8::1", 443).family, decoded.family)
+        assertEquals(IpAddress("2001:db8::1"), decoded.ip)
     }
 
     @Test
-    fun encode_rejects_foreign_socketaddress() {
-        val foreign = SocketAddress.ofLiteral("10.0.0.1", 80) // the common literal, not the platform's
-        assertFailsWith<EncodeException> {
-            codec.encode(BufferFactory.deterministic().allocate(SOCKADDR_IN_SIZE.bytes), foreign, EncodeContext.Empty)
-        }
+    fun encodes_any_socketaddress_by_its_ip_and_port() {
+        val common = SocketAddress(IpAddress("10.0.0.1"), Port(80)) // the common address, not the platform's
+        val bytes = encodeToBytes(common)
+        assertEquals(listOf(10, 0, 0, 1), bytes.subList(4, 8))
+        assertEquals(listOf(0, 80), bytes.subList(2, 4))
     }
 
     @Test
@@ -127,7 +125,7 @@ class SocketAddressCodecTests {
         buf.resetForRead()
         val decoded = codec.decode(buf, DecodeContext.Empty)
         // re-resolving the decoded numeric host through the JVM yields the same interned endpoint
-        val reInterned = jvmAddr(decoded.host, decoded.port)
+        val reInterned = jvmAddr(decoded.ip.toString(), decoded.port.number)
         assertTrue(original == reInterned)
     }
 }

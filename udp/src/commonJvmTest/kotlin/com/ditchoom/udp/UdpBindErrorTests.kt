@@ -27,7 +27,7 @@ class UdpBindErrorTests {
     fun aBindOnAHeldPortReportsAddressInUse() =
         runBlocking {
             val holder = UdpSocket.bind("127.0.0.1", 0).also { opened += it }
-            val port = holder.localAddress.port
+            val port = holder.localAddress.port.number
 
             val refused = runCatching { UdpSocket.bind("127.0.0.1", port).also { opened += it } }.exceptionOrNull()
 
@@ -56,7 +56,11 @@ class UdpBindErrorTests {
         runBlocking {
             val held = UdpSocket.connect("127.0.0.1", DISCARD_PORT, "127.0.0.1", 0)
             try {
-                val port = held.localAddress.orNull()?.port ?: error("the held socket reports no local port")
+                val port =
+                    held.localAddress
+                        .orNull()
+                        ?.port
+                        ?.number ?: error("the held socket reports no local port")
                 val refused =
                     runCatching { UdpSocket.connect("127.0.0.1", DISCARD_PORT, "127.0.0.1", port).also { it.close() } }.exceptionOrNull()
                 val failure = assertIs<UdpConnectException>(refused, "a refused connect must be typed; got $refused")

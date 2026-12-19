@@ -2,7 +2,7 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.transport.AddressFamily
+import com.ditchoom.address.IpFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
@@ -29,11 +29,11 @@ import platform.posix.socket
  * socket selects a route and a source and sends nothing. `null` when the host has no such route.
  */
 internal object HostUnicastAddresses {
-    fun firstNonLoopback(family: AddressFamily): String? =
+    fun firstNonLoopback(family: IpFamily): String? =
         memScoped {
-            val target = resolveViaGetaddrinfo(if (family == AddressFamily.IPv4) "192.0.2.1" else "2001:db8::1", 9, numericOnly = true)
+            val target = resolveViaGetaddrinfo(if (family == IpFamily.V4) "192.0.2.1" else "2001:db8::1", 9, numericOnly = true)
             if (target == null) return@memScoped null
-            val fd = socket(if (family == AddressFamily.IPv4) AF_INET else AF_INET6, SOCK_DGRAM, 0)
+            val fd = socket(if (family == IpFamily.V4) AF_INET else AF_INET6, SOCK_DGRAM, 0)
             if (fd < 0) return@memScoped null
             try {
                 val remote = alloc<sockaddr_storage>()
@@ -43,7 +43,7 @@ internal object HostUnicastAddresses {
                 val localLen = alloc<UIntVar>()
                 localLen.value = sizeOf<sockaddr_storage>().convert()
                 if (getsockname(fd, local.ptr.reinterpret(), localLen.ptr) != 0) return@memScoped null
-                sockaddrToAppleSocketAddress(local.ptr.reinterpret())?.host
+                sockaddrToAppleSocketAddress(local.ptr.reinterpret())?.ip?.toString()
             } finally {
                 close(fd)
             }

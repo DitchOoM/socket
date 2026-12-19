@@ -53,7 +53,7 @@ class UdpOwnerTests {
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             val server = assertNotNull(okOf(owner.bindUdp(localHost = "127.0.0.1")))
-            val client = assertNotNull(okOf(owner.connectUdp("127.0.0.1", server.localAddress.port, localHost = "127.0.0.1")))
+            val client = assertNotNull(okOf(owner.connectUdp("127.0.0.1", server.localAddress.port.number, localHost = "127.0.0.1")))
             assertSame(ShutdownReport.Clean, client.close(Shutdown.Graceful()))
             assertFalse(client.isOpen)
             assertSame(ShutdownReport.Clean, client.close(Shutdown.Immediate), "a second end says nothing more")
@@ -88,7 +88,7 @@ class UdpOwnerTests {
             val result =
                 bindUdp(localHost = "127.0.0.1", config = config) {
                     seen = this
-                    localAddress.port
+                    localAddress.port.number
                 }
             assertTrue(assertNotNull(okOf(result)) > 0)
             assertFalse(assertNotNull(seen).isOpen, "the block's return closed the channel")

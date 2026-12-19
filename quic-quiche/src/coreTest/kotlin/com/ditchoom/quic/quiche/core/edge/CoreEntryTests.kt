@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -53,8 +54,6 @@ import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.CertificateHashPinningFailure
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
@@ -105,7 +104,7 @@ class CoreEntryTests {
                 // A bound socket nothing reads: it takes every datagram and answers none, on every host whatever its routes.
                 val silent = UdpSocket.bind(LOOPBACK, 0)
                 try {
-                    val dead = local(silent.localAddress.port)
+                    val dead = local(silent.localAddress.port.number)
                     val live = local(listener.port)
                     val connected =
                         connectQuicOnCore(
@@ -423,7 +422,7 @@ class CoreEntryTests {
             val served =
                 serveQuicOnCore(0, "::", platformTlsConfig(), serverOptions, memory = leakedMemory()) { listener ->
                     val serving = launch { listener.serve { handleStreams(::echo) } }
-                    for (address in listOf(ResolvedAddress(LOOPBACK, IpFamily.V4), ResolvedAddress("::1", IpFamily.V6))) {
+                    for (address in listOf(IpAddress(LOOPBACK), IpAddress("::1"))) {
                         val endpoint = QuicCandidate(address, listener.port)
                         val client =
                             connectQuicOnCore(
@@ -469,7 +468,7 @@ class CoreEntryTests {
     ): QuicConnect<QuicConnection> =
         connectQuicOnCore(QuicPeer.Candidates(listOf(local(port)), "localhost"), options, TransportConfig.Default.leaked(), WAIT)
 
-    private fun local(port: Int) = QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)
+    private fun local(port: Int) = QuicCandidate(IpAddress(LOOPBACK), port)
 
     private fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 

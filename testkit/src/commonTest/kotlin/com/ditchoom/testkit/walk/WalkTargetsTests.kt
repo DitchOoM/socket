@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.walk
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.network.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,18 +20,18 @@ class WalkTargetsTests {
 
     @Test
     fun theFamilyComesFromTheLiteral() {
-        assertEquals(AddressFamily.V4, AddressFamily.of("192.0.2.1"))
-        assertEquals(AddressFamily.V6, AddressFamily.of("2001:db8::1"))
-        assertEquals(AddressFamily.V6, AddressFamily.of("::1"))
+        assertEquals(TargetFamily.Literal(IpFamily.V4), TargetFamily.of("192.0.2.1"))
+        assertEquals(TargetFamily.Literal(IpFamily.V6), TargetFamily.of("2001:db8::1"))
+        assertEquals(TargetFamily.Literal(IpFamily.V6), TargetFamily.of("::1"))
     }
 
     /** A name resolves inside the platform builder (#615), so its family is not the probe's to claim. */
     @Test
     fun aNameHasNoFamilyTheProbeCanName() {
-        assertEquals(AddressFamily.ResolverChoice, AddressFamily.of("quic-echo.example.com"))
-        assertEquals(AddressFamily.ResolverChoice, AddressFamily.of("localhost"))
-        assertEquals(AddressFamily.ResolverChoice, AddressFamily.of("192.0.2"), "three octets are not a literal")
-        assertEquals(AddressFamily.ResolverChoice, AddressFamily.of("192.0.2.300"), "300 is not an octet")
+        assertEquals(TargetFamily.ResolverChoice, TargetFamily.of("quic-echo.example.com"))
+        assertEquals(TargetFamily.ResolverChoice, TargetFamily.of("localhost"))
+        assertEquals(TargetFamily.ResolverChoice, TargetFamily.of("192.0.2"), "three octets are not a literal")
+        assertEquals(TargetFamily.ResolverChoice, TargetFamily.of("192.0.2.300"), "300 is not an octet")
     }
 
     @Test
