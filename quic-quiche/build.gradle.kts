@@ -12558,6 +12558,13 @@ kotlin {
             }
             macosArm64Test.get().dependsOn(quicheAppleTest)
             iosTest.get().dependsOn(quicheAppleTest)
+            // What names :udp's Apple engine (DarwinDatagramEngine) is compiled per target, not in quicheAppleMain: :udp adds its
+            // appleNativeImpl to each leaf target, so its metadata has no such class, and a shared source set's metadata
+            // compilation (compileQuicheAppleMainKotlinMetadata) could not resolve it. A leaf target sees all of :udp.
+            for (leaf in listOf("macosArm64", "iosArm64", "iosSimulatorArm64")) {
+                findByName("${leaf}Main")?.kotlin?.srcDir("src/appleEngineMain/kotlin")
+                findByName("${leaf}Test")?.kotlin?.srcDir("src/appleEngineTest/kotlin")
+            }
         }
         // Canonical BoringSSL owner klib on the Linux K/N link. The base :socket: module already exposes
         // it as `api` on its linuxMain (propagated transitively via commonMain's api(project(":"))), but
