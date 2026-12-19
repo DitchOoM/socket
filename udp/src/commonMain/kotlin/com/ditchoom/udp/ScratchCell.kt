@@ -3,7 +3,6 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.freeNativeMemory
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

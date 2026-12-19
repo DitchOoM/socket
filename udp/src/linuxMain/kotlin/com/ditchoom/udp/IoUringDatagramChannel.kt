@@ -383,11 +383,14 @@ internal abstract class IoUringDatagramChannelCore(
         return ControlPlane(ecn, hopLimit, localAddress)
     }
 
-    override suspend fun receive(): DatagramReadResult {
-        // One payload per received datagram, reused across the internal idle re-arm (submitAndWait
-        // times out ~every second when no data arrives). Handed out on success; freed on any
-        // non-delivery exit so an idle socket does not leak a 64 KiB buffer per second.
-        val payload = bufferFactory.allocate(receiveBufferSize)
+    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one (the idle re-arm included), freed at close. */
+    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    private val lender = DatagramLender()
+    private val closedResult = UdpReceive.Closed()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        if (scratch.acquire() == ScratchCell.Acquired.Retired) return closedResult
+        val payload = scratch.buffer
         val basePtr = payload.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         try {
             while (true) {
@@ -396,13 +399,10 @@ internal abstract class IoUringDatagramChannelCore(
                 // submission that names it. Taken per iteration — an idle re-arm that spans a close
                 // leaves and is refused on the next lap rather than pinning the descriptor open.
                 when (handoff.enter()) {
-                    LastOutHandoff.Admission.Refused -> {
-                        payload.freeNativeMemory()
-                        return DatagramReadResult.Closed()
-                    }
+                    LastOutHandoff.Admission.Refused -> return closedResult
                     LastOutHandoff.Admission.Admitted -> Unit
                 }
-                val outcome: DatagramReadResult? =
+                val outcome: ReceiveStep? =
                     try {
                         beforeSubmit()
                         memScoped {
@@ -440,7 +440,7 @@ internal abstract class IoUringDatagramChannelCore(
                             when {
                                 // Before the `n >= 0` arm on purpose: a nop completes with 0, which would
                                 // otherwise read as a valid empty datagram.
-                                handoff.closed -> DatagramReadResult.Closed()
+                                handoff.closed -> closedResult
                                 // UDP has no EOF: n >= 0 is a whole datagram (n == 0 is a valid empty one).
                                 n >= 0 -> {
                                     val peer =
@@ -452,36 +452,25 @@ internal abstract class IoUringDatagramChannelCore(
                                         val cp = parseControlPlane(msg.ptr)
                                         payload.position(0)
                                         payload.setLimit(n)
-                                        DatagramReadResult.Received(
-                                            Datagram(
-                                                payload = payload,
-                                                peer = peer,
-                                                ecn = cp.ecn,
-                                                localAddress = cp.localAddress,
-                                                hopLimit = cp.hopLimit,
-                                            ),
-                                        )
+                                        // The handler runs while this receiver is still admitted: a close from
+                                        // inside it waits for the leave below, as for any other party.
+                                        lender.lend(payload, peer, cp.ecn, cp.localAddress, cp.hopLimit, handler)
                                     }
                                 }
                                 // Idle re-arm — the deadline fired with no data; loop and re-submit.
                                 n == -ETIMEDOUT || n == -ETIME -> null
                                 // Socket closed underneath us (EBADF / ECANCELED) or a hard error.
-                                else -> DatagramReadResult.Closed(DatagramCloseReason.OsError(n))
+                                else -> UdpReceive.Closed(DatagramCloseReason.OsError(n))
                             }
                         }
                     } finally {
                         leave()
                     }
-                if (outcome is DatagramReadResult.Received) return outcome
-                if (outcome is DatagramReadResult.Closed) {
-                    payload.freeNativeMemory()
-                    return outcome
-                }
+                if (outcome != null) return outcome
                 // outcome == null → retry with the same payload buffer.
             }
-        } catch (t: Throwable) {
-            payload.freeNativeMemory()
-            throw t
+        } finally {
+            scratch.release()
         }
     }
 
@@ -968,6 +957,7 @@ internal abstract class IoUringDatagramChannelCore(
      * admission until that receiver leaves.
      */
     override fun close() {
+        scratch.retire()
         when (handoff.close()) {
             LastOutHandoff.Closing.AlreadyClosed -> Unit
             LastOutHandoff.Closing.Admitted -> {

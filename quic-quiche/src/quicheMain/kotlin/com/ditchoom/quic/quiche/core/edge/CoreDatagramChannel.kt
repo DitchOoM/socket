@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class, InternalSocketApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.loop.Published
@@ -52,9 +53,14 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.Datagram
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.BufferMemory
+import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.Ecn
 import com.ditchoom.udp.HopLimit
@@ -89,7 +95,7 @@ internal class CoreDatagramChannel(
     override val localAddress: LocalAddress = LocalAddress.Unknown
 
     /** quiche reads a datagram's raw address: a buffer handed to [write] must expose one. */
-    override val capabilities: DatagramCapabilities = DatagramCapabilities(requiresNativeMemoryBuffers = true)
+    override val capabilities: DatagramCapabilities = DatagramCapabilities { set(DatagramCapability.SendBuffers, BufferMemory.NativeOnly) }
 
     override val maxWritableSize: ByteCount get() = conn.datagrams().maxBytes().bytes
 
@@ -258,11 +264,17 @@ internal class CoreDatagramChannel(
             is HeldDatagram.NoneLeft -> SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(end))
         }
 
-    override suspend fun receive(): DatagramReadResult =
+    private val lender = DatagramLender()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep =
         when (val received = receiveDatagram()) {
             is SingleDatagramReceive.Received ->
-                DatagramReadResult.Received(Datagram(received.buffer, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown))
-            is SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded -> DatagramReadResult.Closed(closedBy(received.end))
+                try {
+                    lender.lend(received.buffer, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+                } finally {
+                    received.buffer.freeIfNeeded()
+                }
+            is SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded -> UdpReceive.Closed(closedBy(received.end))
             is SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
             is SingleDatagramReceive.NotReceived.ReceiverBusy -> refused(QuicDatagramRefused(DatagramRefusal.ReceiverBusy))
         }

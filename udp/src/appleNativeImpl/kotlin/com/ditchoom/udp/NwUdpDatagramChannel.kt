@@ -5,6 +5,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -93,9 +94,25 @@ internal class NwUdpDatagramChannel(
      * connection (so the callback fires with nil content — no copy) and wait non-cancellably for it before
      * unwinding, so the payload is never freed while the callback could still write into it.
      */
-    override suspend fun receive(): DatagramReadResult {
-        if (closedFlag.value != 0 || terminal.isCompleted) return DatagramReadResult.Closed()
-        val payload = bufferFactory.allocate(receiveBufferSize)
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        if (closedFlag.value != 0 || terminal.isCompleted) return closedResult
+        if (scratch.acquire() == ScratchCell.Acquired.Retired) return closedResult
+        try {
+            return receiveInto(scratch.buffer, handler)
+        } finally {
+            scratch.release()
+        }
+    }
+
+    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
+    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    private val lender = DatagramLender()
+    private val closedResult = UdpReceive.Closed()
+
+    private suspend fun receiveInto(
+        payload: PlatformBuffer,
+        handler: DatagramHandler,
+    ): ReceiveStep {
         val dst = payload.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         val done = CompletableDeferred<Int>()
         nw_udp_receive(conn) { content, _, errorCode ->
@@ -115,26 +132,14 @@ internal class NwUdpDatagramChannel(
             } catch (e: CancellationException) {
                 nw_udp_cancel(conn)
                 awaitCallbackAfterCancel(done)
-                payload.freeNativeMemory()
                 throw e
             }
-        if (n < 0) {
-            payload.freeNativeMemory()
-            return DatagramReadResult.Closed()
-        }
+        if (n < 0) return closedResult
         payload.position(0)
         payload.setLimit(n)
-        // All five args explicit: a defaulted localAddress rides the default-args bridge and boxes the
-        // value class (see LocalAddress's KDoc) — NW reports no per-datagram read control plane anyway.
-        return DatagramReadResult.Received(
-            Datagram(
-                payload = payload,
-                peer = peer,
-                ecn = Ecn.Unknown,
-                localAddress = LocalAddress.Unknown,
-                hopLimit = HopLimit.Unknown,
-            ),
-        )
+        // NW reports no per-datagram read control plane. The one memcpy into [payload] (the callback's dispatch_data
+        // is valid only inside the callback, on a foreign thread) is the platform boundary.
+        return lender.lend(payload, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
     }
 
     /**
@@ -197,6 +202,7 @@ internal class NwUdpDatagramChannel(
 
     override fun close() {
         if (!closedFlag.compareAndSet(0, 1)) return
+        scratch.retire()
         nw_udp_cancel(conn)
     }
 

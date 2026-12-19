@@ -89,7 +89,7 @@ import platform.posix.write
  *  - [close] therefore never closes the socket. Waking a parked receiver is the [WakePipe]'s job: the
  *    receive loop `poll`s both
  *    descriptors and calls `recvmsg` only when the *socket* is readable, and [close] writes one byte
- *    to the pipe. A receiver woken by that byte returns [DatagramReadResult.Closed] —
+ *    to the pipe. A receiver woken by that byte answers [UdpReceive.Closed] —
  *    never a datagram, and never a `recvmsg` on a number some later `socket()`/`open()` has recycled
  *    (which reads another socket's datagram and delivers it as a valid-looking `Received`).
  *  - Darwin leaves no cheaper wake: `shutdown()` on an *unconnected* UDP socket is `ENOTCONN`, so the
@@ -159,8 +159,14 @@ internal class PosixUdpDatagramChannel(
             present(DatagramCapability.SourceAddressSelect)
         }
 
-    override suspend fun receive(): DatagramReadResult {
-        val payload = bufferFactory.allocate(receiveBufferSize)
+    /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
+    private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
+    private val lender = DatagramLender()
+    private val closedResult = UdpReceive.Closed()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        if (scratch.acquire() == ScratchCell.Acquired.Retired) return closedResult
+        val payload = scratch.buffer
         val ptr = payload.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         try {
             while (true) {
@@ -168,13 +174,10 @@ internal class PosixUdpDatagramChannel(
                 // in, so close() sees it and hands the release to it instead of racing it to the
                 // descriptor it is about to call.
                 when (handoff.enter()) {
-                    LastOutHandoff.Admission.Refused -> {
-                        payload.freeNativeMemory()
-                        return DatagramReadResult.Closed()
-                    }
+                    LastOutHandoff.Admission.Refused -> return closedResult
                     LastOutHandoff.Admission.Admitted -> Unit
                 }
-                val outcome: DatagramReadResult? =
+                val outcome: ReceiveStep? =
                     try {
                         beforeDispatch()
                         memScoped {
@@ -204,14 +207,14 @@ internal class PosixUdpDatagramChannel(
                                     onCancel.dispose()
                                 }
                             when (step) {
-                                is Step.Woken -> DatagramReadResult.Closed()
+                                is Step.Woken -> closedResult
                                 // A wake whose receiver was not cancelled: one left over from an earlier
                                 // receive's cancellation. Wait again.
                                 is Step.Interrupted -> null
                                 // Negated: OsError carries a *negative* errno (that is what
                                 // the Linux backend's io_uring `res` already is). Darwin's `recvfrom`
                                 // returns a bare -1, which names nothing, so the errno is read instead.
-                                is Step.Failed -> DatagramReadResult.Closed(DatagramCloseReason.OsError(-step.errno))
+                                is Step.Failed -> UdpReceive.Closed(DatagramCloseReason.OsError(-step.errno))
                                 is Step.Delivered -> {
                                     val peer = sockaddrToAppleSocketAddress(addr.ptr.reinterpret())
                                     if (peer == null) {
@@ -219,17 +222,9 @@ internal class PosixUdpDatagramChannel(
                                     } else {
                                         payload.position(0)
                                         payload.setLimit(step.bytes)
-                                        // All five args explicit: a defaulted localAddress rides the
-                                        // default-args bridge and boxes the value class (LocalAddress KDoc).
-                                        DatagramReadResult.Received(
-                                            Datagram(
-                                                payload = payload,
-                                                peer = peer,
-                                                ecn = Ecn.Unknown,
-                                                localAddress = arrivalAddressOf(destination),
-                                                hopLimit = HopLimit.Unknown,
-                                            ),
-                                        )
+                                        // The handler runs while this receiver is still admitted: a close from inside
+                                        // it waits for the leave below, as for any other party.
+                                        lender.lend(payload, peer, Ecn.Unknown, arrivalAddressOf(destination), HopLimit.Unknown, handler)
                                     }
                                 }
                             }
@@ -237,16 +232,11 @@ internal class PosixUdpDatagramChannel(
                     } finally {
                         leave()
                     }
-                if (outcome is DatagramReadResult.Received) return outcome
-                if (outcome is DatagramReadResult.Closed) {
-                    payload.freeNativeMemory()
-                    return outcome
-                }
+                if (outcome != null) return outcome
                 // outcome == null → retry with the same payload buffer.
             }
-        } catch (t: Throwable) {
-            payload.freeNativeMemory()
-            throw t
+        } finally {
+            scratch.release()
         }
     }
 
@@ -467,6 +457,7 @@ internal class PosixUdpDatagramChannel(
      * descriptor is whichever one [leave] finds to be last out — possibly this one.
      */
     override fun close() {
+        scratch.retire()
         when (handoff.close()) {
             LastOutHandoff.Closing.AlreadyClosed -> Unit
             LastOutHandoff.Closing.Admitted -> {

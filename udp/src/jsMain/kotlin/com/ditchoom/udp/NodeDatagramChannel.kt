@@ -47,7 +47,10 @@ internal abstract class NodeDatagramChannelCore(
     private var closed = false
 
     // UNLIMITED so a burst of `message` events never blocks the event loop; receive() drains in order.
-    private val incoming = Channel<DatagramReadResult>(Channel.UNLIMITED)
+    private val incoming = Channel<Arrival>(Channel.UNLIMITED)
+
+    private val lender = DatagramLender()
+    private val closedResult = UdpReceive.Closed()
 
     override val isOpen: Boolean get() = !closed
 
@@ -66,19 +69,7 @@ internal abstract class NodeDatagramChannelCore(
         socket.on("message") { msg, rinfo ->
             if (!closed) {
                 val payload = PlatformBuffer.wrapNodeBuffer(msg)
-                incoming.trySend(
-                    DatagramReadResult.Received(
-                        // All five args explicit: a defaulted localAddress rides the default-args
-                        // bridge and boxes the value class (see LocalAddress's KDoc).
-                        Datagram(
-                            payload = payload,
-                            peer = SocketAddress(IpAddress(rinfo.address), Port(rinfo.port)),
-                            ecn = Ecn.Unknown,
-                            localAddress = LocalAddress.Unknown,
-                            hopLimit = HopLimit.Unknown,
-                        ),
-                    ),
-                )
+                incoming.trySend(Arrival(payload, SocketAddress(IpAddress(rinfo.address), Port(rinfo.port))))
             }
         }
         // A dgram socket `error` makes the channel unusable (ICMP unreachable on a connected socket,
@@ -101,13 +92,21 @@ internal abstract class NodeDatagramChannelCore(
         }
     }
 
-    override suspend fun receive(): DatagramReadResult {
-        if (closed) return DatagramReadResult.Closed()
-        return try {
-            incoming.receive()
-        } catch (_: ClosedReceiveChannelException) {
-            DatagramReadResult.Closed()
-        }
+    /** A datagram Node delivered, waiting for a receive: the wrapped Node Buffer (no copy) and its source. */
+    private class Arrival(
+        val payload: PlatformBuffer,
+        val peer: SocketAddress,
+    )
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        if (closed) return closedResult
+        val arrival =
+            try {
+                incoming.receive()
+            } catch (_: ClosedReceiveChannelException) {
+                return closedResult
+            }
+        return lender.lend(arrival.payload, arrival.peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
     }
 
     /**
