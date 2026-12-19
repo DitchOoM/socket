@@ -162,13 +162,24 @@ class TcpOwnerTests {
                 owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn {
                     fail("not bound: $it")
                 }
-            val serving = launch(Dispatchers.Default) { server.serve { throw IllegalStateException("the handler's own") } }
+            // The server takes the connection the moment the kernel completes the handshake, which can be before the client's
+            // connect has seen it complete. A reset sent in that window is a connect that failed, not a connection that ended: the
+            // handler throws only once the client holds its connection.
+            val clientConnected = CompletableDeferred<Unit>()
+            val serving =
+                launch(Dispatchers.Default) {
+                    server.serve {
+                        clientConnected.await()
+                        throw IllegalStateException("the handler's own")
+                    }
+                }
             val peer =
                 TcpConnection
                     .connect(
                         Dial(LOOPBACK_V4, server.port),
                         TransportConfig.Default.leaked(),
                     ).orReturn { fail("not connected: $it") }
+            clientConnected.complete(Unit)
             val end = endOf(peer)
             assertTrue(end is End.PeerReset, "a throw is a reset, the peer saw $end")
             peer.close()

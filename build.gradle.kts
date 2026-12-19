@@ -778,7 +778,11 @@ allprojects {
         }
     }
     tasks.withType<Test>().configureEach {
-        if (name.startsWith("jvm") || name == "lincheckTest" || name == "retainedMemoryTest") useJUnitPlatform()
+        // mainThreadSafetyTest too: on the JUnit 4 runner the module's listener never runs, and a red test there left its bundle
+        // under core-flight/unnamed, which the evidence gap check does not find.
+        if (name.startsWith("jvm") || name == "lincheckTest" || name == "retainedMemoryTest" || name == "mainThreadSafetyTest") {
+            useJUnitPlatform()
+        }
     }
 }
 

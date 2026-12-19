@@ -127,7 +127,7 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun tcpServerBindAcceptAndClientRoundTrip() =
         onMainThread {
-            val server = TcpListener.bind(BindTo.at(IpAddress("localhost"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+            val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             val served = CompletableDeferred<Unit>()
             val echo =
                 launch {

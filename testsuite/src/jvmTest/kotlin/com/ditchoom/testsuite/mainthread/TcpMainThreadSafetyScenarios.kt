@@ -26,7 +26,7 @@ abstract class TcpMainThreadSafetyScenarios {
     @Test
     fun serverBindAcceptAndClientRoundTrip() =
         runOnMainLike {
-            val server = TcpListener.bind(BindTo.at(IpAddress("localhost"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+            val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             assertOnMainLike("TcpListener.bind")
             val served = CompletableDeferred<Unit>()
             val echo =

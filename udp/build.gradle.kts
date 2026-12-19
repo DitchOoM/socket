@@ -136,6 +136,8 @@ kotlin {
                 filter.excludeTestsMatching("com.ditchoom.udp.SendVisibilityTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.PooledSendLifetimeTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.NativeMemoryRequirementTests")
+                // The owner suite binds and connects real UDP channels.
+                filter.excludeTestsMatching("com.ditchoom.udp.UdpOwnerTests")
             }
         }
         browser {

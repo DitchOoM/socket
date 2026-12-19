@@ -244,9 +244,10 @@ class CoreNetworkFeedTests {
 
                     // The old socket carried until the new one did: the new one is a socket of its own, on the same address.
                     assertEquals(1, io.opened, "one socket was opened beside the old one")
-                    socket.assertReplaced(before)
-                    // The loop promotes the new socket after the echo may already have crossed it: wait for the promotion.
+                    // The loop promotes the new socket after the echo may already have crossed it: wait for the promotion, and only
+                    // then read which socket carries (until then it is the old one, which the next test holds in place).
                     withTimeout(10.seconds) { while (socket.local() == bound) delay(5) }
+                    socket.assertReplaced(before)
                     val now = socket.local() as PathKey
                     val was = bound as PathKey
                     assertTrue(now.port != was.port, "the new socket shares no port with the old one: $now, $was")

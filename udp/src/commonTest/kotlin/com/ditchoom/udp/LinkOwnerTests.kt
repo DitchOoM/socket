@@ -38,6 +38,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -57,6 +58,10 @@ class LinkOwnerTests {
     private val clock = LinkTestClock()
     private val config = clock.config().withBufferFactory(BufferFactory.Default)
     private val net = VirtualDatagramNet(BufferFactory.Default)
+
+    // Linear memory (wasm) is not garbage collected: the buffers the net's peer links took are given back when the test ends.
+    @AfterTest
+    fun closeTheNet() = net.close()
 
     private fun end(n: Int) = PeerKey.v4(4000 + n, 0x7F000001L)
 
