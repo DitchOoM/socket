@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.http.Origin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
@@ -43,7 +44,7 @@ public annotation class HttpBindingApi
  *
  * ```
  * connectionScope {
- *     val http = http(TcpConnection.transport(Dial("users.example.com", 443), TransportConfig.Default.withTls(true)), Authority("users.example.com"))
+ *     val http = http(TcpConnection.transport(Dial("users.example.com", 443), TransportConfig.Default.withTls(true)), Origin.Https("users.example.com"))
  *     val api = UserApi(http.intercept(retry(RetryPolicy.Default, http.clock)), json = Json)
  * }
  * ```
@@ -146,7 +147,7 @@ internal class HttpCore(
 }
 
 /**
- * The HTTP client of the origin [authority], reached through [transport], owned by this [ConnectionScope]: its pooled connections end
+ * The HTTP client of the origin [origin], reached through [transport], owned by this [ConnectionScope]: its pooled connections end
  * with the owner (or with [Http.shutdown]), and an owner that already ended makes a client whose every call fails. Every buffer it makes
  * (request fields, a response assembled from pieces, a copied body, an encoded one) comes from [buffers]: the transport's own memory
  * unless a caller names other.
@@ -154,10 +155,10 @@ internal class HttpCore(
 @ExperimentalHttpApi
 public fun ConnectionScope.http(
     transport: Transport,
-    authority: Authority,
+    origin: Origin,
     buffers: BufferFactory = transport.memory,
     settings: HttpSettings = HttpSettings.Default,
-): Http = httpOn(this, transport, authority, buffers, settings, Pool.NoPause)
+): Http = httpOn(this, transport, origin.authority, buffers, settings, Pool.NoPause)
 
 /** As [http], with a hook at the pool's race points (tests). */
 internal fun httpOn(
