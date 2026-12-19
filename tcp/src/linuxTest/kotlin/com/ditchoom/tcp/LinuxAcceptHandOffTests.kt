@@ -40,7 +40,7 @@ class LinuxAcceptHandOffTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val baseline = IoUringManager.activeSockets
             val releases = SteppedDispatcher()
-            val server = LinuxTcpListener(TransportConfig.Default.leaked(), releaseContext = releases)
+            val server = LinuxTcpListener(TcpConfig.client(TransportConfig.Default.leaked()), releaseContext = releases)
             val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
@@ -86,7 +86,7 @@ class LinuxAcceptHandOffTests {
     fun aSocketAcceptedAsTheServerClosesReachesTheCollectorWhenTheListenersReleaseFinishesFirst() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val baseline = IoUringManager.activeSockets
-            val server = LinuxTcpListener(TransportConfig.Default.leaked(), releaseContext = RunsAtOnce)
+            val server = LinuxTcpListener(TcpConfig.client(TransportConfig.Default.leaked()), releaseContext = RunsAtOnce)
             val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)

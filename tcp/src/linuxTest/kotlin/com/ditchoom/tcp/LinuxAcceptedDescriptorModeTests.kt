@@ -24,7 +24,7 @@ class LinuxAcceptedDescriptorModeTests {
     @Test
     fun aPlainAcceptedConnectionsDescriptorIsNonBlocking() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = LinuxTcpListener(TransportConfig.Default.leaked())
+            val server = LinuxTcpListener(TcpConfig.client(TransportConfig.Default.leaked()))
             val accepted = server.bindLoopback()
             val seen = CompletableDeferred<Boolean>()
             val collecting =

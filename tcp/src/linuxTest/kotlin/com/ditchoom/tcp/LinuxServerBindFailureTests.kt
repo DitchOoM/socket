@@ -35,7 +35,7 @@ class LinuxServerBindFailureTests {
                     BufferFactory.Default.wrap("not a certificate".encodeToByteArray()),
                     BufferFactory.Default.wrap(AlpnTestCertificate.KEY_PEM.encodeToByteArray()),
                 )
-            val server = LinuxTcpListener(TcpConfig.server(TransportConfig.Default.leaked(), tls = unreadable))
+            val server = LinuxTcpListener(TcpConfig.server(TransportConfig.Default.leaked(), tls = TlsServerConfig.of(unreadable)))
             val refused = assertFailsWith<TlsIdentityException> { server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) }
             assertEquals(TlsIdentityFault.Unreadable, refused.fault)
             assertFalse(server.isListening(), "a bind that failed is not listening")
