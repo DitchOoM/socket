@@ -2,6 +2,8 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramObserved
+import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramsSent

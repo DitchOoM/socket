@@ -7,6 +7,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi

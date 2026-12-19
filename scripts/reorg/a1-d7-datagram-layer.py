@@ -24,6 +24,8 @@ for p in subprocess.check_output(["git", "ls-files", "*.kt"], text=True).split("
     o = s
     for old, new in RENAMES:
         s = re.sub(rf'(?<![\w."]){old}\b(?!:)', new, s)
+    for old, new in RENAMES:
+        s = re.sub(rf"^import com\.ditchoom\.io\.datagram\.{old}$", f"import com.ditchoom.io.datagram.{new}", s, flags=re.M)
     s = s.replace('Layer<DatagramObserved>("Udp"', 'Layer<DatagramObserved>("Datagram"')
     if s != o:
         open(p, "w", encoding="utf-8").write(s)

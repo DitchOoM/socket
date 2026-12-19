@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkBindRefused
 import com.ditchoom.io.datagram.LinkOpened
