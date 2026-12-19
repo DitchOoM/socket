@@ -15,12 +15,10 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityFault
-import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin

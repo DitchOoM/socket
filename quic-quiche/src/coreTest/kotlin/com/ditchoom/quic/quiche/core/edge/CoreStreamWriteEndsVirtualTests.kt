@@ -14,7 +14,7 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamAbort
 import com.ditchoom.quic.QuicStreamException
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test

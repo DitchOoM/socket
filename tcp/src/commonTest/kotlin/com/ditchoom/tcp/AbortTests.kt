@@ -13,9 +13,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

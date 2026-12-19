@@ -12,7 +12,6 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.GoodbyeOutcome
-import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SocketClosedException

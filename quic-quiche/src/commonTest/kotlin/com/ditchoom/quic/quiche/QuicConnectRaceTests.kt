@@ -18,9 +18,9 @@ import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.raceCandidates
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay

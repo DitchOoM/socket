@@ -2,11 +2,9 @@ package com.ditchoom.transport.network
 
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.transport.BindingPlatform
 import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
-import com.ditchoom.transport.bindingPlatform
 
 /** Whether a network identity makes a [NetworkBinding]. */
 @InternalSocketApi

@@ -14,12 +14,12 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.tcp.MemoryLink
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.MemoryLink
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.Tls
+import com.ditchoom.transport.tls.Tls
 import kotlin.time.Duration
 
 /**

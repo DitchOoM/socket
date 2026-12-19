@@ -23,7 +23,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.InternalDatagramLoopApi
 import java.net.InetSocketAddress
 import kotlin.test.Test

@@ -13,7 +13,7 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit

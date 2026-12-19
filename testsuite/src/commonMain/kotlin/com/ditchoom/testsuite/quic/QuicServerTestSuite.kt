@@ -52,12 +52,12 @@ import com.ditchoom.quic.write
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramReadResult

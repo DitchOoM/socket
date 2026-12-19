@@ -2,9 +2,9 @@ package com.ditchoom.quic.trace.tools
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkState
+import com.ditchoom.trace.TraceDirection
+import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.network.netEvent
-import com.ditchoom.transport.trace.TraceDirection
-import com.ditchoom.transport.trace.TraceEvent
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals

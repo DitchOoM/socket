@@ -17,6 +17,7 @@ import com.ditchoom.io.chunk.outcomeOf
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.MemoryLink
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.assertEquals

@@ -12,7 +12,7 @@ import com.ditchoom.io.datagram.UdpObserved
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.Tcp
+import com.ditchoom.tcp.Tcp
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue

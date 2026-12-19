@@ -16,6 +16,7 @@ import com.ditchoom.sansio.RecorderWorker
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope

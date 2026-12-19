@@ -7,11 +7,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

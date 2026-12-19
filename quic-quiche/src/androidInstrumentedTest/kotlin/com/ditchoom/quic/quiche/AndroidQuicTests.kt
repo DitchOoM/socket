@@ -9,8 +9,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

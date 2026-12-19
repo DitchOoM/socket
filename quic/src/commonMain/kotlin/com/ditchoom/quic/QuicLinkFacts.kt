@@ -27,10 +27,10 @@ import com.ditchoom.transport.LinkFacts
 import com.ditchoom.transport.LinkTotals
 import com.ditchoom.transport.PhaseKind
 import com.ditchoom.transport.StepSite
-import com.ditchoom.transport.Tls
 import com.ditchoom.transport.WaitKind
 import com.ditchoom.transport.levelOf
 import com.ditchoom.transport.put
+import com.ditchoom.transport.tls.Tls
 import kotlin.time.Duration
 import kotlin.time.Instant
 

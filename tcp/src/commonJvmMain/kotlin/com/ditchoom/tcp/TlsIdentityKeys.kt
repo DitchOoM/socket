@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.tls.TlsIdentity
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.security.GeneralSecurityException

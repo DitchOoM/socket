@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
 

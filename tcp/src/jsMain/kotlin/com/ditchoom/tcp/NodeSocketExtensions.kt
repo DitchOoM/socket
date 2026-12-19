@@ -6,7 +6,6 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.readDescriptorLimit
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PlatformDetail
@@ -20,6 +19,7 @@ import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Unresolved
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.khronos.webgl.Uint8Array
 import kotlin.coroutines.resume

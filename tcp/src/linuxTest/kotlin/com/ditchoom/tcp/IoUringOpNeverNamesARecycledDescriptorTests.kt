@@ -9,9 +9,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.read
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.consume
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar

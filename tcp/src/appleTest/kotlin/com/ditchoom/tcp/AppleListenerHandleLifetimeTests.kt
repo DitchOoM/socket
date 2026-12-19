@@ -2,9 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineExceptionHandler

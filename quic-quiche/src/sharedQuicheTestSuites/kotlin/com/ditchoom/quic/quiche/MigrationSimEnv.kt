@@ -13,7 +13,7 @@ import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.SocketAddressCodec
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds

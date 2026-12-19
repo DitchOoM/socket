@@ -25,7 +25,7 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

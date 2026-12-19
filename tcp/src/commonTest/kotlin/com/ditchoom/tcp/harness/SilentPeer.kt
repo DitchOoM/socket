@@ -2,10 +2,10 @@ package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString

@@ -16,7 +16,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.Arrival
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map

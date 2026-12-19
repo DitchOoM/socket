@@ -9,8 +9,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString

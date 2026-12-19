@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.transport.trace.HandOffTag
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.trace.HandOffTag
+import com.ditchoom.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 

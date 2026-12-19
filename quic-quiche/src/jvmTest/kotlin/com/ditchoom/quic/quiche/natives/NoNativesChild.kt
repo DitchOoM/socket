@@ -8,7 +8,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**
  * A process whose classpath has no quiche natives ([NoNativesTests] starts it): prints what a connect and a serve answer,

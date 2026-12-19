@@ -5,7 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**
  * Encode ALPN protocols directly into a [BufferFactory]-allocated buffer.

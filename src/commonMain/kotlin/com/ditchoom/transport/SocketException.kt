@@ -9,6 +9,8 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
+import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.ClientAuth
 import kotlin.time.Duration
 import kotlin.time.Instant
 

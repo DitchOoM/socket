@@ -1,11 +1,11 @@
 package com.ditchoom.testkit.osnet
 
-import com.ditchoom.transport.trace.net.TracedInternetAccess
-import com.ditchoom.transport.trace.net.TracedNetworkId
-import com.ditchoom.transport.trace.net.TracedNetworkKind
-import com.ditchoom.transport.trace.net.TracedNetworkState
-import com.ditchoom.transport.trace.osnet.OsLink
-import com.ditchoom.transport.trace.osnet.OsNetworkFacts
+import com.ditchoom.trace.net.TracedInternetAccess
+import com.ditchoom.trace.net.TracedNetworkId
+import com.ditchoom.trace.net.TracedNetworkKind
+import com.ditchoom.trace.net.TracedNetworkState
+import com.ditchoom.trace.osnet.OsLink
+import com.ditchoom.trace.osnet.OsNetworkFacts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

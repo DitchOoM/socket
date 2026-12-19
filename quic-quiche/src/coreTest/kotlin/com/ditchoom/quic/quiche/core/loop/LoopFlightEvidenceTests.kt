@@ -29,7 +29,7 @@ import com.ditchoom.trace.EndedLoop
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.KeepStart
 import com.ditchoom.trace.KeptRecord
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.trace.TraceEvent
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals

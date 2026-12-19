@@ -9,8 +9,6 @@ import com.ditchoom.tcp.RawTlsPeer.Seen
 import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
 import com.ditchoom.tcp.internal.seat.SeatTcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import kotlinx.coroutines.CompletableDeferred

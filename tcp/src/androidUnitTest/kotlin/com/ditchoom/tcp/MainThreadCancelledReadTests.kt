@@ -11,9 +11,6 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import kotlinx.coroutines.CompletableDeferred

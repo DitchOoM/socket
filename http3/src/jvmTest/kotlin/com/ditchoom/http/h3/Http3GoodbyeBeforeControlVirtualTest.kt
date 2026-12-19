@@ -20,8 +20,8 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield

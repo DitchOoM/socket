@@ -27,8 +27,8 @@ import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.EndWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.receiveEach
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

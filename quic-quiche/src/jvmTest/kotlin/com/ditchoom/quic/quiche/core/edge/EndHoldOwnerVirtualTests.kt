@@ -43,7 +43,7 @@ import kotlin.time.Duration.Companion.seconds
 class EndHoldOwnerVirtualTests {
     private val options =
         QuicOptions(
-            applicationProtocols = listOf(com.ditchoom.transport.ApplicationProtocol("test")),
+            applicationProtocols = listOf(com.ditchoom.transport.tls.ApplicationProtocol("test")),
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,

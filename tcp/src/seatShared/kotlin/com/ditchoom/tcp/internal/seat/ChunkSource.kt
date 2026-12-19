@@ -4,8 +4,8 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.isPooledChunk
-import com.ditchoom.transport.AdaptiveReadSize
-import com.ditchoom.transport.ReadBufferSource
+import com.ditchoom.tcp.AdaptiveReadSize
+import com.ditchoom.tcp.ReadBufferSource
 import kotlin.concurrent.Volatile
 
 /** Where a seat's reads get their buffers: pooled, sized by what the connection's reads have been ([AdaptiveReadSize]). */

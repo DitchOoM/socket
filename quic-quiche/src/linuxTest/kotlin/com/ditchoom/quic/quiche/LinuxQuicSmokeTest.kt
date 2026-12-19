@@ -20,7 +20,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_verify_peer
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_free
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_connect
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_version
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc

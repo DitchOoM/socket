@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.quic.DropReason
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.trace.TraceEvent
 
 /** Why a connection dropped a datagram, as its flight recording names it: a trace line `DROP <type> <detail>`. */
 internal enum class DropWhy {

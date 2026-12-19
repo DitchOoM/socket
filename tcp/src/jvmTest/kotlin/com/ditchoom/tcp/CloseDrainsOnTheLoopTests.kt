@@ -8,7 +8,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.tcp.internal.seat.SeatTcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

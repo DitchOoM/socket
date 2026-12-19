@@ -4,8 +4,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TcpConnection
 import kotlin.time.Duration
 
 /**

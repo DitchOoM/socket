@@ -22,7 +22,7 @@ import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random

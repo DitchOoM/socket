@@ -13,9 +13,9 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test

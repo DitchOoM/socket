@@ -11,6 +11,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import com.ditchoom.tcp.Tcp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName

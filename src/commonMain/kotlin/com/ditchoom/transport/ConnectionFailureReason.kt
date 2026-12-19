@@ -1,6 +1,9 @@
 package com.ditchoom.transport
 
 import com.ditchoom.io.DescriptorExhaustion
+import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.TlsIdentity
 
 /**
  * The exhaustive, transport- and platform-neutral *cause* of a connection-establishment or I/O

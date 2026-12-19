@@ -24,13 +24,13 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin

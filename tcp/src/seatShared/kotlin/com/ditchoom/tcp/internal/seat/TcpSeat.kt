@@ -17,8 +17,8 @@ import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.io.loop.Ops
 import com.ditchoom.io.loop.SeatKey
 import com.ditchoom.io.loop.resumeOffThisThread
+import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.WhileDialing
-import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.coroutines.CancellableContinuation
@@ -153,7 +153,7 @@ internal class TcpSeat(
      * how the stream ended. [PushInstall.Busy] while a reader waits.
      */
     fun push(
-        feed: com.ditchoom.transport.FrameFeed<*>,
+        feed: com.ditchoom.tcp.FrameFeed<*>,
         ends: PushEnds,
     ): PushInstall {
         // The loop reads for the receiver alone, and lends what it reads: no pool handle, nothing allocated for a read.

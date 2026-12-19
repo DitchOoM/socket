@@ -20,9 +20,9 @@ import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.net.FakeNetwork
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

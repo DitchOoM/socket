@@ -21,6 +21,11 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
+import com.ditchoom.tcp.Sent
+import com.ditchoom.tcp.Tcp
+import com.ditchoom.tcp.UnsentLimitUnavailable
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.Tls
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -403,7 +408,7 @@ sealed interface ConnectPhase {
     /** The TLS handshake over the connected socket settled [negotiated]. */
     @ConsistentCopyVisibility
     data class Tls internal constructor(
-        val negotiated: com.ditchoom.transport.Tls.Negotiated,
+        val negotiated: com.ditchoom.transport.tls.Tls.Negotiated,
         override val startedAt: Instant,
         override val took: Duration,
     ) : ConnectPhase {

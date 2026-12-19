@@ -20,6 +20,8 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
+import com.ditchoom.tcp.MemoryLink
+import com.ditchoom.tcp.Tcp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher

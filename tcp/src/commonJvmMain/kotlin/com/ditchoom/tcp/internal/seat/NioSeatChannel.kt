@@ -9,11 +9,11 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.internal.nio.jvmBytes
 import com.ditchoom.tcp.internal.nio.util.blockingClose
 import com.ditchoom.tcp.wrapJvmException
-import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.SocketClosedException
 import java.io.IOException
 import java.net.SocketAddress

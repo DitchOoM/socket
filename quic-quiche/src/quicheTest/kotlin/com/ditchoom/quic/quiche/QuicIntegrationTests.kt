@@ -5,8 +5,8 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.test.Test

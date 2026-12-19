@@ -13,7 +13,6 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig

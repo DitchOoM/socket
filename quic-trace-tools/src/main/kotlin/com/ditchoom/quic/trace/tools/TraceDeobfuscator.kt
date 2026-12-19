@@ -1,6 +1,6 @@
 package com.ditchoom.quic.trace.tools
 
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.trace.TraceEvent
 
 /**
  * Rewrites the obfuscated class-name tokens in a captured QUIC `v1` trace back to their original

@@ -59,8 +59,8 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.scaled
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

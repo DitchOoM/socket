@@ -17,9 +17,9 @@ import com.ditchoom.quic.quiche.core.conn.PeerChain
 import com.ditchoom.quic.quiche.verifyServerAfterHandshake
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.tls.ApplicationProtocol
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import kotlin.test.Test

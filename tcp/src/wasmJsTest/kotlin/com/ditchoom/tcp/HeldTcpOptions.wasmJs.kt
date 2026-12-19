@@ -1,7 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TcpConnection
-
 internal actual fun prepareToReadTcpOptions() = Unit
 
 /** The browser has no sockets: nothing is accepted, and the tests that read this return before they bind. */

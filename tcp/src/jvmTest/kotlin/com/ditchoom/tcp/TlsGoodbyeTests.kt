@@ -36,9 +36,6 @@ import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.Tcp
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.consume

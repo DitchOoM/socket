@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** Whether a server connection accepted the client's 0-RTT before its handshake completed. */
 internal sealed interface EarlyDataAcceptance {

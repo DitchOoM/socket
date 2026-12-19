@@ -9,9 +9,9 @@ import com.ditchoom.http.Method
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

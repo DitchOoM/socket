@@ -6,7 +6,7 @@ import com.ditchoom.testkit.flight.StateNotes
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.LoopRead
 import com.ditchoom.trace.StartedLoop
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

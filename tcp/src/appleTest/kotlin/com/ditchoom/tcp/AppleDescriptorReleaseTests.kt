@@ -13,11 +13,8 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CoroutineScope

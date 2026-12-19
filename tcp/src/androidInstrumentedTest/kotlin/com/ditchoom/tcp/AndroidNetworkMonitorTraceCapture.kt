@@ -12,8 +12,8 @@ import com.ditchoom.network.AndroidNetworkMonitor
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.android
 import com.ditchoom.testkit.NetworkMonitorRecorder
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

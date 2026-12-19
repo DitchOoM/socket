@@ -6,7 +6,7 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import java.util.concurrent.CountDownLatch

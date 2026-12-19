@@ -29,8 +29,8 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job

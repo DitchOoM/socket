@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.trace
 
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlin.concurrent.atomics.AtomicBoolean

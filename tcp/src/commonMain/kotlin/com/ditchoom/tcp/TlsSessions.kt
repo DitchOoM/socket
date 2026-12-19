@@ -4,7 +4,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
-import com.ditchoom.transport.TlsConfig
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

@@ -15,11 +15,11 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
+import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import com.ditchoom.transport.readCopyOrNull

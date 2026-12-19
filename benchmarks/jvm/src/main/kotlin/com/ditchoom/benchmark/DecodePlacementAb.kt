@@ -33,13 +33,13 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.receiveFrames
+import com.ditchoom.tcp.TcpFrameHandler
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
+import com.ditchoom.tcp.receiveFrames
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpFrameHandler
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

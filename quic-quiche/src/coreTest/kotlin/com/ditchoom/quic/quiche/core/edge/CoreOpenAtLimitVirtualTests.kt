@@ -21,7 +21,7 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.stream.StreamKind
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job

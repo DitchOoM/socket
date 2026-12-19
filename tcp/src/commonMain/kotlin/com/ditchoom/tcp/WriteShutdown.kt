@@ -1,7 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TcpConnection
-
 /** What [shutdownWrite] did. */
 internal enum class WriteShutdown {
     /** Our direction ended: the peer reads to its end (TLS close_notify, then FIN), and reads here go on. */

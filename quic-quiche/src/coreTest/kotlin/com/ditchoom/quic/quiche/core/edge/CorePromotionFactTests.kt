@@ -16,9 +16,9 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test

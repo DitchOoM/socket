@@ -8,7 +8,7 @@ import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Script
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** How a connect that ended on one TLS alert fails, by who ended it: our TLS library (it refused the server) or the peer (it sent the alert). */
 internal data class AlertOutcome(

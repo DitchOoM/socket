@@ -33,8 +33,8 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.scaled
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay

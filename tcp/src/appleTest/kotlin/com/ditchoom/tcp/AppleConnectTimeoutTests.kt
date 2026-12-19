@@ -3,10 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

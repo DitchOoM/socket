@@ -8,7 +8,7 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.sim.QuicheRandomPin
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import java.net.InetSocketAddress
 import kotlin.random.Random
 import kotlin.test.Test

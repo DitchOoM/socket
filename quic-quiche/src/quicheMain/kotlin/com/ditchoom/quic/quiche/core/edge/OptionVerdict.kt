@@ -25,7 +25,7 @@ import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** What the core does with a connect's or serve's options: honours all of them, or refuses the first it cannot honour. */
 internal sealed interface OptionVerdict {

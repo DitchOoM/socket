@@ -10,8 +10,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TcpClientConnection
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking

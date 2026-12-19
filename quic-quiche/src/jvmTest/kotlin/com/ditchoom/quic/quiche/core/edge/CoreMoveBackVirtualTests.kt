@@ -22,9 +22,9 @@ import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.replay.conditions.LOCALHOST
 import com.ditchoom.quic.read
-import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.net.InetSocketAddress

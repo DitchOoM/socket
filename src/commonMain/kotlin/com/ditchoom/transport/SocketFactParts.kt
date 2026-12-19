@@ -10,6 +10,7 @@ import com.ditchoom.sansio.Foreign
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
+import com.ditchoom.transport.tls.Tls
 
 private fun IpAddress.shown(): Shown = Shown(if (family == IpFamily.V6) "[$this]" else toString())
 

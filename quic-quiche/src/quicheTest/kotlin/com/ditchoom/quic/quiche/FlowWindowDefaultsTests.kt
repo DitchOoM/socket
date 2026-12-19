@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.tuning.FlowControl
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

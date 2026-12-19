@@ -31,8 +31,8 @@ import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.view
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import io.netty.bootstrap.ServerBootstrap
 import io.netty.buffer.Unpooled

@@ -1,5 +1,9 @@
 package com.ditchoom.transport
 
+import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.InvalidApplicationProtocol
+import com.ditchoom.transport.tls.InvalidApplicationProtocolException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

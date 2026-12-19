@@ -18,10 +18,8 @@ import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString

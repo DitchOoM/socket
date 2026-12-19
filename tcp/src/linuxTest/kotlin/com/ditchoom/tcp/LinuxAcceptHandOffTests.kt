@@ -5,8 +5,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

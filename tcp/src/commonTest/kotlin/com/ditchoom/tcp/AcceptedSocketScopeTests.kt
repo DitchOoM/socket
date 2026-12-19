@@ -8,7 +8,6 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString

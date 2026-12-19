@@ -1,7 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TcpClientConnection
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 
 /**

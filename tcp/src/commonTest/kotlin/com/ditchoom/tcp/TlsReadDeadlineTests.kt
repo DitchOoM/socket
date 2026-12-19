@@ -6,7 +6,6 @@ import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout

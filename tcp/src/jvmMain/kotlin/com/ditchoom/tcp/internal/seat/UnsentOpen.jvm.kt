@@ -2,12 +2,12 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.natives.InternalTcpNatApi
 import com.ditchoom.tcp.natives.TcpNat
 import com.ditchoom.tcp.natives.TcpNatHost
 import com.ditchoom.tcp.natives.TcpNatLibrary
 import com.ditchoom.tcp.natives.TcpNatLoadRefusal
-import com.ditchoom.transport.NoLimitReason
 import java.nio.channels.SocketChannel
 
 internal actual fun openUnsentSocket(channel: SocketChannel): UnsentOpened {

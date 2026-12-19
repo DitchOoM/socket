@@ -16,8 +16,6 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.flight.guardLoops
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LinkStats
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.cancelAndJoin

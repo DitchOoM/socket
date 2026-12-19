@@ -60,8 +60,8 @@ import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.EndedLoop
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.LoopStop
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers

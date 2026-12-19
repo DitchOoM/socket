@@ -5,7 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.session.QuicEarlyDataChange
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

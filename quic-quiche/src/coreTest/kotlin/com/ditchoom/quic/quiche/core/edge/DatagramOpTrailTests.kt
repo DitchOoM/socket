@@ -13,7 +13,7 @@ import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.OpOutcome
 import com.ditchoom.quic.quiche.core.observe.OpStage
 import com.ditchoom.quic.quiche.core.observe.records
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

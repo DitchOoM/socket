@@ -16,6 +16,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.tls.Tls
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

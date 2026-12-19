@@ -16,10 +16,8 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TcpClientConnection
-import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.io.OrderedWrites
+import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
 import kotlin.test.assertEquals

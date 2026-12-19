@@ -12,7 +12,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.trust.AppleTrustSource
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.quic.trust.ServerCertVerifier
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
 import kotlin.time.TimeMark

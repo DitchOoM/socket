@@ -24,10 +24,10 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.trust.PeerCertificate
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

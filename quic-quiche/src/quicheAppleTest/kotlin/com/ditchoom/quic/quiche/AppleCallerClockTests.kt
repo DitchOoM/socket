@@ -19,7 +19,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_application_pr
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_max_idle_timeout
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_connect
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.appleSockAddrLayout

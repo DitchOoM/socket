@@ -11,9 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.TcpConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

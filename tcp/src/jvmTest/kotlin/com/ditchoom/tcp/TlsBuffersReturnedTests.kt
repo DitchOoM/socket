@@ -7,8 +7,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.consume

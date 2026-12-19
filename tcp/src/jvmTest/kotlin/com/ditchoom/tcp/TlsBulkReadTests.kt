@@ -11,7 +11,6 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext

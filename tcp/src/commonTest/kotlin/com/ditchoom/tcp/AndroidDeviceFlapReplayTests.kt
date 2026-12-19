@@ -12,8 +12,8 @@ import com.ditchoom.network.networkId
 import com.ditchoom.network.pathChanges
 import com.ditchoom.testkit.networkMonitorScriptFromTrace
 import com.ditchoom.testkit.weakestCapabilityFor
+import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.network.toNetworkState
-import com.ditchoom.transport.trace.TraceEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent

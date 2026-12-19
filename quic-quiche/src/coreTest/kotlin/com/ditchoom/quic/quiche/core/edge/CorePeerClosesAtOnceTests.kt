@@ -21,9 +21,9 @@ import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first

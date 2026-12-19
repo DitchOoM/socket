@@ -7,8 +7,8 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.life.Life
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals

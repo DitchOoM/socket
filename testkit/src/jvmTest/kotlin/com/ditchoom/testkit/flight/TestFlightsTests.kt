@@ -7,11 +7,11 @@ import com.ditchoom.trace.EndedLoop
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
 import com.ditchoom.trace.HandOffReport
+import com.ditchoom.trace.HandOffTag
 import com.ditchoom.trace.LoopStop
 import com.ditchoom.trace.LoopTally
 import com.ditchoom.trace.Recording
-import com.ditchoom.transport.trace.HandOffTag
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.trace.TraceEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
@@ -125,7 +125,7 @@ class TestFlightsTests {
         val method = "anEscalatedTestWritesItsDatagramsForAPacketCaptureAndSaysSo"
         System.setProperty("core.capture.heavy", "some.Other.test,com.ditchoom.testkit.flight.TestFlightsTests.$method[jvm]")
         val path =
-            com.ditchoom.transport.trace
+            com.ditchoom.trace
                 .TracePath(IpFamily.V4, 4433, 0L, 0x7f000001L)
         val events =
             listOf(
@@ -160,7 +160,7 @@ class TestFlightsTests {
     fun aTestTheLaneDidNotEscalateWritesNoDatagrams() {
         System.setProperty("core.capture.heavy", "some.Other.test")
         val path =
-            com.ditchoom.transport.trace
+            com.ditchoom.trace
                 .TracePath(IpFamily.V4, 4433, 0L, 0x7f000001L)
         val failure =
             assertFailsWith<RecordedFailure> {

@@ -32,9 +32,9 @@ import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test

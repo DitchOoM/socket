@@ -7,9 +7,9 @@ import com.ditchoom.tcp.linux.SSL
 import com.ditchoom.tcp.linux.SSL_CTX
 import com.ditchoom.tcp.linux.ssl_use_pem_identity
 import com.ditchoom.tcp.linux.ssl_use_pkcs12_identity
-import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi

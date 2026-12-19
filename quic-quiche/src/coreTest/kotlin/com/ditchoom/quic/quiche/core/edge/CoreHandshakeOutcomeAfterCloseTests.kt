@@ -7,7 +7,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlin.test.Test

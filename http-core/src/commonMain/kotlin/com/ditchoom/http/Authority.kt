@@ -1,9 +1,5 @@
 package com.ditchoom.http
 
-import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InvalidSyntax
-import com.ditchoom.http.SyntaxKind
-import com.ditchoom.http.isHostValue
 import kotlin.jvm.JvmInline
 
 /**

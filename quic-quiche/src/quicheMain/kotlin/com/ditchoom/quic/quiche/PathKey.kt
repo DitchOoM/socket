@@ -6,8 +6,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Stack
+import com.ditchoom.trace.TracePath
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.udp.SockAddrLayout
 import com.ditchoom.udp.SockAddrWire
 

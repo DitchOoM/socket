@@ -13,7 +13,7 @@ import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

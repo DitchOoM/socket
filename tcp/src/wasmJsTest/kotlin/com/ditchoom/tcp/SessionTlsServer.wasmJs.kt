@@ -1,6 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsVersion
+import com.ditchoom.transport.tls.TlsVersion
 
 internal actual suspend fun startSessionTlsServer(
     version: TlsVersion,

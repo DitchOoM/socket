@@ -27,6 +27,7 @@ import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LimitOutOfRange
+import com.ditchoom.tcp.MemoryLink
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

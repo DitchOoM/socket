@@ -4,13 +4,13 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.assertTlsRefused
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.dialFailure
 import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlin.test.Test

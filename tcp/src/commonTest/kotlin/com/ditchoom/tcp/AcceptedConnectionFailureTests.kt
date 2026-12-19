@@ -20,12 +20,9 @@ import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.Tcp
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString

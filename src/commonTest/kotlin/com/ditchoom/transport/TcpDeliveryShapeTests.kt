@@ -1,6 +1,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.outcome.Delivery
+import com.ditchoom.tcp.TcpDelivery
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

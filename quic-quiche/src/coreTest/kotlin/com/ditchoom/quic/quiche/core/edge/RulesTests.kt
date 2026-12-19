@@ -17,7 +17,7 @@ import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.quic.tuning.RttPrior
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

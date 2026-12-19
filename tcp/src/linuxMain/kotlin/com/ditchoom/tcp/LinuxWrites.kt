@@ -7,9 +7,7 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.Tls
-import com.ditchoom.transport.io.OneWriteAtATime
-import com.ditchoom.transport.io.OrderedWrites
+import com.ditchoom.transport.tls.Tls
 import kotlin.time.Duration
 
 internal enum class LinuxLink { Plain, Tls }

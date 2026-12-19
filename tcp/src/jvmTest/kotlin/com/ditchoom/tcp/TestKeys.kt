@@ -3,9 +3,9 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.transport.ClientAuth
-import com.ditchoom.transport.ClientTrust
-import com.ditchoom.transport.TlsIdentity
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TlsIdentity
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStore

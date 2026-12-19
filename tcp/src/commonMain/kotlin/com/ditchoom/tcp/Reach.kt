@@ -3,10 +3,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.SocketNetwork
-import com.ditchoom.transport.TcpClientConnection
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 
 /** The client socket this configuration's connect opens: the operating system's, or its [SocketNetwork]'s. */

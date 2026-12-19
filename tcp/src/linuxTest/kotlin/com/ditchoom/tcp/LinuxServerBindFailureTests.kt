@@ -10,10 +10,10 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

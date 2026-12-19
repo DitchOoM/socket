@@ -28,8 +28,8 @@ import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout

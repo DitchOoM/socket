@@ -3,9 +3,6 @@ package com.ditchoom.tcp
 import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
 import com.ditchoom.tcp.nio.ByteBufferTcpConnection
 import com.ditchoom.tcp.nio.SelectorTcpListener
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpClientConnection
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 
 // The JVM and Android transport is the owned selector loops (`internal/seat`) on every OS: clients and servers.

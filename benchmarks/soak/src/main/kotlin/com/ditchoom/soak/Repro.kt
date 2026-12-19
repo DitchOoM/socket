@@ -9,13 +9,13 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

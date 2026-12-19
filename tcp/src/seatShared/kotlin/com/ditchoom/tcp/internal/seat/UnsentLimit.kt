@@ -1,6 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.transport.NoLimitReason
+import com.ditchoom.tcp.NoLimitReason
 
 /** What the seat's owner asks of one connection's socket to keep its unsent bytes in the kernel within the limit. */
 internal interface UnsentSocket {

@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.trace
 
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.trace.TraceEvent
 import java.net.InetAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals

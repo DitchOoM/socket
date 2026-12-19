@@ -4,11 +4,10 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.transport.FeedPort
 import kotlinx.coroutines.Runnable
 
 /**
- * The connection's side of a [com.ditchoom.transport.FrameFeed] for a test that is the connection's thread itself: which thread is
+ * The connection's side of a [com.ditchoom.tcp.FrameFeed] for a test that is the connection's thread itself: which thread is
  * "the loop" is the test's own flag, work posted to the loop waits in [posted] until the test runs it, and a write of a big reply
  * is [onWrite].
  */

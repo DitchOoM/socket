@@ -5,9 +5,9 @@ import com.ditchoom.tcp.nwhelpers.IdentityFaultNone
 import com.ditchoom.tcp.nwhelpers.IdentityFaultUnreadable
 import com.ditchoom.tcp.nwhelpers.IdentityFaultWrongPassword
 import com.ditchoom.tcp.nwhelpers.nw_helper_identity_from_pkcs12
-import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc

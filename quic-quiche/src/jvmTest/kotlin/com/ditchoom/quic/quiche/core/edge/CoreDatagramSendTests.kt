@@ -32,8 +32,8 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.ConnectedDatagramChannel
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

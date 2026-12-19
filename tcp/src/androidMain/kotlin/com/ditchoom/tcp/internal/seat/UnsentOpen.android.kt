@@ -3,7 +3,7 @@ package com.ditchoom.tcp.internal.seat
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
-import com.ditchoom.transport.NoLimitReason
+import com.ditchoom.tcp.NoLimitReason
 import java.io.FileDescriptor
 import java.nio.channels.SocketChannel
 

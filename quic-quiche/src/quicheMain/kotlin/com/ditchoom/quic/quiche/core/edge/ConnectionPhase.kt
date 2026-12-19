@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** Where a connection is for the waits inside the core: handshaking, established, or closed. */
 internal sealed interface ConnectionPhase {

@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.transport.LocalCloseEndedRead
-import com.ditchoom.transport.TcpConnection
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext

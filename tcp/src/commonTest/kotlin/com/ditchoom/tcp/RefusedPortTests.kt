@@ -3,9 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertTrue

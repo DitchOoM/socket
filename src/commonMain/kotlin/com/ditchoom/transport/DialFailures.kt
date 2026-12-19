@@ -10,6 +10,7 @@ import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Shown
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**
  * No link was made, for [why]: refused, no route, no such host, no answer in time, a handshake that failed. [dialed] says where the

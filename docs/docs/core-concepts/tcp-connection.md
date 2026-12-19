@@ -190,8 +190,8 @@ A connection that an observer watches counts what it moved, and `stats()` reads 
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
-import com.ditchoom.transport.LinkStats
-import com.ditchoom.transport.Tcp
+import com.ditchoom.tcp.LinkStats
+import com.ditchoom.tcp.Tcp
 
 @OptIn(ExperimentalSansIoApi::class)
 suspend fun countedRoundTrip(host: String, port: Int): String? {

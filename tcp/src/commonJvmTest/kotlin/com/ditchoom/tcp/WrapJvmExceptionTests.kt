@@ -5,7 +5,6 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.HostResolver
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.SSLHandshakeFailedException
@@ -15,7 +14,6 @@ import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer

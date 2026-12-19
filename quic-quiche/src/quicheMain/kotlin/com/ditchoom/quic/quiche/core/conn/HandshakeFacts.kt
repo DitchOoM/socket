@@ -13,7 +13,7 @@ import com.ditchoom.quic.quiche.copiedLeaf
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** Whether a connection's handshake completed, and with it what it settled. Carried by the connection's end. */
 internal sealed interface HandshakeFate {

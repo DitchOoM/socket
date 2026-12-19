@@ -47,8 +47,6 @@ import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketLinkTurn
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart

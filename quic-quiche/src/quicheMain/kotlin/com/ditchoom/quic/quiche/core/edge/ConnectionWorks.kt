@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CancellableContinuation
 import kotlin.coroutines.resume
 

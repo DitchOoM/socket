@@ -14,17 +14,15 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.readString
+import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.ProtocolNegotiation
+import com.ditchoom.transport.tls.TlsVersion
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -251,9 +249,9 @@ class ServerTlsTests {
 
 /** A one-shot hand-off of the server side's negotiation to the test body. */
 private class CompletableDeferredNegotiation {
-    private val d = kotlinx.coroutines.CompletableDeferred<com.ditchoom.transport.Tls.Negotiated>()
+    private val d = kotlinx.coroutines.CompletableDeferred<com.ditchoom.transport.tls.Tls.Negotiated>()
 
-    fun complete(n: com.ditchoom.transport.Tls.Negotiated) = d.complete(n)
+    fun complete(n: com.ditchoom.transport.tls.Tls.Negotiated) = d.complete(n)
 
     suspend fun await() = d.await()
 }

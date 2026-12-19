@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsVersion
+import com.ditchoom.transport.tls.TlsVersion
 import java.io.File
 import java.security.KeyStore
 import java.security.cert.CertificateFactory

@@ -19,7 +19,7 @@ import com.ditchoom.quic.quiche.echoAcrossAMove
 import com.ditchoom.quic.quiche.wildcardOf
 import com.ditchoom.quic.quiche.withEchoListener
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope

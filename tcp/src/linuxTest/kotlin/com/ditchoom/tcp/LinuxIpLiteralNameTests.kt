@@ -5,14 +5,12 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.TlsIdentity
-import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.readString
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.TlsIdentity
 import com.ditchoom.transport.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals

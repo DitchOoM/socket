@@ -12,14 +12,12 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.PeerCertificates
-import com.ditchoom.transport.Tls
-import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.TlsIdentity
-import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readString
+import com.ditchoom.transport.tls.PeerCertificates
+import com.ditchoom.transport.tls.Tls
+import com.ditchoom.transport.tls.TlsIdentity
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -32,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Mutual TLS from this library's own client ([TlsConfig.withClientIdentity]) against this library's own server with
- * [com.ditchoom.transport.ClientAuth.Required]: the server accepts the client that presents its certificate and refuses the
+ * [com.ditchoom.transport.tls.ClientAuth.Required]: the server accepts the client that presents its certificate and refuses the
  * one that presents none.
  */
 class ClientIdentityJvmTests {

@@ -20,7 +20,7 @@ import com.ditchoom.quic.quiche.core.observe.warning
 import com.ditchoom.quic.quiche.core.path.PathRead
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration.Companion.nanoseconds
 
 internal enum class HandshakeStep { Handshaking, JustEstablished, Established, DeadlinePassed }

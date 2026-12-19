@@ -6,7 +6,6 @@ import com.ditchoom.io.DescriptorTable
 import com.ditchoom.testkit.atDescriptorLimit
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import platform.posix.close

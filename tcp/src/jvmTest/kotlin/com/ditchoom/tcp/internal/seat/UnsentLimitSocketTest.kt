@@ -6,10 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.natives.TcpNatHost
 import com.ditchoom.tcp.natives.TcpNatLibrary
 import com.ditchoom.tcp.natives.TcpNatLoadRefusal
-import com.ditchoom.transport.NoLimitReason
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay

@@ -17,13 +17,10 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ListenerNotBound
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.*

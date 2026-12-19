@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.SocketReads
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration.Companion.nanoseconds

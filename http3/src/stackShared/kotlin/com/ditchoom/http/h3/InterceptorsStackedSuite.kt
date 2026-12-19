@@ -54,6 +54,7 @@ import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.transport
@@ -61,7 +62,6 @@ import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope

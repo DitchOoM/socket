@@ -14,7 +14,7 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamOpen
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**
  * A session a server issued to this client in a TLS 1.3 NewSessionTicket (RFC 8446 §4.6.1), together
@@ -235,8 +235,8 @@ sealed interface QuicEarlyDataRejection {
 sealed interface QuicEarlyDataChange {
     /** The server negotiated [negotiated], not the [remembered] protocol the bytes were written for. */
     data class ApplicationProtocol(
-        val remembered: com.ditchoom.transport.ApplicationProtocol,
-        val negotiated: com.ditchoom.transport.ApplicationProtocol,
+        val remembered: com.ditchoom.transport.tls.ApplicationProtocol,
+        val negotiated: com.ditchoom.transport.tls.ApplicationProtocol,
     ) : QuicEarlyDataChange
 
     /** The server grants [granted] bidirectional streams; the early bytes were written on [opened]. */

@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.probe
 
-import com.ditchoom.quic.connectQuic
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -24,10 +24,10 @@ import com.ditchoom.io.testkit.echo.EchoStream
 import com.ditchoom.io.testkit.echo.EchoWrite
 import com.ditchoom.io.testkit.echo.LaneGauge
 import com.ditchoom.io.testkit.echo.MotionDebounce
-import com.ditchoom.io.testkit.echo.ago
 import com.ditchoom.io.testkit.echo.RunLiveness
 import com.ditchoom.io.testkit.echo.SessionEnd
 import com.ditchoom.io.testkit.echo.StreamReply
+import com.ditchoom.io.testkit.echo.ago
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
 import com.ditchoom.outcome.Failure
@@ -82,12 +82,12 @@ import com.ditchoom.testkit.walk.WalkLane
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.testkit.walk.WalkTargets
 import com.ditchoom.testkit.walk.WalkTargetsParse
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -99,9 +99,9 @@ import kotlinx.cinterop.value
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -112,9 +112,9 @@ import platform.Foundation.NSFileSystemFreeSize
 import platform.Foundation.NSLibraryDirectory
 import platform.Foundation.NSLog
 import platform.Foundation.NSNumber
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDefaults
-import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.timeIntervalSince1970
 import platform.UIKit.UIDevice
@@ -139,7 +139,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.address.Dial
 
 /**
  * The iOS half of the real-handoff rig — the Apple counterpart of `DeviceHandoffProbe`.

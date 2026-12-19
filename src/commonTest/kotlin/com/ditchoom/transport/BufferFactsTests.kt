@@ -17,6 +17,7 @@ import com.ditchoom.sansio.RecordingFile
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.encodeFacts
+import com.ditchoom.tcp.Tcp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

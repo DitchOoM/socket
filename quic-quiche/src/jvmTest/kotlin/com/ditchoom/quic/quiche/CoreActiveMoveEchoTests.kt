@@ -11,7 +11,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assume.assumeTrue

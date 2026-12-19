@@ -16,8 +16,8 @@ import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.read
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.DatagramReadResult
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch

@@ -7,9 +7,9 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.test.Test

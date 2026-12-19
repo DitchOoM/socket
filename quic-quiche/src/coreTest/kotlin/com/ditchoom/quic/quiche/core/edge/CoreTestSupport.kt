@@ -37,10 +37,10 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TrustFailure
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName

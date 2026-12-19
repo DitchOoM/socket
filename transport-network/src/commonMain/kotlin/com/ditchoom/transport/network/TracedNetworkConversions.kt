@@ -9,15 +9,15 @@ import com.ditchoom.network.NetworkInterfaceInfo
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.transport.trace.net.TracedBlockReason
-import com.ditchoom.transport.trace.net.TracedCapability
-import com.ditchoom.transport.trace.net.TracedInternetAccess
-import com.ditchoom.transport.trace.net.TracedMechanism
-import com.ditchoom.transport.trace.net.TracedNetworkId
-import com.ditchoom.transport.trace.net.TracedNetworkKind
-import com.ditchoom.transport.trace.net.TracedNetworkState
-import com.ditchoom.transport.trace.net.TracedResolution
-import com.ditchoom.transport.trace.osnet.OsLink
+import com.ditchoom.trace.net.TracedBlockReason
+import com.ditchoom.trace.net.TracedCapability
+import com.ditchoom.trace.net.TracedInternetAccess
+import com.ditchoom.trace.net.TracedMechanism
+import com.ditchoom.trace.net.TracedNetworkId
+import com.ditchoom.trace.net.TracedNetworkKind
+import com.ditchoom.trace.net.TracedNetworkState
+import com.ditchoom.trace.net.TracedResolution
+import com.ditchoom.trace.osnet.OsLink
 
 // The conversions between the monitor's network types and the plain values a trace records (the transport owns those).
 // Every `when` is exhaustive over a sealed type, so a new case on either side does not compile until it is placed.
@@ -155,14 +155,14 @@ public fun osLinksFrom(interfaces: List<NetworkInterfaceInfo>): List<OsLink> =
 public fun netEvent(
     at: kotlin.time.Duration,
     state: NetworkState,
-): com.ditchoom.transport.trace.TraceEvent.Net =
-    com.ditchoom.transport.trace.TraceEvent
+): com.ditchoom.trace.TraceEvent.Net =
+    com.ditchoom.trace.TraceEvent
         .Net(at, state.toTraced())
 
 /** The trace event for the monitor declaring [capability] at [at]. */
 public fun netCapabilityEvent(
     at: kotlin.time.Duration,
     capability: MonitorCapability,
-): com.ditchoom.transport.trace.TraceEvent.NetCapability =
-    com.ditchoom.transport.trace.TraceEvent
+): com.ditchoom.trace.TraceEvent.NetCapability =
+    com.ditchoom.trace.TraceEvent
         .NetCapability(at, capability.toTraced())

@@ -44,8 +44,8 @@ in a recording decorator and mirrors state/error/stats transitions onto your sin
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
@@ -76,8 +76,8 @@ out.flush()
 ### Consuming typed events instead of lines
 
 ```kotlin given="out: java.io.BufferedWriter"
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 
 TraceSink { event ->
     when (event) {
@@ -97,7 +97,7 @@ connection records against its own clock origin. So for replayable per-connectio
 
 ```kotlin given="tlsConfig: QuicTlsConfig, quicOptions: QuicOptions"
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceSink
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -129,7 +129,7 @@ import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceSink
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 

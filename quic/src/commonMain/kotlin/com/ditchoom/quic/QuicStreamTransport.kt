@@ -28,8 +28,8 @@ import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.asEnd
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

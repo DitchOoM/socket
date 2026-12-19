@@ -1,6 +1,6 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**
  * The application protocols a QUIC connect or bind offers (RFC 9001 §8.1: QUIC always negotiates one), most preferred
@@ -14,7 +14,7 @@ import com.ditchoom.transport.ApplicationProtocol
 class Alpn private constructor(
     val protocols: List<ApplicationProtocol>,
 ) {
-    /** [first], then [more], by name; a name that cannot go on the wire throws [com.ditchoom.transport.InvalidApplicationProtocolException]. */
+    /** [first], then [more], by name; a name that cannot go on the wire throws [com.ditchoom.transport.tls.InvalidApplicationProtocolException]. */
     constructor(first: String, vararg more: String) : this(listOf(ApplicationProtocol(first)) + more.map(::ApplicationProtocol))
 
     /** [first], then [more]. */

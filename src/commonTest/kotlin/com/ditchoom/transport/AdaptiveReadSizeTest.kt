@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
+import com.ditchoom.tcp.AdaptiveReadSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

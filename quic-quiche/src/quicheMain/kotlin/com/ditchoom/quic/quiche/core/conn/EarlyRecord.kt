@@ -14,7 +14,7 @@ import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.quic.session.QuicResumption
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Runnable
 
 /** Whether a client's server settled its 0-RTT, as TLS reports it. */

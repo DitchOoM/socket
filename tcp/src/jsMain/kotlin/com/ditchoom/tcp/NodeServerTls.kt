@@ -6,24 +6,23 @@ import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
-import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ClientTrust
-import com.ditchoom.transport.MinimumTlsVersion
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.PeerCertificates
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
-import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.Tls
-import com.ditchoom.transport.TlsResumption
-import com.ditchoom.transport.TlsServerConfig
-import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.MinimumTlsVersion
+import com.ditchoom.transport.tls.PeerCertificates
+import com.ditchoom.transport.tls.ProtocolNegotiation
+import com.ditchoom.transport.tls.Tls
+import com.ditchoom.transport.tls.TlsResumption
+import com.ditchoom.transport.tls.TlsVersion
 import kotlin.time.Duration
 
 /** What a Node `tls.Server` needs from a [TlsServerConfig], and what it reports about a connection that finished or failed its handshake. */

@@ -103,10 +103,10 @@ import com.ditchoom.testkit.walk.WalkLane
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.testkit.walk.WalkTargets
 import com.ditchoom.testkit.walk.WalkTargetsParse
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

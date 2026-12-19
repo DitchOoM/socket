@@ -11,14 +11,12 @@ import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.KernelBuffer
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TcpOption
 import kotlinx.cinterop.*
 import platform.posix.AF_INET
 import platform.posix.AF_INET6

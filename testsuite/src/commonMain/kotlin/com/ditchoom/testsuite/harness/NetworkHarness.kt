@@ -35,7 +35,7 @@ const val DEFAULT_CONTROLLER_PORT: Int = 14100
  * [block] itself (real assertion failures) always propagate.
  *
  * Runs on every :testsuite target (JVM/Android/Linux/Apple) — the control
- * transport is the library's own [com.ditchoom.transport.TcpConnection]. Browser targets
+ * transport is the library's own [com.ditchoom.tcp.TcpConnection]. Browser targets
  * are future work (no js/wasmJs target on this module today; the controller already
  * serves CORS headers so a `fetch`-based transport can slot in).
  *

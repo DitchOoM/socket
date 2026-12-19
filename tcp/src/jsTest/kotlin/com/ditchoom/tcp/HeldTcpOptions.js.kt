@@ -1,7 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TcpConnection
-
 /**
  * Node cannot be asked what a socket holds: `net.Socket` has setters only. So every `setNoDelay` and `setKeepAlive` call is
  * recorded on the socket it was made on, and the record is read back.

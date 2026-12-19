@@ -42,13 +42,11 @@ import com.ditchoom.sansio.testkit.view
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.RedialHints
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable

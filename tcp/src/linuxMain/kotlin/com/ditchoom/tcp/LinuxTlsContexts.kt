@@ -22,10 +22,9 @@ import com.ditchoom.tcp.linux.SSL_set_session
 import com.ditchoom.tcp.linux.TLS_client_method
 import com.ditchoom.tcp.linux.ssl_ctx_root_count
 import com.ditchoom.tcp.linux.ssl_ctx_set_verify_peer
-import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.StableRef

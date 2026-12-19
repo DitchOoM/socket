@@ -6,14 +6,11 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.transport.CertificateCheck
-import com.ditchoom.transport.HostnameCheck
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.readBuffer
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin

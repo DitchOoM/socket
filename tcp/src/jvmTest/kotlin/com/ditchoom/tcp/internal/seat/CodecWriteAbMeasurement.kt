@@ -144,7 +144,7 @@ class CodecWriteAbMeasurement {
     }
 
     private suspend fun cell(
-        link: com.ditchoom.transport.TcpConnection,
+        link: com.ditchoom.tcp.TcpConnection,
         mode: String,
         size: Int,
         burst: Int,

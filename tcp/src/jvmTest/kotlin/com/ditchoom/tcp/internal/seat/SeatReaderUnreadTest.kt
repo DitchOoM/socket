@@ -6,7 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.RawReleaseException
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ReadBufferSource
+import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi

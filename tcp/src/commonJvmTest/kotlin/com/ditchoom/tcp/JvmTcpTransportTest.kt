@@ -2,8 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
 import com.ditchoom.tcp.nio.SelectorTcpListener
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpConnection
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertIs

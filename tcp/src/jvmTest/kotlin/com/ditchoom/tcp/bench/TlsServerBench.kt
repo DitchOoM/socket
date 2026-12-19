@@ -16,14 +16,14 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsClientContexts
+import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.echoUntilEnd
 import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.tcp.testServerTlsContext
 import com.ditchoom.tcp.writeAll
-import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.Dispatchers

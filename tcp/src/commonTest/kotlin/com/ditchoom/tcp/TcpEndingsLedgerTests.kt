@@ -12,8 +12,6 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.Tcp
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.CompletableDeferred

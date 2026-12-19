@@ -15,6 +15,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
@@ -25,7 +26,6 @@ import com.ditchoom.testsuite.harness.HarnessJson
 import com.ditchoom.testsuite.harness.RelayDirection
 import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.writeString
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram

@@ -8,7 +8,7 @@ import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

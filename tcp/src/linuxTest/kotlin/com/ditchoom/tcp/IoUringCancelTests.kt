@@ -1,8 +1,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

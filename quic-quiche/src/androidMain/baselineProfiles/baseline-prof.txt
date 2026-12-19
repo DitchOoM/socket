@@ -51,9 +51,9 @@ HSPLcom/ditchoom/quic/quiche/HandshakeBudget;->getClocks()Lcom/ditchoom/io/Clock
 HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Pending;-><clinit>()V
 HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Pending;-><init>()V
 HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Pending;->equals(Ljava/lang/Object;)Z
-HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Settled;-><init>(Lcom/ditchoom/transport/ApplicationProtocol;Lcom/ditchoom/quic/QuicResumptionOutcome;Lcom/ditchoom/quic/quiche/LeafCert;)V
+HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Settled;-><init>(Lcom/ditchoom/transport/tls/ApplicationProtocol;Lcom/ditchoom/quic/QuicResumptionOutcome;Lcom/ditchoom/quic/quiche/LeafCert;)V
 HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Settled;->equals(Ljava/lang/Object;)Z
-HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Settled;->getApplicationProtocol()Lcom/ditchoom/transport/ApplicationProtocol;
+HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Settled;->getApplicationProtocol()Lcom/ditchoom/transport/tls/ApplicationProtocol;
 HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Settled;->getLeaf()Lcom/ditchoom/quic/quiche/LeafCert;
 HSPLcom/ditchoom/quic/quiche/HandshakeRecord$Settled;->getResumption()Lcom/ditchoom/quic/QuicResumptionOutcome;
 HSPLcom/ditchoom/quic/quiche/HostSockAddrLayout_jvmKt;-><clinit>()V
@@ -768,7 +768,7 @@ HSPLcom/ditchoom/quic/quiche/core/conn/Handshake$WhenMappings;-><clinit>()V
 HSPLcom/ditchoom/quic/quiche/core/conn/Handshake;-><clinit>()V
 HSPLcom/ditchoom/quic/quiche/core/conn/Handshake;-><init>(Lcom/ditchoom/quic/quiche/core/life/QuicheConnRef;Lcom/ditchoom/quic/quiche/core/conn/HandshakeRule;JLcom/ditchoom/quic/quiche/core/udp/NativeBytes;Lcom/ditchoom/quic/quiche/core/conn/ChainSource;Lcom/ditchoom/buffer/BufferFactory;)V
 HSPLcom/ditchoom/quic/quiche/core/conn/Handshake;->alpn()I
-HSPLcom/ditchoom/quic/quiche/core/conn/Handshake;->alpnText()Lcom/ditchoom/transport/ApplicationProtocol;
+HSPLcom/ditchoom/quic/quiche/core/conn/Handshake;->alpnText()Lcom/ditchoom/transport/tls/ApplicationProtocol;
 HSPLcom/ditchoom/quic/quiche/core/conn/Handshake;->announcement()Lcom/ditchoom/quic/quiche/core/conn/Announcement;
 HSPLcom/ditchoom/quic/quiche/core/conn/Handshake;->confirmation()Lcom/ditchoom/quic/quiche/core/conn/Confirmation;
 HSPLcom/ditchoom/quic/quiche/core/conn/Handshake;->expired(Lcom/ditchoom/quic/quiche/core/path/PathRead;)V
@@ -790,8 +790,8 @@ HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeBound$Companion;->of-LRDsOJo(J)L
 HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeBound$UntilClosed;-><clinit>()V
 HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeBound$UntilClosed;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeBound;-><clinit>()V
-HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeFacts;-><init>(Lcom/ditchoom/transport/ApplicationProtocol;Lcom/ditchoom/quic/QuicResumptionOutcome;Lcom/ditchoom/quic/quiche/LeafCert;)V
-HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeFacts;->getAlpn()Lcom/ditchoom/transport/ApplicationProtocol;
+HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeFacts;-><init>(Lcom/ditchoom/transport/tls/ApplicationProtocol;Lcom/ditchoom/quic/QuicResumptionOutcome;Lcom/ditchoom/quic/quiche/LeafCert;)V
+HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeFacts;->getAlpn()Lcom/ditchoom/transport/tls/ApplicationProtocol;
 HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeFacts;->getLeaf()Lcom/ditchoom/quic/quiche/LeafCert;
 HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeFacts;->getResumption()Lcom/ditchoom/quic/QuicResumptionOutcome;
 HSPLcom/ditchoom/quic/quiche/core/conn/HandshakeFactsKt;->free(Lcom/ditchoom/quic/quiche/core/conn/PeerChain;)V
@@ -1694,9 +1694,9 @@ HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionHalves;->incomingOf(Lcom/ditcho
 HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionHalves;->openedReceive-1QneY8g(J)Lcom/ditchoom/quic/quiche/core/edge/ReceiveHalf;
 HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionHalves;->openedSend-1QneY8g(J)Lcom/ditchoom/quic/quiche/core/edge/SendHalf;
 HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionPhase$Closed;-><init>(Lcom/ditchoom/quic/QuicConnectionEnd;)V
-HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionPhase$Established;-><init>(Lcom/ditchoom/transport/ApplicationProtocol;Lcom/ditchoom/quic/QuicResumptionOutcome;)V
+HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionPhase$Established;-><init>(Lcom/ditchoom/transport/tls/ApplicationProtocol;Lcom/ditchoom/quic/QuicResumptionOutcome;)V
 HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionPhase$Established;->equals(Ljava/lang/Object;)Z
-HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionPhase$Established;->getApplicationProtocol()Lcom/ditchoom/transport/ApplicationProtocol;
+HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionPhase$Established;->getApplicationProtocol()Lcom/ditchoom/transport/tls/ApplicationProtocol;
 HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionPhase$Handshaking;-><clinit>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionPhase$Handshaking;-><init>()V
 HSPLcom/ditchoom/quic/quiche/core/edge/ConnectionPhase$Handshaking;->equals(Ljava/lang/Object;)Z

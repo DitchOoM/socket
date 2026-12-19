@@ -14,7 +14,7 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.migrationSimOptions
 import com.ditchoom.quic.tuning.FlowControl
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 

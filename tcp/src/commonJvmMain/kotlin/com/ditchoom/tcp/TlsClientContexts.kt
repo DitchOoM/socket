@@ -1,8 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.CertificateCheck
-import com.ditchoom.transport.HostnameCheck
-import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.HostnameCheck
 import java.security.KeyStore
 import java.security.NoSuchAlgorithmException
 import java.security.SecureRandom

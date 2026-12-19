@@ -4,8 +4,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.decode.LoopFrameAsk
-import com.ditchoom.transport.ChunkUse
-import com.ditchoom.transport.FrameFeed
+import com.ditchoom.tcp.ChunkUse
+import com.ditchoom.tcp.FrameFeed
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext

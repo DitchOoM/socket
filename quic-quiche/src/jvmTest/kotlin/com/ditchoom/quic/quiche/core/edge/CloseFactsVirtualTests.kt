@@ -32,10 +32,10 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.flight.EvidenceWritten
 import com.ditchoom.testkit.flight.RecordedFailure
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.UnfinishedWhy
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File

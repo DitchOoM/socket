@@ -41,8 +41,8 @@ import com.ditchoom.testsuite.quic.QuicDatagramTestSuite
 import com.ditchoom.testsuite.quic.QuicHarnessAvailability
 import com.ditchoom.testsuite.quic.isAppleKNative
 import com.ditchoom.testsuite.quic.quicHarnessAvailability
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope

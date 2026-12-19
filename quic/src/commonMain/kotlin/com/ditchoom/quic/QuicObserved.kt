@@ -25,7 +25,7 @@ import kotlin.jvm.JvmInline
  */
 sealed interface QuicObserved : Observed
 
-/** The layer of a QUIC connection's own facts: `config.observe(Quic.Warning, logger)`. The connect phases and the end are [com.ditchoom.transport.Tcp]'s. */
+/** The layer of a QUIC connection's own facts: `config.observe(Quic.Warning, logger)`. The connect phases and the end are [com.ditchoom.tcp.Tcp]'s. */
 object Quic : Layer<QuicObserved>("Quic", { it is QuicObserved })
 
 /** The QUIC connect completed after [timing]; its handshake settled [facts]. */

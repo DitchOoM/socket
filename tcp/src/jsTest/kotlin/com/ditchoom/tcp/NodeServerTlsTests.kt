@@ -12,30 +12,27 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ClientTrust
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.MinimumTlsVersion
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.PeerCertificates
-import com.ditchoom.transport.ProtocolNegotiation
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.Tls
-import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityFault
-import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readString
+import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.MinimumTlsVersion
+import com.ditchoom.transport.tls.PeerCertificates
+import com.ditchoom.transport.tls.ProtocolNegotiation
+import com.ditchoom.transport.tls.Tls
+import com.ditchoom.transport.tls.TlsIdentity
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -246,7 +243,7 @@ class NodeServerTlsTests {
     @Test
     fun aSecondConnectionResumesTheFirstsSession() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val resumptions = ArrayList<com.ditchoom.transport.TlsResumption>()
+            val resumptions = ArrayList<com.ditchoom.transport.tls.TlsResumption>()
             withTlsServer(me, handler = {
                 resumptions += (tls as Tls.Negotiated).resumption
                 echoUntilEnd()
@@ -254,7 +251,7 @@ class NodeServerTlsTests {
                 repeat(2) { connectTcp(Dial("127.0.0.1", port), client(null)) { echoOnce("r") }.orReturn { error("$it") } }
             }
             assertEquals(2, resumptions.size)
-            assertTrue(resumptions[1] != com.ditchoom.transport.TlsResumption.Full, "the second handshake was full: $resumptions")
+            assertTrue(resumptions[1] != com.ditchoom.transport.tls.TlsResumption.Full, "the second handshake was full: $resumptions")
         }
 
     @Test

@@ -7,11 +7,6 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.SocketNetwork
-import com.ditchoom.transport.Tcp
-import com.ditchoom.transport.TcpClientConnection
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext

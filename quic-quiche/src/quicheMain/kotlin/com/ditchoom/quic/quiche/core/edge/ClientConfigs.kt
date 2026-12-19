@@ -13,7 +13,7 @@ import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.loadTrustAnchors
 import com.ditchoom.quic.session.QuicResumption
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** A quiche config call a client config is built with, by its name. */
 internal enum class ConfigCallName {

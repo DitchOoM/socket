@@ -6,7 +6,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred

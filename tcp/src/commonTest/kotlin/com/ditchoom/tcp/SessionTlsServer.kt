@@ -1,6 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsVersion
+import com.ditchoom.transport.tls.TlsVersion
 
 /** How a server says a connection's handshake went. */
 internal enum class HandshakeSeen { Full, Resumed }

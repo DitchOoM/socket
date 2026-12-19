@@ -10,7 +10,7 @@ import com.ditchoom.quic.QuicStreamReadException
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamRecvStep
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals

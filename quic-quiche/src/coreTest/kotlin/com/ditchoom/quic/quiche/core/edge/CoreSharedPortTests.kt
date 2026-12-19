@@ -34,9 +34,9 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.MultiplexedDatagram
 import com.ditchoom.udp.MultiplexedProtocol

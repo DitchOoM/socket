@@ -17,7 +17,7 @@ import com.ditchoom.io.flush
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.TcpConnection
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope

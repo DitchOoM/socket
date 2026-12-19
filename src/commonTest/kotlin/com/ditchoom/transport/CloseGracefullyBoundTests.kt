@@ -11,6 +11,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.tcp.MemoryLink
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

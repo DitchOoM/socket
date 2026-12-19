@@ -18,7 +18,7 @@ import com.ditchoom.quic.trust.PeerCertificateValidity
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration

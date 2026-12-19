@@ -17,10 +17,8 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
-import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.SocketReads
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnfinishedWhy
 import kotlinx.coroutines.CancellationException

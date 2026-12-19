@@ -20,14 +20,13 @@ import com.ditchoom.tcp.linux.ssl_ctx_pick_alpn
 import com.ditchoom.tcp.linux.ssl_ctx_root_count
 import com.ditchoom.tcp.linux.ssl_ctx_set_min_version
 import com.ditchoom.tcp.linux.ssl_ctx_trust_only
-import com.ditchoom.transport.ClientAuth
-import com.ditchoom.transport.ClientTrust
-import com.ditchoom.transport.MinimumTlsVersion
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
-import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.MinimumTlsVersion
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar

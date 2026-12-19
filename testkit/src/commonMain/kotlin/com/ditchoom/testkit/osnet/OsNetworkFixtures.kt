@@ -1,17 +1,17 @@
 package com.ditchoom.testkit.osnet
 
-import com.ditchoom.transport.trace.net.TracedInternetAccess
-import com.ditchoom.transport.trace.net.TracedNetworkId
-import com.ditchoom.transport.trace.net.TracedNetworkKind
-import com.ditchoom.transport.trace.net.TracedNetworkState
-import com.ditchoom.transport.trace.osnet.CellularBearer
-import com.ditchoom.transport.trace.osnet.CellularData
-import com.ditchoom.transport.trace.osnet.CellularRegistration
-import com.ditchoom.transport.trace.osnet.CellularRoaming
-import com.ditchoom.transport.trace.osnet.CellularStatus
-import com.ditchoom.transport.trace.osnet.OsLink
-import com.ditchoom.transport.trace.osnet.OsNetworkFacts
-import com.ditchoom.transport.trace.osnet.SimState
+import com.ditchoom.trace.net.TracedInternetAccess
+import com.ditchoom.trace.net.TracedNetworkId
+import com.ditchoom.trace.net.TracedNetworkKind
+import com.ditchoom.trace.net.TracedNetworkState
+import com.ditchoom.trace.osnet.CellularBearer
+import com.ditchoom.trace.osnet.CellularData
+import com.ditchoom.trace.osnet.CellularRegistration
+import com.ditchoom.trace.osnet.CellularRoaming
+import com.ditchoom.trace.osnet.CellularStatus
+import com.ditchoom.trace.osnet.OsLink
+import com.ditchoom.trace.osnet.OsNetworkFacts
+import com.ditchoom.trace.osnet.SimState
 
 /**
  * States a device really was in, as [OsNetworkFacts], so an analysis of them needs no device.

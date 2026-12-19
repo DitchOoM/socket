@@ -9,8 +9,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.TallySnapshot
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.PlatformTcpListener
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers

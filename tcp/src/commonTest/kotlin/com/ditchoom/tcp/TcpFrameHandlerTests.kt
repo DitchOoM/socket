@@ -13,9 +13,6 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.TcpFrameHandler
-import com.ditchoom.transport.TcpReceiving
-import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -127,7 +124,7 @@ class TcpFrameHandlerTests {
                         object : TcpFrameHandler<Tick> {
                             override suspend fun onFrame(
                                 value: Tick,
-                                reply: com.ditchoom.transport.TcpReply,
+                                reply: com.ditchoom.tcp.TcpReply,
                             ) = Unit
 
                             override fun onEnd(end: End) {

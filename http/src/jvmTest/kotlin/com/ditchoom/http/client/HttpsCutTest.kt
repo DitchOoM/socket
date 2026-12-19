@@ -10,9 +10,9 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout

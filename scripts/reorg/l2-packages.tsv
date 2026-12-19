@@ -1,0 +1,46 @@
+# step	kind	module	old	what	new	target
+L2.1	file	.	com.ditchoom.transport	AdaptiveReadSize.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	FrameFeed.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	LinkStats.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	MemoryLink.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	PlatformTcpListener.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	ReadBufferSource.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	SessionLinks.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	SocketController.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	SocketNetwork.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TcpClientConnection.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TcpConnection.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TcpDelivery.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TcpFrameHandler.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TcpFrameReceive.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TcpOptions.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TcpReplyQueue.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TcpTrace.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	UnsentLimitFacts.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TlsConfig.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TlsServerConfig.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TlsAgreed.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	TcpOwnership.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport.io	OrderedWrites.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	HandlerStart.jvm.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	HandlerStart.js.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	HandlerStart.posix.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	HandlerStart.wasmJs.kt	com.ditchoom.tcp
+L2.1	file	.	com.ditchoom.transport	BindingPlatform.kt	com.ditchoom.transport.network
+L2.1	file	.	com.ditchoom.transport	BindingPlatform.android.kt	com.ditchoom.transport.network
+L2.1	file	.	com.ditchoom.transport	BindingPlatform.apple.kt	com.ditchoom.transport.network
+L2.1	file	.	com.ditchoom.transport	BindingPlatform.jvm.kt	com.ditchoom.transport.network
+L2.1	file	.	com.ditchoom.transport	BindingPlatform.js.kt	com.ditchoom.transport.network
+L2.1	file	.	com.ditchoom.transport	BindingPlatform.wasmJs.kt	com.ditchoom.transport.network
+L2.1	file	.	com.ditchoom.transport	BindingPlatform.linux.kt	com.ditchoom.transport.network
+L2.1	file	.	com.ditchoom.transport	Tls.kt	com.ditchoom.transport.tls
+L2.1	file	.	com.ditchoom.transport	ApplicationProtocol.kt	com.ditchoom.transport.tls
+L2.1	file	.	com.ditchoom.transport	CertificateCheck.kt	com.ditchoom.transport.tls
+L2.1	decl	.	com.ditchoom.transport	TlsServerConfig.kt:MinimumTlsVersion	com.ditchoom.transport.tls	MinimumTlsVersion.kt
+L2.1	decl	.	com.ditchoom.transport	TlsServerConfig.kt:TlsIdentity	com.ditchoom.transport.tls	TlsIdentity.kt
+L2.1	decl	.	com.ditchoom.transport	TlsServerConfig.kt:ClientAuth	com.ditchoom.transport.tls	ClientAuth.kt
+L2.1	decl	.	com.ditchoom.transport	TlsServerConfig.kt:ClientTrust	com.ditchoom.transport.tls	ClientTrust.kt
+L2.1	decl	.	com.ditchoom.transport	TlsServerConfig.kt:PeerCertificates	com.ditchoom.transport.tls	PeerCertificates.kt
+L2.1	package	.	com.ditchoom.transport.trace	-	com.ditchoom.trace
+L2.1	package	.	com.ditchoom.transport.trace.net	-	com.ditchoom.trace.net
+L2.1	package	.	com.ditchoom.transport.trace.osnet	-	com.ditchoom.trace.osnet

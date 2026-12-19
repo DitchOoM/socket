@@ -14,8 +14,6 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.Dispatchers

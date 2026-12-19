@@ -39,10 +39,10 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout

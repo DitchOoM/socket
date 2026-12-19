@@ -20,7 +20,7 @@ import com.ditchoom.tcp.linux.SSL_shutdown
 import com.ditchoom.tcp.linux.SSL_write
 import com.ditchoom.tcp.linux.TLS_server_method
 import com.ditchoom.tcp.linux.ssl_set_fd_nosignal
-import com.ditchoom.transport.TlsVersion
+import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.alloc

@@ -17,7 +17,6 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Counted
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.KernelAcks
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
@@ -27,12 +26,9 @@ import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.SocketReads
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpOwnership
 import com.ditchoom.transport.Unfinished
 import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.askedClose
-import com.ditchoom.transport.inBackground
 import com.ditchoom.transport.isDrain
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException

@@ -39,7 +39,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.HostResolver
@@ -47,7 +47,7 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation

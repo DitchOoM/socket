@@ -9,7 +9,6 @@ import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.TrustStoreUsed

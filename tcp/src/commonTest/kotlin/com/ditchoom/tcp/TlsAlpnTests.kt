@@ -3,13 +3,12 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.NoCommonProtocol
-import com.ditchoom.transport.ProtocolNegotiation
-import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
+import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.ProtocolNegotiation
+import com.ditchoom.transport.tls.TlsVersion
 import com.ditchoom.transport.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals

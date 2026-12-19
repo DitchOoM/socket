@@ -19,7 +19,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_max_send_udp_p
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_verify_peer
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_free
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_connect
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc

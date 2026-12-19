@@ -21,8 +21,8 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals

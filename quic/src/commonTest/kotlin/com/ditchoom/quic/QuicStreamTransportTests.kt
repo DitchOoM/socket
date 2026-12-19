@@ -41,9 +41,9 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.testTimeScale
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedReads
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

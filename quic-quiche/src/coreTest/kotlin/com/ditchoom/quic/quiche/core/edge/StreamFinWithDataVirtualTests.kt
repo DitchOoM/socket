@@ -15,7 +15,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.demux.echoStream
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlin.test.Test

@@ -42,8 +42,8 @@ import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.trace.TraceSink
 import com.ditchoom.udp.ConnectedDatagramChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

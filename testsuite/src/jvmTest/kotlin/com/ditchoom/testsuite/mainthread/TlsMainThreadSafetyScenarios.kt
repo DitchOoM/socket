@@ -3,8 +3,8 @@ package com.ditchoom.testsuite.mainthread
 import com.ditchoom.address.Dial
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
 import java.io.File

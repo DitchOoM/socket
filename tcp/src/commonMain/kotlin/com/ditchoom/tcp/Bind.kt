@@ -38,7 +38,7 @@ suspend fun TcpListener.Companion.bind(
 
 /**
  * [bind] reporting to [budget]. Only a server of the operating system holds a descriptor, so only it reports: a server of
- * a test's [com.ditchoom.transport.SocketNetwork] binds at once, with no hop to the blocking dispatcher a budget's first
+ * a test's [com.ditchoom.tcp.SocketNetwork] binds at once, with no hop to the blocking dispatcher a budget's first
  * report makes, which a test's virtual time does not drive.
  */
 internal suspend fun bindOn(

@@ -15,8 +15,8 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.readEach
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.MainCoroutineDispatcher
 import kotlinx.coroutines.launch

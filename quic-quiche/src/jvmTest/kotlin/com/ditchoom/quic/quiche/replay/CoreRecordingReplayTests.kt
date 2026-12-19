@@ -56,10 +56,10 @@ import com.ditchoom.testkit.flight.TraceFile
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.trace.TraceDirection
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TracePath
-import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.trace.TraceDirection
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TracePath
+import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

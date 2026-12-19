@@ -33,12 +33,9 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.sansio.onOnePumpThread
 import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LinkCounts
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
-import com.ditchoom.transport.SocketLinkTurn
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted

@@ -13,14 +13,12 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
-import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.Tls
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readString
+import com.ditchoom.transport.tls.ProtocolNegotiation
+import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart

@@ -14,7 +14,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.write
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

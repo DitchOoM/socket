@@ -26,7 +26,7 @@ import com.ditchoom.quic.quiche.core.testing.testPinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -196,8 +196,8 @@ internal class StandbyRun(
                 kotlinx.coroutines.coroutineScope {
                     launch {
                         pair.client.connection.dumpFlight(
-                            com.ditchoom.transport.trace.TraceSink {
-                                if (it is com.ditchoom.transport.trace.TraceEvent.PathState) {
+                            com.ditchoom.trace.TraceSink {
+                                if (it is com.ditchoom.trace.TraceEvent.PathState) {
                                     marks += "${it.phase}@${it.at.inWholeMilliseconds}:${it.local
                                         .orNull()
                                         ?.port

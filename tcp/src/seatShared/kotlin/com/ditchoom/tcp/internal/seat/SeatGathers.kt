@@ -10,7 +10,7 @@ import com.ditchoom.io.chunk.GatherStart
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.loop.LoopClock
-import com.ditchoom.transport.NoLimitReason
+import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.transport.PlatformIOException
 import kotlin.concurrent.Volatile
 

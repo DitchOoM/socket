@@ -14,7 +14,7 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.walk.BuildRevision
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds

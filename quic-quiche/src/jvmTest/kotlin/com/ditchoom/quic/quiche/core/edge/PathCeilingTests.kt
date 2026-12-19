@@ -9,7 +9,7 @@ import com.ditchoom.quic.quiche.core.udp.InterfaceMtu
 import com.ditchoom.quic.quiche.core.udp.InterfaceReach
 import com.ditchoom.quic.quiche.core.udp.scanInterfaceMtus
 import com.ditchoom.quic.quiche.core.udp.toPathKey
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.test.Test

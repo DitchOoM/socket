@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
+import com.ditchoom.tcp.Tcp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

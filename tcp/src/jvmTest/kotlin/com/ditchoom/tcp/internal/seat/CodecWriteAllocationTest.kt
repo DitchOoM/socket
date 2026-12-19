@@ -14,8 +14,8 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory

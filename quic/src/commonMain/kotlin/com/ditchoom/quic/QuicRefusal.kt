@@ -3,7 +3,7 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.session.QuicResumption
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
 
 /**

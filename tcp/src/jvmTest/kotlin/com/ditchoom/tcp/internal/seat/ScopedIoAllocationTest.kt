@@ -21,11 +21,11 @@ import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.ObserverDrains
 import com.ditchoom.transport.SocketReads
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
@@ -141,11 +141,11 @@ open class ScopedIoAllocationTest {
             if (observed) {
                 peer.fill(fill)
                 repeat(OPS) { link.read { skip() }.fold({ }, { error("$it") }) }
-                val counted = link.stats() as com.ditchoom.transport.LinkStats.Counted
+                val counted = link.stats() as com.ditchoom.tcp.LinkStats.Counted
                 assertEquals(OPS.toLong(), counted.reads)
                 assertEquals((OPS * MESSAGE).toLong(), counted.bytesIn.inWholeBytes)
             } else {
-                val rounds = leastPerRound({ }) { repeat(OPS) { check(link.stats() === com.ditchoom.transport.LinkStats.NotCounted) } }
+                val rounds = leastPerRound({ }) { repeat(OPS) { check(link.stats() === com.ditchoom.tcp.LinkStats.NotCounted) } }
                 nothing("stats", rounds)
             }
         }

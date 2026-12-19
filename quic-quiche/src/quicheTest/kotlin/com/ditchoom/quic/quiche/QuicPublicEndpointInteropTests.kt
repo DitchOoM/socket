@@ -17,8 +17,8 @@ import com.ditchoom.quic.fold
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.edge.incomingStreamsOf
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.test.Test

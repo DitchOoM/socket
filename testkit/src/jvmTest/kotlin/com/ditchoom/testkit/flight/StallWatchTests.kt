@@ -7,7 +7,7 @@ import com.ditchoom.trace.LiveAnswer
 import com.ditchoom.trace.LiveFlight
 import com.ditchoom.trace.LiveFlights
 import com.ditchoom.trace.LiveRead
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.trace.TraceEvent
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay

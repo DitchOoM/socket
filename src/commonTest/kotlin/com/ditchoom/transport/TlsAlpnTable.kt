@@ -8,6 +8,12 @@ import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Script
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
+import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.tcp.agreedOn
+import com.ditchoom.tcp.noneAgreed
+import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.InvalidApplicationProtocolException
+import com.ditchoom.transport.tls.ProtocolNegotiation
 
 /** What an ALPN input comes to: the offer it makes, or the answer to it. */
 internal sealed interface AlpnVerdict {

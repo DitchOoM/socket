@@ -15,7 +15,7 @@ import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

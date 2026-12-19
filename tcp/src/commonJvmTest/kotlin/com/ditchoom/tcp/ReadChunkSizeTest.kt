@@ -14,7 +14,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import kotlinx.coroutines.runBlocking

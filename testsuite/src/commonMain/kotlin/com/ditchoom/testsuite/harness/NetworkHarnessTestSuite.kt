@@ -21,6 +21,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
+import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testsuite.quic.TEST_ALPN
@@ -31,11 +32,10 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.Tls
-import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

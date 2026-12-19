@@ -5,7 +5,7 @@ import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
 import com.ditchoom.trace.FlightsDropped
 import com.ditchoom.trace.SpilledFlight
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.trace.TraceEvent
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest

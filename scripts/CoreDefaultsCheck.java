@@ -1927,7 +1927,7 @@ public class CoreDefaultsCheck {
                 new Source("network-monitor/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\ninternal class B")),
             List.of(new Source("trace/src/commonMain/kotlin/A.kt", "package com.ditchoom.trace\nclass A"),
                 new Source("testkit/src/commonMain/kotlin/B.kt", "package com.ditchoom.trace\nclass B")),
-            List.of(new Source(in, "package com.ditchoom.transport.io\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.transport.io\nclass Other")),
+            List.of(new Source(in, "package com.ditchoom.tcp\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.tcp\nclass Other")),
             List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
             List.of(new Source(in, "package com.ditchoom.transport.sansio\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.transport.sansio\nclass Other")));
         for (List<Source> sources : planted) {
@@ -3403,7 +3403,7 @@ public class CoreDefaultsCheck {
             Map.entry("internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io", "udp/src/linuxMain/kotlin/H.kt"),
             Map.entry("// BufferPool.io is the default\n/** FfmAutoBuffer */", "tcp/src/commonMain/kotlin/I.kt"),
             Map.entry("val m = BufferPool.io.allocate(8.bytes)", "tcp/src/jvmTest/kotlin/J.kt"),
-            Map.entry("BufferPool(factory = config.bufferFactory)", "src/commonMain/kotlin/com/ditchoom/transport/ReadBufferSource.kt"));
+            Map.entry("BufferPool(factory = config.bufferFactory)", "src/commonMain/kotlin/com/ditchoom/tcp/ReadBufferSource.kt"));
         for (var entry : clean.entrySet()) {
             List<Finding> found = ruleMemory(entry.getValue(), entry.getKey() + "\n");
             if (!found.isEmpty()) {

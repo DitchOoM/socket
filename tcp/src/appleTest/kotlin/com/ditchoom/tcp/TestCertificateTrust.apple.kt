@@ -2,7 +2,7 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsVersion
+import com.ditchoom.transport.tls.TlsVersion
 import platform.Foundation.NSData
 import platform.Foundation.create
 

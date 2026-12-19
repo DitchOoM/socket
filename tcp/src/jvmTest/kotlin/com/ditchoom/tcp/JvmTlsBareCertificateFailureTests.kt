@@ -6,7 +6,6 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.TlsConfig
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer

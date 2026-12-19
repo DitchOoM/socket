@@ -1,12 +1,11 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClientAuth
-import com.ditchoom.transport.ClientTrust
-import com.ditchoom.transport.MinimumTlsVersion
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
-import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.MinimumTlsVersion
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.net.ssl.SSLContext

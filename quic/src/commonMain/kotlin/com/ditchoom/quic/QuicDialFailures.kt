@@ -7,7 +7,6 @@ import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NoCommonProtocol
@@ -15,6 +14,7 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** Nothing was opened: [refusal] says which option value cannot be honoured on this platform. */
 class QuicRejected internal constructor(

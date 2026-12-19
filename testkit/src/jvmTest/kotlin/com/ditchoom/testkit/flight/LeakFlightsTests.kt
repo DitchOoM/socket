@@ -3,7 +3,7 @@ package com.ditchoom.testkit.flight
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
 import com.ditchoom.trace.ParkedFlights
-import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.trace.TraceEvent
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest

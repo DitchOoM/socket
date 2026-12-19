@@ -7,7 +7,6 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.TlsConfig
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch

@@ -2,9 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
-import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.tls.TlsIdentity
 
 /**
  * A [TlsIdentity] as Node's `key` / `cert` (PEM) or `pfx` / `passphrase` (PKCS#12) options. Node reads views of the caller's
