@@ -131,6 +131,11 @@ interface QuicListener {
      * of [onDrain] is told to the observer (`ScopeDrainThrew`, naming the connection and the cause) and changes nothing else: the
      * goodbye follows whatever the owner's [OnThrow] says.
      * A handler that throws ends only its own connection. Returns once the listener closed and every handler returned.
+     *
+     * Handlers run concurrently and not on one thread or loop: two connections' handlers may run on different threads, and one
+     * connection's may move between threads at each suspension. Nothing a handler keeps may rely on a thread (no thread-confined
+     * state, no thread-local, no "the loop" of another connection); state shared between handlers is the handler author's to
+     * guard, as with any two coroutines.
      */
     suspend fun serve(
         group: (QuicArrival) -> ConnectionScope = { it.owner },
