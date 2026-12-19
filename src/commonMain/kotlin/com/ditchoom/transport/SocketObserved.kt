@@ -21,9 +21,6 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
-import com.ditchoom.tcp.Sent
-import com.ditchoom.tcp.Tcp
-import com.ditchoom.tcp.UnsentLimitUnavailable
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.Tls
 import kotlin.jvm.JvmInline
@@ -31,7 +28,7 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
- * What a connection or a server tells the observer of its config ([TransportConfig.observe] with [Tcp]). Connect timing comes
+ * What a connection or a server tells the observer of its config ([TransportConfig.observe] with `Tcp`). Connect timing comes
  * at two grains in one tree: [ConnectStep] as each phase starts and ends, and one [ConnectSummary] per connect with
  * every phase in it; `is ConnectStep` or `is ConnectSummary` takes only the grain wanted.
  *
@@ -243,7 +240,7 @@ data class Goodbye internal constructor(
     }
 }
 
-/** What became of the TLS close_notify when our end of a connection closed. Only [Sent] and [AlreadySent] end as a normal end for the peer. */
+/** What became of the TLS close_notify when our end of a connection closed. Only `Sent` and [AlreadySent] end as a normal end for the peer. */
 sealed interface GoodbyeOutcome {
     /** close_notify went out after every byte already written, and the connection's FIN follows it. */
     data object Sent : GoodbyeOutcome
@@ -466,7 +463,7 @@ sealed interface AttemptResult {
 /**
  * The bytes a connection carried over its life: [bytesIn] read from the peer, [bytesOut] handed to it, and [peakUnsent], the
  * most it ever held in the kernel's send queue that was never sent (0 where the connection has no unsent limit: see
- * [UnsentLimitUnavailable]; and 0 for a connection that never had to wait on it).
+ * `UnsentLimitUnavailable`; and 0 for a connection that never had to wait on it).
  */
 class LinkTotals
     @InternalSocketApi
@@ -495,8 +492,7 @@ value class WaitKind private constructor(
             0 -> "SendRoom"
             1 -> "Close"
             2 -> "CertificateCheck"
-            3 -> "LosingAttemptClose"
-            else -> "OwnerShutdown"
+            else -> "LosingAttemptClose"
         }
 
     companion object {
@@ -511,9 +507,6 @@ value class WaitKind private constructor(
 
         /** The close of a connect attempt that connected after another won. */
         val LosingAttemptClose: WaitKind = WaitKind(3)
-
-        /** An owner's shutdown to finish: something on it does not end. */
-        val OwnerShutdown: WaitKind = WaitKind(4)
     }
 }
 

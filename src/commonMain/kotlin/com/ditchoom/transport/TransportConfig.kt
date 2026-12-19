@@ -27,14 +27,6 @@ import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.Interceptors
-import com.ditchoom.tcp.AdaptiveReadSize
-import com.ditchoom.tcp.KernelBuffer
-import com.ditchoom.tcp.SocketNetwork
-import com.ditchoom.tcp.TcpOption
-import com.ditchoom.tcp.TlsConfig
-import com.ditchoom.tcp.TlsServerConfig
-import com.ditchoom.transport.tls.Tls
-import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -45,8 +37,8 @@ import kotlin.time.Duration.Companion.seconds
  * `with…`; every knob a connection reads lives here, never on a global or a per-call default:
  *
  * ```
- * val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()
- * connectTcp(Dial("example.com", 443), config) { … }
+ * val config = TransportConfig.Default.withConnectTimeout(5.seconds)
+ * connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()) { … }
  * ```
  *
  * - [bufferFactory]: how read buffers are allocated (platform-aware default).
@@ -57,19 +49,17 @@ import kotlin.time.Duration.Companion.seconds
  *   Writes default to [Deadline.UntilClosed]: a stalled write is TCP flow control and suspends; only an opt-in
  *   [Deadline.Within] fails, and destructively (RFC_WRITE_TIMEOUT_CONTRACT.md).
  * - [connectTimeout]: bound on the connect handshake itself, per address attempted.
- * - TLS ([withTls]): the handshake a connect completes before it answers; plaintext by default.
  * - [nameResolution]: how a connect turns a name into addresses ([NameResolution]): the platform's way by default, or a
  *   caller's [HostResolver] whose candidates are tried in order on every platform.
  * - [connectPacing]: how attempts across those addresses are paced ([ConnectPacing]): RFC 8305 §5 staggered by default.
  *   Apple's and Node's [NameResolution.Platform] TCP paths hand one endpoint to the platform's own race and ignore it.
- * - [io]: platform I/O and TCP knobs ([IoTuning]).
+ * - [io]: platform I/O knobs ([IoTuning]). TCP's own (its options, its TLS, its test network) are typed parameters of `connectTcp` and `bindTcp`.
  * - [heldBytes]: the most bytes a sans-io session's connection holds read and not yet released; past it the connection
  *   stops reading, so a slow consumer holds the peer back at this bound. 64 MiB by default.
  * - [maxFrameBytes]: the most unread bytes a read keeps, and the largest message `receive` takes, unless the call names its
  *   own bound. 4 MiB by default. Separate from [heldBytes], which holds a sans-io session back.
  * - [observing]: who is told what its connections do, and what a recorder keeps, by layers and levels ([observe]);
  *   [slowStep]: when a dispatcher step is reported held.
- * - [withNetwork]: a test's [SocketNetwork] in place of the operating system's; every connect and bind in this module reads it.
  * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `transport`'s
  *   `withNetworkMonitor()` sets it. A one-off connect never reads it.
  */
@@ -79,7 +69,6 @@ class TransportConfig private constructor(
     val readPolicy: Deadline,
     val writePolicy: Deadline,
     val connectTimeout: Duration,
-    private val security: Security,
     val io: IoTuning,
     val nameResolution: NameResolution,
     val connectPacing: ConnectPacing,
@@ -98,9 +87,6 @@ class TransportConfig private constructor(
     val disclosure: Disclosure,
     /** When a dispatcher step counts as held and is reported as [StepHeld]; [SlowStep.Over] 100 ms by default. */
     val slowStep: SlowStep,
-    /** Where this configuration's connects and binds get their sockets ([withNetwork]); the transport module reads it. */
-    @property:InternalSocketApi
-    val reach: Reach,
     /** What a server bound with this config does about the process's open-file limit ([withDescriptorLimit]). */
     val descriptorLimit: DescriptorLimitPolicy,
     /** The clocks every deadline, age and expiry of what this config makes is read on ([withClocks]); the process's by default. */
@@ -124,35 +110,11 @@ class TransportConfig private constructor(
     val interceptorChain: Interceptors =
         if (interceptors.isEmpty()) Interceptors.None else Interceptors.of(interceptors[0], *interceptors.drop(1).toTypedArray())
 
-    /** Where sockets come from: the operating system, or a [SocketNetwork] a test supplied. */
-    @InternalSocketApi
-    sealed interface Reach {
-        object Os : Reach
-
-        class Through(
-            val network: SocketNetwork,
-        ) : Reach
-    }
-
-    /** Plaintext, or the TLS a connect completes. */
-    private sealed interface Security {
-        object Plain : Security
-
-        class Tls(
-            val config: TlsConfig,
-        ) : Security
-
-        class ServerTls(
-            val config: TlsServerConfig,
-        ) : Security
-    }
-
     private fun with(
         bufferFactory: BufferFactory = this.bufferFactory,
         readPolicy: Deadline = this.readPolicy,
         writePolicy: Deadline = this.writePolicy,
         connectTimeout: Duration = this.connectTimeout,
-        security: Security = this.security,
         io: IoTuning = this.io,
         nameResolution: NameResolution = this.nameResolution,
         connectPacing: ConnectPacing = this.connectPacing,
@@ -163,7 +125,6 @@ class TransportConfig private constructor(
         watch: Watch = this.watch,
         disclosure: Disclosure = this.disclosure,
         slowStep: SlowStep = this.slowStep,
-        reach: Reach = this.reach,
         descriptorLimit: DescriptorLimitPolicy = this.descriptorLimit,
         clocks: Clocks = this.clocks,
         endWork: CoroutineDispatcher = this.endWork,
@@ -175,7 +136,6 @@ class TransportConfig private constructor(
             readPolicy,
             writePolicy,
             connectTimeout,
-            security,
             io,
             nameResolution,
             connectPacing,
@@ -186,7 +146,6 @@ class TransportConfig private constructor(
             watch,
             disclosure,
             slowStep,
-            reach,
             descriptorLimit,
             clocks,
             endWork,
@@ -202,25 +161,7 @@ class TransportConfig private constructor(
 
     fun withConnectTimeout(timeout: Duration): TransportConfig = with(connectTimeout = timeout)
 
-    /** This configuration completing a TLS handshake configured by [tls] before a connect answers. */
-    fun withTls(tls: TlsConfig): TransportConfig = with(security = Security.Tls(tls))
-
-    /** This configuration making a server complete a TLS handshake configured by [tls] with every connection it accepts. */
-    fun withServerTls(tls: TlsServerConfig): TransportConfig = with(security = Security.ServerTls(tls))
-
-    /**
-     * This configuration making a server present [identity] with every connection it accepts, with the defaults of
-     * [TlsServerConfig.of]: TLS 1.2 and newer, no client authentication, no application protocol picked.
-     */
-    fun withServerTls(identity: TlsIdentity): TransportConfig = withServerTls(TlsServerConfig.of(identity))
-
-    /** This configuration without TLS, client or server. */
-    fun withoutTls(): TransportConfig = with(security = Security.Plain)
-
     fun withIo(io: IoTuning): TransportConfig = with(io = io)
-
-    /** This configuration with TCP_NODELAY on: small writes leave at once (WebSocket, MQTT, HTTP). */
-    fun withNoDelay(): TransportConfig = with(io = io.withNoDelay())
 
     fun withNameResolution(resolution: NameResolution): TransportConfig = with(nameResolution = resolution)
 
@@ -343,21 +284,12 @@ class TransportConfig private constructor(
     @ExperimentalSansIoApi
     fun withSecretsShown(): TransportConfig = withDisclosure(Disclosure.Everything)
 
-    private fun withDisclosure(next: Disclosure): TransportConfig = with(disclosure = next, watch = watch.disclosing(next))
+    /** This configuration whose facts are told with [next]'s disclosure: a simulated network's choice. */
+    @InternalSocketApi
+    fun withDisclosure(next: Disclosure): TransportConfig = with(disclosure = next, watch = watch.disclosing(next))
 
     /** This configuration reporting a dispatcher step as [StepHeld] as [slowStep] says. */
     fun withSlowStep(slowStep: SlowStep): TransportConfig = with(slowStep = slowStep)
-
-    /**
-     * This configuration with every connect and bind made on [network], a test's [SocketNetwork] such as `:testkit`'s
-     * `FakeNetwork`, in place of the operating system's.
-     */
-    fun withNetwork(network: SocketNetwork): TransportConfig =
-        with(
-            reach = Reach.Through(network),
-            disclosure = network.disclosure(disclosure),
-            watch = watch.disclosing(network.disclosure(disclosure)),
-        )
 
     /**
      * This configuration with a server's bind doing [policy] about the process's open-file limit. By default
@@ -401,30 +333,12 @@ class TransportConfig private constructor(
     @InternalIoApi
     fun withEndWork(dispatcher: CoroutineDispatcher): TransportConfig = with(endWork = dispatcher)
 
-    /**
-     * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is
-     * its own `tls`.
-     */
-    val tls: TlsConfig?
-        get() =
-            when (val now = security) {
-                Security.Plain -> null
-                is Security.Tls -> now.config
-                is Security.ServerTls -> null
-            }
-
-    /** The TLS a server completes with every connection it accepts ([withServerTls]), or null for plaintext. */
-    val serverTls: TlsServerConfig?
-        get() = (security as? Security.ServerTls)?.config
-
     override fun equals(other: Any?): Boolean =
         other is TransportConfig &&
             bufferFactory == other.bufferFactory &&
             readPolicy == other.readPolicy &&
             writePolicy == other.writePolicy &&
             connectTimeout == other.connectTimeout &&
-            tls == other.tls &&
-            serverTls == other.serverTls &&
             io == other.io &&
             nameResolution == other.nameResolution &&
             connectPacing == other.connectPacing &&
@@ -438,8 +352,7 @@ class TransportConfig private constructor(
             clocks === other.clocks &&
             endWork == other.endWork &&
             sendBudget == other.sendBudget &&
-            interceptors == other.interceptors &&
-            reachKey() == other.reachKey()
+            interceptors == other.interceptors
 
     /** Whether [other] asks for the same layers of the same destinations, in the same order. */
     private fun sameObserving(other: List<Observation>): Boolean {
@@ -457,19 +370,11 @@ class TransportConfig private constructor(
         return true
     }
 
-    private fun reachKey(): Any =
-        when (val r = reach) {
-            Reach.Os -> Reach.Os
-            is Reach.Through -> r.network
-        }
-
     override fun hashCode(): Int {
         var h = bufferFactory.hashCode()
         h = 31 * h + readPolicy.hashCode()
         h = 31 * h + writePolicy.hashCode()
         h = 31 * h + connectTimeout.hashCode()
-        h = 31 * h + tls.hashCode()
-        h = 31 * h + serverTls.hashCode()
         h = 31 * h + io.hashCode()
         h = 31 * h + nameResolution.hashCode()
         h = 31 * h + connectPacing.hashCode()
@@ -483,16 +388,15 @@ class TransportConfig private constructor(
         h = 31 * h + clocks.hashCode()
         h = 31 * h + endWork.hashCode()
         h = 31 * h + sendBudget.hashCode()
-        h = 31 * h + interceptors.size
-        return 31 * h + reachKey().hashCode()
+        return 31 * h + interceptors.size
     }
 
     override fun toString(): String =
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
-            "tls=${tls ?: "none"}, serverTls=${serverTls ?: "none"}, io=$io, nameResolution=$nameResolution, " +
+            "io=$io, nameResolution=$nameResolution, " +
             "connectPacing=$connectPacing, " +
             "heldBytes=$heldBytes, redialHints=$redialHints, maxFrameBytes=$maxFrameBytes, " +
-            "observing=$observing, interceptors=$interceptors, slowStep=$slowStep, descriptorLimit=$descriptorLimit, reach=${reachKey()})"
+            "observing=$observing, interceptors=$interceptors, slowStep=$slowStep, descriptorLimit=$descriptorLimit)"
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
@@ -505,7 +409,6 @@ class TransportConfig private constructor(
                 readPolicy = Deadline.Within(15.seconds),
                 writePolicy = Deadline.UntilClosed,
                 connectTimeout = 15.seconds,
-                security = Security.Plain,
                 io = IoTuning.Default,
                 nameResolution = NameResolution.Platform,
                 connectPacing = ConnectPacing.Staggered.RECOMMENDED,
@@ -516,7 +419,6 @@ class TransportConfig private constructor(
                 watch = Watch.Off,
                 disclosure = Disclosure.Default,
                 slowStep = SlowStep.Over(100.milliseconds),
-                reach = Reach.Os,
                 descriptorLimit = DescriptorLimitPolicy.RaiseToHard,
                 clocks = Clocks.System,
                 endWork = blockingWork,
@@ -564,73 +466,35 @@ fun interface RedialHints {
 }
 
 /**
- * A connection's TCP options and read size: [Default], changed by the `with` functions, each answering a new value.
+ * What a connection reads with: [Default], changed by [withReadBufferSize], which answers a new value. A TCP connection's socket
+ * options (TCP_NODELAY, the kernel buffers) are `:tcp`'s `TcpOptions`.
  *
  * ```
- * TransportConfig.Default.withIo(IoTuning.Default.withNoDelay().withReceiveBuffer(4 shl 20))
+ * TransportConfig.Default.withIo(IoTuning.Default.withReadBufferSize(128.KiB))
  * ```
  */
 class IoTuning private constructor(
-    /** The TCP options turned on; every other is left as the platform has it (off). */
-    val options: Set<TcpOption>,
-    /** SO_RCVBUF: the kernel's receive window for the socket. */
-    val receiveBuffer: KernelBuffer,
-    /** SO_SNDBUF: the kernel's send buffer for the socket. */
-    val sendBuffer: KernelBuffer,
     /**
      * Read buffer size in bytes, 64 KiB by default: what one read takes while reads fit it, and what a connection waiting
      * on a read holds (io_uring holds it while it waits; the JVM's owned loop only while bytes are being read). A read
-     * that fills it doubles the next one, up to twice this, and four small reads in a row halve it back ([AdaptiveReadSize]),
-     * so the bytes of a 65 600 B message are one read, not 65 536 B and a tail. Never
+     * that fills it doubles the next one, up to twice this, and four small reads in a row halve it back, so the bytes of a
+     * 65 600 B message are one read, not 65 536 B and a tail. Never
      * SO_RCVBUF, which is the kernel's window and reached 2 MB a socket on Android. Measured 12-07: 16 KiB cut bulk
      * reads from 1438 to 405 MiB/s (4x the completions per byte), so it is not the default.
      */
     val readBufferSize: ByteCount,
 ) {
-    private fun with(
-        options: Set<TcpOption> = this.options,
-        receiveBuffer: KernelBuffer = this.receiveBuffer,
-        sendBuffer: KernelBuffer = this.sendBuffer,
-        readBufferSize: ByteCount = this.readBufferSize,
-    ): IoTuning = IoTuning(options, receiveBuffer, sendBuffer, readBufferSize)
-
-    /** TCP_NODELAY on: small writes leave at once (WebSocket, MQTT, HTTP). */
-    fun withNoDelay(): IoTuning = with(options = options + TcpOption.NoDelay)
-
-    /** SO_KEEPALIVE on: the kernel probes an idle connection. */
-    fun withKeepAlive(): IoTuning = with(options = options + TcpOption.KeepAlive)
-
-    /** SO_REUSEADDR on. */
-    fun withReuseAddress(): IoTuning = with(options = options + TcpOption.ReuseAddress)
-
-    /** SO_RCVBUF of [bytes]. */
-    fun withReceiveBuffer(bytes: ByteCount): IoTuning = with(receiveBuffer = KernelBuffer.Bytes(bytes))
-
-    /** SO_SNDBUF of [bytes]. */
-    fun withSendBuffer(bytes: ByteCount): IoTuning = with(sendBuffer = KernelBuffer.Bytes(bytes))
-
     /** Reads of at most [bytes] ([readBufferSize]). */
-    fun withReadBufferSize(bytes: ByteCount): IoTuning = with(readBufferSize = bytes)
+    fun withReadBufferSize(bytes: ByteCount): IoTuning = IoTuning(bytes)
 
-    override fun equals(other: Any?): Boolean =
-        other is IoTuning &&
-            options == other.options &&
-            receiveBuffer == other.receiveBuffer &&
-            sendBuffer == other.sendBuffer &&
-            readBufferSize == other.readBufferSize
+    override fun equals(other: Any?): Boolean = other is IoTuning && readBufferSize == other.readBufferSize
 
-    override fun hashCode(): Int {
-        var h = options.hashCode()
-        h = 31 * h + receiveBuffer.hashCode()
-        h = 31 * h + sendBuffer.hashCode()
-        return 31 * h + readBufferSize.hashCode()
-    }
+    override fun hashCode(): Int = readBufferSize.hashCode()
 
-    override fun toString(): String =
-        "IoTuning(options=$options, receiveBuffer=$receiveBuffer, sendBuffer=$sendBuffer, readBufferSize=$readBufferSize)"
+    override fun toString(): String = "IoTuning(readBufferSize=$readBufferSize)"
 
     companion object {
-        /** No TCP option turned on, the kernel's own buffer sizes, reads of at most 64 KiB. */
-        val Default: IoTuning = IoTuning(emptySet(), KernelBuffer.System, KernelBuffer.System, 64.KiB)
+        /** Reads of at most 64 KiB. */
+        val Default: IoTuning = IoTuning(64.KiB)
     }
 }

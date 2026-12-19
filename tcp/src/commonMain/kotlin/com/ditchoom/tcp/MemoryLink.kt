@@ -339,8 +339,3 @@ class MemoryLink(
         const val MOST_UTF8_PER_CHAR = 3
     }
 }
-
-/** The link was lost for [kind], a reason a link itself can give; what a test's [MemoryLink.lose] makes. */
-internal class LinkLost(
-    val kind: LossKind,
-) : SocketException("The link was lost: $kind")

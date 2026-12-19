@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Layering step L2 (Option B, step 2): the TCP machinery, the TCP config and the trace model leave the root module.
 
-  l2-layers.py apply      run move-packages.py step L2.1 over l2-packages.tsv, then git mv every file whose new package
+  l2-layers.py apply      run move-packages.py steps L2.1 and L2.2 over l2-packages.tsv, then git mv every file whose new package
                           belongs to another module into that module's source tree (same source set, package directory)
 
 Targets (package -> module): com.ditchoom.tcp -> tcp, com.ditchoom.trace[.net|.osnet] -> trace,
 com.ditchoom.transport.network -> transport-network. The shared TLS vocabulary (Tls, ApplicationProtocol, CertificateCheck,
 TlsIdentity, ClientAuth, ClientTrust, PeerCertificates, MinimumTlsVersion) stays in root, as package com.ditchoom.transport.tls.
-Run it from a clean checkout of the base; what the new modules cannot compile is hand work (the hub cuts).
+L2.2 is SocketReads and SocketSends: only :tcp uses them (the unsent limit, the owner, the stats are TCP's). Run it from a clean checkout of the base; what the new modules cannot compile is hand work (the hub cuts).
 """
 import os, re, subprocess, sys
 
@@ -53,7 +53,10 @@ def relocate():
 
 if sys.argv[1:2] == ["apply"]:
     split_agreed()
-    sh(sys.executable, os.path.join(HERE, "move-packages.py"), "L2.1", env=dict(os.environ, PACKAGES_TSV=TSV))
+    for step in ("L2.1", "L2.2"):
+        sh(sys.executable, os.path.join(HERE, "move-packages.py"), step, env=dict(os.environ, PACKAGES_TSV=TSV))
+        relocate()
+elif sys.argv[1:2] == ["relocate"]:
     relocate()
 else:
     sys.exit(__doc__)

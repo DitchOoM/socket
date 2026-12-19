@@ -24,8 +24,6 @@ import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ScopedReads
-import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException

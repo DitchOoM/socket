@@ -11,7 +11,6 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
-import com.ditchoom.tcp.Tcp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
@@ -277,7 +276,7 @@ class ConnectionScope private constructor(
         config.watch.tell(Scopes, Level.Info) { ScopeShutdownAsked(at, how, ending.by, taken.size) }
         closers.launch(run.timers) {
             clock.sleepUntil(Nanos(began.raw + STILL_WAITING_AFTER.inWholeNanoseconds))
-            config.watch.tell(Tcp, Level.Warning) { StillWaiting(WaitKind.OwnerShutdown, STILL_WAITING_AFTER, at) }
+            config.watch.tell(Scopes, Level.Warning) { ScopeStillEnding(at, STILL_WAITING_AFTER) }
         }
         val ends = endAll(run, ending.by, taken)
         val unfinished = ArrayList<Unfinished>()

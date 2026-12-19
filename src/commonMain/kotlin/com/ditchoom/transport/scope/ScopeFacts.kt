@@ -38,6 +38,20 @@ data class ScopeShutdownAsked internal constructor(
     }
 }
 
+/** The owner's end has waited [after] and some connection has still not ended: nothing is interrupted. Told once, at [Level.Warning]. */
+@ConsistentCopyVisibility
+data class ScopeStillEnding internal constructor(
+    override val at: Where,
+    val after: Duration,
+) : Fact(),
+    ScopeObserved {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("after", after)
+    }
+}
+
 /** The owner ended after [took]; [unfinished] connections ended with something missing, and [unseen] could not say. Told once. */
 @ConsistentCopyVisibility
 data class ScopeShutdownEnded internal constructor(

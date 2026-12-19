@@ -48,8 +48,6 @@ import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.ScopedReads
-import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException

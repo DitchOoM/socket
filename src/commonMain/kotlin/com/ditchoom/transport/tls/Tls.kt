@@ -1,7 +1,5 @@
 package com.ditchoom.transport.tls
 
-import com.ditchoom.tcp.TlsConfig
-import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.TransportConfig
@@ -29,7 +27,7 @@ sealed interface Tls {
             val alpn: ProtocolNegotiation,
             val version: TlsVersion,
             val resumption: TlsResumption,
-            /** The certificate the peer presented: a client's, on a connection a server accepted with [TlsServerConfig.clientAuth]. */
+            /** The certificate the peer presented: a client's, on a connection a server accepted with `TlsServerConfig.clientAuth`. */
             val peerCertificates: PeerCertificates = PeerCertificates.NotReported,
         ) : Tls
 
@@ -61,7 +59,7 @@ sealed interface TlsResumption {
     data object Unreported : TlsResumption
 }
 
-/** How the client's ALPN offer ([TlsConfig.applicationProtocols]) was answered (RFC 7301). */
+/** How the client's ALPN offer (`TlsConfig.applicationProtocols`) was answered (RFC 7301). */
 sealed interface ProtocolNegotiation {
     /** The server picked [protocol], one of those offered. */
     data class Agreed(

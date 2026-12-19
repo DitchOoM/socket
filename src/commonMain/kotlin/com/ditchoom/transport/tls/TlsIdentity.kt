@@ -1,12 +1,10 @@
 package com.ditchoom.transport.tls
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.tcp.TlsConfig
-import com.ditchoom.tcp.TlsServerConfig
 
 /**
- * A certificate chain and its private key: what a TLS server proves to its clients ([TlsServerConfig.of]), and what a TLS
- * client proves to a server that asks for a certificate ([TlsConfig.withClientIdentity], mutual TLS). The library reads the
+ * A certificate chain and its private key: what a TLS server proves to its clients (`TlsServerConfig.of`), and what a TLS
+ * client proves to a server that asks for a certificate (`TlsConfig.withClientIdentity`, mutual TLS). The library reads the
  * buffers once, when the server binds or the client connects, and keeps no reference to them: the caller may clear them
  * once that answers.
  */

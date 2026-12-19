@@ -546,17 +546,17 @@ class ConnectionScopeTests {
         }
 
     @Test
-    fun aShutdownThatHangsShowsAsStillWaitingOnTheOwnerShutdown() =
+    fun aShutdownThatHangsIsToldAsStillEnding() =
         runTest(endWork) {
-            val told = CompletableDeferred<StillWaiting>()
-            val watched = config.observe(Tcp.Warning, Observer { fact -> if (fact is StillWaiting) told.complete(fact) })
+            val told = CompletableDeferred<ScopeStillEnding>()
+            val watched = config.observe(Scopes.Warning, Observer { fact -> if (fact is ScopeStillEnding) told.complete(fact) })
             val scope = ConnectionScope(CoroutineScope(Job()), watched)
             val stuck = fake("stuck")
             scope.hold(stuck)
             val ending = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(600.seconds)) }
             stuck.gracefulStarted.await()
             clock.advance(30.seconds)
-            assertEquals(WaitKind.OwnerShutdown, told.await().what)
+            assertEquals(30.seconds, told.await().after)
             scope.shutdown(Shutdown.Immediate)
             ending.await()
         }

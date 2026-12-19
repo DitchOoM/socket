@@ -32,8 +32,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.ScopedReads
-import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException

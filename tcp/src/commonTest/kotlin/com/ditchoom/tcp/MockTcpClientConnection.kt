@@ -13,8 +13,6 @@ import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ScopedReads
-import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.Tls

@@ -9,14 +9,13 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Where
-import com.ditchoom.tcp.Tcp
 import com.ditchoom.transport.tls.Tls
 import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
  * Makes the facts a connect and a link's end tell, as one layer's own: a fact belongs to the layer of the connection it is
- * about, so the layer [com.ditchoom.tcp.Tcp] shows a TCP connection's connect and end and never a QUIC one's. [OfTcp] is the one here; a layer above
+ * about, so the layer `Tcp` shows a TCP connection's connect and end and never a QUIC one's. [OfTcp] is the one here; a layer above
  * (QUIC) gives the connect its own, whose facts are its layer's sealed type and still [ConnectStep], [ConnectSummary] and
  * [EndSummary], so an app that matches those takes every layer at once.
  */
@@ -67,7 +66,7 @@ interface LinkFacts {
         at: Where,
     ): Fact
 
-    /** TCP's and TLS's: [Tcp] shows them. */
+    /** TCP's and TLS's: `Tcp` shows them. */
     object OfTcp : LinkFacts {
         override fun phaseStarted(
             phase: PhaseKind,

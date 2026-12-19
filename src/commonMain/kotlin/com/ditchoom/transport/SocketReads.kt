@@ -27,17 +27,11 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
-import com.ditchoom.tcp.LinkStats
-import com.ditchoom.tcp.NoLimitReason
-import com.ditchoom.tcp.Tcp
-import com.ditchoom.tcp.TcpOwnership
-import com.ditchoom.tcp.UnsentLimitMoved
-import com.ditchoom.tcp.UnsentLimitUnavailable
-import com.ditchoom.tcp.UnsentWait
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -47,7 +41,7 @@ import kotlin.time.Duration
  * The [ChunkedReads] of a socket: what a [SocketException] means for the link, and what the link counts for its observer.
  */
 @InternalSocketApi
-class SocketReads(
+open class SocketReads(
     source: ChunkReads,
     leases: LeaseTable = Leases,
     unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
@@ -75,12 +69,13 @@ class SocketReads(
         private set
 
     /**
-     * Counts this link's bytes from now on, and tells its end to [watch] as about [at] when it closes. When the link's memory is a
+     * Counts this link's bytes from now on, and tells its end to [watch] as about [at], on [layer], when it closes. When the link's memory is a
      * [BufferSeat], it is named [at] too, and what it still holds out is told right after the end.
      */
     fun observe(
         watch: Watch,
         at: Where.Link,
+        layer: Layer<SocketObserved>,
         slowStep: SlowStep = SlowStep.Allowed,
     ) {
         if (watch !is Watch.On) return
@@ -90,50 +85,8 @@ class SocketReads(
                 SlowStep.Allowed -> Long.MAX_VALUE
             }
         BufferSeat.name(memory, at)
-        tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) }, memory, watch, at)
-        tellUnavailable()
-    }
-
-    private val unavailable = AtomicReference<NoLimitReason?>(null)
-    private val unavailableTold = AtomicBoolean(false)
-
-    /**
-     * This connection has no unsent limit, for [why] (it behaves as before): told once to the observer, now when one watches
-     * and else when one is attached. Set by the transport that made the connection, before it is handed out.
-     */
-    fun limitUnavailable(why: NoLimitReason) {
-        unavailable.store(why)
-        tellUnavailable()
-    }
-
-    private fun tellUnavailable() {
-        val counted = tally
-        val why = unavailable.load()
-        if (counted is LinkTally.On && why != null && unavailableTold.compareAndSet(expectedValue = false, newValue = true)) {
-            counted.watch.tell(Tcp, Level.Info) { UnsentLimitUnavailable(counted.at, why) }
-        }
-    }
-
-    /** The limit moved to [limit] ([rate] bytes a second over a cycle, [absence] of it unattended): told at Debug when watched. */
-    fun unsentLimitMoved(
-        limit: Long,
-        rate: Long,
-        absence: Duration,
-    ) {
-        val counted = tally
-        if (counted is LinkTally.On) counted.watch.tell(Tcp, Level.Debug) { UnsentLimitMoved(counted.at, limit.bytes, rate.bytes, absence) }
-    }
-
-    /** A write begins to wait on the limit with [unsent] bytes in the kernel's queue: told at Debug when watched. */
-    fun unsentWait(
-        unsent: Long,
-        limit: Long,
-    ) {
-        val counted = tally
-        if (counted is LinkTally.On) {
-            counted.noteUnsent(unsent)
-            counted.watch.tell(Tcp, Level.Debug) { UnsentWait(counted.at, unsent.bytes, limit.bytes) }
-        }
+        tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) }, memory, watch, at, layer)
+        attached()
     }
 
     /** Whether an observer watches this connection, so the owner of its queue takes a kernel snapshot only then. */
@@ -152,7 +105,7 @@ class SocketReads(
     ) {
         val counted = tally
         if (counted is LinkTally.On && counted.asked.compareAndSet(expectedValue = false, newValue = true)) {
-            counted.watch.tell(Tcp, Level.Info) { SocketCloseAsked(counted.at, by, waits) }
+            counted.watch.tell(counted.layer, Level.Info) { SocketCloseAsked(counted.at, by, waits) }
         }
     }
 
@@ -218,15 +171,8 @@ class SocketReads(
         if (over != null) hook.exchange(null)?.invoke(over)
     }
 
-    private val holder = AtomicReference<TcpOwnership?>(null)
-
-    /** What the connection's owner holds of it: set once, when the connection is taken onto an owner; null until then. */
-    val ownership: TcpOwnership? get() = holder.load()
-
-    /** The connection is [owner]'s from now on. */
-    fun heldBy(owner: TcpOwnership) {
-        holder.store(owner)
-    }
+    /** Told once [observe] has set the tally: what a transport's own subclass does when an observer is attached. */
+    protected open fun attached() {}
 
     /** What this link's facts are named by, once an observer watches it. */
     val observedAt: Where.Link? get() = (tally as? LinkTally.On)?.at
@@ -243,15 +189,42 @@ class SocketReads(
         }
     }
 
-    /** What this link counted so far, or [LinkStats.NotCounted] when no observer watches it. Any thread. */
-    fun stats(): LinkStats {
+    /** What this link counted so far, or [LinkCounted.Off] when no observer watches it. Any thread. */
+    fun counted(): LinkCounted {
         val counted = tally
         return if (counted is LinkTally.On) {
-            LinkStats.Counted(counted.bytesIn.load().bytes, counted.bytesOut.load().bytes, counted.reads.load(), counted.writes.load())
+            LinkCounted.On(counted.bytesIn.load().bytes, counted.bytesOut.load().bytes, counted.reads.load(), counted.writes.load())
         } else {
-            LinkStats.NotCounted
+            LinkCounted.Off
         }
     }
+
+    /** Who watches this link, for a transport's own facts of it (TCP's unsent limit): [LinkWatch.Unwatched] unless an observer does. */
+    val linkWatch: LinkWatch get() = (tally as? LinkTally.On)?.view ?: LinkWatch.Unwatched
+}
+
+/** Whether an observer watches a link: told to by `watch.tell(layer, level) { ... }` with [Watched.at], building nothing otherwise. */
+@InternalSocketApi
+sealed interface LinkWatch {
+    data object Unwatched : LinkWatch
+
+    class Watched(
+        val watch: Watch.On,
+        val at: Where.Link,
+    ) : LinkWatch
+}
+
+/** What a link counted for its observer: nothing ([Off], no observer watches), or its bytes and operations each way. */
+@InternalSocketApi
+sealed interface LinkCounted {
+    data object Off : LinkCounted
+
+    class On(
+        val bytesIn: ByteCount,
+        val bytesOut: ByteCount,
+        val reads: Long,
+        val writes: Long,
+    ) : LinkCounted
 }
 
 /** What an observed link counts: nothing ([Off]), or its bytes each way and its [end]. */
@@ -263,7 +236,10 @@ internal sealed class LinkTally {
         val memory: BufferFactory,
         val watch: Watch.On,
         val at: Where.Link,
+        val layer: Layer<SocketObserved>,
     ) : LinkTally() {
+        val view: LinkWatch.Watched = LinkWatch.Watched(watch, at)
+
         /** Whether a close was asked of this link already: it is told once. */
         val asked = AtomicBoolean(false)
 

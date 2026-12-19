@@ -1,7 +1,6 @@
 package com.ditchoom.transport
 
 import com.ditchoom.io.DescriptorExhaustion
-import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.TlsIdentity
 
@@ -180,7 +179,7 @@ enum class TlsIdentityFault(
     /** The private key does not belong to the leaf certificate. */
     KeyDoesNotMatch("the private key does not match the leaf certificate"),
 
-    /** The platform cannot present a client certificate ([TlsConfig.withClientIdentity]) yet. */
+    /** The platform cannot present a client certificate (`TlsConfig.withClientIdentity`) yet. */
     ClientIdentityUnsupported("this platform cannot present a client certificate yet"),
 
     /** The platform cannot serve TLS from a TCP server. */
