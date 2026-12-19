@@ -127,7 +127,9 @@ interface QuicListener {
      * a throw out of [handler] ends it as that owner's [OnThrow] says (`owner.group(onThrow = ...)` sets one for a group). When
      * [handler] returns or throws, its connection's open plain-form streams are reset and the connection closes: gracefully
      * after a return, at once after a throw under [OnThrow.Cut]. [onDrain] runs on a connection when its owner drains it, right
-     * before its graceful end: your own "please move" for raw QUIC (HTTP/3 and WebTransport say theirs on the wire themselves).
+     * before its graceful end: your own "please move" for raw QUIC (HTTP/3 and WebTransport say theirs on the wire themselves). A throw out
+     * of [onDrain] is told to the observer (`ScopeDrainThrew`, naming the connection and the cause) and changes nothing else: the
+     * goodbye follows whatever the owner's [OnThrow] says.
      * A handler that throws ends only its own connection. Returns once the listener closed and every handler returned.
      */
     suspend fun serve(

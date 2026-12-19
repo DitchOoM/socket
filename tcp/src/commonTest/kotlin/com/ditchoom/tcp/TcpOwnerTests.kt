@@ -18,6 +18,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.skip.SkipGate
@@ -29,6 +30,8 @@ import com.ditchoom.transport.Counted
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.ScopeDrainThrew
+import com.ditchoom.transport.Scopes
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TcpConnection
@@ -93,14 +96,15 @@ class TcpOwnerTests {
         owner: ConnectionScope,
         serverConfig: TransportConfig = TransportConfig.Default.leaked(),
         clientConfig: TransportConfig = TransportConfig.Default.leaked(),
-        onThrow: OnThrow? = null,
+        onThrow: OnThrow = OnThrow.Cut,
         handler: suspend TcpConnection.() -> Unit = { awaitCancellation() },
     ): Pair {
         val server = owner.bindTcp(0, serverConfig, LOOPBACK_V4).orReturn { fail("not bound: $it") }
         val accepted = CompletableDeferred<TcpConnection>()
+        val group = owner.group(onThrow = onThrow)
         val serving =
             launch(Dispatchers.Default) {
-                server.serve(onThrow = onThrow) {
+                server.serve(group = { group }) {
                     accepted.complete(this)
                     handler()
                 }
@@ -165,13 +169,43 @@ class TcpOwnerTests {
         }
 
     @Test
+    fun aThrowFromOnDrainIsToldNamingTheConnectionAndItsGoodbyeStillFollowsUnderCut() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val told = CompletableDeferred<ScopeDrainThrew>()
+            val config = TransportConfig.Default.leaked().observe(Scopes.Info, Observer { if (it is ScopeDrainThrew) told.complete(it) })
+            val owner = owner(config, OnThrow.Cut)
+            val server = owner.bindTcp(0, config, LOOPBACK_V4).orReturn { fail("not bound: $it") }
+            val accepted = CompletableDeferred<TcpConnection>()
+            val serving =
+                launch(Dispatchers.Default) {
+                    server.serve(onDrain = { throw IllegalStateException("the drain's own") }) {
+                        accepted.complete(this)
+                        awaitCancellation()
+                    }
+                }
+            val peer = TcpConnection.connect(LOOPBACK_V4, server.port, config).orReturn { fail("not connected: $it") }
+            val connection = withTimeout(10.seconds) { accepted.await() }
+            owner.drain(over = 1.seconds)
+            val fact = withTimeout(10.seconds) { told.await() }
+            assertEquals("the drain's own", fact.cause.message, "the throw is told with its cause")
+            assertEquals(connection.linkName(), fact.item, "and names the connection it ran on")
+            assertEquals(End.PeerFinished, endOf(peer), "the goodbye is a FIN, not the reset a throw under Cut would be")
+            peer.close()
+            serving.cancelAndJoin()
+            owner.shutdown(Shutdown.Immediate)
+        }
+
+    @Test
     fun aHandlerThatThrowsUnderFinishEndsItsConnectionGracefully() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val owner = owner()
             val server = owner.bindTcp(0, TransportConfig.Default.leaked(), LOOPBACK_V4).orReturn { fail("not bound: $it") }
             val serving =
-                launch(Dispatchers.Default) { server.serve(onThrow = OnThrow.Finish) { throw IllegalStateException("the handler's own") } }
+                launch(Dispatchers.Default) {
+                    server.serve(group = { owner.group(onThrow = OnThrow.Finish) }) { throw IllegalStateException("the handler's own") }
+                }
             val peer =
                 TcpConnection
                     .connect(

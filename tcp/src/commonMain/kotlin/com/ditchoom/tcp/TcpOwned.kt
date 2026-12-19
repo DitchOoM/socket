@@ -80,7 +80,7 @@ internal class OwnedTcp(
     private val reads: SocketReads?,
     override val at: Where.Link,
     override val onThrow: OnThrow,
-    private val onDrain: (suspend TcpConnection.() -> Unit)?,
+    private val onDrain: suspend TcpConnection.() -> Unit,
 ) : Owned,
     TcpOwnership {
     private val held = AtomicReference<Held?>(null)
@@ -119,7 +119,7 @@ internal class OwnedTcp(
         by: ScopeEnd,
         within: Duration,
     ): OwnedEnd {
-        if (onDrain != null && by.isDrain()) runDrain()
+        if (by.isDrain()) runDrain()
         return gracefully(CloseAsker.Owner(by))
     }
 
@@ -128,14 +128,17 @@ internal class OwnedTcp(
         why: UnfinishedWhy,
     ): OwnedEnd = immediately(CloseAsker.Owner(by), why)
 
-    /** Our own "please move": runs once, right before a drain's graceful end; what it throws never stops the end. */
+    /**
+     * Our own "please move": runs once, right before a drain's graceful end. What it throws is told to the observer
+     * ([com.ditchoom.transport.ScopeDrainThrew]) and changes nothing else: the goodbye comes next whatever [onThrow] says.
+     */
     private suspend fun runDrain() {
         try {
-            onDrain?.invoke(connection)
+            connection.onDrain()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
-            // The goodbye comes next either way.
+        } catch (t: Throwable) {
+            held.load()?.owner?.drainThrew(at, t)
         }
     }
 
@@ -225,7 +228,7 @@ internal suspend fun TcpConnection.takenOnto(
     owner: ConnectionScope,
     at: Where.Link,
     onThrow: OnThrow,
-    onDrain: (suspend TcpConnection.() -> Unit)? = null,
+    onDrain: suspend TcpConnection.() -> Unit = NoDrain,
 ): OwnedTcp? {
     val reads = scopedReads as? SocketReads
     val owned = OwnedTcp(this, reads, at, onThrow, onDrain)
@@ -239,6 +242,9 @@ internal suspend fun TcpConnection.takenOnto(
     reads?.onEnded { owned.ended(it) }
     return owned
 }
+
+/** An `onDrain` that says nothing: the connection's goodbye alone. */
+internal val NoDrain: suspend TcpConnection.() -> Unit = {}
 
 /** What a connection's facts are named by: the name it was dialled or accepted under, else one made now. */
 internal fun TcpConnection.linkName(): Where.Link = (scopedReads as? SocketReads)?.observedAt ?: LinkNames.next("tcp")

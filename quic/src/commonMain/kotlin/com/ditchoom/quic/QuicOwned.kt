@@ -36,6 +36,7 @@ import kotlin.time.Duration
  */
 internal class OwnedQuic(
     private val connection: QuicConnection,
+    private val owner: ConnectionScope,
     override val at: Where.Link,
     override val onThrow: OnThrow,
     private val onDrain: suspend QuicConnection.() -> Unit,
@@ -57,14 +58,17 @@ internal class OwnedQuic(
         return connection.closeAs(Shutdown.Graceful(within), CloseAsker.Owner(by), UnfinishedWhy.LimitReached).ownedEnd()
     }
 
-    /** Our own "please move": runs once, right before a drain's graceful end; what it throws never stops the end. */
+    /**
+     * Our own "please move": runs once, right before a drain's graceful end. What it throws is told to the observer
+     * ([com.ditchoom.transport.ScopeDrainThrew]) and changes nothing else: the goodbye comes next whatever [onThrow] says.
+     */
     private suspend fun runDrain() {
         try {
             connection.onDrain()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
-            // The goodbye comes next either way.
+        } catch (t: Throwable) {
+            owner.drainThrew(at, t)
         }
     }
 
@@ -100,7 +104,7 @@ suspend fun ConnectionScope.takenOnto(
     connection: QuicConnection,
     onThrow: OnThrow,
 ): Outcome<QuicConnection> {
-    val owned = OwnedQuic(connection, connection.linkName(), onThrow, NoDrain)
+    val owned = OwnedQuic(connection, this, connection.linkName(), onThrow, NoDrain)
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
     owned.placed(place)
     connection.ownedWith(onThrow)
@@ -188,7 +192,7 @@ internal class OwnedQuicListener(
         at: Where.Link = connection.linkName(),
     ): Boolean {
         live.addAndFetch(1)
-        val owned = OwnedQuic(connection, at, throws, onDrain)
+        val owned = OwnedQuic(connection, owner, at, throws, onDrain)
         val place = owner.admit(owned)
         if (place == null) {
             owner.refuse(owned)
