@@ -2,7 +2,6 @@ public abstract interface class com/ditchoom/udp/AddressedDatagramChannel : com/
 }
 
 public final class com/ditchoom/udp/AddressedDatagramChannel$DefaultImpls {
-	public static fun receiveBatch (Lcom/ditchoom/udp/AddressedDatagramChannel;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun sendBatch (Lcom/ditchoom/udp/AddressedDatagramChannel;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -20,10 +19,6 @@ public final class com/ditchoom/udp/AddressedDatagramSink$DefaultImpls {
 
 public abstract interface class com/ditchoom/udp/AddressedDatagramSource : com/ditchoom/udp/DatagramSource {
 	public abstract fun getLocalAddress ()Lcom/ditchoom/address/SocketAddress;
-}
-
-public final class com/ditchoom/udp/AddressedDatagramSource$DefaultImpls {
-	public static fun receiveBatch (Lcom/ditchoom/udp/AddressedDatagramSource;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/udp/Beside {
@@ -76,7 +71,6 @@ public abstract interface class com/ditchoom/udp/ConnectedDatagramChannel : com/
 }
 
 public final class com/ditchoom/udp/ConnectedDatagramChannel$DefaultImpls {
-	public static fun receiveBatch (Lcom/ditchoom/udp/ConnectedDatagramChannel;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun sendBatch (Lcom/ditchoom/udp/ConnectedDatagramChannel;Ljava/util/List;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -98,10 +92,6 @@ public final class com/ditchoom/udp/ConnectedDatagramSink$DefaultImpls {
 public abstract interface class com/ditchoom/udp/ConnectedDatagramSource : com/ditchoom/udp/DatagramSource {
 	public abstract fun getLocalAddress-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
 	public abstract fun getPeer ()Lcom/ditchoom/address/SocketAddress;
-}
-
-public final class com/ditchoom/udp/ConnectedDatagramSource$DefaultImpls {
-	public static fun receiveBatch (Lcom/ditchoom/udp/ConnectedDatagramSource;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/udp/Datagram {
@@ -137,10 +127,6 @@ public final class com/ditchoom/udp/DatagramCapabilities$Companion {
 
 public abstract interface class com/ditchoom/udp/DatagramChannel : com/ditchoom/udp/DatagramSink, com/ditchoom/udp/DatagramSource {
 	public abstract fun close ()V
-}
-
-public final class com/ditchoom/udp/DatagramChannel$DefaultImpls {
-	public static fun receiveBatch (Lcom/ditchoom/udp/DatagramChannel;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/udp/DatagramEngine {
@@ -340,11 +326,6 @@ public abstract interface class com/ditchoom/udp/DatagramSource {
 	public abstract fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
 	public abstract fun isOpen ()Z
 	public abstract fun receive (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun receiveBatch (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/udp/DatagramSource$DefaultImpls {
-	public static fun receiveBatch (Lcom/ditchoom/udp/DatagramSource;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/udp/DeniedAccess : java/lang/Enum {
@@ -472,7 +453,6 @@ public abstract interface class com/ditchoom/udp/MulticastDatagramChannel : com/
 }
 
 public final class com/ditchoom/udp/MulticastDatagramChannel$DefaultImpls {
-	public static fun receiveBatch (Lcom/ditchoom/udp/MulticastDatagramChannel;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun sendBatch (Lcom/ditchoom/udp/MulticastDatagramChannel;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

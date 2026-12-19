@@ -388,31 +388,6 @@ abstract interface com.ditchoom.io/ByteSink { // com.ditchoom.io/ByteSink|null[0
     open suspend fun writeGathered(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.io/BytesWritten> // com.ditchoom.io/ByteSink.writeGathered|writeGathered(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;kotlin.time.Duration){}[0]
 }
 
-abstract interface com.ditchoom.io/ByteSource { // com.ditchoom.io/ByteSource|null[0]
-    abstract val isOpen // com.ditchoom.io/ByteSource.isOpen|{}isOpen[0]
-        abstract fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.io/ByteSource.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
-    abstract val readPolicy // com.ditchoom.io/ByteSource.readPolicy|{}readPolicy[0]
-        abstract fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.io/ByteSource.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
-
-    abstract suspend fun read(kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.io/ByteSource.read|read(kotlin.time.Duration){}[0]
-    open suspend fun read(): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.io/ByteSource.read|read(){}[0]
-}
-
-abstract interface com.ditchoom.io/ByteStream : com.ditchoom.io/ByteSink, com.ditchoom.io/ByteSource { // com.ditchoom.io/ByteStream|null[0]
-    abstract suspend fun close() // com.ditchoom.io/ByteStream.close|close(){}[0]
-}
-
-abstract interface com.ditchoom.io/ByteStreamMux { // com.ditchoom.io/ByteStreamMux|null[0]
-    abstract suspend fun acceptBidirectional(): com.ditchoom.io/ByteStream // com.ditchoom.io/ByteStreamMux.acceptBidirectional|acceptBidirectional(){}[0]
-    abstract suspend fun acceptUnidirectional(): com.ditchoom.io/ByteSource // com.ditchoom.io/ByteStreamMux.acceptUnidirectional|acceptUnidirectional(){}[0]
-    abstract suspend fun openBidirectional(): com.ditchoom.io/ByteStream // com.ditchoom.io/ByteStreamMux.openBidirectional|openBidirectional(){}[0]
-    abstract suspend fun openUnidirectional(): com.ditchoom.io/ByteSink // com.ditchoom.io/ByteStreamMux.openUnidirectional|openUnidirectional(){}[0]
-}
-
-abstract interface com.ditchoom.io/HalfCloseable : com.ditchoom.io/ByteStream { // com.ditchoom.io/HalfCloseable|null[0]
-    abstract suspend fun finishWriting() // com.ditchoom.io/HalfCloseable.finishWriting|finishWriting(){}[0]
-}
-
 abstract interface com.ditchoom.io/LateLoopFact : com.ditchoom.sansio/Observed { // com.ditchoom.io/LateLoopFact|null[0]
     abstract val bound // com.ditchoom.io/LateLoopFact.bound|{}bound[0]
         abstract fun <get-bound>(): kotlin.time/Duration // com.ditchoom.io/LateLoopFact.bound.<get-bound>|<get-bound>(){}[0]
@@ -1978,33 +1953,15 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
     final fun closing() // com.ditchoom.io/ChunkedReads.closing|closing(){}[0]
     final fun failure(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.io/ChunkedReads.failure|failure(kotlin.Throwable){}[0]
     final fun frameDone() // com.ditchoom.io/ChunkedReads.frameDone|frameDone(){}[0]
-    final fun keep(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io/ChunkedReads.keep|keep(com.ditchoom.buffer.ReadBuffer){}[0]
-    final fun kept(): com.ditchoom.io/ChunkedReads.Kept // com.ditchoom.io/ChunkedReads.kept|kept(){}[0]
     final fun landed(kotlin/Any, kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.landed|landed(kotlin.Any;kotlin.Int){}[0]
     final fun readDone() // com.ditchoom.io/ChunkedReads.readDone|readDone(){}[0]
     final fun takeNow(kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.takeNow|takeNow(kotlin.Int){}[0]
     final fun waitThrew(kotlin/Throwable): kotlin/Any // com.ditchoom.io/ChunkedReads.waitThrew|waitThrew(kotlin.Throwable){}[0]
     final suspend fun <#A1: com.ditchoom.buffer.codec/Decoder<*> & com.ditchoom.buffer.codec/FrameDetector> frameWaiting(#A1, com.ditchoom.buffer/ByteCount, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ChunkedReads.frameWaiting|frameWaiting(0:0;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline){0§<com.ditchoom.buffer.codec.Decoder<*>&com.ditchoom.buffer.codec.FrameDetector>}[0]
     final suspend fun takeWaiting(com.ditchoom.io/Deadline, kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.takeWaiting|takeWaiting(com.ditchoom.io.Deadline;kotlin.Int){}[0]
-    final suspend inline fun owned(kotlin/Function0<com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>>): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.io/ChunkedReads.owned|owned(kotlin.Function0<com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>>){}[0]
     open fun closed(com.ditchoom.outcome/End) // com.ditchoom.io/ChunkedReads.closed|closed(com.ditchoom.outcome.End){}[0]
     open fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io/ChunkedReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     open fun failureOf(kotlin/Throwable): com.ditchoom.outcome/Failure? // com.ditchoom.io/ChunkedReads.failureOf|failureOf(kotlin.Throwable){}[0]
-
-    sealed interface Kept { // com.ditchoom.io/ChunkedReads.Kept|null[0]
-        final class Answer : com.ditchoom.io/ChunkedReads.Kept { // com.ditchoom.io/ChunkedReads.Kept.Answer|null[0]
-            constructor <init>(com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>) // com.ditchoom.io/ChunkedReads.Kept.Answer.<init>|<init>(com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>){}[0]
-
-            final val read // com.ditchoom.io/ChunkedReads.Kept.Answer.read|{}read[0]
-                final fun <get-read>(): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.io/ChunkedReads.Kept.Answer.read.<get-read>|<get-read>(){}[0]
-        }
-
-        final object None : com.ditchoom.io/ChunkedReads.Kept { // com.ditchoom.io/ChunkedReads.Kept.None|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/ChunkedReads.Kept.None.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.io/ChunkedReads.Kept.None.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.io/ChunkedReads.Kept.None.toString|toString(){}[0]
-        }
-    }
 }
 
 open class com.ditchoom.io/ChunkedSends : com.ditchoom.io/ScopedSends { // com.ditchoom.io/ChunkedSends|null[0]

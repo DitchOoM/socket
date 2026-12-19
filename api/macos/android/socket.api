@@ -224,22 +224,9 @@ public final class com/ditchoom/transport/BuffersGrowing : com/ditchoom/sansio/F
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
-public final class com/ditchoom/transport/ByteStreamSugarKt {
-	public static final fun freeIfData-jybwUwo (Ljava/lang/Object;)V
-	public static final fun readBuffer-8Mi8wO0 (Lcom/ditchoom/io/ByteSource;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun readBuffer-8Mi8wO0$default (Lcom/ditchoom/io/ByteSource;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun readFlow-HG0u8IE (Lcom/ditchoom/io/ByteSource;J)Lkotlinx/coroutines/flow/Flow;
-	public static synthetic fun readFlow-HG0u8IE$default (Lcom/ditchoom/io/ByteSource;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public static final fun readFlowLines-SxA4cEA (Lcom/ditchoom/io/ByteSource;Lcom/ditchoom/buffer/Charset;J)Lkotlinx/coroutines/flow/Flow;
-	public static synthetic fun readFlowLines-SxA4cEA$default (Lcom/ditchoom/io/ByteSource;Lcom/ditchoom/buffer/Charset;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public static final fun readFlowString-SxA4cEA (Lcom/ditchoom/io/ByteSource;Lcom/ditchoom/buffer/Charset;J)Lkotlinx/coroutines/flow/Flow;
-	public static synthetic fun readFlowString-SxA4cEA$default (Lcom/ditchoom/io/ByteSource;Lcom/ditchoom/buffer/Charset;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public static final fun readInto-exY8QGI (Lcom/ditchoom/io/ByteSource;Lcom/ditchoom/buffer/WriteBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun readInto-exY8QGI$default (Lcom/ditchoom/io/ByteSource;Lcom/ditchoom/buffer/WriteBuffer;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun readString-exY8QGI (Lcom/ditchoom/io/ByteSource;Lcom/ditchoom/buffer/Charset;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun readString-exY8QGI$default (Lcom/ditchoom/io/ByteSource;Lcom/ditchoom/buffer/Charset;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun writeString-zkXUZaI (Lcom/ditchoom/io/ByteSink;Ljava/lang/String;Lcom/ditchoom/buffer/Charset;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun writeString-zkXUZaI$default (Lcom/ditchoom/io/ByteSink;Ljava/lang/String;Lcom/ditchoom/buffer/Charset;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+public final class com/ditchoom/transport/ByteInStreamKt {
+	public static final fun byteStream (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/buffer/stream/SuspendingStreamProcessor;Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/buffer/stream/SuspendingStreamProcessor;
+	public static synthetic fun byteStream$default (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/buffer/stream/SuspendingStreamProcessor;Lcom/ditchoom/io/Deadline;ILjava/lang/Object;)Lcom/ditchoom/buffer/stream/SuspendingStreamProcessor;
 }
 
 public final class com/ditchoom/transport/CertificateHashPinningException : com/ditchoom/transport/SSLSocketException {

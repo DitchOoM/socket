@@ -512,18 +512,20 @@ already existed.
 **WebTransport.** The neutral session no longer hands out a buffer. Its streams are `WebTransportBidi`, `WebTransportIn` and
 `WebTransportOut`, and a datagram is received in a block:
 
-```kotlin
-// alpha08
+```kotlin skip="alpha08 code: the types it uses are gone"
 val stream = session.openBidiStream()
 val reply: ReadBuffer = stream.readBuffer() // a buffer you owned
 reply.freeIfNeeded()
 val datagram: ReadBuffer = session.datagrams.first()
+```
 
-// alpha09
+```kotlin given="session: com.ditchoom.webtransport.WebTransportSession"
+import com.ditchoom.webtransport.receiveEachDatagram
+
 val stream = session.openBidiStream()
 val reply: String = stream.read { readString() }.orReturn { return Outcome.failed(it) }
 val datagram = session.receiveDatagram { readString() }.orReturn { return Outcome.failed(it) }
-session.receiveEachDatagram { process(readString()) } // until the session ends
+session.receiveEachDatagram { println(readString()) } // until the session ends
 ```
 
 The bytes are lent to the block: `copy()` keeps them, `retain()` keeps them without a copy where the stream can let them go. A browser
@@ -534,13 +536,16 @@ side; `reset(code)` and `close()` are as before.
 module's `SuspendingStreamProcessor`, refilled from the connection without a copy (see
 [TCP Connection](../core-concepts/tcp-connection#reading-it-as-a-stream-of-bytes)):
 
-```kotlin
-// alpha08
+```kotlin skip="alpha08 code: the types it uses are gone"
 val input = SuspendingSocketInputStream(5.seconds, socket)
 val length = input.readByte().toInt()
 val body = input.readBuffer(length) // a copy
+```
 
-// alpha09
+```kotlin given="socket: TcpConnection, pool: BufferPool"
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.builder
+
 val stream = socket.byteStream(StreamProcessor.builder(pool).buildSuspending(), Deadline.Within(5.seconds))
 val length = stream.readByte().toInt()
 val text = stream.readBufferScoped(length) { readText(length) } // read where the connection left it
