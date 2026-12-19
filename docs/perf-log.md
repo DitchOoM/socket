@@ -2699,3 +2699,49 @@ A second run of only Base tcp-cb, New tcp-try and New tcp-susp, 7 rounds interle
 the callback's (p50 22.6 to 24.3 against 23.2 to 23.5); its medians are higher only because 4 of its 7 runs fell in the slow mode.
 The code on the hot path of `tcp-try` and today's callback is the same call. To be confirmed on a quiet machine.
 
+
+## No-copy TCP send A/B on Apple (2026-12-19): REJECTED, keep copying
+
+Owner-gated step 1 of the zero-copy storage design (rule: continue only if no-copy wins at 64 KiB or more). Prototype and raw rows:
+`benchmarks/native/nocopyab/` (`nocopy_ab.c`, `run_ab.sh`, `summarize.py`, `results-laptop-2026-12-19.jsonl`); not part of the Gradle build, never published.
+
+**What was measured.** The laptop (MacBook Pro, macOS, load average 2.8 to 3.8 from the owner's idle apps, nothing of ours running), loopback
+TCP, Network.framework. It is a plain C program, not Kotlin/Native: the send path under test is the C shim's call
+(`nw_connection_send` of a `dispatch_data_t`, USER_INITIATED connection queue, no_delay), and Kotlin/Native adds nothing to it. Arm A (copy) is today's
+`dispatch_data_create(.., DISPATCH_DATA_DESTRUCTOR_DEFAULT)`. Arm B (no-copy) hands a pooled buffer to `dispatch_data_create` with a destructor
+block that stamps the release time and returns the buffer to the pool (32 buffers, mutex + semaphore, so not the lock-free list the design
+wants). Both arms: at most 16 sends outstanding, the source is refilled with the next message's pattern before every send. The receiver is a
+second process that checks every byte (message m, word j = (m+1)*K1 ^ (j+1)*K2, any region split). CPU = getrusage of the SENDER process (all
+Network.framework threads included) per MB sent, the receiver's CPU is separate. Round trip = one message of the size out, the same size
+echoed back, timed per exchange (warm-up 10%), receiver always copies. 7 interleaved rounds (copy, nocopy, copy, nocopy, ...), median (min to max).
+
+| size | metric | copy | no-copy | no-copy vs copy |
+|---|---|---|---|---|
+| 64 B | bulk MB/s | 14 (13-14) | 11 (10-11) | -22% |
+| | sender CPU ms/MB | 144 (143-149) | 234 (231-236) | +62% |
+| | RT p50 / p99 us | 38.9 (38.5-39.1) / 49.2 (47.9-51.2) | 41.8 (41.5-42.9) / 50.5 (49.9-51.9) | +2.9 us / +1.3 us |
+| | destructor latency p50 / p99 us (bulk; RT) | | 86.9 / 588.6 ; 12.0 / 17.3 | peak in flight 32 (pool-bound); 1 |
+| 1 KiB | bulk MB/s | 207 (205-211) | 162 (160-164) | -22% |
+| | sender CPU ms/MB | 9.37 (9.32-9.52) | 15.13 (15.07-15.22) | +61% |
+| | RT p50 / p99 us | 39.6 (39.4-40.0) / 48.5 (47.6-52.3) | 43.3 (43.1-43.5) / 51.5 (50.4-52.6) | +3.7 us / +3.0 us |
+| | destructor latency p50 / p99 us (bulk; RT) | | 90.5 / 588.3 ; 12.0 / 16.8 | peak 32 (pool-bound); 1 |
+| 64 KiB | bulk MB/s | 6917 (6717-6996) | 6220 (6059-6338) | -10% |
+| | sender CPU ms/MB | 0.271 (0.270-0.277) | 0.345 (0.338-0.353) | +27% |
+| | RT p50 / p99 us | 71.0 (70.5-72.1) / 83.3 (82.7-84.3) | 74.1 (73.3-75.1) / 84.4 (83.3-86.0) | +3.1 us / +1.1 us |
+| | destructor latency p50 / p99 us (bulk; RT) | | 163.2 / 201.8 ; 16.8 / 21.1 | peak in flight 19 (19-22); 1 |
+| 1 MiB | bulk MB/s | 8214 (8130-8322) | 8219 (8069-8421) | +0.1% (noise) |
+| | sender CPU ms/MB | 0.099 (0.096-0.110) | 0.087 (0.079-0.101) | -12% |
+| | RT p50 / p99 us | 436.5 (435.8-439.3) / 466.4 (461.4-468.0) | 422.0 (418.5-423.9) / 448.0 (439.4-470.9) | -14.5 us / -18.4 us |
+| | destructor latency p50 / p99 us (bulk; RT) | | 1989 / 2143 ; 90.4 / 110.7 | peak in flight 17 (17); 1 |
+
+**Verdict: the rule fails. No-copy loses at 64 KiB (-10% throughput, +27% CPU per MB, +3.1 us per round trip), so the design stops here and sends keep
+copying.** It only draws level or slightly ahead at 1 MiB (same throughput, -12% CPU/MB, -3% round trip), and that gain is small next to the loss below it.
+Why it loses: at 64 KiB a memcpy is about 1-2 us, less than the destructor machinery's fixed cost (stamp, lock, return to the pool, a dispatch hop
+to the global queue, about 5 us per message in this prototype); a lock-free return list would shave some of that but not the dispatch hop. Network.framework
+also holds the buffer for a long time under load: the release came 160 us (64 KiB) to 2 ms (1 MiB) after the send in bulk, so a connection needs about 16-32 buffers
+in flight to keep the window full (peak 17-22 at 64 KiB and 1 MiB), a real memory cost per busy connection; an idle request/response connection needs 1.
+
+**Integrity.** All 112 runs of the rounds plus 24 extra runs with the destructor overwriting every released buffer with 0xDD and a 4-buffer pool
+(constant reuse, 6.9 GB checked) had 0 bad bytes at the receiver and 0 at the client's echo check. The buffer was never reused before its destructor.
+
+Not measured (rule stopped the work): UDP receive memcpy vs `dispatch_data_apply`; Linux SEND_ZC; JVM.
