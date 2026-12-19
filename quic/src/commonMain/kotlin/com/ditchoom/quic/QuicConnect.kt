@@ -401,23 +401,23 @@ private class ObservedListener(
         onDrain: suspend QuicConnection.() -> Unit,
         handler: suspend QuicConnection.() -> Unit,
     ) = listener.serve(group, onDrain) {
-            this@ObservedListener.accepted(this)
-            try {
-                handler()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // The connection ends for its handler's throw: its observer sees End.Threw, and the listener goes on.
-                // One that ended first has had its end told already.
-                if (this is ObservableQuicLink) {
-                    when (val read = stats()) {
-                        is QuicStatsRead.Read -> threw(e, read.stats.bytesReceived, read.stats.bytesSent)
-                        QuicStatsRead.Ended -> Unit
-                    }
+        this@ObservedListener.accepted(this)
+        try {
+            handler()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // The connection ends for its handler's throw: its observer sees End.Threw, and the listener goes on.
+            // One that ended first has had its end told already.
+            if (this is ObservableQuicLink) {
+                when (val read = stats()) {
+                    is QuicStatsRead.Read -> threw(e, read.stats.bytesReceived, read.stats.bytesSent)
+                    QuicStatsRead.Ended -> Unit
                 }
-                throw e
             }
+            throw e
         }
+    }
 
     override suspend fun stopAccepting() = listener.stopAccepting()
 

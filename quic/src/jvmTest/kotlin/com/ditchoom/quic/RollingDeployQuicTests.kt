@@ -1,4 +1,10 @@
-@file:OptIn(InternalQuicApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class, InternalIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(
+    InternalQuicApi::class,
+    InternalSocketApi::class,
+    ExperimentalSansIoApi::class,
+    InternalIoApi::class,
+    ExperimentalAtomicApi::class,
+)
 
 package com.ditchoom.quic
 
@@ -15,9 +21,9 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ScopeItemEnded
 import com.ditchoom.transport.Scopes
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnfinishedWhy
@@ -26,9 +32,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap

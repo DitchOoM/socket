@@ -54,16 +54,16 @@ internal class CoreListener(
         onDrain: suspend QuicConnection.() -> Unit,
         handler: suspend QuicConnection.() -> Unit,
     ) = supervisorScope {
-            while (true) {
-                when (val accepted = next()) {
-                    is Listened.Closed -> break
-                    // ATOMIC: the offer made this connection the handler's to close (its block ends it), so the handler starts
-                    // even when the server is stopped before its coroutine was first dispatched.
-                    is Listened.Ready ->
-                        launch(Dispatchers.Default, CoroutineStart.ATOMIC) { handled(accepted.connection, handler) }
-                }
+        while (true) {
+            when (val accepted = next()) {
+                is Listened.Closed -> break
+                // ATOMIC: the offer made this connection the handler's to close (its block ends it), so the handler starts
+                // even when the server is stopped before its coroutine was first dispatched.
+                is Listened.Ready ->
+                    launch(Dispatchers.Default, CoroutineStart.ATOMIC) { handled(accepted.connection, handler) }
             }
         }
+    }
 
     /**
      * Runs [handler] as [connection]'s block. An exception it throws has closed that connection at once and goes no

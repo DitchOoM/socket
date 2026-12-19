@@ -31,8 +31,8 @@ import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
@@ -194,8 +194,9 @@ class Http3OwnerVirtualTest {
                 pair.runFor(1.seconds)
                 assertFalse(draining.isCompleted, "the drain waits for the request in flight")
                 release.complete(Unit)
-                pair.runUntil(within = 30.seconds) { slowStatus != -1 && draining.isCompleted }
+                pair.runUntil(within = 30.seconds) { slowStatus != -1 }
                 assertEquals("finished", slowBody, "the request in flight finished whole")
+                // The drain's own end runs on the library's thread: it is awaited, not polled on the virtual link's time.
                 assertEquals(ShutdownReport.Clean, draining.await())
             }
         }

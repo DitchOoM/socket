@@ -2,11 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
-import com.ditchoom.io.write
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
@@ -28,8 +28,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -55,7 +55,13 @@ class RollingDeployTests {
             val clock = HandClock()
             // The owner tells each connection's end as it is done: the test moves the clock only after that, so no limit passes under a goodbye in flight.
             val ended = Channel<ScopeItemEnded>(Channel.UNLIMITED)
-            val serverConfig = clock.config().leaked().withNetwork(net).observe(Scopes.Info, Observer { if (it is ScopeItemEnded) ended.trySend(it) })
+            val serverConfig =
+                clock
+                    .config()
+                    .leaked()
+                    .withNetwork(
+                        net,
+                    ).observe(Scopes.Info, Observer { if (it is ScopeItemEnded) ended.trySend(it) })
             val clientConfig = TransportConfig.Default.leaked().withNetwork(net)
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), serverConfig)
             // The drain runs on the library's own threads, so the test waits on these: a handler started, a connection moved.
