@@ -45,7 +45,7 @@ val (status, text) = connectHttp3(Quiche, Origin.Https("example.com", 443)) {
 ```
 
 For large or streamed responses, read the DATA frames as they arrive with `body.readEach { readInto(out) }` (the bytes are lent, so
-the end is `End.PeerFinished` and a use after the block throws `LentAfterScope`) instead of `readFullBody()`. The block-less
+the end is `End.PeerFinished` and a use after the block throws `LentAfterScope`) instead of collecting the body whole. To collect it, `response.body.readAll(1.MiB) { all -> all.copy() }` holds every chunk for the block (nothing is joined or copied again), fails with `End.Overrun` once the body passes the limit you state, and releases the chunks when the block ends; `copy()` is the only way to keep the bytes. The block-less
 `connection.request(request)` answers the response itself; close it. Trailing headers, if any, land in
 `response.trailers`.
 
@@ -135,8 +135,8 @@ as a whole one.
 
 `response.send(...)` is the buffered convenience (headers + optional body + finish). For streamed
 responses, call `sendHeaders(status, headers)`, then `writeBody(chunk)` per DATA frame, and finally
-`sendTrailers(...)` if needed. Read a request body with `request.readFullBody()` or
-`request.body`, a `ByteIn`: `request.body.readEach { readInto(out) }`.
+`sendTrailers(...)` if needed. Read a request body with `request.body`, a `ByteIn`: `request.body.readEach { readInto(out) }`, or whole with
+`request.body.readAll(1.MiB) { all -> ... }`.
 
 ### Server push (RFC 9114 §4.6)
 

@@ -1,9 +1,6 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.H3Body
@@ -32,12 +29,12 @@ import kotlin.time.Duration
  *
  * [status] and [headers] are decoded from the response's first HEADERS frame (the `:status`
  * pseudo-header and the regular fields, respectively). The body is [body], a [ByteIn] read as a socket is
- * (`body.readEach { readInto(out) }`), or collected whole with [readFullBody]. A trailing field section
+ * (`body.readEach { readInto(out) }`), or collected whole with `body.readAll(limit) { all -> ... }`, which holds every chunk for the block and releases them after. A trailing field section
  * (RFC 9114 §4.1) is decoded into [trailers] and ends the body.
  *
  * Backed by the request stream's [Http3StreamReader]: the bytes a [body] read lends are the reader's own
  * and valid only while its block runs. [close] releases the reader's
- * buffers — always call it (directly or via [readFullBody] + [close]) once done.
+ * buffers — always call it (directly or after `body.readAll(limit) { ... }`) once done.
  */
 @IoDsl
 @OptIn(InternalIoApi::class)
@@ -46,7 +43,6 @@ class Http3Response internal constructor(
     val headers: List<QpackHeaderField>,
     private val stream: H3Stream,
     private val reader: Http3StreamReader,
-    private val pool: BufferPool,
     private val readTimeout: Duration,
     // Handles a PUSH_PROMISE frame interleaved in the response (RFC 9114 §7.2.5): registers the
     // promise on the connection and emits the push. Null for a *pushed* response's own body — a
@@ -149,38 +145,6 @@ class Http3Response internal constructor(
                     )
             }
         }
-    }
-
-    /**
-     * Collect the entire response body into a single buffer. Each chunk is copied out of the
-     * borrowed reader buffer, so the result is independent of the reader's lifetime. The caller
-     * owns the returned buffer (release via `freeIfNeeded()`).
-     */
-    suspend fun readFullBody(): ReadBuffer {
-        val chunks = mutableListOf<ReadBuffer>()
-        var total = 0
-        try {
-            while (true) {
-                val chunk = pullChunk() ?: break
-                val n = chunk.remaining()
-                val copy = pool.allocate((n.coerceAtLeast(1)).bytes)
-                if (n > 0) copy.write(chunk)
-                copy.resetForRead()
-                chunks += copy
-                total += n
-            }
-        } catch (t: Throwable) {
-            // A body that failed is not returned short: what was copied goes back.
-            for (chunk in chunks) chunk.freeIfNeeded()
-            throw t
-        }
-        val out = pool.allocate((total.coerceAtLeast(1)).bytes)
-        for (chunk in chunks) {
-            if (chunk.remaining() > 0) out.write(chunk)
-            chunk.freeIfNeeded()
-        }
-        out.resetForRead()
-        return out
     }
 
     /** Release the underlying reader's buffers. Idempotent at the [Http3StreamReader] level. */

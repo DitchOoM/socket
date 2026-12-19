@@ -552,8 +552,24 @@ val text = stream.readBufferScoped(length) { readText(length) } // read where th
 stream.release()
 ```
 
-**Kept.** `copy()` and `readInto` on a lent read, `Bodies.Bytes` and `Evidence.body`, and `readFullBody()` on an HTTP/3 response and
-request stay: they are the explicit "give me a copy" verbs. `readFullBody()` is unchanged in this release (a later one replaces it with a zero-copy `readAll { }`); `Evidence.body` copies the evidence in one write. UDP `receive()` and `DatagramReadResult` are unchanged in this release.
+**Kept.** `copy()` and `readInto` on a lent read, `Bodies.Bytes` and `Evidence.body`, stay: they are the explicit "give me a copy" verbs.
+
+**Reading a whole HTTP/3 body.** `Http3Response.readFullBody()` and `Http3ServerRequest.readFullBody()` copied every chunk twice and
+returned a buffer you owned. They are deleted. Read the body with `readAll` on its `ByteIn`, stating the most bytes you accept:
+
+```kotlin skip="needs a live HTTP/3 response"
+// alpha08
+val body = response.readFullBody()
+val text = body.readText(body.remaining())
+body.freeIfNeeded()
+
+// alpha09
+val text = response.body.readAll(1.MiB) { all -> all.copy().readText() }.orReturn { return Outcome.failed(it) }
+```
+
+The block sees every chunk held for its length (`all.forEachRun { }`, `all.size`), and the chunks are released when it ends; `all.copy()` is
+the only way to keep the bytes. A body over the limit fails the read with `End.Overrun` (`Limit.MessageBytes`) and the rest stays
+unread: close or cancel the response. A body the peer got wrong throws as its reads do. `Evidence.body` copies the evidence in one write. UDP `receive()` and `DatagramReadResult` are unchanged in this release.
 
 ## Removed and internal declarations
 

@@ -120,8 +120,8 @@ Freeing twice is harmless. Using a buffer after freeing it throws instead of rea
 - **QUIC streams** are `ByteOut` and `ByteIn`, so every rule above holds as written. A stream's `write(buffer)` copies into
   the stream's queue and moves the position, so you still free the buffer.
 - **HTTP/3 bodies** follow the borrow rule. `writeBody(chunk)`, a request body's `write(chunk)` and `response.send(body = …)`
-  read your buffer in place and never free it. A response `body` is a `ByteIn`: its bytes are lent. `readFullBody()` returns a
-  buffer you own and free.
+  read your buffer in place and never free it. A response `body` is a `ByteIn`: its bytes are lent. `body.readAll(limit) { all -> }` holds every chunk for the block and releases them when it
+  ends; `all.copy()` is the only way to keep the bytes.
 - **WebTransport streams** have `write(bytes)` (borrowed, you free it) and `write(value, encoder)` (the library owns it). They
   have no builder and no `ByteSegments` write. Their reads are lent as on a socket.
 

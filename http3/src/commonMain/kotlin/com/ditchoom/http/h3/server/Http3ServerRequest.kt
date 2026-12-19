@@ -1,9 +1,6 @@
 package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.H3Body
@@ -26,7 +23,7 @@ import kotlin.time.Duration
  * An HTTP/3 request as seen by the **server** (RFC 9114 §4.1): the request-line pseudo-headers
  * ([method], [scheme], [authority], [path]) and regular [headers], decoded from the request's first
  * HEADERS frame, plus the body, a [ByteIn] read as a socket is (or collected whole with
- * [readFullBody]). A trailing field section is decoded into [trailers] and ends the body.
+ * `body.readAll(limit) { all -> ... }`). A trailing field section is decoded into [trailers] and ends the body.
  *
  * Backed by the request stream's [Http3StreamReader]: the bytes a [body] read lends are the
  * reader's and valid only while its block runs. The server framework releases the
@@ -40,7 +37,6 @@ class Http3ServerRequest internal constructor(
     val path: String,
     val headers: List<QpackHeaderField>,
     private val reader: Http3StreamReader,
-    private val pool: BufferPool,
     private val readTimeout: Duration,
     // Decodes a trailing field section through the server's QPACK decoder (dynamic-table refs resolve).
     private val decodeFields: suspend (ReadBuffer) -> List<QpackHeaderField>,
@@ -118,38 +114,6 @@ class Http3ServerRequest internal constructor(
                     )
             }
         }
-    }
-
-    /**
-     * Collect the entire request body into a single buffer. Each chunk is copied out of the borrowed
-     * reader buffer, so the result is independent of the reader's lifetime. The caller owns the
-     * returned buffer (release via `freeIfNeeded()`).
-     */
-    suspend fun readFullBody(): ReadBuffer {
-        val chunks = mutableListOf<ReadBuffer>()
-        var total = 0
-        try {
-            while (true) {
-                val chunk = pullChunk() ?: break
-                val n = chunk.remaining()
-                val copy = pool.allocate((n.coerceAtLeast(1)).bytes)
-                if (n > 0) copy.write(chunk)
-                copy.resetForRead()
-                chunks += copy
-                total += n
-            }
-        } catch (t: Throwable) {
-            // A body that failed is not returned short: what was copied goes back.
-            for (chunk in chunks) chunk.freeIfNeeded()
-            throw t
-        }
-        val out = pool.allocate((total.coerceAtLeast(1)).bytes)
-        for (chunk in chunks) {
-            if (chunk.remaining() > 0) out.write(chunk)
-            chunk.freeIfNeeded()
-        }
-        out.resetForRead()
-        return out
     }
 
     /** Drains any unread body so the request stream reaches its end before the response FIN. */

@@ -29,7 +29,7 @@ import kotlin.test.fail
 /**
  * RFC 9114 §4.1.2, §4.2, §4.3: a malformed message is a **stream** error (`H3_MESSAGE_ERROR`), both roles, and a message
  * is never reported complete with bytes missing. Each row is one rule; each is delivered whole and split in two at every
- * byte, read both by [Http3Response.readFullBody] / [Http3ServerRequest.readFullBody] and by `nextBodyChunk` to its end.
+ * byte, read both by `readAll` on [Http3Response.body] / [Http3ServerRequest.body] and by `nextBodyChunk` to its end.
  */
 class Http3MalformedMessageTests {
     /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */

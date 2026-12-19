@@ -825,7 +825,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 // The PRODUCTION server role (`bindHttp3` + Http3ServerConnection) answering a real
                 // `connectHttp3` client: GET returns headers+body, POST echoes the request body via
-                // the streaming Http3ServerRequest.readFullBody / Http3ServerResponse.send path.
+                // the streaming Http3ServerRequest.body.readAll / Http3ServerResponse.send path.
                 bindHttp3(
                     port = 0,
                     tlsConfig = testTlsConfig(),
