@@ -1,5 +1,8 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.Origin
+import com.ditchoom.address.Port
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
@@ -40,8 +43,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.http.Origin
 
 /**
  * What the HTTP/3 loopback suites share: a platform's cert and skip hook, the failure diagnostics, the QUIC and
@@ -171,7 +172,7 @@ abstract class Http3LoopbackHarness {
             .bindHttp3(
                 Quiche,
                 tls = tlsConfig,
-                at = BindTo.anyAddress(port),
+                at = bindToOf(port),
                 quicOptions = quicOptions,
                 config = connectionOptions,
                 qpackCapacity = qpackCapacity.bytes,
@@ -192,11 +193,14 @@ abstract class Http3LoopbackHarness {
         alpn: Alpn = H3,
         block: suspend LoopbackQuicServer.() -> R,
     ): R =
-        bindQuic(Quiche, BindTo.anyAddress(port), alpn, tlsConfig, quicOptions) {
+        bindQuic(Quiche, bindToOf(port), alpn, tlsConfig, quicOptions) {
             val listener = this
             coroutineScope { LoopbackQuicServer(listener, this).block() }
         }.getOrElse { fail("QUIC server not serving: $it") }
 }
+
+/** Every local address on [port]; 0 asks the system for one. */
+internal fun bindToOf(port: Int): BindTo = if (port == 0) BindTo.Ephemeral else BindTo.anyAddress(Port(port))
 
 /** A raw QUIC listener as [Http3LoopbackHarness]'s tests drive it: its port, and its connections to a handler. */
 internal class LoopbackQuicServer(

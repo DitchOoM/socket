@@ -150,7 +150,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 response.send(404)
             },
         ) {
-            connectHttp3("localhost", Origin.Https(port, clientQuicOptions), config, 15.seconds.scaled, webTransport = on, block = block)
+            connectHttp3("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)
         }
 
     @Test

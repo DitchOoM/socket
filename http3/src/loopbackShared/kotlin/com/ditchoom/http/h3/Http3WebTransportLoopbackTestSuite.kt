@@ -72,8 +72,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
-import com.ditchoom.http.Origin
 
 /**
  * WebTransport over HTTP/3 on a real QUIC connection: a [com.ditchoom.http.h3.client.connectHttp3] client opening
@@ -105,7 +103,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             val result =
                 connectHttp3(
                     "localhost",
-                    Origin.Https(port, clientQuicOptions),
+                    port,
+                    clientQuicOptions,
                     connectionOptions,
                     15.seconds.scaled,
                     webTransport = clientUse,
@@ -729,7 +728,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         val h3 =
                             connectHttp3(
                                 "localhost",
-                                Origin.Https(port, clientQuicOptions),
+                                port,
+                                clientQuicOptions,
                                 connectionOptions,
                                 15.seconds.scaled,
                                 webTransport = on,
@@ -762,7 +762,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         val raw =
                             connectQuic(
                                 Quiche,
-                                Dial("localhost", port),
+                                "localhost",
+                                port,
                                 Alpn("raw-echo"),
                                 rawOptions,
                                 TransportConfig.Default.withConnectTimeout(15.seconds.scaled),
