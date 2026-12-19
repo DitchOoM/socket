@@ -365,7 +365,7 @@ internal abstract class SeatTcpConnection(
         }
     }
 
-    private fun eof(): Throwable = endOfStream("Received -1 from server indicating a socket close.")
+    private fun eof(): Throwable = endOfStream()
 
     /** TLS's raw read: copies what the seat read into [buffer] (TLS decrypts out of it anyway); the rest stays the seat's. */
     override suspend fun read(

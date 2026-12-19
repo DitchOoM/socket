@@ -236,9 +236,9 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
      * read exactly as a peer's FIN does; the state is set before that shutdown, so only a FIN that arrived
      * while the socket was still open is [SocketClosedException.EndOfStream].
      */
-    internal fun endOfStream(detail: String): SocketClosedException =
+    internal fun endOfStream(): SocketClosedException =
         when (closeState.get()) {
-            CloseState.Open -> SocketClosedException.EndOfStream(detail)
+            CloseState.Open -> SocketClosedException.EndOfStream()
             CloseState.Closing, CloseState.Closed -> SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read))
         }
 
