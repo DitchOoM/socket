@@ -10713,7 +10713,10 @@ afterEvaluate {
         systemProperty("quiche.expectedJvmBackend", backend.id)
         // How the client's sockets reach the network: `-PquicheClientIo=link` runs them as DatagramLinks of the JDK engine,
         // `direct` is the core's own io. Unset, the library's default runs.
-        providers.gradleProperty("quicheClientIo").orNull?.let { systemProperty("socket.quic.client.io", it) }
+        // `-PquicheServerIo=link` does the same for the server's one socket; `-PquicheIo=link` sets both (the specific one wins).
+        val bothIo = providers.gradleProperty("quicheIo").orNull
+        (providers.gradleProperty("quicheClientIo").orNull ?: bothIo)?.let { systemProperty("socket.quic.client.io", it) }
+        (providers.gradleProperty("quicheServerIo").orNull ?: bothIo)?.let { systemProperty("socket.quic.server.io", it) }
         when (backend) {
             QuicheJvmBackend.FFM -> {
                 dependsOn("compileJava21KotlinJvm")

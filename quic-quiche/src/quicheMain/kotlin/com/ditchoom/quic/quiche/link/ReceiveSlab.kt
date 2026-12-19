@@ -142,6 +142,7 @@ internal class SlabRecords(
     private val at = IntArray(slots)
     private val lengths = IntArray(slots)
     private val peers = Array(slots) { PeerKey.Unknown }
+    private val arrivals = Array(slots) { PeerKey.Unknown }
 
     /** The call that follows asks for [room] records, at most the slab's. */
     fun begin(room: Int) {
@@ -156,6 +157,9 @@ internal class SlabRecords(
     fun lengthOf(index: Int): Int = lengths[index]
 
     fun peerOf(index: Int): PeerKey = peers[index]
+
+    /** The local address record [index] was sent to, where the link tells ([PeerKey.Unknown] where it does not). */
+    fun arrivedOf(index: Int): PeerKey = arrivals[index]
 
     override fun truncated() {
         truncated++
@@ -175,6 +179,7 @@ internal class SlabRecords(
         at[index] = offset / slab.slotBytes
         lengths[index] = length
         peers[index] = peer
+        arrivals[index] = arrivedOn
         if (index >= filled) filled = index + 1
     }
 }

@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
+import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -41,7 +42,7 @@ class NativeLinksJvmTests {
         assertIs<QnetDatagramEngine>(links.engine)
         val server = peer()
         try {
-            val spec = specOf(loopback, pathOf(server), buffers, links.clients)
+            val spec = specOf(loopback, SocketPeer.Connected(pathOf(server)), buffers, links.clients)
             val opened = assertIs<Opened.Link>(links.engine.open(spec))
             try {
                 val waits = assertIs<LinkWaits.Readiness>(opened.link.waits)
@@ -61,7 +62,7 @@ class NativeLinksJvmTests {
         val links = assertIs<NativeLinks.Engine>(nativeLinks())
         val server = peer()
         try {
-            val peerPath = pathOf(server)
+            val peerPath = SocketPeer.Connected(pathOf(server))
             val opened = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
             val io =
                 LinkedSocket(

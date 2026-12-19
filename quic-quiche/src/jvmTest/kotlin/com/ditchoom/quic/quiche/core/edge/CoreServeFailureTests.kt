@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.testing.assumeCoreOwnsServerSocket
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -49,6 +50,7 @@ class CoreServeFailureTests {
     @Test
     fun aServeFailingBeforeItsLoopIsBuiltReleasesThePollerConfigAndSocketOnce(): Unit =
         recordedBlocking {
+            assumeCoreOwnsServerSocket()
             val rig = Rig()
             assertFailsWith<InjectedFailure> { rig.serve(wrapIo = { throw InjectedFailure() }) }
             rig.assertEachReleasedOnce()
@@ -58,6 +60,7 @@ class CoreServeFailureTests {
     @Test
     fun aCallerDrivenServeFailingAfterItsLoopIsBuiltReleasesThePollerConfigAndSocketOnce(): Unit =
         recordedBlocking {
+            assumeCoreOwnsServerSocket()
             val rig = Rig()
             assertFailsWith<InjectedFailure> { rig.serve(wrapIo = rig::countingIoFailingPlaced) }
             rig.assertEachReleasedOnce()
@@ -67,6 +70,7 @@ class CoreServeFailureTests {
     @Test
     fun aServeWhoseTokenKeysFailPartwayFreesTheKeysItMadeOnce(): Unit =
         recordedBlocking {
+            assumeCoreOwnsServerSocket()
             val rig = Rig(FreeCountingFactory.Refusal.At(FreeCountingFactory.Site.AddressTokens, nth = 3))
             assertFailsWith<FreeCountingFactory.Refused> { rig.serve(wrapIo = { it }) }
             val made = rig.factory.edgeBuffers().count { it.site == FreeCountingFactory.Site.AddressTokens }

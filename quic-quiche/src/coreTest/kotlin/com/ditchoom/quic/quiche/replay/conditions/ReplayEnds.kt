@@ -62,6 +62,7 @@ import com.ditchoom.quic.quiche.core.loop.SpareMade
 import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.ready.clientIoOfThisProcess
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
@@ -233,6 +234,7 @@ internal fun replayClient(
             SocketBuffers.Default,
             UdpBatching.PublicCallsOnly,
             BATCH_DATAGRAMS,
+            clientIoOfThisProcess(),
         )
     val local = socket.local()
     val config = api.configNew(QUIC_V1)

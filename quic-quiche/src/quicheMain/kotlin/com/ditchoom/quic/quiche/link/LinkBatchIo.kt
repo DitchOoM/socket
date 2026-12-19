@@ -7,6 +7,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EcnMark
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.ReceiveResult
@@ -16,6 +17,7 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.BatchCapability
@@ -148,6 +150,7 @@ internal class LinkBatchIo(
         )
     private val peers = HashMap<PathKey, PeerKey>()
     private val paths = HashMap<PeerKey, PathKey>()
+    private var lastArrived: Arrived = Arrived.Nowhere
 
     /** Where the carrying socket is bound now. */
     fun carryingLocal(): PathKey =
@@ -186,7 +189,7 @@ internal class LinkBatchIo(
             val ticket = batch.socketOf(n)
             if (ticket != now.carrying.ticket) {
                 // The second socket is best effort, one datagram at a time: what it refuses is dropped.
-                sendRecords.set(batch.storage.owner, batch.offsetOf(n), batch.lengthOf(n), targetOf(batch, n))
+                sendRecords.set(batch.storage.owner, batch.offsetOf(n), batch.lengthOf(n), targetOf(batch, n), sourceOf(batch, n))
                 sendBeside(now.second, ticket)
                 n++
                 continue
@@ -223,6 +226,20 @@ internal class LinkBatchIo(
         when (val to = batch.targetOf(n)) {
             is SendTarget.ConnectedPeer -> if (unconnectedTo == null) PeerKey.Unknown else peerOf(unconnectedTo)
             is SendTarget.ServerReply -> peerOf(to.to)
+        }
+
+    /** The address a reply is to leave from, when quiche named one for it: the socket's own choice otherwise. */
+    private fun sourceOf(
+        batch: SendBatch,
+        n: Int,
+    ): PeerKey =
+        when (val to = batch.targetOf(n)) {
+            is SendTarget.ConnectedPeer -> PeerKey.Unknown
+            is SendTarget.ServerReply ->
+                when (val from = to.from) {
+                    is ReplySource.Recorded -> peerOf(from.key)
+                    is ReplySource.Undecodable -> PeerKey.Unknown
+                }
         }
 
     /** A run of one batch's datagrams, one record each, as the link reads them; settled in order, the first that did not go is [stopped]. */
@@ -299,7 +316,8 @@ internal class LinkBatchIo(
                         members < cutting &&
                         length <= size &&
                         (members + 1).toLong() * size <= GSO_MAX_BYTES &&
-                        targetOf(batch, from + i) == targetOf(batch, from + i - 1)
+                        targetOf(batch, from + i) == targetOf(batch, from + i - 1) &&
+                        sourceOf(batch, from + i) == sourceOf(batch, from + i - 1)
                 if (joins) {
                     members++
                     open = length == size
@@ -314,7 +332,7 @@ internal class LinkBatchIo(
 
         override fun target(index: Int): PeerKey = targetOf(batch, from + index)
 
-        override fun source(index: Int): PeerKey = PeerKey.Unknown
+        override fun source(index: Int): PeerKey = sourceOf(batch, from + index)
 
         override fun mark(index: Int): EcnMark = EcnMark.NotEct
 
@@ -405,7 +423,7 @@ internal class LinkBatchIo(
                 // What a connected socket's kernel would have filtered out.
                 continue
             }
-            into.receivedInPlace(slab.sliceAt(receiving.slotOf(i)), receiving.lengthOf(i), from, ArrivedOn.Unreported)
+            into.receivedInPlace(slab.sliceAt(receiving.slotOf(i)), receiving.lengthOf(i), from, arrivedPathOf(receiving.arrivedOf(i)))
         }
         val read = receiving.filled + receiving.truncated
         return when {
@@ -485,6 +503,19 @@ internal class LinkBatchIo(
         return path.toPeerKey().also { peers[path] = it }
     }
 
+    /**
+     * Where a datagram was sent to, as the core names it, when the link tells (a wildcard socket does, so a reply leaves from the address its
+     * peer dialled). A run of datagrams to one address shares one value: nothing is made per datagram.
+     */
+    private fun arrivedPathOf(arrived: PeerKey): ArrivedOn {
+        if (arrived.family == PeerFamily.Unknown) return ArrivedOn.Unreported
+        val last = lastArrived
+        if (last is Arrived.At && last.key == arrived) return last.on
+        val on = ArrivedOn.At(arrived.toPathKey())
+        lastArrived = Arrived.At(arrived, on)
+        return on
+    }
+
     private fun pathOf(peer: PeerKey): PathKey {
         val known = paths[peer]
         if (known != null) return known
@@ -520,6 +551,16 @@ private const val GSO_MAX_BYTES = 65_000
 
 private val NO_REFUSAL = RecordOutcome.Refused(DatagramRefusal.PortUnreachable)
 
+/** The last address a datagram was sent to, with the core's value for it. */
+private sealed interface Arrived {
+    data object Nowhere : Arrived
+
+    class At(
+        val key: PeerKey,
+        val on: ArrivedOn.At,
+    ) : Arrived
+}
+
 /** What a receive makes of a link's refusal: the carrying socket's is reported, a probe's is read as nothing waiting. */
 private enum class ReadFailure { Reported, ReadAsNothing }
 
@@ -532,6 +573,7 @@ private class OneRecord : SendRecords {
     private var at = 0
     private var size = 0
     private var to: PeerKey = PeerKey.Unknown
+    private var leavingFrom: PeerKey = PeerKey.Unknown
 
     /** What the link settled the record as. */
     var outcome: RecordOutcome = RecordOutcome.WouldBlock
@@ -542,11 +584,13 @@ private class OneRecord : SendRecords {
         offset: Int,
         length: Int,
         target: PeerKey,
+        from: PeerKey,
     ) {
         this.memory = memory
         at = offset
         size = length
         to = target
+        leavingFrom = from
         outcome = RecordOutcome.WouldBlock
     }
 
@@ -558,7 +602,7 @@ private class OneRecord : SendRecords {
 
     override fun target(index: Int): PeerKey = to
 
-    override fun source(index: Int): PeerKey = PeerKey.Unknown
+    override fun source(index: Int): PeerKey = leavingFrom
 
     override fun mark(index: Int): EcnMark = EcnMark.NotEct
 

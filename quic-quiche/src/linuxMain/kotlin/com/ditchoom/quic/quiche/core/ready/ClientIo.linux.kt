@@ -5,14 +5,20 @@ import kotlinx.cinterop.toKString
 import platform.posix.getenv
 
 /**
- * `SOCKET_QUIC_CLIENT_IO=link` runs a client's sockets as links of the epoll engine; anything else is [ClientIo.Direct], until
- * the release's comparison decides.
+ * `SOCKET_QUIC_CLIENT_IO=link` runs a client's sockets as links of the epoll engine, `SOCKET_QUIC_SERVER_IO=link` a server's; anything
+ * else is [IoLane.Direct], until the release's comparison decides.
  */
 @OptIn(ExperimentalForeignApi::class)
-private val chosen: ClientIo =
-    when (getenv("SOCKET_QUIC_CLIENT_IO")?.toKString()) {
-        "link" -> ClientIo.Link
-        else -> ClientIo.Direct
+private fun laneOf(variable: String): IoLane =
+    when (getenv(variable)?.toKString()) {
+        "link" -> IoLane.Link
+        else -> IoLane.Direct
     }
 
-internal actual fun clientIoOfThisProcess(): ClientIo = chosen
+private val client: IoLane = laneOf("SOCKET_QUIC_CLIENT_IO")
+
+private val server: IoLane = laneOf("SOCKET_QUIC_SERVER_IO")
+
+internal actual fun clientIoOfThisProcess(): IoLane = client
+
+internal actual fun serverIoOfThisProcess(): IoLane = server

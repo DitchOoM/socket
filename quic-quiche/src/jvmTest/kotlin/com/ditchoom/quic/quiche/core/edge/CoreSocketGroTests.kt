@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.core.loop.LoopIo
+import com.ditchoom.quic.quiche.core.ready.IoLane
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.nativeShim
 import com.ditchoom.quic.quiche.core.udp.GroSetup
@@ -72,7 +73,7 @@ class CoreSocketGroTests {
             )
         val bind = InetSocketAddress("::1", 0).toPathKey()
         return assertIs<StackSocket.Native>(
-            openStackSocket(io, memory, bind, SocketPeer.Unconnected, SocketBuffers.Default, batching, CLIENT_BATCH),
+            openStackSocket(io, memory, bind, SocketPeer.Unconnected, SocketBuffers.Default, batching, CLIENT_BATCH, IoLane.Direct),
         )
     }
 }

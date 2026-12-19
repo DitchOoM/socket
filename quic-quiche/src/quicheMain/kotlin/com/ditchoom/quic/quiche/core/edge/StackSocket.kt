@@ -9,6 +9,7 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
+import com.ditchoom.quic.quiche.core.ready.IoLane
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.Granted
@@ -221,12 +222,13 @@ internal fun openStackSocket(
     buffers: SocketBuffers,
     ceiling: UdpBatching,
     maxDatagrams: Int,
+    lane: IoLane,
     pin: FirstPin = FirstPin.Default,
 ): StackSocket =
     when (io) {
         is LoopIo.Jdk -> openJdkSocket(io, bind, peer, buffers, pin)
         is LoopIo.Native ->
-            when (val linked = openLinkedSocket(io, bind, peer, buffers, pin)) {
+            when (val linked = openLinkedSocket(io, bind, peer, buffers, pin, lane)) {
                 is LinkedOpen.Linked -> linked.socket
                 is LinkedOpen.NotLinked -> openNativeSocket(io, memory, bind, peer, buffers, ceiling, maxDatagrams, pin)
             }
@@ -279,7 +281,7 @@ private fun openNativeSocket(
  * An unconnected socket bound to the IPv4 wildcard listens on both families, as the JDK's channel does: it is opened as
  * an IPv6 wildcard socket that also takes IPv4.
  */
-private fun bindKeyOf(
+internal fun bindKeyOf(
     bind: PathKey,
     peer: SocketPeer,
 ): PathKey =

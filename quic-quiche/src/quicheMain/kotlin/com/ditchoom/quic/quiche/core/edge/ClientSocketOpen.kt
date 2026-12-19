@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.probing
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
+import com.ditchoom.quic.quiche.core.ready.clientIoOfThisProcess
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.toPathKey
@@ -57,7 +58,17 @@ internal suspend fun openClientSocket(
                     is FirstPin.Default -> routeHost(ask, access)
                 }
             val bind = UdpSocket.resolve(bindHost, 0).toPathKey()
-            openStackSocket(running.io, memory, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, CLIENT_BATCH, pin)
+            openStackSocket(
+                running.io,
+                memory,
+                bind,
+                SocketPeer.Connected(ask.peerKey),
+                buffers,
+                batching,
+                CLIENT_BATCH,
+                clientIoOfThisProcess(),
+                pin,
+            )
         }
         is ClientRide.NetworkFramework -> {
             val opened = keptWithin(ask.deadline.remaining(), StackSocket::close) { ride.connector.connect(ask.host, ask.port, pin) }
