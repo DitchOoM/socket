@@ -115,11 +115,11 @@ planned MQTT, WebSocket and WebRTC modules land, so the group is the right size 
 - `:udp` -> `:io-loop`, `:udp-natives`
 - `:quic-quiche` -> `:io-loop`, `:udp`, `:udp-natives`
 - `:tcp-natives:all` -> four hosts; `:udp-natives:all` -> four hosts; `:quic-quiche-natives:all` -> its five hosts;
-  each `:quic-quiche-natives:<host>` -> `:udp-natives:<host>` (hosts are Engines peers; 17 edges)
+  each `:quic-quiche-natives:<host>` -> `:udp-natives:<host>` (hosts are Engines peers)
 - `:http1`, `:http2`, `:http3`, `:webtransport` -> `:http-core`; `:webtransport` -> `:http3`
 - `:http-json` -> `:http`
 
-About 50 edges in all, 22 of them natives host edges. The published buffer family has no group below Vocabulary, so every
+About 45 edges in all, 17 of them natives host edges. The published buffer family has no group below Vocabulary, so every
 module in Vocabulary that uses buffer needs `mayUsePublished` for each buffer artifact it names (only `:sans-io` today);
 a group under Vocabulary, or treating the buffer family as outside the order, is an owner question (see below).
 
@@ -152,7 +152,7 @@ kit, benchmark or tool. The existing `monitorFree` rule is consistent: `:`, `:tc
 | `:http-ksp` | A KSP code generator: build-time, no main edges (tests use `:http`, `:http-json`) | none | ClientsAndAdapters is only a guess; it is a processor for the clients, so Support or the same group as the client it serves |
 | Natives: `:tcp-natives`, `:udp-natives` + hosts, `:quic-quiche-natives` + hosts | artifact-only projects; hosts chain `all` -> hosts and quic hosts -> udp hosts | see edges above | Same group as the engine that owns them (Engines). The alternative is exempting host projects from the check, which leaves 17 `mayUse` lines unwritten |
 | `:socket-bom` | a `java-platform`: it constrains versions of every module, so it "depends" on all groups | none (constraints, not declared project dependencies) | Do not apply the plugin; no module depends on it, so the check never reaches it |
-| Published buffer family (`com.ditchoom:buffer`, `-codec`, `-text`, `-pool`, ...) | Not ours; sits under everything. `:sans-io` (Vocabulary) uses buffer and buffer-pool | 13 + 7 + ... declarations in the dump | Place all in Vocabulary (cost: `mayUsePublished` edges for Vocabulary modules), or add a group below Vocabulary |
+| Published buffer family (`com.ditchoom:buffer`, `-codec`, `-text`, `-pool`, ...) | Not ours; sits under everything. `:sans-io` (Vocabulary) uses buffer and buffer-pool | 32 declarations across 8 artifacts in the dump | Place all in Vocabulary (cost: `mayUsePublished` edges for Vocabulary modules), or add a group below Vocabulary |
 
 Everything that is Support in this list needs that one group added to `LayerGroup` before E2; it is not in the enum yet.
 
