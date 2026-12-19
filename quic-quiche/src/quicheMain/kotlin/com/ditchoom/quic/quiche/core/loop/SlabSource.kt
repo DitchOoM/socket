@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
@@ -27,6 +28,7 @@ internal sealed interface SlabMade {
  * a connection holds none, so an idle one costs no receive memory. [slots] and [slotBytes] are the loop's batch: what its datagram
  * class says a datagram can be.
  */
+@Published
 @OptIn(ExperimentalAtomicApi::class)
 internal class SlabSource(
     private val limits: BatchLimits,
