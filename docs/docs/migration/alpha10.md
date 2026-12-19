@@ -25,7 +25,7 @@ when (val r = channel.receive()) {
 }
 ```
 
-```kotlin given="channel: AddressedDatagramChannel"
+```kotlin skip="needs :udp, which the docs samples do not build against"
 // alpha10: one datagram
 when (val r = channel.receive { datagram -> datagram.payload.readInt() }) {
     is UdpReceive.Received -> println(r.value)
@@ -58,7 +58,7 @@ Each field of `DatagramSendOptions` is a type that says what it asks, so `-1` an
 DatagramSendOptions(dscp = 46, dontFragment = true, hopLimit = 64, fromLocal = reply)
 ```
 
-```kotlin given="reply: SocketAddress"
+```kotlin skip="needs :udp, which the docs samples do not build against"
 // alpha10
 DatagramSendOptions(
     dscp = Dscp.Code(46),
@@ -82,7 +82,7 @@ send buffers, a `BufferMemory`), never a bare `Boolean`.
 if (channel.capabilities.ecnSend && channel.capabilities.requiresNativeMemoryBuffers) { ... }
 ```
 
-```kotlin given="channel: AddressedDatagramChannel"
+```kotlin skip="needs :udp, which the docs samples do not build against"
 // alpha10
 val capabilities = channel.capabilities
 if (capabilities[DatagramCapability.EcnSend] == Support.Present &&
