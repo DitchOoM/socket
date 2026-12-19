@@ -61,7 +61,7 @@ class TcpEndingsLedgerTests {
     ) {
         val events = ServerEvents()
         val config = TransportConfig.Default.leaked().observe(Tcp.Info, events.observer)
-        val bound = TcpListener.bindLoopback(0, if (tls) config else config, tls = testServerTls())
+        val bound = TcpListener.bindLoopback(0, config, tls = if (tls) testServerTls() else ServerTls.Plaintext)
         val server =
             bound.fold({ it }, { why ->
                 // A platform that cannot terminate TLS on a server is skipped for TLS, as the other TLS server tests are.

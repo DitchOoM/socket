@@ -43,6 +43,6 @@ class AcceptedSocketOptionsTest {
 
     @Test
     fun anAcceptedConnectionKeepsTheDefaultWhenTheConfigDoesNotAsk() {
-        assertEquals(false, noDelayOfAccepted(TransportConfig.Default.leaked()))
+        assertEquals(false, noDelayOfAccepted(TcpConfig.server(TransportConfig.Default.leaked())))
     }
 }

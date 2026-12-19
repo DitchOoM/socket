@@ -43,7 +43,7 @@ class TlsBuffersReturnedTests {
 
     private suspend fun CoroutineScope.connected(
         peer: RawTlsPeer,
-        config: TransportConfig,
+        config: TcpConfig,
     ): TcpConnection {
         val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
         val client =
