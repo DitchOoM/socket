@@ -77,7 +77,8 @@ class ApplicationProtocol(
         const val MAX_OFFER_OCTETS: Int = 0xFFFF
 
         /** [protocols], unless their encoded list (each name after one length octet) exceeds [MAX_OFFER_OCTETS]. */
-        internal fun checkedOffer(protocols: List<ApplicationProtocol>): List<ApplicationProtocol> {
+        @InternalSocketApi
+        fun checkedOffer(protocols: List<ApplicationProtocol>): List<ApplicationProtocol> {
             var total = 0
             for (protocol in protocols) total += 1 + protocol.octets
             if (total > MAX_OFFER_OCTETS) throw InvalidApplicationProtocolException(InvalidApplicationProtocol.OfferTooLong(total))

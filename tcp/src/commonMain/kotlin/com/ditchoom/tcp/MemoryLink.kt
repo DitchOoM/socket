@@ -29,6 +29,8 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LinkLost
+import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException

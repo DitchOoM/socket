@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.InternalIoApi

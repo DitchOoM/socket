@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.nio
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BaseJvmBuffer

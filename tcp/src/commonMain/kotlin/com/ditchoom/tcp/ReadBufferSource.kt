@@ -8,14 +8,13 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * The single, per-connection source of socket **read** buffers.
  *
- * Every platform `readRaw` that allocates its receive buffer from [TransportConfig.bufferFactory] (JVM
+ * Every platform `readRaw` that allocates its receive buffer from [TcpConfig.bufferFactory] (JVM
  * NIO and Linux io_uring; Apple wraps `NSData` zero-copy and Node returns V8-managed buffers, so
  * neither uses this) draws from here instead of calling `config.bufferFactory.allocate(...)` directly.
  * This removes the duplicated `BufferPool(factory = config.bufferFactory)` wiring and, more importantly,
@@ -35,7 +34,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @OptIn(ExperimentalAtomicApi::class)
 class ReadBufferSource(
-    config: TransportConfig,
+    config: TcpConfig,
 ) {
     /** Whether the source still keeps buffers for reuse: after [close] it keeps none, so each one given back is freed. */
     private enum class Life { Open, Closed }

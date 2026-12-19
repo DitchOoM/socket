@@ -6,6 +6,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpReads
 
 import com.ditchoom.buffer.BaseJvmBuffer
