@@ -229,7 +229,11 @@ class LoopGuardTests {
         assertNull(blockingCallOf(Thread.State.BLOCKED, monitor, holder))
         assertEquals(
             BlockingCall.Monitor,
-            blockingCallOf(Thread.State.BLOCKED, monitor.filterNot { it.startsWith("kotlin.reflect") }.let { listOf("x.Own.sync") + it }, holder),
+            blockingCallOf(
+                Thread.State.BLOCKED,
+                monitor.filterNot { it.startsWith("kotlin.reflect") }.let { listOf("x.Own.sync") + it },
+                holder,
+            ),
         )
     }
 
