@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Clocks
@@ -109,7 +111,7 @@ class RouteAnswersTests {
 
     private suspend fun route() =
         UdpSocketChannelFactory(
-            UdpSocket.resolve(LOOPBACK, PEER.port),
+            UdpSocket.resolve(Host(LOOPBACK), Port(PEER.port)),
             SocketAddressCodec(hostSockAddrLayout),
             BufferFactory.Default,
             BufferFactory.Default,

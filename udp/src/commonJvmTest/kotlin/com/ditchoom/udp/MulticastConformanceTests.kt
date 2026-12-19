@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -86,7 +88,7 @@ class MulticastConformanceTests {
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
             val ch = bindMc(0)
-            val group = UdpSocket.resolve("239.7.7.7", 0)
+            val group = UdpSocket.resolve(Host("239.7.7.7"), Port(0))
             val membership = MulticastMembership(group, MulticastInterface.ByName(nif.name))
             ch.joinGroup(membership)
             ch.leaveGroup(membership)
@@ -96,7 +98,7 @@ class MulticastConformanceTests {
     fun joinOnMissingInterfaceIsTypedFailure() =
         mcTest {
             val ch = bindMc(0)
-            val group = UdpSocket.resolve("239.7.7.8", 0)
+            val group = UdpSocket.resolve(Host("239.7.7.8"), Port(0))
             // A missing named interface is resolved before any join syscall → the precise NoSuchInterface.
             assertFailsWith<MulticastException.NoSuchInterface> {
                 ch.joinGroup(MulticastMembership(group, MulticastInterface.ByName("nonexistent-nic-xyz")))
@@ -108,7 +110,7 @@ class MulticastConformanceTests {
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
             val ch = bindMc(0)
-            val group = UdpSocket.resolve("239.7.7.9", 0)
+            val group = UdpSocket.resolve(Host("239.7.7.9"), Port(0))
             assertFailsWith<MulticastException.LeaveFailed> {
                 ch.leaveGroup(MulticastMembership(group, MulticastInterface.ByName(nif.name)))
             }
@@ -126,7 +128,7 @@ class MulticastConformanceTests {
             // range, so a socket that did not ask may already own it and refuse this bind.
             val receiver = bindMc(0)
             val port = receiver.localAddress.port.number
-            val group = UdpSocket.resolve("239.42.42.42", port)
+            val group = UdpSocket.resolve(Host("239.42.42.42"), Port(port))
             try {
                 receiver.joinGroup(MulticastMembership(group, iface))
             } catch (e: MulticastException) {
@@ -165,7 +167,7 @@ class MulticastConformanceTests {
             // Port 0, for the reason given on the IPv4 test above.
             val receiver = UdpSocket.bindMulticast(0, IpFamily.V6).also { opened.add(it) }
             val port = receiver.localAddress.port.number
-            val group = UdpSocket.resolve("ff02::114", port) // an unassigned link-local group, same-host scope
+            val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // an unassigned link-local group, same-host scope
             try {
                 receiver.joinGroup(MulticastMembership(group, iface))
             } catch (e: MulticastException) {

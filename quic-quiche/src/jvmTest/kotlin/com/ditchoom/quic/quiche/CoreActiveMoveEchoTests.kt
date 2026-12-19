@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -47,7 +49,7 @@ class CoreActiveMoveEchoTests {
     fun aStreamEchoesAcrossAMoveToALoopbackAlias() =
         recordedBlocking(Dispatchers.IO) {
             if (!aliasBindable()) return@recordedBlocking aliasMissing()
-            val alias = UdpSocket.resolve(ALIAS, 0).toPathKey()
+            val alias = UdpSocket.resolve(Host(ALIAS), Port(0)).toPathKey()
             withEchoListener(ANY, platformTlsConfig(), options) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, options) { alias })
             }

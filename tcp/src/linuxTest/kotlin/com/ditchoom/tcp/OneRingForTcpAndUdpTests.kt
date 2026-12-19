@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Port
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Dial
@@ -49,8 +50,8 @@ class OneRingForTcpAndUdpTests {
             val ringsBefore = IoUringManager.ringsCreated.value
             val workersBefore = IoUringManager.pollerDispatchersCreated.value
             val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val udpServer = UdpSocket.bind("127.0.0.1", 0)
-            val udpClient = UdpSocket.connect(Dial("127.0.0.1", udpServer.localAddress.port.number), "127.0.0.1", 0)
+            val udpServer = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val udpClient = UdpSocket.connect(Dial("127.0.0.1", udpServer.localAddress.port.number), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val tcpServer = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             var client: TcpConnection? = null
             val request = BufferFactory.Default.allocate(64.bytes)

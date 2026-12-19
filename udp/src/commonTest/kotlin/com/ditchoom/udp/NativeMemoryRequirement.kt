@@ -1,5 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -50,8 +54,8 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun assertNativeMemoryRequirementMatchesSendPath() {
-    val sender = UdpSocket.bind("127.0.0.1", 0)
-    val receiver = UdpSocket.bind("127.0.0.1", 0)
+    val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+    val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
     try {
         val requiresNative = sender.capabilities.requiresNativeMemoryBuffers
 

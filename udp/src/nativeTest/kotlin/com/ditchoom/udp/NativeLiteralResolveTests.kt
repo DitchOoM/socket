@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
@@ -36,7 +38,7 @@ class NativeLiteralResolveTests {
             withContext(counting) {
                 val before = counting.dispatches.value
                 for (literal in listOf("127.0.0.1", "0.0.0.0", "::1", "::")) {
-                    UdpSocket.resolve(literal, 443)
+                    UdpSocket.resolve(Host(literal), Port(443))
                 }
                 assertEquals(0, counting.dispatches.value - before, "dispatches back to the caller while resolving four literals")
             }

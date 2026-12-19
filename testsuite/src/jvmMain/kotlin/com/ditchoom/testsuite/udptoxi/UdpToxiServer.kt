@@ -2,6 +2,8 @@
 
 package com.ditchoom.testsuite.udptoxi
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
@@ -424,7 +426,7 @@ private class Relay private constructor(
             val port = upstream.substringAfterLast(':').toInt()
             val clientFacing = UdpSocket.bind(localHost = "0.0.0.0", localPort = listenPort)
             val upstreamSocket = UdpSocket.bind(localHost = "0.0.0.0", localPort = 0)
-            val upstreamAddress = UdpSocket.resolve(host, port)
+            val upstreamAddress = UdpSocket.resolve(Host(host), Port(port))
             println("[UdpToxiServer] relay '$name' :$listenPort → $host:$port")
             return Relay(name, clientFacing, upstreamSocket, upstreamAddress, scope).also { it.start() }
         }

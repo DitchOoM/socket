@@ -1,5 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Host
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -43,7 +48,7 @@ class UdpConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bind(): AddressedDatagramChannel = UdpSocket.bind("127.0.0.1", 0).also { opened.add(it) }
+    private suspend fun bind(): AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened.add(it) }
 
     private fun AddressedDatagramChannel.addr(): SocketAddress = localAddress
 
@@ -113,7 +118,7 @@ class UdpConformanceTests {
         udpTest {
             val a = bind()
             // Nothing bound at this loopback port — unreliable drop, must not throw.
-            a.send(payload("void"), to = UdpSocket.resolve("127.0.0.1", 1))
+            a.send(payload("void"), to = UdpSocket.resolve(Host("127.0.0.1"), Port(1)))
         }
 
     @Test

@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import android.os.Build
 import android.os.Handler
@@ -203,7 +205,7 @@ class AndroidMainThreadSafetyTests {
     fun resolveAHostname() =
         onMainThread {
             HostResolver.platform().resolve("localhost")
-            UdpSocket.resolve("localhost", 9)
+            UdpSocket.resolve(Host("localhost"), Port(9))
         }
 
     @Test

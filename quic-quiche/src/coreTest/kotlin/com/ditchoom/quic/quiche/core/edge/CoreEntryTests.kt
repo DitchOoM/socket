@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -102,7 +105,7 @@ class CoreEntryTests {
         recordedBlocking {
             serving(serverOptions) { listener ->
                 // A bound socket nothing reads: it takes every datagram and answers none, on every host whatever its routes.
-                val silent = UdpSocket.bind(LOOPBACK, 0)
+                val silent = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral))
                 try {
                     val dead = local(silent.localAddress.port.number)
                     val live = local(listener.port)

@@ -2,6 +2,8 @@
 
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -536,7 +538,7 @@ abstract class QuicServerTestSuite {
         val sender = UdpSocket.bind(localHost = client)
         try {
             try {
-                sender.send(probePayload(), UdpSocket.resolve(dialled, server.localAddress.port.number))
+                sender.send(probePayload(), UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))
             } catch (e: Exception) {
                 return PairProbe.NotCarried("the send to $dialled failed: $e")
             }

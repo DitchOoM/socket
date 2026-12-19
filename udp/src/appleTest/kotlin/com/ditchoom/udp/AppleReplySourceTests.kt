@@ -2,6 +2,8 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -198,7 +200,7 @@ class AppleReplySourceTests {
     private suspend fun resolve(
         host: String,
         port: Int,
-    ): SocketAddress = UdpSocket.resolve(host, port)
+    ): SocketAddress = UdpSocket.resolve(Host(host), Port(port))
 
     private fun payload() = factory.allocate(4.bytes).also { it.writeInt(0x51554943) }.also { it.resetForRead() }
 

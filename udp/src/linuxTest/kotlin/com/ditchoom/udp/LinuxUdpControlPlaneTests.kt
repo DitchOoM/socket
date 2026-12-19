@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -41,7 +43,7 @@ class LinuxUdpControlPlaneTests {
         opened.clear()
     }
 
-    private suspend fun bind(host: String = "127.0.0.1"): AddressedDatagramChannel = UdpSocket.bind(host, 0).also { opened.add(it) }
+    private suspend fun bind(host: String = "127.0.0.1"): AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral)).also { opened.add(it) }
 
     private suspend fun connectTo(peer: SocketAddress): ConnectedDatagramChannel =
         UdpSocket.connect(peer.ip.toString(), peer.port.number).also { opened.add(it) }

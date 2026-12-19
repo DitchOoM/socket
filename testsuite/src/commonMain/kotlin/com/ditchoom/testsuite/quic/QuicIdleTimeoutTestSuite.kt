@@ -1,5 +1,8 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
@@ -172,7 +175,7 @@ abstract class QuicIdleTimeoutTestSuite {
     fun aParentDeadlineFiringDuringEstablishmentStaysTheParentsCancellation() =
         runQuicTest {
             wrapTestBody {
-                val silent = UdpSocket.bind("127.0.0.1", 0)
+                val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 try {
                     val parentDeadline = 1.seconds.scaled
                     val bound = 5.seconds.scaled // longer than the parent's, so only the parent's can fire

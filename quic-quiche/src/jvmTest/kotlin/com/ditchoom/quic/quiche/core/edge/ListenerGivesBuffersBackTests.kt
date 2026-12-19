@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -174,7 +176,7 @@ class ListenerGivesBuffersBackTests {
         val server = UdpSocket.bind(localHost = dialled)
         val sender = UdpSocket.bind(localHost = client)
         try {
-            if (!sender.reaches(UdpSocket.resolve(dialled, server.localAddress.port.number))) return null
+            if (!sender.reaches(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))) return null
             val got = withTimeoutOrNull(2.seconds) { server.receive() } as? DatagramReadResult.Received ?: return null
             got.datagram.payload.freeIfNeeded()
             server.send(probe(), got.datagram.peer)
@@ -223,7 +225,7 @@ class ListenerGivesBuffersBackTests {
             val server = UdpSocket.bind(localHost = host)
             val sender = UdpSocket.bind(localHost = "127.0.0.1")
             try {
-                val reached = sender.reaches(UdpSocket.resolve(host, server.localAddress.port.number))
+                val reached = sender.reaches(UdpSocket.resolve(Host(host), Port(server.localAddress.port.number)))
                 val got = if (reached) withTimeoutOrNull(5.seconds) { server.receive() } else null
                 (got as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded()
                 step("received")

@@ -1,5 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -49,8 +53,8 @@ class UdpSendBufferKindsTests {
         runTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withTimeout(20_000) {
-                    val a = UdpSocket.bind("127.0.0.1", 0).also { opened.add(it) }
-                    val b = UdpSocket.bind("127.0.0.1", 0).also { opened.add(it) }
+                    val a = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened.add(it) }
+                    val b = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened.add(it) }
                     body(a, b)
                 }
             }

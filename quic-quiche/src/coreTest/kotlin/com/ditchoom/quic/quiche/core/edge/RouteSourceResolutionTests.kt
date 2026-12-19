@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -39,7 +40,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aRefusedRouteProbeFailsThePrimaryOpenRatherThanBindingTheWildcard() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             val refusal = IllegalStateException("no descriptor left for the route probe")
             val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Refuse(refusal))
 
@@ -61,7 +62,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aServedRouteProbeResolvesTheSourceThePrimarySocketThenBinds() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Serve)
             val factory = factoryFor(peer, opener)
 
@@ -86,7 +87,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aProbeThatReportsNoLocalAddressIsUnresolved() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Report(LocalAddress.Unknown))
 
             val source = factoryFor(peer, opener).routeSourceAddress()
@@ -99,7 +100,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aProbeThatReportsTheWildcardIsUnresolved() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             for (wildcard in listOf("0.0.0.0", "::", "0:0:0:0:0:0:0:0")) {
                 val reported = SocketAddress(IpAddress(wildcard), Port(54321))
                 val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Report(LocalAddress.of(reported)))
@@ -118,7 +119,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aPlatformThatAssignsTheEndpointBindsUnnamedAndNeverProbes() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Refuse(IllegalStateException("no probe here")))
             val factory = factoryFor(peer, opener, LocalEndpointSupport.PlatformAssigned)
 

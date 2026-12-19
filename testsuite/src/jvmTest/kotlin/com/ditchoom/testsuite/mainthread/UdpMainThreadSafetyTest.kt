@@ -2,6 +2,8 @@
 
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
@@ -49,7 +51,7 @@ class UdpMainThreadSafetyTest {
     @Test
     fun resolveAName() =
         runOnMainLike {
-            UdpSocket.resolve("localhost", 9)
+            UdpSocket.resolve(Host("localhost"), Port(9))
             assertOnMainLike("UdpSocket.resolve")
         }
 

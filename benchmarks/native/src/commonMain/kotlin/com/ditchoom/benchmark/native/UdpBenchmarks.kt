@@ -2,6 +2,7 @@
 
 package com.ditchoom.benchmark.native
 
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -51,7 +52,7 @@ internal class UdpPair(
     private lateinit var request: PlatformBuffer
 
     suspend fun setUp() {
-        server = UdpSocket.bind(host, 0)
+        server = UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
         serverScope.launch {
             try {
                 while (true) {
@@ -64,7 +65,7 @@ internal class UdpPair(
                 // Teardown closed the channel.
             }
         }
-        client = UdpSocket.connect(Dial(host, server.localAddress.port.number), host, 0)
+        client = UdpSocket.connect(Dial(host, server.localAddress.port.number), BindTo.at(IpAddress(host), LocalPort.Ephemeral))
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('u'.code.toByte()) }
         request.resetForRead()

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -113,7 +114,7 @@ class RouteProbeConcurrencyTests {
     fun probesAliveTogetherAimAtDistinctPortsNeverThePeers() =
         recordedBlocking {
             for (peerPort in listOf(PEER_PORT, 9, 20_000, 20_007, 24_096)) {
-                val peer = UdpSocket.resolve("127.0.0.1", peerPort)
+                val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(peerPort))
                 val opener = OverlapCountingOpener(peer.port.number)
                 val factory = factoryFor(peer, opener)
 
@@ -142,7 +143,7 @@ class RouteProbeConcurrencyTests {
     fun manyConcurrentRealProbesAllResolveOnLoopback() =
         recordedBlocking {
             for (host in listOf("127.0.0.1", "::1")) {
-                val peer = UdpSocket.resolve(host, PEER_PORT)
+                val peer = UdpSocket.resolve(Host(host), Port(PEER_PORT))
                 val factory = factoryFor(peer, ConnectedUdpOpener.Platform)
                 val outcomes =
                     withContext(Dispatchers.Default) {
@@ -171,7 +172,7 @@ class RouteProbeConcurrencyTests {
     @Test
     fun aRealProbeStormLosesNoDraws() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             val factory = factoryFor(peer, ConnectedUdpOpener.Platform)
             val each = realProbesEach()
 
@@ -254,7 +255,7 @@ class RouteProbeConcurrencyTests {
     fun aProbeThatCollidesIsRedrawn() =
         recordedBlocking {
             val opener = RefusingOpener(refusals = 2, refusal = ::collision)
-            val source = factoryFor(UdpSocket.resolve("127.0.0.1", PEER_PORT), opener).routeSourceAddress()
+            val source = factoryFor(UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)), opener).routeSourceAddress()
 
             assertIs<RouteSource.Resolved>(source, "two collided draws then a free one must resolve; got $source")
             assertEquals(3, opener.calls)
@@ -265,7 +266,7 @@ class RouteProbeConcurrencyTests {
     fun aProbeThatCollidesOnEveryDrawIsRefusedCarryingEveryCollision() =
         recordedBlocking {
             val opener = RefusingOpener(refusals = Int.MAX_VALUE, refusal = ::collision)
-            val source = factoryFor(UdpSocket.resolve("127.0.0.1", PEER_PORT), opener).routeSourceAddress()
+            val source = factoryFor(UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)), opener).routeSourceAddress()
 
             val refused = assertIs<RouteProbeFailure.ProbeRefused>(assertIs<RouteSource.Unresolved>(source).reason)
             val last = assertIs<UdpConnectException>(refused.cause)
@@ -278,7 +279,7 @@ class RouteProbeConcurrencyTests {
     fun aRefusalThatIsNotACollisionIsNotRedrawn() =
         recordedBlocking {
             val opener = RefusingOpener(refusals = 1) { UdpConnectException(UdpConnectError.Unreachable(ERRNO_NOT_SURFACED)) }
-            val source = factoryFor(UdpSocket.resolve("127.0.0.1", PEER_PORT), opener).routeSourceAddress()
+            val source = factoryFor(UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT)), opener).routeSourceAddress()
 
             assertIs<RouteProbeFailure.ProbeRefused>(assertIs<RouteSource.Unresolved>(source).reason)
             assertEquals(1, opener.calls)

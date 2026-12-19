@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
@@ -131,7 +134,7 @@ class CoreConnectTimeoutTests {
         }
 
     private suspend fun silentPeer(block: suspend (Int) -> Unit) {
-        val silent = UdpSocket.bind(LOOPBACK, 0)
+        val silent = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral))
         try {
             block(silent.localAddress.port.number)
         } finally {

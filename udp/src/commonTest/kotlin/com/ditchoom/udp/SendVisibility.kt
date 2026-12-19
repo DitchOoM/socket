@@ -1,5 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -163,9 +167,9 @@ internal enum class SendMode { Addressed, Connected }
 @OptIn(ExperimentalDatagramApi::class)
 private suspend fun ceilingFor(mode: SendMode): Int =
     when (mode) {
-        SendMode.Addressed -> UdpSocket.bind("127.0.0.1", 0).let { it.maxWritableSize.toIntOrThrow().also { _ -> it.close() } }
+        SendMode.Addressed -> UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).let { it.maxWritableSize.toIntOrThrow().also { _ -> it.close() } }
         SendMode.Connected -> {
-            val receiver = UdpSocket.bind("127.0.0.1", 0)
+            val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val sender = UdpSocket.connect(Dial("127.0.0.1", receiver.localAddress.port.number))
             sender.maxWritableSize.toIntOrThrow().also {
                 sender.close()
@@ -193,7 +197,7 @@ private suspend fun probeSend(
     size: Int,
     mode: SendMode,
 ): SendOutcomeProbe {
-    val receiver = UdpSocket.bind("127.0.0.1", 0)
+    val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
     val landed = CompletableDeferred<Int>()
     // runCatching inside the coroutine: closing a channel with a parked receive is not uniformly
     // clean across backends (the JVM selector path can surface ClosedSelectorException out of a parked
@@ -212,7 +216,7 @@ private suspend fun probeSend(
     val sender: AutoCloseableChannel =
         when (mode) {
             SendMode.Addressed -> {
-                val s = UdpSocket.bind("127.0.0.1", 0)
+                val s = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 reported = runCatching { s.send(payload, to = receiver.localAddress) }.exceptionOrNull()
                 AutoCloseableChannel { s.close() }
             }
@@ -266,7 +270,7 @@ private class AutoCloseableChannel(
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun assertCloseWithParkedReceiveYieldsClosed(scope: CoroutineScope) {
-    val channel = UdpSocket.bind("127.0.0.1", 0)
+    val channel = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
     val outcome = CompletableDeferred<Result<DatagramReadResult>>()
     scope.launch(Dispatchers.Default) { outcome.complete(runCatching { channel.receive() }) }
 
