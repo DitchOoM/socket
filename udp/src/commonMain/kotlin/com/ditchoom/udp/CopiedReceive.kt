@@ -52,6 +52,18 @@ fun DatagramLender.lendAndFree(
         datagram.payload.freeIfNeeded()
     }
 
+/** This receive's datagram lent to [handler] (and freed after), or the end: a test double that decides on copies delivers through this. */
+@InternalDatagramLoopApi
+@ExperimentalDatagramApi
+fun CopiedReceive.lendTo(
+    lender: DatagramLender,
+    handler: DatagramHandler,
+): ReceiveStep =
+    when (this) {
+        is CopiedReceive.Received -> lender.lendAndFree(datagram, handler)
+        is CopiedReceive.Closed -> UdpReceive.Closed(reason)
+    }
+
 /** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
 @InternalDatagramLoopApi
 @ExperimentalDatagramApi

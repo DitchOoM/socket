@@ -13,11 +13,17 @@ import com.ditchoom.testkit.net.FakeDatagramPort
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.Datagram
+import com.ditchoom.udp.BufferMemory
+import com.ditchoom.udp.DatagramCapability
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.Ecn
+import com.ditchoom.udp.HopLimit
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
@@ -32,19 +38,26 @@ internal class FakeDatagramChannel private constructor(
 
     override val isOpen: Boolean get() = open
 
-    override val capabilities: DatagramCapabilities = DatagramCapabilities(requiresNativeMemoryBuffers = true)
+    override val capabilities: DatagramCapabilities = DatagramCapabilities { set(DatagramCapability.SendBuffers, BufferMemory.NativeOnly) }
 
     override val maxWritableSize: ByteCount get() = MAX_DATAGRAM.bytes
 
-    override suspend fun receive(): CopiedReceive =
+    private val lender = DatagramLender()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep =
         try {
-            val arrived = port.receiveCopied()
+            val arrived = port.receive()
             val bytes = BufferPool.io.allocate(arrived.payload.remaining().bytes)
             bytes.write(arrived.payload)
             bytes.resetForRead()
-            CopiedReceive.Received(Datagram(bytes, UdpSocket.resolve(Host(net.addressOf(arrived.fromHost)), Port(arrived.fromPort))))
+            val from = UdpSocket.resolve(Host(net.addressOf(arrived.fromHost)), Port(arrived.fromPort))
+            try {
+                lender.lend(bytes, from, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+            } finally {
+                bytes.freeNativeMemory()
+            }
         } catch (_: ClosedReceiveChannelException) {
-            CopiedReceive.Closed()
+            UdpReceive.Closed()
         }
 
     override suspend fun send(

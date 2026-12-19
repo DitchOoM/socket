@@ -5,6 +5,11 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.quic.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.lendTo
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -78,7 +83,9 @@ internal class HandshakeHoldChannel(
     private val state: HoldState = HoldState(),
 ) : AddressedDatagramChannel by delegate,
     HandshakeHold by state {
-    override suspend fun receive(): CopiedReceive {
+    private val lender = DatagramLender()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         while (true) {
             val result = delegate.receiveCopied()
             if (result is CopiedReceive.Received) {
@@ -89,7 +96,7 @@ internal class HandshakeHoldChannel(
                     continue
                 }
             }
-            return result
+            return result.lendTo(lender, handler)
         }
     }
 }

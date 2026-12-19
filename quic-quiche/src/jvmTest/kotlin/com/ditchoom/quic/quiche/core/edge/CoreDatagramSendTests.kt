@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.udp.InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.udp.receiveCopied
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -197,7 +198,7 @@ class CoreDatagramSendTests {
             val server = serverSide.coreDatagrams
             val first = async(start = CoroutineStart.UNDISPATCHED) { server.receiveDatagram() }
             assertSame(SingleDatagramReceive.NotReceived.ReceiverBusy, server.receiveDatagram())
-            val refusal = assertFailsWith<QuicDatagramRefused> { serverSide.datagramChannel().receive() }
+            val refusal = assertFailsWith<QuicDatagramRefused> { serverSide.datagramChannel().receiveCopied() }
             assertIs<DatagramRefusal.ReceiverBusy>(refusal.refusal)
             assertSame(
                 DatagramSend.Queued,

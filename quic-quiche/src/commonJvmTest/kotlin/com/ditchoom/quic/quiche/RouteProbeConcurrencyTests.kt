@@ -18,6 +18,11 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.lendTo
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.CopiedReceive
@@ -98,7 +103,7 @@ class RouteProbeConcurrencyTests {
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
         override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
-        override suspend fun receive(): CopiedReceive = CopiedReceive.Closed()
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = UdpReceive.Closed()
 
         override suspend fun send(
             payload: ReadBuffer,

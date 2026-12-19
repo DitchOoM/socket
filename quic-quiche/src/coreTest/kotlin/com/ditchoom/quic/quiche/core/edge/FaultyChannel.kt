@@ -6,6 +6,11 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.lendTo
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.CopiedReceive
@@ -40,7 +45,7 @@ internal class FaultyChannel(
     override val capabilities: DatagramCapabilities get() = inner.capabilities
     override val maxWritableSize: ByteCount get() = inner.maxWritableSize
 
-    override suspend fun receive(): CopiedReceive = inner.receiveCopied()
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = inner.receiveStep(handler)
 
     override suspend fun send(
         payload: ReadBuffer,

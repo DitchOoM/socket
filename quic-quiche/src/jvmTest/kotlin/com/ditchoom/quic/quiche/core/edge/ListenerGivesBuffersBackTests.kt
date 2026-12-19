@@ -36,6 +36,11 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.lendTo
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -367,7 +372,7 @@ class ListenerGivesBuffersBackTests {
     private class Deaf(
         private val delegate: AddressedDatagramChannel,
     ) : AddressedDatagramChannel by delegate {
-        override suspend fun receive(): CopiedReceive = awaitCancellation()
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = awaitCancellation()
     }
 
     @Test

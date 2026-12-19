@@ -6,6 +6,11 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.lendTo
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -132,14 +137,16 @@ internal class HoldbackDatagramChannel(
         delegate.close()
     }
 
-    override suspend fun receive(): CopiedReceive {
+    private val lender = DatagramLender()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         val releasing = hold
         if (releasing is Hold.ReleaseRequested) {
             hold = Hold.Delivered
             val payload = releasing.datagram.datagram.payload
             record(Ingress.Released, dcidPrefix(shortHeaderDcid(payload)), payload.remaining())
             deliveredSignal.complete(Unit)
-            return releasing.datagram
+            return releasing.datagram.lendTo(lender, handler)
         }
         while (true) {
             val result = delegate.receiveCopied()
@@ -163,7 +170,7 @@ internal class HoldbackDatagramChannel(
                     record(Ingress.Passed, dcidPrefix(dcid), length)
                 }
             }
-            return result
+            return result.lendTo(lender, handler)
         }
     }
 

@@ -43,7 +43,7 @@ internal object TraceAddressRedaction {
             is TraceEvent.DgramIn -> listOfNotNull(event.path?.let(::addressOf))
             is TraceEvent.DgramOut -> listOfNotNull(event.path?.let(::addressOf))
             is TraceEvent.DgramOverwritten -> listOfNotNull(event.path?.let(::addressOf))
-            is TraceEvent.PathState -> listOfNotNull(event.local.orNull()?.let { literal(it.ip.toString()) })
+            is TraceEvent.PathState -> event.local.fold(known = { listOf(literal(it.ip.toString())) }, unknown = { emptyList() })
             is TraceEvent.OsNet -> event.facts.links.flatMap { link -> link.addresses.mapNotNull(::literal) }
             is TraceEvent.Error -> literalsIn(event.message)
             is TraceEvent.Drop -> literalsIn(event.message)
@@ -86,8 +86,10 @@ internal object TraceAddressRedaction {
                 is TraceEvent.PathState ->
                     event.copy(
                         local =
-                            event.local.orNull()?.let { LocalAddress.of(SocketAddress(IpAddress(rewriteText(it.ip.toString())), it.port)) }
-                                ?: event.local,
+                            event.local.fold(
+                                known = { LocalAddress.of(SocketAddress(IpAddress(rewriteText(it.ip.toString())), it.port)) },
+                                unknown = { event.local },
+                            ),
                     )
                 is TraceEvent.OsNet ->
                     event.copy(

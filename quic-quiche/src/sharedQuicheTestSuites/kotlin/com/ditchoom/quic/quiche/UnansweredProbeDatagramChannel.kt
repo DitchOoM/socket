@@ -5,6 +5,11 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.lendTo
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -79,20 +84,22 @@ internal class UnansweredProbeDatagramChannel(
         policy = SourcePolicy.AllowAll
     }
 
-    override suspend fun receive(): CopiedReceive {
+    private val lender = DatagramLender()
+
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         while (true) {
             val result = delegate.receiveCopied()
-            if (result !is CopiedReceive.Received) return result
+            if (result !is CopiedReceive.Received) return result.lendTo(lender, handler)
             val peer = result.datagram.peer
             when (val current = policy) {
                 SourcePolicy.AllowAll -> {
                     seen += peer
-                    return result
+                    return result.lendTo(lender, handler)
                 }
 
                 is SourcePolicy.AllowOnly ->
                     if (peer in current.sources) {
-                        return result
+                        return result.lendTo(lender, handler)
                     } else {
                         // Nothing else owns this payload — the server never received it — so a drop
                         // that forgot to free it would be exactly the accumulated echo leak that
