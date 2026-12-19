@@ -365,10 +365,14 @@ internal suspend fun serveHttp3(
                     webTransport.use.routing(link, connectionOptions),
                     webTransport.onWebTransport,
                 )
-            if (live == null) {
-                connection.serve()
-            } else {
-                live.joined(connection.layer, onStopped = { connection.stopAccepting() }) { connection.serve() }
+            try {
+                if (live == null) {
+                    connection.serve()
+                } else {
+                    live.joined(connection.layer, onStopped = { connection.stopAccepting() }) { connection.serve() }
+                }
+            } finally {
+                connection.roleEnded()
             }
         }
     } finally {
