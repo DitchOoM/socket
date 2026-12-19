@@ -59,13 +59,13 @@ import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ListenerPlan
 import com.ditchoom.quic.quiche.core.udp.NativeIo
-import com.ditchoom.quic.quiche.core.udp.NativeLinks
 import com.ditchoom.quic.quiche.core.udp.PeerKeys
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
+import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.SlabSource
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.PassCounter

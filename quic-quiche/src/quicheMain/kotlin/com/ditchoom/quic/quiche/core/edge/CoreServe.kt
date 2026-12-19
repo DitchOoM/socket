@@ -28,11 +28,11 @@ import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.NativeLinks
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
-import com.ditchoom.quic.quiche.core.udp.nativeLinks
+import com.ditchoom.quic.quiche.link.NativeLinks
+import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CompletableDeferred

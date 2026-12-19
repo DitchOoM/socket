@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.link
 
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.PollHandle
