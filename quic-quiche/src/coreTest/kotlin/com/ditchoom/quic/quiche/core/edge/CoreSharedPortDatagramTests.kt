@@ -6,9 +6,10 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
@@ -60,7 +61,7 @@ class CoreSharedPortDatagramTests {
                     for (n in 0 until ECHOES) {
                         val sent = ByteArray(1 + n * 37 % 1_000) { (it + n).toByte() }
                         channel.send(
-                            BufferPool.io.allocate(sent.size.bytes).apply {
+                            BufferFactory.Default.allocate(sent.size.bytes).apply {
                                 writeBytes(sent)
                                 resetForRead()
                             },

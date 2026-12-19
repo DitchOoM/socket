@@ -1,9 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.End
@@ -294,7 +295,7 @@ class UniStreamLifeVirtualTests {
     }
 
     private fun bytes() =
-        BufferPool.io.allocate(PAYLOAD.bytes).apply {
+        BufferFactory.Default.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.edge.publicEndOf
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
+import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
@@ -313,6 +314,8 @@ class ConnLifeTests {
         )
         life.end(BY_LOCAL)
         out.took(out.pending)
+        // The linger's copy of the close is the test's to free, as the end of a connection's linger frees it.
+        FixtureGiveBack.register { life.linger.done() }
         return out
     }
 

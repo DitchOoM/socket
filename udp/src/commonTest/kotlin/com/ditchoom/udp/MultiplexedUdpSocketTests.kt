@@ -6,7 +6,9 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -59,14 +61,18 @@ class MultiplexedUdpSocketTests {
         override val capabilities: DatagramCapabilities = DatagramCapabilities()
         override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
+        /** Every payload [deliver] made, so a test can ask which were given back. */
+        val delivered = mutableListOf<FreeProbe>()
+
         fun deliver(
             firstByte: Byte,
             from: SocketAddress,
             payloadSize: Int = 4,
         ) {
-            val payload = BufferFactory.deterministic().allocate(payloadSize.bytes)
+            val payload = FreeProbe(BufferFactory.deterministic().allocate(payloadSize.bytes))
             repeat(payloadSize) { i -> payload.writeByte(if (i == 0) firstByte else i.toByte()) }
             payload.resetForRead()
+            delivered += payload
             inbound.trySend(Datagram(payload, from))
         }
 
@@ -95,6 +101,23 @@ class MultiplexedUdpSocketTests {
         override fun close() {
             open = false
             inbound.close()
+        }
+    }
+
+    /** A buffer that says whether it was freed: what the shared reader allocated for a datagram is its consumer's to give back. */
+    @OptIn(InternalBufferApi::class)
+    private class FreeProbe(
+        private val inner: PlatformBuffer,
+    ) : PlatformBuffer by inner,
+        BufferWrapper {
+        var freed = false
+            private set
+
+        override fun wrapped(): PlatformBuffer = inner
+
+        override fun freeNativeMemory() {
+            freed = true
+            inner.freeNativeMemory()
         }
     }
 
@@ -182,6 +205,41 @@ class MultiplexedUdpSocketTests {
 
             mux.send(buffer(0x01), to = peer)
             assertEquals(1, channel.sent.size, "media can still reply from the shared port")
+        }
+
+    /**
+     * A datagram the QUIC branch had buffered when its stack detached has no consumer left: it is freed by the close and not
+     * left in the channel for ever, which for a pooled payload is a run of the pool never returned.
+     */
+    @Test
+    fun closingTheQuicBranchFreesWhatItHadBuffered() =
+        runTest {
+            val channel = FakeChannel(local)
+            val mux = channel.demultiplex(backgroundScope)
+
+            channel.deliver(0xC0.toByte(), from = peer)
+            channel.deliver(0x50, from = peer)
+            runCurrent() // both are in the branch's buffer, taken by nobody
+            mux.quic.close()
+            runCurrent()
+
+            assertEquals(listOf(true, true), channel.delivered.map { it.freed }, "what the detached branch held was freed")
+        }
+
+    /** Closing the mux ends both branches, and what neither consumer took is freed with them. */
+    @Test
+    fun closingTheMuxFreesWhatNoConsumerTook() =
+        runTest {
+            val channel = FakeChannel(local)
+            val mux = channel.demultiplex(backgroundScope)
+
+            channel.deliver(0xC0.toByte(), from = peer)
+            channel.deliver(0x00, from = peer)
+            runCurrent()
+            mux.close()
+            runCurrent()
+
+            assertEquals(listOf(true, true), channel.delivered.map { it.freed }, "what the closed mux held was freed")
         }
 
     /** Closing the mux closes the socket and ends both branches — no consumer is left suspended. */

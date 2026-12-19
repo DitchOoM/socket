@@ -6,6 +6,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -52,6 +53,11 @@ class FinishOwedTests {
         val host = Host()
         val gate = SenderGate()
         val outbox = StreamOutbox(host, QuicStreamId(0), gate).also { host.gate = gate }
+
+        init {
+            // The outbox took pooled chunks for what was placed: the test lets it go, as the stream's end does.
+            FixtureGiveBack.register { outbox.letGo() }
+        }
 
         fun finishAsked() = outbox.stateNow() is OutboxState.FinishAsked
     }

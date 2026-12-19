@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
@@ -35,7 +36,7 @@ class StreamPerRequestSettleTests {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
                     val client = connectCore(port, factory = leakedMemory())
                     val connection = client.connection.public()
-                    val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
+                    val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     val inboxes = ArrayList<ReadInbox>()
                     repeat(STREAMS) {
                         val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }

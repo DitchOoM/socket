@@ -280,6 +280,8 @@ internal class ConnRig(
     init {
         loop.attach(endpoint)
         conn.start()
+        // The connection takes pooled runs (its path scratch, a close's linger copy) that its release gives back: the test ends it.
+        FixtureGiveBack.register { conn.release(Runnable { }) }
     }
 
     /** One pass at [at] nanoseconds. */

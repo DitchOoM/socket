@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -204,7 +206,7 @@ class CoreTrafficSecretsLogTests {
 
     private suspend fun CoreConnection.echo(): String {
         val stream = openStream()
-        val out = BufferPool.io.allocate(PAYLOAD.length.bytes)
+        val out = BufferFactory.Default.allocate(PAYLOAD.length.bytes)
         out.writeText(PAYLOAD)
         out.resetForRead()
         stream.writeAvailable(out, 10.seconds)

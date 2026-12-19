@@ -1,10 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicConnection
@@ -135,7 +136,7 @@ class ValueSendTests {
         }
 
         fun bytes(content: ByteArray): PlatformBuffer =
-            BufferPool.io.allocate(content.size.bytes).apply {
+            BufferFactory.Default.allocate(content.size.bytes).apply {
                 writeBytes(content)
                 resetForRead()
             }

@@ -40,16 +40,17 @@ import kotlin.time.Duration.Companion.seconds
  * out is the `OutOfMemoryError` of a class that runs after it.
  *
  * The listener reads the pool's runs out when a class starts and again when it ends. A class that ends with more than
- * [CLASS_LIMIT] runs above where it began, and a run that ends with more than [TOTAL_LIMIT] runs out in all, is written to the file
+ * [CLASS_LIMIT] runs above where it began, and a run that ends with any run out above its resident ones ([EndOfRun]) is written to the file
  * named by `quiche.poolOut.violations`, which `:quic-quiche:jvmTest` reads when the tests are done and fails on. A class over its
  * limit is waited for until its loops have stopped and the count is back under it, to a bound, never a fixed sleep; a class under
  * it is not waited for, so a green run costs no waiting.
  *
- * Why a limit and not zero: a few runs of the pool are still kept by test classes, some by the library's own caches and shared
- * loops, and which of them a run leaves varies from run to run, so a gate on every single run would fail by luck. The classes
- * that caused the JDK 21 failures left 1,297 to 28,535 runs; [CLASS_LIMIT] and [TOTAL_LIMIT] catch that kind and nothing
- * smaller. The goal is to lower both to zero once every class that leaves runs out is traced: each class that leaves any is named in the report
- * with its count. The strict gate for the library's own connections is `EndingsGiveRunsBackTests`, which fails on one run kept per
+ * Two bounds, for two questions. A class may end with at most [CLASS_LIMIT] runs above where it began: the guard against the kind
+ * of class that ran a JDK 21 test JVM out of direct memory (1,297 to 28,535 runs left), named in the report with its count. The
+ * run as a whole may end with no run out above the resident ones ([EndOfRun], exact, zero): what the process takes once after its
+ * warm-up (the shared client loops' own buffers) is named in the report as resident by design, and every run above it is a
+ * retention by a class, with the stack that took it in the traced run's `pool-out-at-end` file. The strict gate for the library's
+ * own connections is `EndingsGiveRunsBackTests`, which fails on one run kept per
  * connection.
  *
  * What the count leaves out: the bank of idle read buffers ([IdleReadBank]) and the copy slots the process's shared client loops made on use
@@ -79,6 +80,9 @@ class PoolOutListener : TestExecutionListener {
 
     private val peak = AtomicLong()
 
+    /** The runs out after the warm-up: the shared client loops' own buffers, held for the process's life on purpose. */
+    private var resident = 0
+
     /** Nanoseconds spent in this listener, and when the plan began: what the gate costs of the run. */
     private var spent = 0L
     private var waitedOnViolators = 0L
@@ -93,6 +97,10 @@ class PoolOutListener : TestExecutionListener {
         if (!enabled) return
         planStart = System.nanoTime()
         warmUp()
+        // What the process holds once the warm-up is done is resident by design (the shared client loops' own buffers): the end of
+        // the run is judged against it, and a class is never charged for it.
+        resident = outWithoutTheBank()
+        report("RESIDENT $resident runs out after the warm-up, by design: ${PoolRuns.describe()}")
         spent += System.nanoTime() - planStart
         Thread {
             while (sampling) {
@@ -160,6 +168,8 @@ class PoolOutListener : TestExecutionListener {
             OnSetupLane.run {
                 val set = loopsFor(Loops.Shared, datagrams)
                 val placed = List(SHARED_LOOP_FILL) { set.place(BufferPool.io, quicheApi) }
+                // The receive slab a set makes for its clients is made by the first connection on it and held for the set's life.
+                placed.forEach { (it as? Placement.Placed)?.running?.slabs?.slab() }
                 placed.forEach { (it as? Placement.Placed)?.running?.loop?.seatGivenBack() }
                 val notStarted = set.size - set.countsOfStarted().size
                 if (notStarted >
@@ -180,10 +190,12 @@ class PoolOutListener : TestExecutionListener {
         sampling = false
         val wall = (System.nanoTime() - planStart) / 1_000_000
         report("PEAK direct=${peak.get()} reserved=${reserved()}")
-        val total = settle(TOTAL_LIMIT)
+        val total = settle(resident + EndOfRun.ALLOWED_EXCESS)
         report("TOTAL runs out at the end: $total by size class: ${PoolRuns.describe()}")
-        if (total > TOTAL_LIMIT) {
-            violationsFile?.appendText("the run ended with $total runs out, over $TOTAL_LIMIT: ${PoolRuns.describe()}\n")
+        val end = EndOfRun.judge(resident, total)
+        report(end.line(PoolRuns.sharedLoopCopyRuns().values.sum()))
+        if (end is EndOfRun.Retained) {
+            violationsFile?.appendText("${end.line(PoolRuns.sharedLoopCopyRuns().values.sum())}; by size class: ${PoolRuns.describe()}\n")
         }
         // A traced run (the tap on for the whole run) names every run still out at the end by the place that took it, in a file under
         // jvm-logs that is written here, whatever the total: the runs that classes left, grouped by take site with the classes in
@@ -397,12 +409,9 @@ class PoolOutListener : TestExecutionListener {
         const val DEFAULT_SITES_SETTLE_SECONDS = 5L
 
         /** The most runs a class may leave out, whichever class: the kind of leftover that ran a JDK 21 test JVM out of direct memory. */
-        private const val END_GROUPS = 80
-        private const val END_CLASSES_SHOWN = 12
+        private const val END_GROUPS = 2000
+        private const val END_CLASSES_SHOWN = 40
         const val CLASS_LIMIT = 256
-
-        /** The most runs the whole run may end with out. */
-        const val TOTAL_LIMIT = 2048
 
         private val directPool: BufferPoolMXBean? =
             ManagementFactory.getPlatformMXBeans(BufferPoolMXBean::class.java).firstOrNull { it.name == "direct" }

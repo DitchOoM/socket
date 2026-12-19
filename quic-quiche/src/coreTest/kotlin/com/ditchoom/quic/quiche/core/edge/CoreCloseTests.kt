@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.writeFully
@@ -46,7 +48,7 @@ class CoreCloseTests {
                 val connection = client.connection
                 val stream = connection.openStream()
                 stream.writeFully(
-                    BufferPool.io
+                    BufferFactory.Default
                         .allocate(1.bytes)
                         .apply { writeByte(1) }
                         .also { it.resetForRead() },
@@ -114,7 +116,7 @@ class CoreCloseTests {
         val tracked = TrackedFactory()
         withCoreServer(onConnection = { connection ->
             connection.openStream().writeFully(
-                BufferPool.io
+                BufferFactory.Default
                     .allocate(HELD.bytes)
                     .also { it.position(HELD) }
                     .also { it.resetForRead() },
@@ -184,7 +186,7 @@ class CoreCloseTests {
                 val client = connectCore(server.port, loops = loops)
                 val stream = client.connection.openStream()
                 stream.writeFully(
-                    BufferPool.io
+                    BufferFactory.Default
                         .allocate(1.bytes)
                         .apply { writeByte(1) }
                         .also { it.resetForRead() },
