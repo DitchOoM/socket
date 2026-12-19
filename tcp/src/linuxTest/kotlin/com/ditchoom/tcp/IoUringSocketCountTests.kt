@@ -2,8 +2,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.PlatformTcpListener
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred

@@ -14,7 +14,6 @@ import com.ditchoom.tcp.linux.SSL_free
 import com.ditchoom.tcp.linux.SSL_new
 import com.ditchoom.tcp.linux.TLS_server_method
 import com.ditchoom.tcp.linux.ssl_set_fd_nosignal
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
@@ -75,15 +74,15 @@ class LinuxTlsPeerResetTests {
                 try {
                     val reset = async(Dispatchers.IO) { server.acceptHandshakeAndReset() }
                     connectTcp(
-                            "127.0.0.1",
-                            server.port,
-                            (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
-                        ) {
-                            val it = this
-                            reset.await()
-                            assertFails { it.readString(deadline = 5.seconds) }
-                            assertFails { it.writeString("after the reset") }
-                        }.orReturn { error("no connection: $it") }
+                        "127.0.0.1",
+                        server.port,
+                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                    ) {
+                        val it = this
+                        reset.await()
+                        assertFails { it.readString(deadline = 5.seconds) }
+                        assertFails { it.writeString("after the reset") }
+                    }.orReturn { error("no connection: $it") }
                 } finally {
                     server.close()
                 }
