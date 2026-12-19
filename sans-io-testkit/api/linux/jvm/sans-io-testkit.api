@@ -350,9 +350,6 @@ public abstract interface class com/ditchoom/sansio/testkit/Ring {
 
 public final class com/ditchoom/sansio/testkit/Ring$Off : com/ditchoom/sansio/testkit/Ring {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/Ring$Off;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/testkit/Ring$On : com/ditchoom/sansio/testkit/Ring {

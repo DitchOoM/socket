@@ -81,14 +81,14 @@ abstract interface com.ditchoom.tcp/FeedPort : com.ditchoom.tcp/ReplyNow { // co
 }
 
 abstract interface com.ditchoom.tcp/HandoffSink { // com.ditchoom.tcp/HandoffSink|null[0]
-    abstract val watching // com.ditchoom.tcp/HandoffSink.watching|{}watching[0]
-        abstract fun <get-watching>(): kotlin/Boolean // com.ditchoom.tcp/HandoffSink.watching.<get-watching>|<get-watching>(){}[0]
+    abstract val ask // com.ditchoom.tcp/HandoffSink.ask|{}ask[0]
+        abstract fun <get-ask>(): com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/HandoffSink.ask.<get-ask>|<get-ask>(){}[0]
 
     abstract fun told(com.ditchoom.tcp/HandoffKind, kotlin/Long, kotlin/String) // com.ditchoom.tcp/HandoffSink.told|told(com.ditchoom.tcp.HandoffKind;kotlin.Long;kotlin.String){}[0]
 
     final object None : com.ditchoom.tcp/HandoffSink { // com.ditchoom.tcp/HandoffSink.None|null[0]
-        final val watching // com.ditchoom.tcp/HandoffSink.None.watching|{}watching[0]
-            final fun <get-watching>(): kotlin/Boolean // com.ditchoom.tcp/HandoffSink.None.watching.<get-watching>|<get-watching>(){}[0]
+        final val ask // com.ditchoom.tcp/HandoffSink.None.ask|{}ask[0]
+            final fun <get-ask>(): com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/HandoffSink.None.ask.<get-ask>|<get-ask>(){}[0]
 
         final fun told(com.ditchoom.tcp/HandoffKind, kotlin/Long, kotlin/String) // com.ditchoom.tcp/HandoffSink.None.told|told(com.ditchoom.tcp.HandoffKind;kotlin.Long;kotlin.String){}[0]
     }
@@ -186,6 +186,12 @@ sealed interface com.ditchoom.tcp/ClientTls { // com.ditchoom.tcp/ClientTls|null
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/ClientTls.Plaintext.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.tcp/ClientTls.Plaintext.toString|toString(){}[0]
     }
+}
+
+sealed interface com.ditchoom.tcp/HandoffAsk { // com.ditchoom.tcp/HandoffAsk|null[0]
+    final object NotWanted : com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/HandoffAsk.NotWanted|null[0]
+
+    final object Wanted : com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/HandoffAsk.Wanted|null[0]
 }
 
 sealed interface com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind|null[0]
@@ -911,8 +917,8 @@ open class com.ditchoom.tcp/TcpReads : com.ditchoom.tcp/HandoffSink, com.ditchoo
 
     final val ownership // com.ditchoom.tcp/TcpReads.ownership|{}ownership[0]
         final fun <get-ownership>(): com.ditchoom.tcp/TcpOwnership? // com.ditchoom.tcp/TcpReads.ownership.<get-ownership>|<get-ownership>(){}[0]
-    open val watching // com.ditchoom.tcp/TcpReads.watching|{}watching[0]
-        open fun <get-watching>(): kotlin/Boolean // com.ditchoom.tcp/TcpReads.watching.<get-watching>|<get-watching>(){}[0]
+    open val ask // com.ditchoom.tcp/TcpReads.ask|{}ask[0]
+        open fun <get-ask>(): com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/TcpReads.ask.<get-ask>|<get-ask>(){}[0]
 
     final fun heldBy(com.ditchoom.tcp/TcpOwnership) // com.ditchoom.tcp/TcpReads.heldBy|heldBy(com.ditchoom.tcp.TcpOwnership){}[0]
     final fun limitUnavailable(com.ditchoom.tcp/NoLimitReason) // com.ditchoom.tcp/TcpReads.limitUnavailable|limitUnavailable(com.ditchoom.tcp.NoLimitReason){}[0]

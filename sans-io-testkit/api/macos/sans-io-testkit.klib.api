@@ -551,11 +551,7 @@ sealed interface com.ditchoom.sansio.testkit/Ring { // com.ditchoom.sansio.testk
             final fun <get-recorder>(): com.ditchoom.sansio/Recorder<com.ditchoom.sansio/Latest> // com.ditchoom.sansio.testkit/Ring.On.recorder.<get-recorder>|<get-recorder>(){}[0]
     }
 
-    final object Off : com.ditchoom.sansio.testkit/Ring { // com.ditchoom.sansio.testkit/Ring.Off|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit/Ring.Off.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit/Ring.Off.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Ring.Off.toString|toString(){}[0]
-    }
+    final object Off : com.ditchoom.sansio.testkit/Ring // com.ditchoom.sansio.testkit/Ring.Off|null[0]
 }
 
 sealed interface com.ditchoom.sansio.testkit/Stopped { // com.ditchoom.sansio.testkit/Stopped|null[0]

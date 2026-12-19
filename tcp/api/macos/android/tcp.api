@@ -76,6 +76,17 @@ public final class com/ditchoom/tcp/HalfClosed : com/ditchoom/sansio/Fact, com/d
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public abstract interface class com/ditchoom/tcp/HandoffAsk {
+}
+
+public final class com/ditchoom/tcp/HandoffAsk$NotWanted : com/ditchoom/tcp/HandoffAsk {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffAsk$NotWanted;
+}
+
+public final class com/ditchoom/tcp/HandoffAsk$Wanted : com/ditchoom/tcp/HandoffAsk {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffAsk$Wanted;
+}
+
 public final class com/ditchoom/tcp/HandoffJob : java/lang/Enum {
 	public static final field Abort Lcom/ditchoom/tcp/HandoffJob;
 	public static final field ArmConnect Lcom/ditchoom/tcp/HandoffJob;
@@ -188,13 +199,13 @@ public final class com/ditchoom/tcp/HandoffKind$Taken$Companion {
 }
 
 public abstract interface class com/ditchoom/tcp/HandoffSink {
-	public abstract fun getWatching ()Z
+	public abstract fun getAsk ()Lcom/ditchoom/tcp/HandoffAsk;
 	public abstract fun told (Lcom/ditchoom/tcp/HandoffKind;JLjava/lang/String;)V
 }
 
 public final class com/ditchoom/tcp/HandoffSink$None : com/ditchoom/tcp/HandoffSink {
 	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffSink$None;
-	public fun getWatching ()Z
+	public fun getAsk ()Lcom/ditchoom/tcp/HandoffAsk;
 	public fun told (Lcom/ditchoom/tcp/HandoffKind;JLjava/lang/String;)V
 }
 
@@ -766,8 +777,8 @@ public class com/ditchoom/tcp/TcpReads : com/ditchoom/transport/SocketReads, com
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	protected fun attached ()V
+	public fun getAsk ()Lcom/ditchoom/tcp/HandoffAsk;
 	public final fun getOwnership ()Lcom/ditchoom/tcp/TcpOwnership;
-	public fun getWatching ()Z
 	public final fun heldBy (Lcom/ditchoom/tcp/TcpOwnership;)V
 	public final fun limitUnavailable (Lcom/ditchoom/tcp/NoLimitReason;)V
 	public final fun stats ()Lcom/ditchoom/tcp/LinkStats;
