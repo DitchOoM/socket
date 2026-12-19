@@ -62,6 +62,7 @@ allprojects {
             // :transport-network, which they do not depend on either. A new edge from one of them to either is a red build.
             val monitorFree = path in setOf(":", ":tcp", ":udp", ":io", ":io-loop")
             val monitorEdges = if (monitorFree) actual.filter { it.endsWith(" network-monitor") || it.endsWith(" transport-network") } else emptyList()
+            val reachesNoTcp = path in setOf(":udp", ":quic", ":quic-quiche")
             val verify =
                 tasks.register("verifyRuntimeGraph") {
                     group = "verification"
@@ -73,7 +74,7 @@ allprojects {
                     outputs.upToDateWhen { false }
                     doLast {
                         // UDP and QUIC are datagram transports: no runtime path of theirs, however long, may reach :tcp.
-                        if (path in setOf(":udp", ":quic", ":quic-quiche") && ":tcp" in runtimeProjectClosure()) {
+                        if (reachesNoTcp && ":tcp" in runtimeProjectClosure()) {
                             throw GradleException(
                                 "verifyRuntimeGraph: $artifact's runtime graph must not reach :tcp (UDP and QUIC are independent of TCP and TLS-over-TCP)",
                             )
