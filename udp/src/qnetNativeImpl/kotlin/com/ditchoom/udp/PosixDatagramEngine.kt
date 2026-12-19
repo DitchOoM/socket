@@ -160,7 +160,7 @@ private fun makeSocketOn(
         val fd = qn_udp_open_socket(at)
         if (fd < 0) return@memScoped MadeSocket.Failed(refusalOfOpen(fd))
         val family = if (bind.family == PeerFamily.V6) 6 else 4
-        if (spec.fragmentation == Fragmentation.Never) {
+        if (spec.fragmentation == Fragmentation.DontFragment) {
             val refused = qn_udp_set_dont_fragment(fd, family)
             if (refused < 0) {
                 qn_close(fd)

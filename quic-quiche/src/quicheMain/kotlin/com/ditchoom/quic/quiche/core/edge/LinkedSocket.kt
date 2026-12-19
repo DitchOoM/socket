@@ -160,7 +160,7 @@ internal fun specOf(
         share = PortShare.Alone,
         buffers = SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes),
         batching = batching.toEngine(),
-        fragmentation = Fragmentation.Never,
+        fragmentation = Fragmentation.DontFragment,
     )
 
 /** The engine's name for a batching the connection's options allow. */
