@@ -19,6 +19,7 @@ it as it is: a held peer is re-pinned by hand once its upstream is fixed.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -74,6 +75,27 @@ def with_init(compose):
     return compose
 
 
+COPY_LOGS_ANCHOR = '        self._copy_logs("server", server_log_dir)\n'
+KEEP_CONTAINER_LOGS = COPY_LOGS_ANCHOR + """        # The stream above can lack what an endpoint wrote just before the first container exited; Docker has all of it.
+        for name, log_dir_of in (("client", client_log_dir), ("server", server_log_dir)):
+            problem = container_log.save(name, log_dir_of.name)
+            if problem:
+                logging.info("Saving the %s container's log failed: %s", name, problem)
+"""
+
+
+def with_container_logs(interop):
+    """After `docker compose up` returns, each endpoint's whole log is read from Docker and kept as <endpoint dir>/container.log.
+
+    `up --abort-on-container-exit` streams the endpoints' output into output.txt and stops following when the first container
+    exits, so a line written in the last milliseconds (nginx's "quic no available client ids for new path", about 30 ms before
+    our client gave up) can be missing there. The stopped container still has it (test-harness/quic-interop/container_log.py)."""
+    if interop.count(COPY_LOGS_ANCHOR) != 1:
+        sys.exit("interop.py no longer copies the server's logs exactly once")
+    interop = interop.replace(COPY_LOGS_ANCHOR, KEEP_CONTAINER_LOGS)
+    return interop.replace("import testcases_quic\n", "import container_log\nimport testcases_quic\n", 1)
+
+
 def apply(pins_path, runner):
     pins = json.load(open(pins_path))
     tree = tree_id(runner)
@@ -100,6 +122,10 @@ def apply(pins_path, runner):
         compose = compose.replace(f"image: {image}\n", f"image: {pinned(pin['tag'], pin['digest'])}\n")
     compose = with_init(compose)
     open(compose_path, "w").write(compose)
+    interop_path = os.path.join(runner, "interop.py")
+    patched = with_container_logs(open(interop_path).read())
+    open(interop_path, "w").write(patched)
+    shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(pins_path)), "container_log.py"), os.path.join(runner, "container_log.py"))
     for name in sorted(impl):
         print(f"{name}: {impl[name]['image']}")
     for key, pin in sorted(pins["compose"].items()):

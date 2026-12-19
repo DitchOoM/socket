@@ -1134,6 +1134,17 @@ def resumed_client_losses(output_txt):
     return [{"connection": cid, "lost_stream_before_first_ack": lost[cid]} for cid in resumed]
 
 
+def peer_log_lines_matching(test_dir, side, pattern):
+    """How many lines of the peer's whole container log (<peer dir>/container.log, which the patched runner reads from Docker
+    after `up` returned) match; None when there is no such file. output.txt's copy of the peer's output is the stream
+    `up --abort-on-container-exit` printed, which lacks what the peer wrote in the last milliseconds before our endpoint exited."""
+    path = os.path.join(test_dir, "server" if side == "client" else "client", "container.log")
+    if not os.path.exists(path):
+        return None
+    with open(path, errors="replace") as f:
+        return sum(1 for line in f if pattern.search(line))
+
+
 def runner_output(output_txt, side):
     """(container exits, our client's migration summaries, runner verdicts, simulator deliveries to us, to the
     peer and from the peer, the peer's datagrams a drop list dropped)."""
@@ -1467,6 +1478,10 @@ def evidence(logs, direction, peer):
             attribute_by_request_path(connections, gave_up_by_session(os.path.join(test_dir, "output.txt")))
         if not any(c.get("peer_gave_up_requests") for c in connections):
             attribute_by_elimination(connections, side, gave_up, unanswered)
+        peer_no_client_id = peer_log_lines_matching(test_dir, side, NGINX_NO_CLIENT_ID)
+        if peer_no_client_id:
+            # The container's own log is whole; the stream in output.txt can have lost its last lines, so the larger count is the true one.
+            runner["peer_no_client_id_for_new_path"] = max(runner.get("peer_no_client_id_for_new_path", 0), peer_no_client_id)
         tests[test] = {
             "connections": connections,
             "exits": exits,

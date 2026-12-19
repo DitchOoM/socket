@@ -16,7 +16,8 @@
 #         publications are put into a temporary repository first (-Dmaven.repo.local, deleted at the end), so
 #         they compile against this working tree, not against what is on Maven Central.
 # Part 3  Only with LINUX_HOST set: the Linux source sets' ktlint and the Linux ABI dumps, which a Mac never checks.
-#         Syncs this tree to $LINUX_HOST:git/compile-everything-linux (deleted at the end) and runs
+#         Syncs this tree to a directory of its own per run, $LINUX_HOST:git/compile-everything-linux-<commit>-<pid>-<random>
+#         (so two runs, or two agents, never share one; deleted at the end, on failure too), and runs
 #         `ktlintCheck checkKotlinAbi` there; LINUX_JAVA_HOME overrides the remote JDK (default: the remote's own).
 #         LINUX_ANDROID_SDK sets the remote Android SDK (default: $HOME/Android/Sdk there).
 # Not covered here, by design: Linux compilations (part 3 lints them, it does not compile tests), Windows, JS and wasm compilations (their lanes build them) and
@@ -87,7 +88,7 @@ step "part 3: Linux ktlint + ABI check"
 if [ -z "${LINUX_HOST:-}" ]; then
   echo "skipped: set LINUX_HOST (an ssh host with a JDK) to lint the Linux source sets and check the Linux ABI dumps"
 else
-  remote=git/compile-everything-linux
+  remote="git/compile-everything-linux-$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo nogit)-$$-$RANDOM$RANDOM"
   ssh_opts=(-o RemoteCommand=none -o RequestTTY=no)
   if rsync -az --delete --exclude .git --exclude build --exclude .gradle --exclude '*.kexe' --exclude node_modules --exclude .kotlin --exclude local.properties \
     -e "ssh ${ssh_opts[*]}" "$root/" "$LINUX_HOST:$remote/" &&
