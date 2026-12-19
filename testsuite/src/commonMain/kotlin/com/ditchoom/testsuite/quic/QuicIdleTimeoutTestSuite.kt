@@ -33,9 +33,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
@@ -252,12 +252,19 @@ private class DeafenableChannel(
     /** From now on every datagram received is dropped; the channel keeps sending. */
     fun deafen() = deaf.store(true)
 
-    override suspend fun receive(): CopiedReceive {
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         while (true) {
-            val read = inner.receiveCopied()
-            if (read !is CopiedReceive.Received || !deaf.load()) return read
-            dropped.incrementAndFetch()
-            read.datagram.payload.freeIfNeeded()
+            var passed = false
+            val step =
+                inner.receiveStep { datagram ->
+                    if (deaf.load()) {
+                        dropped.incrementAndFetch()
+                    } else {
+                        passed = true
+                        handler.handle(datagram)
+                    }
+                }
+            if (step != ReceiveStep.Delivered || passed) return step
         }
     }
 }

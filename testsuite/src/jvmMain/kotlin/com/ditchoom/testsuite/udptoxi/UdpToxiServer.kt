@@ -30,7 +30,7 @@ import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.asWriteException
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.Datagram
+import com.ditchoom.udp.CopiedDatagram
 import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -374,7 +374,7 @@ private class Relay private constructor(
         scope.launch { drain(toClient, clientFacing) }
     }
 
-    private suspend fun receiveOrNull(channel: DatagramChannel): Datagram? =
+    private suspend fun receiveOrNull(channel: DatagramChannel): CopiedDatagram? =
         when (val r = channel.receiveCopied()) {
             is CopiedReceive.Received -> r.datagram
             is CopiedReceive.Closed -> null
