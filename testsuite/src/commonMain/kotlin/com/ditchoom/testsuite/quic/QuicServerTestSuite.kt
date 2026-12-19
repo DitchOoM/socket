@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.testsuite.quic
 

@@ -16,7 +16,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.CopiedReceive
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.MulticastDatagramChannel
 import com.ditchoom.udp.MulticastException

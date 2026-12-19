@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 

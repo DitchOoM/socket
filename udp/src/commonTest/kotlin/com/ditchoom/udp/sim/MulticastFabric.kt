@@ -16,7 +16,6 @@ import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.CopiedReceive
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.Ecn

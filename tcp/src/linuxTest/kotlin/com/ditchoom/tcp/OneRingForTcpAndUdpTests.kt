@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalSocketApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.tcp
 

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.http.ExperimentalHttpApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.http.ExperimentalHttpApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche
 

@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class, InternalIoApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class, InternalIoApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.benchmark.native
 
