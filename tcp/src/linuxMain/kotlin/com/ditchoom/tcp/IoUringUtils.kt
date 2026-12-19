@@ -128,9 +128,9 @@ internal fun mapErrnoToException(
                 TransportFailure.Timeout.Platform(PlatformDetail.Text("$operation timed out"), LocalStall.Unsupported),
             )
         // The kernel could not allocate memory for the operation — a typed connect failure
-        // rather than an opaque I/O error, so callers can branch on ConnectionFailureReason.OutOfMemory.
+        // rather than an opaque I/O error, so callers can branch on TransportFailure.Connect.OutOfMemory.
         ENOMEM ->
-            reasonFailure(context, ConnectionFailureReason.OutOfMemory, PlatformDetail.Text(message)) {
+            reasonFailure(context, TransportFailure.Resource.OutOfMemory(PlatformDetail.Text(message))) {
                 TransportException(TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)))
             }
         EMFILE, ENFILE -> descriptorsExhausted(errorCode, message, context)

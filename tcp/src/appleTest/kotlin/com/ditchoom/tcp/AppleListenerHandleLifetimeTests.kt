@@ -105,7 +105,7 @@ class AppleListenerHandleLifetimeTests {
             for ((i, client) in clients.withIndex()) {
                 val outcome = runCatching { client.readBuffer(3.seconds) }
                 assertTrue(
-                    (outcome.exceptionOrNull() is TransportException && outcome.exceptionOrNull().failure is TransportFailure.Closed),
+                    ((outcome.exceptionOrNull() as? TransportException)?.failure is TransportFailure.Closed),
                     "client $i: the server closed but its connection stayed open: $outcome",
                 )
                 client.close()

@@ -85,6 +85,7 @@ import com.ditchoom.testkit.walk.WalkTargetsParse
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -1094,7 +1095,7 @@ private fun connectFailure(why: Failure): ConnectFailure =
     when (why) {
         is Unreachable ->
             when (why.why) {
-                ConnectionFailureReason.NetworkUnreachable, ConnectionFailureReason.UnknownHost -> ConnectFailure.UnresolvedRoute
+                is TransportFailure.Connect.NetworkUnreachable, is TransportFailure.UnknownHost -> ConnectFailure.UnresolvedRoute
                 else -> ConnectFailure.Threw(why.why.toString())
             }
         is QuicRejected -> ConnectFailure.Threw("Refused(${why.refusal})")

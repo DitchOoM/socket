@@ -117,7 +117,7 @@ from it when you read it. To handle one, read the fact; do not parse the text. A
 catch (e: SocketClosedException.General) { if (e.message == "Socket is closed") reconnect() }
 ```
 
-```kotlin given="e: SocketClosedException.General"
+```kotlin skip="alpha09 API: SocketClosedException is gone later in alpha10, see the failure tree below"
 // alpha10
 when (val fault = e.fault) {
     ClosedFault.Closed -> println("closed before the call")
@@ -139,3 +139,19 @@ replaces `OptionFailed("setTimeToLive(8)", "text")`; `ChannelClosed(operation)` 
 
 Every removed name has a row in [`5.0-reorg.tsv`](https://github.com/DitchOoM/socket/blob/main/docs/migration/5.0-reorg.tsv), which
 `scripts/reorg/migrate-consumer.py` reads.
+
+## One failure tree, with facts
+
+The socket exceptions and `ConnectionFailureReason` are replaced by one sealed tree, `TransportFailure`, nested coarse to fine
+(`Closed`, `Connect`, `UnknownHost`, `Timeout`, `Resource`, `Tls`, `Io`), and one final exception that carries a leaf:
+`TransportException(failure)`. TCP's own cases are `TcpFailure` inside `TcpException`. Every leaf answers three facts
+(`FailureFacts` in `com.ditchoom.outcome`):
+
+- `state`: `NeverOpened`, `Ended(delivery)` or `StillUsable(delivery)`, with `delivery` one of `NotSent`, `SentNoAck`, `Acked`;
+- `cause`: `Peer`, `Network`, `Trust`, `Time`, `Caller`, `Local` or `Defect`;
+- `retry`: `Transient`, `OnNetworkChange`, `PeerSaid.After(wait)`, `PeerSaid.Elsewhere` or `NotAsIs`.
+
+`throwable.failureFacts()` returns `FactsOf.Ours(failure)` or `FactsOf.NotOurs`; a `CancellationException` is never ours. The old
+names and their replacements are in `docs/migration/5.0-reorg.tsv`. `QuicCloseException` no longer extends a transport exception:
+ask `failureFacts()` for a check that spans modules. A reset that races a connect is `Connect.ResetWhileConnecting`
+(`NeverOpened`, `Peer`, `Transient`).

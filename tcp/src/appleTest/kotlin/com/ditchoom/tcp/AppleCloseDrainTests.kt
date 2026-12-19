@@ -353,7 +353,7 @@ class AppleCloseDrainTests {
                 val outcome = withTimeout(HANG_GUARD) { opening.await() }
                 assertTrue(
                     outcome.isSuccess ||
-                        (outcome.exceptionOrNull() is TransportException && outcome.exceptionOrNull().failure is TransportFailure.Closed),
+                        ((outcome.exceptionOrNull() as? TransportException)?.failure is TransportFailure.Closed),
                     "open ended with ${outcome.exceptionOrNull()}",
                 )
                 socket.close()

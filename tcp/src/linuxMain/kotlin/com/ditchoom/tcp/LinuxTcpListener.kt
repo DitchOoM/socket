@@ -230,7 +230,8 @@ class LinuxTcpListener internal constructor(
         failure: Throwable,
     ) {
         val typed =
-            failure as? SSLSocketException ?: TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(failure.message)), failure)
+            (failure as? TransportException)?.takeIf { it.failure is TransportFailure.Tls }
+                ?: TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(failure.message)), failure)
         config.watch.tell { HandshakeRefused(remotePort, typed, Where.Server(boundPort)) }
     }
 

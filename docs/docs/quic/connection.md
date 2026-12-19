@@ -342,7 +342,7 @@ still queued behind other connects' setups.
 
 Exceptions are for a call-site bug or a failure the library did not name:
 
-- **`QuicCloseException`** (a `SocketClosedException`): an operation was made on a connection that
+- **`QuicCloseException`** (its own exception; `failureFacts()` answers for it like for `TransportException`): an operation was made on a connection that
   had ended. `end` is how it ended and `circumstance` what this side was doing.
 - **`QuicNativeMemoryRequiredException`** (an `IllegalArgumentException`): **your** write handed the
   connection a buffer without native memory. Not a peer event: nothing was sent, the stream is

@@ -65,8 +65,8 @@ try {
 }
 ```
 
-A refill that finds the connection ended throws `EndOfStreamException` for a clean end, and `SocketClosedException` or
-`SocketTimeoutException` otherwise. A processor has one reader: do not mix its reads with the connection's own `read { }`.
+A refill that finds the connection ended throws `EndOfStreamException` for a clean end, and a `TransportException` (`TransportFailure.Closed` or
+`TransportFailure.Timeout`) otherwise. A processor has one reader: do not mix its reads with the connection's own `read { }`.
 
 ## One frame handler, on the connection's thread until it waits
 

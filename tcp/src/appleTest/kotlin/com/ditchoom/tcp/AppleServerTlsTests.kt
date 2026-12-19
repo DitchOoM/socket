@@ -185,7 +185,7 @@ class AppleServerTlsTests {
             suspend fun faultOf(identity: TlsIdentity): TlsIdentityFault {
                 val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = TlsServerConfig.of(identity))
                 val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
-                return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
+                return assertIs<TransportFailure.Tls.IdentityUnusable>(why).fault
             }
             assertEquals(TlsIdentityFault.Incomplete, faultOf(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64)))
             assertEquals(TlsIdentityFault.WrongPassword, faultOf(p12(password = "not the password")))
