@@ -93,7 +93,7 @@ internal class AppleServerTls private constructor(
                 !picked.isNullOrEmpty() ->
                     ProtocolNegotiation.Agreed(
                         offer.firstOrNull { it.name == picked }
-                            ?: throw SSLProtocolException(TlsFault.ApplicationProtocolNotOffered(picked.toString())),
+                            ?: throw SSLProtocolException(TlsFault.ApplicationProtocolNotOffered(picked)),
                     )
                 offer.isEmpty() -> ProtocolNegotiation.NotOffered
                 else -> ProtocolNegotiation.NotNegotiated
