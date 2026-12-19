@@ -17,7 +17,7 @@ import kotlin.test.assertIs
 class HandshakeClosedOnCompletionConnTests {
     @Test
     fun aHandshakeOurQuicheClosesAsItCompletesIsNeverReportedComplete() {
-        val failure = QuicError.TransportParameterError("initial_source_connection_id mismatch")
+        val failure = QuicError.TransportParameterError
         val api =
             StubQuicheApi().apply {
                 established = true

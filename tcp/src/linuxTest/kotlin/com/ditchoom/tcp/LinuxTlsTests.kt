@@ -5,7 +5,9 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
@@ -43,7 +45,7 @@ class LinuxTlsTests {
     @Test
     fun sslSocketExceptionContainsUsefulMessage() {
         // Verify SSLSocketException can be constructed with descriptive message
-        val exception = SSLProtocolException("Failed to load CA certificates")
+        val exception = SSLProtocolException(TlsFault.Platform(PlatformDetail.Text("Failed to load CA certificates")))
         val msg = exception.message
         assertTrue(msg != null && msg.contains("CA certificates"))
     }

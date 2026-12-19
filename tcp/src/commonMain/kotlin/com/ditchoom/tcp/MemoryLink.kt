@@ -129,7 +129,7 @@ class MemoryLink(
     fun finish() = ends(Outcome.failed(End.PeerFinished), null)
 
     /** After what was enqueued, the peer resets: [com.ditchoom.outcome.End.PeerReset]. Sends fail from then on. */
-    fun reset() = ends(Outcome.failed(LinkFailures.peerReset), SocketClosedException.ConnectionReset("The peer reset the connection."))
+    fun reset() = ends(Outcome.failed(LinkFailures.peerReset), SocketClosedException.ConnectionReset())
 
     /**
      * After what was enqueued, the link is lost for [kind], any [LossKind]: reads and sends end with [com.ditchoom.outcome.End.Lost].
@@ -201,7 +201,7 @@ class MemoryLink(
     private fun closeNow() {
         linkReads.close()
         // What every link's read does when this side closes it.
-        val closed = SocketClosedException.General("The link is closed.")
+        val closed = SocketClosedException.General()
         arrivals.close(closed)
         peerGone.compareAndSet(null, closed)
         while (true) (holds.tryReceive().getOrNull() ?: break).gate.complete(Unit)

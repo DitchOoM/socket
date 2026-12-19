@@ -1,5 +1,7 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.transport.PlatformDetail
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -22,8 +24,28 @@ class WebTransportFailureTests {
             WebTransportFailure.DatagramsNotEnabled -> "datagrams-not-enabled"
             is WebTransportFailure.StreamAborted -> "stream-aborted"
             WebTransportFailure.StreamAbortedWithoutCode -> "stream-aborted-without-code"
-            is WebTransportFailure.TlsHandshake -> "tls-handshake"
-            is WebTransportFailure.SessionError -> "session-error"
+            is WebTransportFailure.TlsBadCertificate -> "tls-bad-certificate"
+            is WebTransportFailure.TlsHandshakeFailed -> "tls-handshake-failed"
+            is WebTransportFailure.SessionLimitReached -> "session-limit-reached"
+            WebTransportFailure.ConnectionGoingAway -> "connection-going-away"
+            WebTransportFailure.SettingsDeadlinePassed -> "settings-deadline-passed"
+            is WebTransportFailure.SubprotocolUnencodable -> "subprotocol-unencodable"
+            is WebTransportFailure.SubprotocolMismatch -> "subprotocol-mismatch"
+            is WebTransportFailure.ConnectStreamReset -> "connect-stream-reset"
+            is WebTransportFailure.MalformedConnectResponse -> "malformed-connect-response"
+            WebTransportFailure.ConnectDeadlinePassed -> "connect-deadline-passed"
+            is WebTransportFailure.ConnectionEnded -> "connection-ended"
+            is WebTransportFailure.SessionEnded -> "session-ended"
+            WebTransportFailure.SessionNotEstablished -> "session-not-established"
+            is WebTransportFailure.PayloadTooLarge -> "payload-too-large"
+            WebTransportFailure.DatagramReceiverBusy -> "datagram-receiver-busy"
+            is WebTransportFailure.CloseReasonTooLong -> "close-reason-too-long"
+            WebTransportFailure.StreamOpenDeadlinePassed -> "stream-open-deadline-passed"
+            is WebTransportFailure.StreamBroken -> "stream-broken"
+            WebTransportFailure.StreamSendFinished -> "stream-send-finished"
+            WebTransportFailure.WriteDeadlinePassed -> "write-deadline-passed"
+            WebTransportFailure.WriterBusy -> "writer-busy"
+            is WebTransportFailure.PlatformFailed -> "platform-failed"
         }
 
     private val allVariants: List<WebTransportFailure> =
@@ -35,8 +57,28 @@ class WebTransportFailureTests {
             WebTransportFailure.DatagramsNotEnabled,
             WebTransportFailure.StreamAborted(errorCode = 7u),
             WebTransportFailure.StreamAbortedWithoutCode,
-            WebTransportFailure.TlsHandshake(badCertificate = true, detail = "untrusted"),
-            WebTransportFailure.SessionError(detail = "dropped"),
+            WebTransportFailure.TlsBadCertificate(PlatformDetail.Text("untrusted")),
+            WebTransportFailure.TlsHandshakeFailed(PlatformDetail.Text("alert")),
+            WebTransportFailure.SessionLimitReached(2u),
+            WebTransportFailure.ConnectionGoingAway,
+            WebTransportFailure.SettingsDeadlinePassed,
+            WebTransportFailure.SubprotocolUnencodable("a"),
+            WebTransportFailure.SubprotocolMismatch("b"),
+            WebTransportFailure.ConnectStreamReset(7L),
+            WebTransportFailure.MalformedConnectResponse(PlatformDetail.None),
+            WebTransportFailure.ConnectDeadlinePassed,
+            WebTransportFailure.ConnectionEnded(PlatformDetail.None),
+            WebTransportFailure.SessionEnded(PlatformDetail.None),
+            WebTransportFailure.SessionNotEstablished,
+            WebTransportFailure.PayloadTooLarge(2.bytes, 1.bytes),
+            WebTransportFailure.DatagramReceiverBusy,
+            WebTransportFailure.CloseReasonTooLong(2000.bytes),
+            WebTransportFailure.StreamOpenDeadlinePassed,
+            WebTransportFailure.StreamBroken(PlatformDetail.None),
+            WebTransportFailure.StreamSendFinished,
+            WebTransportFailure.WriteDeadlinePassed,
+            WebTransportFailure.WriterBusy,
+            WebTransportFailure.PlatformFailed(PlatformDetail.Text("dropped")),
         )
 
     @Test
@@ -53,8 +95,8 @@ class WebTransportFailureTests {
             "WebTransport stream aborted by peer (code not reported by the platform)",
             WebTransportFailure.StreamAbortedWithoutCode.describe(),
         )
-        assertTrue(WebTransportFailure.TlsHandshake(badCertificate = true, detail = "untrusted").describe().contains("certificate"))
-        assertTrue(WebTransportFailure.TlsHandshake(badCertificate = false, detail = "alert").describe().contains("handshake"))
+        assertTrue(WebTransportFailure.TlsBadCertificate(PlatformDetail.Text("untrusted")).describe().contains("certificate"))
+        assertTrue(WebTransportFailure.TlsHandshakeFailed(PlatformDetail.Text("alert")).describe().contains("handshake"))
     }
 
     @Test
@@ -64,7 +106,7 @@ class WebTransportFailureTests {
         assertEquals(WebTransportFailure.StreamAborted(7u), WebTransportFailure.StreamAborted(7u))
         // typed fields are first-class
         assertEquals(7u, WebTransportFailure.StreamAborted(7u).errorCode)
-        assertEquals(true, WebTransportFailure.TlsHandshake(badCertificate = true, detail = "x").badCertificate)
+        assertEquals(PlatformDetail.Text("x"), WebTransportFailure.TlsBadCertificate(PlatformDetail.Text("x")).detail)
     }
 
     @Test

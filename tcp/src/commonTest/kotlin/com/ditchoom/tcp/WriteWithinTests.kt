@@ -49,7 +49,7 @@ private class Sink(
         }
         when (mode) {
             Mode.Takes -> if (writer.advance(total)) gather(writer.stagedFirst, writer.stagedCount)
-            Mode.Fails -> writer.gatherFailed(SocketClosedException.General("reset"))
+            Mode.Fails -> writer.gatherFailed(SocketClosedException.General())
             Mode.Holds -> held = total
         }
     }

@@ -3,23 +3,33 @@ package com.ditchoom.testsuite.harness
 /**
  * A harness facility a test asked for is not on this runtime, or did not answer.
  *
- * Carries an enumerated [reason] rather than only a sentence, so a caller — or a failure report — can
- * tell "this harness build predates the facility" from "the sidecar refused the request". The rendered
- * message exists for a human reading a stack trace; [reason] and [detail] are the payload.
+ * Carries a typed [reason], so a caller (or a failure report) can tell "this harness build predates the facility" from
+ * "the sidecar refused the request". The message is derived from it for a human reading a stack trace.
  */
 class HarnessUnavailable(
     val reason: Reason,
-    val detail: String,
-) : IllegalStateException("$reason: $detail") {
-    enum class Reason {
+) : IllegalStateException("") {
+    override val message: String get() = reason.describe()
+
+    /** Why the facility is unavailable. */
+    sealed interface Reason {
+        /** Human-readable rendering, built lazily by the exception's message. */
+        fun describe(): String
+
         /**
-         * The controller's `/describe` does not list the scenario. Usually a harness image older than
+         * The controller's `/describe` does not list the `udp-toxi` scenario. Usually a harness image older than
          * the facility, which is why absence is per-scenario: a missing QUIC relay must not make an
          * unrelated UDP suite unavailable too.
          */
-        ScenarioNotInManifest,
+        data object UdpToxiNotInManifest : Reason {
+            override fun describe() = "ScenarioNotInManifest: udp-toxi has no control plane in the manifest"
+        }
 
-        /** The sidecar answered, but not with success — its status is in [detail]. */
-        SidecarRejectedRequest,
+        /** The sidecar answered the relay-stats request with HTTP [status], not success. */
+        data class RelayStatsRejected(
+            val status: Int,
+        ) : Reason {
+            override fun describe() = "SidecarRejectedRequest: udp-toxi relay stats returned $status"
+        }
     }
 }

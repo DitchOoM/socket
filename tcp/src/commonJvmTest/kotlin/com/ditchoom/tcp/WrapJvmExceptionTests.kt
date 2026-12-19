@@ -7,6 +7,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.HostResolver
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.SSLHandshakeFailedException
@@ -216,14 +218,14 @@ class WrapJvmExceptionTests {
 
     @Test
     fun socketException_passesThrough() {
-        val original = SocketIOException("already wrapped")
+        val original = SocketIOException(IoFault.Platform(PlatformDetail.Text("already wrapped")))
         val result = wrapJvmException(original)
         assertSame(original, result, "Already-wrapped SocketException should pass through")
     }
 
     @Test
     fun socketClosedException_passesThrough() {
-        val original = SocketClosedException.General("already closed")
+        val original = SocketClosedException.General()
         val result = wrapJvmException(original)
         assertSame(original, result)
     }

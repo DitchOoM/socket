@@ -26,9 +26,7 @@ sealed interface QuicError : DatagramCloseReason {
         override val code: Long = 0x1
     }
 
-    data class InternalError(
-        val detail: String,
-    ) : QuicTransportError {
+    data object InternalError : QuicTransportError {
         override val code: Long = 0x1
     }
 
@@ -58,9 +56,7 @@ sealed interface QuicError : DatagramCloseReason {
         override val code: Long = 0x7
     }
 
-    data class TransportParameterError(
-        val detail: String,
-    ) : QuicTransportError {
+    data object TransportParameterError : QuicTransportError {
         override val code: Long = 0x8
     }
 
@@ -88,9 +84,7 @@ sealed interface QuicError : DatagramCloseReason {
         override val code: Long = 0xC
     }
 
-    data class CryptoBufferExceeded(
-        val detail: String,
-    ) : QuicTransportError {
+    data object CryptoBufferExceeded : QuicTransportError {
         override val code: Long = 0xD
     }
 
@@ -201,19 +195,19 @@ sealed interface QuicError : DatagramCloseReason {
         fun fromTransportCode(code: Long): QuicTransportError =
             when (code) {
                 0x0L -> NoError
-                0x1L -> InternalError("transport error 0x1")
+                0x1L -> InternalError
                 0x2L -> ConnectionRefused
                 0x3L -> FlowControlError
                 0x4L -> StreamLimitError
                 0x5L -> StreamStateError(QuicStreamId(0))
                 0x6L -> FinalSizeError
                 0x7L -> FrameEncodingError
-                0x8L -> TransportParameterError("transport error 0x8")
+                0x8L -> TransportParameterError
                 0x9L -> ConnectionIdLimitError
                 0xAL -> ProtocolViolation
                 0xBL -> InvalidToken
                 0xCL -> TransportApplicationError
-                0xDL -> CryptoBufferExceeded("transport error 0xD")
+                0xDL -> CryptoBufferExceeded
                 0xEL -> KeyUpdateError
                 0xFL -> AeadLimitReached
                 0x10L -> NoViablePath

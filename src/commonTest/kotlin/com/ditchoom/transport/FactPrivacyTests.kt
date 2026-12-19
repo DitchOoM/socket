@@ -47,7 +47,7 @@ class FactPrivacyTests {
             ConnectFailed(closedWithText, timing, at),
             Ended(threw, totals, 1.seconds, at),
             Ended(closedWithText, totals, 1.seconds, at),
-            HandshakeRefused(443, SSLHandshakeFailedException("handshake refused: $marker"), at),
+            HandshakeRefused(443, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake refused: $marker"))), at),
             Defect(IllegalStateException("token=$marker"), at),
             StillWaiting(WaitKind.Close, 2.seconds, at),
             StepHeld(StepSite.Unnamed, 3.seconds, 1.seconds, at),
@@ -123,7 +123,8 @@ class FactPrivacyTests {
 
     @Test
     fun aRefusedHandshakeInProductionNamesItsTypedPartsAndTheSizeOfItsMessage() {
-        val fact = HandshakeRefused(443, SSLHandshakeFailedException("handshake refused: $marker"), at)
+        val fact =
+            HandshakeRefused(443, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake refused: $marker"))), at)
         assertEquals(
             "Warning tcp#1 HandshakeRefused(remotePort=443, failure=SSLHandshakeFailedException(reason=TlsHandshake, message=<31 B>))",
             Disclosure.Default.print(fact),
@@ -159,7 +160,7 @@ class FactPrivacyTests {
                 TimeoutContext.Connect(5.seconds, Dialed.Target(Dial("api.example.com", 443))),
                 LocalStall.Unsupported,
             )
-        val platform = SocketTimeoutException("ETIMEDOUT $marker", LocalStall.Unsupported)
+        val platform = SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("ETIMEDOUT $marker")), LocalStall.Unsupported)
         assertEquals(
             "Problem tcp#1 Defect(cause=SocketTimeoutException(reason=Timeout, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
             Disclosure.Default.print(Defect(connect, at)),

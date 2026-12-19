@@ -124,7 +124,7 @@ class TlsBulkReadTests {
                     rawRead = { room, _ ->
                         // The room is asked for when bytes are given, as the socket does.
                         val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
-                        val bytes = reads.removeFirstOrNull() ?: throw SocketClosedException.EndOfStream("the test's stream ended")
+                        val bytes = reads.removeFirstOrNull() ?: throw SocketClosedException.EndOfStream()
                         buffer.byteBuffer.put(bytes)
                         bytes.size
                     },
@@ -186,7 +186,7 @@ class TlsBulkReadTests {
                     rawRead = { room, _ ->
                         // The room is asked for when bytes are given, as the socket does.
                         val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
-                        if (!wire.hasRemaining()) throw SocketClosedException.EndOfStream("the test's stream ended")
+                        if (!wire.hasRemaining()) throw SocketClosedException.EndOfStream()
                         socketReads++
                         val into = buffer.byteBuffer
                         val n = minOf(into.remaining(), wire.remaining())

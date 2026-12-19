@@ -5,8 +5,10 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.LocalStall
 import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import kotlinx.coroutines.runBlocking
@@ -135,7 +137,7 @@ class TlsRecordsTruncationTests {
                             read(w.client, bytes, arriving) {
                                 when (how) {
                                     Cut.Fin -> SocketClosedException.EndOfStream()
-                                    Cut.Rst -> SocketClosedException.ConnectionReset("reset")
+                                    Cut.Rst -> SocketClosedException.ConnectionReset()
                                 }
                             }
                         assertEquals(listOf(text, end, end), got, "$engine, $how at byte $cut of $length, $arriving")
@@ -154,7 +156,7 @@ class TlsRecordsTruncationTests {
             val cases =
                 listOf(
                     SocketClosedException.EndOfStream() to "EndUnconfirmed",
-                    SocketClosedException.General("Socket closed during read") to "General",
+                    SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)) to "General",
                 )
             for ((raw, end) in cases) {
                 val w = wire()

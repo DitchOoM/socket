@@ -26,18 +26,20 @@ private fun policyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) 
  * A [SocketClosedException] still, and typed so that a server handler a teardown cut short can be told from one that failed.
  */
 class LocalCloseEndedRead(
-    why: String,
-) : SocketClosedException("A read answered $why")
+    val end: End.WeClosed,
+) : SocketClosedException() {
+    override val message: String get() = "A read answered $end"
+}
 
 /** The next chunk, copied; the caller frees it. Throws [SocketClosedException] when the link ended, a timeout when the deadline passed. */
 suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformBuffer =
     read(policyOf(deadline)) { copy() }.orReturn { why ->
         when (why) {
-            End.PeerFinished -> throw SocketClosedException.EndOfStream("Stream reached end of input")
-            is End.PeerReset -> throw SocketClosedException.ConnectionReset("Stream reset by peer")
+            End.PeerFinished -> throw SocketClosedException.EndOfStream()
+            is End.PeerReset -> throw SocketClosedException.ConnectionReset()
             is DeadlinePassed -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
-            is End.WeClosed -> throw LocalCloseEndedRead(why.toString())
-            else -> throw SocketClosedException.General("A read answered $why")
+            is End.WeClosed -> throw LocalCloseEndedRead(why)
+            else -> throw SocketClosedException.General(ClosedFault.Answered(why))
         }
     }
 

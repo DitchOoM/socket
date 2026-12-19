@@ -7,5 +7,6 @@ package com.ditchoom.transport
  */
 class IoUringUnavailableException(
     val errno: Int,
-    message: String,
-) : RuntimeException(message)
+) : RuntimeException("") {
+    override val message: String get() = "io_uring is unavailable (errno=$errno)"
+}

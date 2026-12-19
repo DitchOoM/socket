@@ -21,6 +21,7 @@ import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
@@ -107,26 +108,22 @@ internal fun WebTransportRefusal.toNeutralFailure(): WebTransportFailure =
     when (this) {
         WebTransportRefusal.NotEnabledLocally -> WebTransportFailure.NotEnabledLocally
         is WebTransportRefusal.PeerLacks -> WebTransportFailure.PeerDoesNotSupport
-        is WebTransportRefusal.SessionLimit -> WebTransportFailure.SessionError("the connection's session limit is reached with $open open")
-        WebTransportRefusal.ConnectionGoingAway -> WebTransportFailure.SessionError("the connection is going away")
-        WebTransportRefusal.SettingsDeadlinePassed -> WebTransportFailure.SessionError("the peer's settings did not arrive in time")
-        is WebTransportRefusal.SubprotocolUnencodable -> WebTransportFailure.SessionError("the subprotocol cannot be encoded: $name")
-        is WebTransportRefusal.ConnectionEnded -> WebTransportFailure.SessionError("the connection ended: $end")
+        is WebTransportRefusal.SessionLimit -> WebTransportFailure.SessionLimitReached(open)
+        WebTransportRefusal.ConnectionGoingAway -> WebTransportFailure.ConnectionGoingAway
+        WebTransportRefusal.SettingsDeadlinePassed -> WebTransportFailure.SettingsDeadlinePassed
+        is WebTransportRefusal.SubprotocolUnencodable -> WebTransportFailure.SubprotocolUnencodable(name)
+        is WebTransportRefusal.ConnectionEnded -> WebTransportFailure.ConnectionEnded(PlatformDetail.Text(end.toString()))
     }
 
 internal fun WebTransportConnectFailure.toNeutralFailure(): WebTransportFailure =
     when (this) {
         is WebTransportConnectFailure.Rejected -> WebTransportFailure.ConnectRejected(status)
         is WebTransportConnectFailure.SubprotocolMismatch ->
-            WebTransportFailure.SessionError(
-                "the server answered a subprotocol not offered: $answered",
-            )
-        is WebTransportConnectFailure.StreamReset -> WebTransportFailure.SessionError("the CONNECT stream was reset with code $code")
+            WebTransportFailure.SubprotocolMismatch(answered)
+        is WebTransportConnectFailure.StreamReset -> WebTransportFailure.ConnectStreamReset(code)
         is WebTransportConnectFailure.MalformedResponse ->
-            WebTransportFailure.SessionError(
-                "the CONNECT response was malformed: $violation",
-            )
+            WebTransportFailure.MalformedConnectResponse(PlatformDetail.Text(violation.toString()))
         is WebTransportConnectFailure.PeerSessionLimit -> WebTransportFailure.PeerSessionLimit(attempts)
-        WebTransportConnectFailure.DeadlinePassed -> WebTransportFailure.SessionError("the CONNECT response did not arrive in time")
-        is WebTransportConnectFailure.ConnectionEnded -> WebTransportFailure.SessionError("the connection ended: $end")
+        WebTransportConnectFailure.DeadlinePassed -> WebTransportFailure.ConnectDeadlinePassed
+        is WebTransportConnectFailure.ConnectionEnded -> WebTransportFailure.ConnectionEnded(PlatformDetail.Text(end.toString()))
     }

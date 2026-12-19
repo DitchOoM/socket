@@ -7,6 +7,7 @@ import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
@@ -18,6 +19,7 @@ import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.Unresolved
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -166,17 +168,23 @@ internal fun wrapNodeError(
 
     return when {
         code == "ECONNREFUSED" ->
-            connectFailure(context, errorStr) { SocketConnectionException.Refused(it, PlatformDetail.of(errorStr)) }
+            connectFailure(context, PlatformDetail.Text(errorStr)) { SocketConnectionException.Refused(it, PlatformDetail.of(errorStr)) }
         code == "ETIMEDOUT" ->
-            SocketTimeoutException("Connection timed out: $errorStr", LocalStall.Unsupported)
+            SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("Connection timed out: $errorStr")), LocalStall.Unsupported)
         code == "ECONNRESET" ->
-            SocketClosedException.ConnectionReset("Connection reset: $errorStr")
+            SocketClosedException.ConnectionReset(PlatformDetail.Text(errorStr))
         code == "EPIPE" ->
-            SocketClosedException.BrokenPipe("Broken pipe: $errorStr")
+            SocketClosedException.BrokenPipe(PlatformDetail.Text(errorStr))
         code == "ENETUNREACH" ->
-            connectFailure(context, errorStr) { SocketConnectionException.NetworkUnreachable(it, errorStr) }
+            connectFailure(
+                context,
+                PlatformDetail.Text(errorStr),
+            ) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(errorStr)) }
         code == "EHOSTUNREACH" ->
-            connectFailure(context, errorStr) { SocketConnectionException.HostUnreachable(it, errorStr) }
+            connectFailure(
+                context,
+                PlatformDetail.Text(errorStr),
+            ) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(errorStr)) }
         code == "EMFILE" || code == "ENFILE" -> {
             val exhaustion =
                 DescriptorExhaustion(
@@ -189,11 +197,11 @@ internal fun wrapNodeError(
                     },
                     readDescriptorLimit(),
                 )
-            connectFailure(context, errorStr) {
+            connectFailure(context, PlatformDetail.Text(errorStr)) {
                 SocketConnectionException.Other(
                     ConnectionFailureReason.DescriptorsExhausted(exhaustion),
                     it,
-                    "$errorStr: ${exhaustion.description}",
+                    PlatformDetail.Text(errorStr),
                 )
             }
         }
@@ -202,9 +210,14 @@ internal fun wrapNodeError(
                 is WhileDialing.To ->
                     when (val target = context.dialed.dial.identity) {
                         is Host.Name -> SocketUnknownHostException(target, Unresolved.NoAddress)
-                        is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, errorStr)
+                        is Host.Literal ->
+                            SocketConnectionException.Other(
+                                ConnectionFailureReason.UnknownHost,
+                                context.dialed,
+                                PlatformDetail.Text(errorStr),
+                            )
                     }
-                WhileDialing.Not -> SocketIOException(errorStr)
+                WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.Text(errorStr)))
             }
         // Node.js surfaces TLS cert validation failures with OpenSSL X.509
         // error codes (DEPTH_ZERO_SELF_SIGNED_CERT etc.) — the error message
@@ -216,18 +229,18 @@ internal fun wrapNodeError(
         // cross-platform contract holds on jsNode.
         code in tlsCertErrorCodes ->
             SSLHandshakeFailedException(
-                "Certificate validation failed: $errorStr",
+                TlsFault.Platform(PlatformDetail.Text(errorStr)),
                 reason = ConnectionFailureReason.TlsBadCertificate,
             )
         code == "ERR_TLS_CERT_ALTNAME_INVALID" ->
             SSLHandshakeFailedException(
-                "Hostname mismatch: $errorStr",
+                TlsFault.Platform(PlatformDetail.Text(errorStr)),
                 reason = ConnectionFailureReason.TlsBadCertificate,
             )
         errorStr.contains("ERR_TLS") || errorStr.contains("SSL") ->
-            SSLProtocolException(errorStr)
+            SSLProtocolException(TlsFault.Platform(PlatformDetail.Text(errorStr)))
         else ->
-            SocketIOException("Failed to connect: $errorStr")
+            SocketIOException(IoFault.Platform(PlatformDetail.Text(errorStr)))
     }
 }
 

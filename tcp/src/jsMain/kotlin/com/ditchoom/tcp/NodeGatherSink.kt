@@ -8,6 +8,8 @@ import com.ditchoom.io.chunk.CancelledCaller
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketClosedException
 
 /**
@@ -44,7 +46,7 @@ internal class NodeGatherSink(
         if (error == null) {
             writer.gatherDone(inFlight)
         } else {
-            writer.gatherFailed(SocketClosedException.General("Write failed: $error"))
+            writer.gatherFailed(SocketClosedException.General(ClosedFault.Platform(PlatformDetail.Text(error.toString()))))
         }
     }
 

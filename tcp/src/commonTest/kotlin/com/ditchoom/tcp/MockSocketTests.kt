@@ -6,6 +6,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
@@ -80,7 +82,7 @@ class MockSocketTests {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             mock.open(Dial("localhost", 80))
 
-            mock.enqueueReadError(SocketIOException("test error"))
+            mock.enqueueReadError(SocketIOException(IoFault.Platform(PlatformDetail.Text("test error"))))
 
             assertFailsWith<SocketException> {
                 mock.readBuffer(1.seconds)

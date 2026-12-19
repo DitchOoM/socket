@@ -20,15 +20,12 @@ data class WebTransportCloseInfo(
  * A WebTransport (RFC 9220 + draft-ietf-webtrans-http3) failure surfaced through the neutral API. The
  * typed reason is [failure] (see [WebTransportFailure]); the exception [message] is rendered from it and
  * any underlying transport error is chained as [cause]. Consumers switch on [failure] rather than parsing
- * the message. A legacy `(message, cause)` constructor is retained (folding the text into a
- * [WebTransportFailure.SessionError]) so existing callers stay source-compatible.
+ * the message.
  */
 open class WebTransportException(
     val failure: WebTransportFailure,
     cause: Throwable? = null,
-) : Exception(failure.describe(), cause) {
-    constructor(message: String, cause: Throwable? = null) : this(WebTransportFailure.SessionError(message), cause)
-}
+) : Exception(failure.describe(), cause)
 
 /**
  * A WebTransport **stream** was aborted by the peer (RESET_STREAM / STOP_SENDING) — the one type to catch

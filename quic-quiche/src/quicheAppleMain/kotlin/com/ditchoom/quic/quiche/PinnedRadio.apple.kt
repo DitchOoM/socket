@@ -47,12 +47,12 @@ internal fun connectFailure(
     val dialed = Dialed.Endpoint(endpoint, Dial.Endpoints(endpoint, emptyList(), Host.Literal(endpoint.ip)))
     return when (val error = refusal.error) {
         is UdpConnectError.Unreachable ->
-            SocketConnectionException.HostUnreachable(dialed, "$endpoint: ${error.describe()}", refusal)
+            SocketConnectionException.HostUnreachable(dialed, PlatformDetail.Text("$endpoint: ${error.describe()}"), refusal)
         is UdpConnectError.Denied ->
             SocketConnectionException.Other(
                 ConnectionFailureReason.AccessDenied(error.access.toNetworkAccess()),
                 dialed,
-                "$endpoint: ${error.describe()}",
+                PlatformDetail.Text("$endpoint: ${error.describe()}"),
                 refusal,
             )
         is UdpConnectError.AddressInUse, is UdpConnectError.LocalAddressUnavailable, is UdpConnectError.NotPermitted,

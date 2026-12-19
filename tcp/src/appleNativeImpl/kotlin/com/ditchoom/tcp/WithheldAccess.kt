@@ -14,7 +14,7 @@ internal sealed interface WithheldAccess {
         val access: NetworkAccess,
     ) : WithheldAccess {
         fun connectFailure(dialed: Dialed): SocketConnectionException =
-            SocketConnectionException.Other(ConnectionFailureReason.AccessDenied(access), dialed, "$dialed: ${access.description}")
+            SocketConnectionException.Other(ConnectionFailureReason.AccessDenied(access), dialed)
     }
 }
 

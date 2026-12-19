@@ -58,7 +58,7 @@ class MockTcpClientConnection(
 
     fun simulateDisconnect() {
         open = false
-        readQueue.trySend(Result.failure(SocketClosedException.General("Mock disconnect")))
+        readQueue.trySend(Result.failure(SocketClosedException.General()))
     }
 
     override suspend fun open(to: Dial) {
@@ -77,7 +77,7 @@ class MockTcpClientConnection(
 
     private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer> =
         translateRead {
-            if (!open) throw SocketClosedException.General("Mock socket is closed")
+            if (!open) throw SocketClosedException.General()
             withTimeout(deadline) { readQueue.receive() }.getOrThrow()
         }
 
@@ -85,7 +85,7 @@ class MockTcpClientConnection(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
-        if (!open) throw SocketClosedException.General("Mock socket is closed")
+        if (!open) throw SocketClosedException.General()
         val bytes = buffer.remaining()
         // Copy the buffer content so the original can be reused
         val copy = BufferFactory.Default.allocate(bytes.bytes)

@@ -17,26 +17,32 @@ class ConnectionFailureReasonTest {
     @Test
     fun namedSubtypes_carryFixedReasons() {
         assertEquals(ConnectionFailureReason.Refused, SocketConnectionException.Refused(DIALED).reason)
-        assertEquals(ConnectionFailureReason.NetworkUnreachable, SocketConnectionException.NetworkUnreachable(DIALED, "x").reason)
-        assertEquals(ConnectionFailureReason.HostUnreachable, SocketConnectionException.HostUnreachable(DIALED, "x").reason)
+        assertEquals(ConnectionFailureReason.NetworkUnreachable, SocketConnectionException.NetworkUnreachable(DIALED).reason)
+        assertEquals(ConnectionFailureReason.HostUnreachable, SocketConnectionException.HostUnreachable(DIALED).reason)
         assertEquals(ConnectionFailureReason.UnknownHost, SocketUnknownHostException(Host("h") as Host.Name, Unresolved.NoAddress).reason)
-        assertEquals(ConnectionFailureReason.Timeout, SocketTimeoutException("x", LocalStall.Unsupported).reason)
+        assertEquals(
+            ConnectionFailureReason.Timeout,
+            SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("x")), LocalStall.Unsupported).reason,
+        )
     }
 
     @Test
     fun other_carriesArbitraryReason() {
-        val e = SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, DIALED, "oom")
+        val e = SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, DIALED)
         assertEquals(ConnectionFailureReason.OutOfMemory, e.reason)
     }
 
     @Test
     fun ssl_defaultsAndOverrides() {
-        assertEquals(ConnectionFailureReason.TlsHandshake, SSLHandshakeFailedException("x").reason)
+        assertEquals(ConnectionFailureReason.TlsHandshake, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("x"))).reason)
         assertEquals(
             ConnectionFailureReason.TlsBadCertificate,
-            SSLHandshakeFailedException("x", reason = ConnectionFailureReason.TlsBadCertificate).reason,
+            SSLHandshakeFailedException(
+                TlsFault.Platform(PlatformDetail.Text("x")),
+                reason = ConnectionFailureReason.TlsBadCertificate,
+            ).reason,
         )
-        assertEquals(ConnectionFailureReason.TlsProtocolMismatch, SSLProtocolException("x").reason)
+        assertEquals(ConnectionFailureReason.TlsProtocolMismatch, SSLProtocolException(TlsFault.Platform(PlatformDetail.Text("x"))).reason)
     }
 
     @Test

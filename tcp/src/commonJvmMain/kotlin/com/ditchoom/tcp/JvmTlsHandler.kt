@@ -18,10 +18,12 @@ import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -118,9 +120,9 @@ internal class JvmTlsHandler(
         try {
             doHandshake(timeout)
         } catch (e: javax.net.ssl.SSLHandshakeException) {
-            throw alpnRefusal(e) ?: refusedChain(e) ?: SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
+            throw alpnRefusal(e) ?: refusedChain(e) ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
         } catch (e: javax.net.ssl.SSLException) {
-            throw alpnRefusal(e) ?: refusedChain(e) ?: SSLProtocolException(e.message ?: "TLS error during handshake", e)
+            throw alpnRefusal(e) ?: refusedChain(e) ?: SSLProtocolException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
         } catch (e: SSLHandshakeFailedException) {
             throw alpnRefusal(e) ?: refusedChain(e) ?: e
         } catch (e: java.security.cert.CertificateException) {
@@ -530,5 +532,5 @@ private fun jsseVersion(protocol: String): TlsVersion =
         "TLSv1.1" -> TlsVersion.Tls11
         "TLSv1.2" -> TlsVersion.Tls12
         "TLSv1.3" -> TlsVersion.Tls13
-        else -> throw SSLProtocolException("The handshake settled on $protocol, which is not a TLS version")
+        else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol.toString()))
     }

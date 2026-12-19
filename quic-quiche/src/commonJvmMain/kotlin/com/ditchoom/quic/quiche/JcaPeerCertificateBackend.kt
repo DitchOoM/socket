@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.ready.SetupLaneProof
 import com.ditchoom.quic.trust.PeerCertificateException
 import com.ditchoom.quic.trust.PeerCertificateFailure
+import com.ditchoom.transport.PlatformDetail
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -37,7 +38,7 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
             generator.initialize(ECGenParameterSpec("secp256r1"))
             JcaP256KeyPair(generator.generateKeyPair())
         } catch (e: GeneralSecurityException) {
-            throw PeerCertificateException(PeerCertificateFailure.KeyGenerationFailed(e.toString()), e)
+            throw PeerCertificateException(PeerCertificateFailure.KeyGenerationFailed(PlatformDetail.Text(e.toString())), e)
         }
 
     override fun sha256(
@@ -88,7 +89,7 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
         try {
             createOwnerOnlyTempFile(prefix)
         } catch (e: IOException) {
-            throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(e.toString()), e)
+            throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(PlatformDetail.Text(e.toString())), e)
         }
 
     /** Writes [content] into [file]; a write that fails, however, leaves [file] to the call's removal. */
@@ -102,7 +103,7 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
                 while (bytes.hasRemaining()) out.channel.write(bytes)
             }
         } catch (e: IOException) {
-            throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(e.toString()), e)
+            throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed(PlatformDetail.Text(e.toString())), e)
         }
     }
 }
@@ -143,7 +144,7 @@ private class JcaP256KeyPair(
                 signer.update(message.toNativeData().byteBuffer)
                 signer.sign()
             } catch (e: GeneralSecurityException) {
-                throw PeerCertificateException(PeerCertificateFailure.SigningFailed(e.toString()), e)
+                throw PeerCertificateException(PeerCertificateFailure.SigningFailed(PlatformDetail.Text(e.toString())), e)
             }
         dest.writeBytes(signature)
     }

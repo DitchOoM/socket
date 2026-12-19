@@ -7,8 +7,10 @@ import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
@@ -126,7 +128,7 @@ internal fun <Raw> handshakenFlow(
                                             refused(
                                                 raw,
                                                 e as? SSLSocketException
-                                                    ?: SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e),
+                                                    ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e),
                                             )
                                             return@launch
                                         }

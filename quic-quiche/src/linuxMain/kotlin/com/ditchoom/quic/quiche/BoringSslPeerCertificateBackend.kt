@@ -18,6 +18,7 @@ import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_generate
 import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_sign
 import com.ditchoom.quic.trust.PeerCertificateException
 import com.ditchoom.quic.trust.PeerCertificateFailure
+import com.ditchoom.transport.PlatformDetail
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.convert
@@ -38,7 +39,7 @@ internal object BoringSslPeerCertificateBackend : PeerCertificateBackend {
         if (ditchoom_p256_generate(scalar.pointer(), point.pointer()) != 1) {
             scalar.freeNativeMemory()
             point.freeNativeMemory()
-            throw PeerCertificateException(PeerCertificateFailure.KeyGenerationFailed("EC_KEY_generate_key failed"))
+            throw PeerCertificateException(PeerCertificateFailure.KeyGenerationFailed(PlatformDetail.Text("EC_KEY_generate_key failed")))
         }
         return BoringSslP256KeyPair(scalar, point)
     }
@@ -101,7 +102,7 @@ private class BoringSslP256KeyPair(
                     signature.pointer(),
                     P256_MAX_SIGNATURE_BYTES.convert(),
                 ).toInt()
-            if (length == 0) throw PeerCertificateException(PeerCertificateFailure.SigningFailed("ECDSA_sign failed"))
+            if (length == 0) throw PeerCertificateException(PeerCertificateFailure.SigningFailed(PlatformDetail.Text("ECDSA_sign failed")))
             dest.write(signature, 0, length)
         } finally {
             signature.freeNativeMemory()

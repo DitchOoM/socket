@@ -1570,15 +1570,15 @@ sealed interface com.ditchoom.quic.trust/PeerCertificateFailure { // com.ditchoo
         abstract fun <get-description>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.description.<get-description>|<get-description>(){}[0]
 
     final class KeyGenerationFailed : com.ditchoom.quic.trust/PeerCertificateFailure { // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.<init>|<init>(kotlin.String){}[0]
+        constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
 
         final val description // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.description.<get-description>|<get-description>(){}[0]
         final val detail // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.detail|{}detail[0]
-            final fun <get-detail>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.detail.<get-detail>|<get-detail>(){}[0]
+            final fun <get-detail>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.detail.<get-detail>|<get-detail>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.copy|copy(kotlin.String){}[0]
+        final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.KeyGenerationFailed.toString|toString(){}[0]
@@ -1603,30 +1603,30 @@ sealed interface com.ditchoom.quic.trust/PeerCertificateFailure { // com.ditchoo
     }
 
     final class PemFilesFailed : com.ditchoom.quic.trust/PeerCertificateFailure { // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.<init>|<init>(kotlin.String){}[0]
+        constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
 
         final val description // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.description.<get-description>|<get-description>(){}[0]
         final val detail // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.detail|{}detail[0]
-            final fun <get-detail>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.detail.<get-detail>|<get-detail>(){}[0]
+            final fun <get-detail>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.detail.<get-detail>|<get-detail>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.copy|copy(kotlin.String){}[0]
+        final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.PemFilesFailed.toString|toString(){}[0]
     }
 
     final class SigningFailed : com.ditchoom.quic.trust/PeerCertificateFailure { // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.<init>|<init>(kotlin.String){}[0]
+        constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
 
         final val description // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.description.<get-description>|<get-description>(){}[0]
         final val detail // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.detail|{}detail[0]
-            final fun <get-detail>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.detail.<get-detail>|<get-detail>(){}[0]
+            final fun <get-detail>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.detail.<get-detail>|<get-detail>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.copy|copy(kotlin.String){}[0]
+        final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.SigningFailed.toString|toString(){}[0]
@@ -2947,21 +2947,6 @@ sealed interface com.ditchoom.quic/QuicError : com.ditchoom.transport/DatagramCl
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.ApplicationError.toString|toString(){}[0]
     }
 
-    final class CryptoBufferExceeded : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.CryptoBufferExceeded|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.quic/QuicError.CryptoBufferExceeded.<init>|<init>(kotlin.String){}[0]
-
-        final val code // com.ditchoom.quic/QuicError.CryptoBufferExceeded.code|{}code[0]
-            final fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicError.CryptoBufferExceeded.code.<get-code>|<get-code>(){}[0]
-        final val detail // com.ditchoom.quic/QuicError.CryptoBufferExceeded.detail|{}detail[0]
-            final fun <get-detail>(): kotlin/String // com.ditchoom.quic/QuicError.CryptoBufferExceeded.detail.<get-detail>|<get-detail>(){}[0]
-
-        final fun component1(): kotlin/String // com.ditchoom.quic/QuicError.CryptoBufferExceeded.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.quic/QuicError.CryptoBufferExceeded // com.ditchoom.quic/QuicError.CryptoBufferExceeded.copy|copy(kotlin.String){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.CryptoBufferExceeded.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.CryptoBufferExceeded.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.CryptoBufferExceeded.toString|toString(){}[0]
-    }
-
     final class CryptoError : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.CryptoError|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.quic/QuicError.CryptoError.<init>|<init>(kotlin.Int){}[0]
 
@@ -2990,21 +2975,6 @@ sealed interface com.ditchoom.quic/QuicError : com.ditchoom.transport/DatagramCl
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.HandshakeTimeout.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.HandshakeTimeout.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.HandshakeTimeout.toString|toString(){}[0]
-    }
-
-    final class InternalError : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.InternalError|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.quic/QuicError.InternalError.<init>|<init>(kotlin.String){}[0]
-
-        final val code // com.ditchoom.quic/QuicError.InternalError.code|{}code[0]
-            final fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicError.InternalError.code.<get-code>|<get-code>(){}[0]
-        final val detail // com.ditchoom.quic/QuicError.InternalError.detail|{}detail[0]
-            final fun <get-detail>(): kotlin/String // com.ditchoom.quic/QuicError.InternalError.detail.<get-detail>|<get-detail>(){}[0]
-
-        final fun component1(): kotlin/String // com.ditchoom.quic/QuicError.InternalError.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.quic/QuicError.InternalError // com.ditchoom.quic/QuicError.InternalError.copy|copy(kotlin.String){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.InternalError.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.InternalError.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.InternalError.toString|toString(){}[0]
     }
 
     final class NeverSent : com.ditchoom.quic/QuicError { // com.ditchoom.quic/QuicError.NeverSent|null[0]
@@ -3055,21 +3025,6 @@ sealed interface com.ditchoom.quic/QuicError : com.ditchoom.transport/DatagramCl
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.StreamStateError.toString|toString(){}[0]
     }
 
-    final class TransportParameterError : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.TransportParameterError|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.quic/QuicError.TransportParameterError.<init>|<init>(kotlin.String){}[0]
-
-        final val code // com.ditchoom.quic/QuicError.TransportParameterError.code|{}code[0]
-            final fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicError.TransportParameterError.code.<get-code>|<get-code>(){}[0]
-        final val detail // com.ditchoom.quic/QuicError.TransportParameterError.detail|{}detail[0]
-            final fun <get-detail>(): kotlin/String // com.ditchoom.quic/QuicError.TransportParameterError.detail.<get-detail>|<get-detail>(){}[0]
-
-        final fun component1(): kotlin/String // com.ditchoom.quic/QuicError.TransportParameterError.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.quic/QuicError.TransportParameterError // com.ditchoom.quic/QuicError.TransportParameterError.copy|copy(kotlin.String){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.TransportParameterError.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.TransportParameterError.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.TransportParameterError.toString|toString(){}[0]
-    }
-
     final class UnknownTransport : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.UnknownTransport|null[0]
         constructor <init>(kotlin/Long) // com.ditchoom.quic/QuicError.UnknownTransport.<init>|<init>(kotlin.Long){}[0]
 
@@ -3114,6 +3069,15 @@ sealed interface com.ditchoom.quic/QuicError : com.ditchoom.transport/DatagramCl
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.ConnectionRefused.toString|toString(){}[0]
     }
 
+    final object CryptoBufferExceeded : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.CryptoBufferExceeded|null[0]
+        final val code // com.ditchoom.quic/QuicError.CryptoBufferExceeded.code|{}code[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicError.CryptoBufferExceeded.code.<get-code>|<get-code>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.CryptoBufferExceeded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.CryptoBufferExceeded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.CryptoBufferExceeded.toString|toString(){}[0]
+    }
+
     final object FinalSizeError : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.FinalSizeError|null[0]
         final val code // com.ditchoom.quic/QuicError.FinalSizeError.code|{}code[0]
             final fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicError.FinalSizeError.code.<get-code>|<get-code>(){}[0]
@@ -3148,6 +3112,15 @@ sealed interface com.ditchoom.quic/QuicError : com.ditchoom.transport/DatagramCl
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.IdleTimeout.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.IdleTimeout.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.IdleTimeout.toString|toString(){}[0]
+    }
+
+    final object InternalError : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.InternalError|null[0]
+        final val code // com.ditchoom.quic/QuicError.InternalError.code|{}code[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicError.InternalError.code.<get-code>|<get-code>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.InternalError.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.InternalError.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.InternalError.toString|toString(){}[0]
     }
 
     final object InvalidToken : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.InvalidToken|null[0]
@@ -3229,6 +3202,15 @@ sealed interface com.ditchoom.quic/QuicError : com.ditchoom.transport/DatagramCl
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.TransportApplicationError.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.TransportApplicationError.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.TransportApplicationError.toString|toString(){}[0]
+    }
+
+    final object TransportParameterError : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.TransportParameterError|null[0]
+        final val code // com.ditchoom.quic/QuicError.TransportParameterError.code|{}code[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicError.TransportParameterError.code.<get-code>|<get-code>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.TransportParameterError.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.TransportParameterError.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.TransportParameterError.toString|toString(){}[0]
     }
 }
 
@@ -4091,6 +4073,37 @@ sealed interface com.ditchoom.quic/QuicWriteTarget { // com.ditchoom.quic/QuicWr
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicWriteTarget.Datagram.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicWriteTarget.Datagram.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicWriteTarget.Datagram.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.quic/RejectedBuffer { // com.ditchoom.quic/RejectedBuffer|null[0]
+    abstract val bufferType // com.ditchoom.quic/RejectedBuffer.bufferType|{}bufferType[0]
+        abstract fun <get-bufferType>(): kotlin/String // com.ditchoom.quic/RejectedBuffer.bufferType.<get-bufferType>|<get-bufferType>(){}[0]
+
+    final class ManagedHeap : com.ditchoom.quic/RejectedBuffer { // com.ditchoom.quic/RejectedBuffer.ManagedHeap|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.quic/RejectedBuffer.ManagedHeap.<init>|<init>(kotlin.String){}[0]
+
+        final val bufferType // com.ditchoom.quic/RejectedBuffer.ManagedHeap.bufferType|{}bufferType[0]
+            final fun <get-bufferType>(): kotlin/String // com.ditchoom.quic/RejectedBuffer.ManagedHeap.bufferType.<get-bufferType>|<get-bufferType>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.quic/RejectedBuffer.ManagedHeap.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.quic/RejectedBuffer.ManagedHeap // com.ditchoom.quic/RejectedBuffer.ManagedHeap.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/RejectedBuffer.ManagedHeap.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/RejectedBuffer.ManagedHeap.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/RejectedBuffer.ManagedHeap.toString|toString(){}[0]
+    }
+
+    final class NoNativeAddress : com.ditchoom.quic/RejectedBuffer { // com.ditchoom.quic/RejectedBuffer.NoNativeAddress|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.quic/RejectedBuffer.NoNativeAddress.<init>|<init>(kotlin.String){}[0]
+
+        final val bufferType // com.ditchoom.quic/RejectedBuffer.NoNativeAddress.bufferType|{}bufferType[0]
+            final fun <get-bufferType>(): kotlin/String // com.ditchoom.quic/RejectedBuffer.NoNativeAddress.bufferType.<get-bufferType>|<get-bufferType>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.quic/RejectedBuffer.NoNativeAddress.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.quic/RejectedBuffer.NoNativeAddress // com.ditchoom.quic/RejectedBuffer.NoNativeAddress.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/RejectedBuffer.NoNativeAddress.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/RejectedBuffer.NoNativeAddress.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/RejectedBuffer.NoNativeAddress.toString|toString(){}[0]
     }
 }
 
@@ -5219,6 +5232,8 @@ final class com.ditchoom.quic/QuicCloseException : com.ditchoom.transport/Socket
         final fun <get-circumstance>(): com.ditchoom.quic/QuicCloseCircumstance // com.ditchoom.quic/QuicCloseException.circumstance.<get-circumstance>|<get-circumstance>(){}[0]
     final val end // com.ditchoom.quic/QuicCloseException.end|{}end[0]
         final fun <get-end>(): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.quic/QuicCloseException.end.<get-end>|<get-end>(){}[0]
+    final val message // com.ditchoom.quic/QuicCloseException.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.quic/QuicCloseException.message.<get-message>|<get-message>(){}[0]
     final val quicError // com.ditchoom.quic/QuicCloseException.quicError|{}quicError[0]
         final fun <get-quicError>(): com.ditchoom.quic/QuicError // com.ditchoom.quic/QuicCloseException.quicError.<get-quicError>|<get-quicError>(){}[0]
 }
@@ -5456,8 +5471,12 @@ final class com.ditchoom.quic/QuicLeft { // com.ditchoom.quic/QuicLeft|null[0]
 }
 
 final class com.ditchoom.quic/QuicNativeMemoryRequiredException : kotlin/IllegalArgumentException { // com.ditchoom.quic/QuicNativeMemoryRequiredException|null[0]
-    constructor <init>(com.ditchoom.quic/QuicWriteTarget, kotlin/String) // com.ditchoom.quic/QuicNativeMemoryRequiredException.<init>|<init>(com.ditchoom.quic.QuicWriteTarget;kotlin.String){}[0]
+    constructor <init>(com.ditchoom.quic/QuicWriteTarget, com.ditchoom.quic/RejectedBuffer) // com.ditchoom.quic/QuicNativeMemoryRequiredException.<init>|<init>(com.ditchoom.quic.QuicWriteTarget;com.ditchoom.quic.RejectedBuffer){}[0]
 
+    final val buffer // com.ditchoom.quic/QuicNativeMemoryRequiredException.buffer|{}buffer[0]
+        final fun <get-buffer>(): com.ditchoom.quic/RejectedBuffer // com.ditchoom.quic/QuicNativeMemoryRequiredException.buffer.<get-buffer>|<get-buffer>(){}[0]
+    final val message // com.ditchoom.quic/QuicNativeMemoryRequiredException.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.quic/QuicNativeMemoryRequiredException.message.<get-message>|<get-message>(){}[0]
     final val target // com.ditchoom.quic/QuicNativeMemoryRequiredException.target|{}target[0]
         final fun <get-target>(): com.ditchoom.quic/QuicWriteTarget // com.ditchoom.quic/QuicNativeMemoryRequiredException.target.<get-target>|<get-target>(){}[0]
 
@@ -5698,23 +5717,25 @@ final class com.ditchoom.quic/QuicStreamClosedException : kotlin/IllegalStateExc
 }
 
 final class com.ditchoom.quic/QuicStreamException : kotlin/Exception { // com.ditchoom.quic/QuicStreamException|null[0]
-    constructor <init>(kotlin/Long, com.ditchoom.quic/QuicStreamAbort) // com.ditchoom.quic/QuicStreamException.<init>|<init>(kotlin.Long;com.ditchoom.quic.QuicStreamAbort){}[0]
-    constructor <init>(kotlin/Long, com.ditchoom.quic/QuicStreamAbort, kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.quic/QuicStreamException.<init>|<init>(kotlin.Long;com.ditchoom.quic.QuicStreamAbort;kotlin.String;kotlin.Throwable?){}[0]
+    constructor <init>(com.ditchoom.quic/QuicStreamId, com.ditchoom.quic/QuicStreamAbort, kotlin/Throwable? = ...) // com.ditchoom.quic/QuicStreamException.<init>|<init>(com.ditchoom.quic.QuicStreamId;com.ditchoom.quic.QuicStreamAbort;kotlin.Throwable?){}[0]
 
     final val abort // com.ditchoom.quic/QuicStreamException.abort|{}abort[0]
         final fun <get-abort>(): com.ditchoom.quic/QuicStreamAbort // com.ditchoom.quic/QuicStreamException.abort.<get-abort>|<get-abort>(){}[0]
+    final val message // com.ditchoom.quic/QuicStreamException.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.quic/QuicStreamException.message.<get-message>|<get-message>(){}[0]
     final val streamId // com.ditchoom.quic/QuicStreamException.streamId|{}streamId[0]
-        final fun <get-streamId>(): kotlin/Long // com.ditchoom.quic/QuicStreamException.streamId.<get-streamId>|<get-streamId>(){}[0]
+        final fun <get-streamId>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.quic/QuicStreamException.streamId.<get-streamId>|<get-streamId>(){}[0]
 }
 
 final class com.ditchoom.quic/QuicStreamReadException : kotlin/Exception { // com.ditchoom.quic/QuicStreamReadException|null[0]
-    constructor <init>(kotlin/Long, com.ditchoom.quic/QuicStreamReadError) // com.ditchoom.quic/QuicStreamReadException.<init>|<init>(kotlin.Long;com.ditchoom.quic.QuicStreamReadError){}[0]
-    constructor <init>(kotlin/Long, com.ditchoom.quic/QuicStreamReadError, kotlin/String) // com.ditchoom.quic/QuicStreamReadException.<init>|<init>(kotlin.Long;com.ditchoom.quic.QuicStreamReadError;kotlin.String){}[0]
+    constructor <init>(com.ditchoom.quic/QuicStreamId, com.ditchoom.quic/QuicStreamReadError) // com.ditchoom.quic/QuicStreamReadException.<init>|<init>(com.ditchoom.quic.QuicStreamId;com.ditchoom.quic.QuicStreamReadError){}[0]
 
     final val error // com.ditchoom.quic/QuicStreamReadException.error|{}error[0]
         final fun <get-error>(): com.ditchoom.quic/QuicStreamReadError // com.ditchoom.quic/QuicStreamReadException.error.<get-error>|<get-error>(){}[0]
+    final val message // com.ditchoom.quic/QuicStreamReadException.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.quic/QuicStreamReadException.message.<get-message>|<get-message>(){}[0]
     final val streamId // com.ditchoom.quic/QuicStreamReadException.streamId|{}streamId[0]
-        final fun <get-streamId>(): kotlin/Long // com.ditchoom.quic/QuicStreamReadException.streamId.<get-streamId>|<get-streamId>(){}[0]
+        final fun <get-streamId>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.quic/QuicStreamReadException.streamId.<get-streamId>|<get-streamId>(){}[0]
 }
 
 final class com.ditchoom.quic/QuicStreamUnfinished { // com.ditchoom.quic/QuicStreamUnfinished|null[0]

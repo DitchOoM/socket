@@ -25,6 +25,7 @@ import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Job
@@ -223,7 +224,7 @@ internal class NetServer(
             throw SocketConnectionException.Other(
                 ConnectionFailureReason.Unknown("address in use"),
                 Dialed.Target(DialTo.loopback(Port(chosen))),
-                "$here:$chosen is already bound on the fake network.",
+                PlatformDetail.Text("$here:$chosen is already bound on the fake network."),
             )
         }
         listener = made

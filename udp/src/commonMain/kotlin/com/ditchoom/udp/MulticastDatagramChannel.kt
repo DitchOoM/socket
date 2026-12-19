@@ -2,6 +2,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.PlatformDetail
 
 /**
  * A UDP [AddressedDatagramChannel] that additionally exposes IP **multicast** group control (RFC 1112 /
@@ -112,44 +113,55 @@ sealed interface MulticastInterface {
  */
 @ExperimentalDatagramApi
 sealed class MulticastException(
-    message: String,
     cause: Throwable? = null,
-) : RuntimeException(message, cause) {
+) : RuntimeException("", cause) {
+    /** Derived from the typed facts each subtype holds, on demand. */
+    abstract override val message: String
+
     /** The named / indexed [networkInterface] does not exist on this host. */
     class NoSuchInterface(
         val networkInterface: MulticastInterface,
         cause: Throwable? = null,
-    ) : MulticastException("no such network interface: $networkInterface", cause)
+    ) : MulticastException(cause) {
+        override val message: String get() = "no such network interface: $networkInterface"
+    }
 
     /** This platform cannot select an interface the requested way (e.g. [MulticastInterface.ByIndex] on
      * Node, which names interfaces only by address). */
     class UnsupportedInterface(
         val networkInterface: MulticastInterface,
-        reason: String,
-    ) : MulticastException("unsupported interface selector $networkInterface: $reason")
+    ) : MulticastException() {
+        override val message: String get() = "unsupported interface selector $networkInterface"
+    }
 
-    /** Joining [group] on [networkInterface] failed at the OS layer (no route, permission, bad address). */
+    /** Joining [group] on [networkInterface] failed, as [fault] says (no route, permission, bad address, already joined). */
     class JoinFailed(
         val group: SocketAddress,
         val networkInterface: MulticastInterface,
-        detail: String,
+        val fault: MulticastFault,
         cause: Throwable? = null,
-    ) : MulticastException("joinGroup ${group.ip} on $networkInterface failed: $detail", cause)
+    ) : MulticastException(cause) {
+        override val message: String get() = "joinGroup ${group.ip} on $networkInterface failed: ${fault.describe()}"
+    }
 
-    /** Leaving [group] on [networkInterface] failed — including leaving a group that was never joined. */
+    /** Leaving [group] on [networkInterface] failed, as [fault] says, including leaving a group that was never joined. */
     class LeaveFailed(
         val group: SocketAddress,
         val networkInterface: MulticastInterface,
-        detail: String,
+        val fault: MulticastFault,
         cause: Throwable? = null,
-    ) : MulticastException("leaveGroup ${group.ip} on $networkInterface failed: $detail", cause)
+    ) : MulticastException(cause) {
+        override val message: String get() = "leaveGroup ${group.ip} on $networkInterface failed: ${fault.describe()}"
+    }
 
-    /** Setting a multicast socket [option] (TTL / loopback / outbound interface) failed at the OS layer. */
+    /** Setting a multicast socket option ([operation]: TTL / loopback / outbound interface) failed at the OS layer, as [detail] says. */
     class OptionFailed(
-        val option: String,
-        detail: String,
+        val operation: MulticastOperation,
+        val detail: PlatformDetail,
         cause: Throwable? = null,
-    ) : MulticastException("$option failed: $detail", cause)
+    ) : MulticastException(cause) {
+        override val message: String get() = "${operation.label} failed" + detail.suffix()
+    }
 
     /**
      * [operation] never reached the socket: the channel was closed before this call was admitted to the
@@ -168,8 +180,51 @@ sealed class MulticastException(
      * descriptor of theirs is reachable after close, so there is nothing to steal there.
      */
     class ChannelClosed(
-        val operation: String,
-    ) : MulticastException("$operation refused: the channel is closed")
+        val operation: MulticastOperation,
+    ) : MulticastException() {
+        override val message: String get() = "${operation.label} refused: the channel is closed"
+    }
+}
+
+/** A multicast control-plane operation: the one a [MulticastException] says failed. */
+@ExperimentalDatagramApi
+enum class MulticastOperation(
+    internal val label: String,
+) {
+    JoinGroup("joinGroup"),
+    LeaveGroup("leaveGroup"),
+    SetTimeToLive("setTimeToLive"),
+    SetLoopbackEnabled("setLoopbackEnabled"),
+    SetOutboundInterface("setOutboundInterface"),
+}
+
+/** Why a membership change failed. */
+@ExperimentalDatagramApi
+sealed interface MulticastFault {
+    /** Human-readable rendering, built lazily by the exception's message. */
+    fun describe(): String
+
+    /** The OS rejected the change and said [detail]. */
+    data class Rejected(
+        val detail: PlatformDetail,
+    ) : MulticastFault {
+        override fun describe() = detail.textOr("rejected by the OS")
+    }
+
+    /** The group is already joined on that interface. */
+    data object AlreadyJoined : MulticastFault {
+        override fun describe() = "already joined"
+    }
+
+    /** The group was never joined on that interface. */
+    data object NotJoined : MulticastFault {
+        override fun describe() = "not joined"
+    }
+
+    /** The channel was closed. */
+    data object ChannelGone : MulticastFault {
+        override fun describe() = "channel closed"
+    }
 }
 
 /** The same platform capabilities with [DatagramCapabilities.multicast] flipped on — the one field a

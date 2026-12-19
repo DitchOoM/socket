@@ -32,9 +32,11 @@ import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unresolved
 import kotlinx.coroutines.CoroutineScope
@@ -244,12 +246,16 @@ class FakeNetwork(
         val dialing = faults.load()
         withTimeout(config.connectTimeout) {
             if (monitor.state.value !is NetworkState.Up) {
-                throw SocketConnectionException.NetworkUnreachable(dialed, "The fake network is offline.")
+                throw SocketConnectionException.NetworkUnreachable(dialed, PlatformDetail.Text("The fake network is offline."))
             }
             if (host !in hosts.load().keys || dialing.hides(host)) {
                 throw when (val name = to.identity) {
                     is Host.Name -> SocketUnknownHostException(name, Unresolved.NoAddress)
-                    is Host.Literal -> SocketConnectionException.HostUnreachable(dialed, "$host is no host of the fake network.")
+                    is Host.Literal ->
+                        SocketConnectionException.HostUnreachable(
+                            dialed,
+                            PlatformDetail.Text("$host is no host of the fake network."),
+                        )
                 }
             }
             if (dialing.silences(host)) awaitForever()
@@ -260,7 +266,7 @@ class FakeNetwork(
             if (listener == null || dialing.refuses(host, port)) throw SocketConnectionException.Refused(dialed)
             if (dialing.distrusts(host)) {
                 throw SSLHandshakeFailedException(
-                    "The certificate of $host is not trusted.",
+                    TlsFault.Platform(PlatformDetail.Text("The certificate of $host is not trusted.")),
                     null,
                     ConnectionFailureReason.TlsBadCertificate,
                 )

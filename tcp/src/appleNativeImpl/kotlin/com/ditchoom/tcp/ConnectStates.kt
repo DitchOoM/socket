@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketIOException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -44,7 +46,7 @@ internal class ConnectStates(
         while (true) {
             val current = connect.value
             if (current === Connect.Interrupted) {
-                continuation.resumeWith(Result.failure(SocketIOException("Connection cancelled")))
+                continuation.resumeWith(Result.failure(SocketIOException(IoFault.ConnectCancelled)))
                 return@suspendCancellableCoroutine
             }
             if (connect.compareAndSet(current, awaiting)) break
@@ -63,7 +65,7 @@ internal class ConnectStates(
                 Connect.NotStarted -> if (connect.compareAndSet(current, Connect.Interrupted)) return
                 is Connect.Awaiting ->
                     if (connect.compareAndSet(current, Connect.Settled)) {
-                        current.continuation.resumeWith(Result.failure(SocketIOException("Connection cancelled")))
+                        current.continuation.resumeWith(Result.failure(SocketIOException(IoFault.ConnectCancelled)))
                         return
                     }
                 Connect.Settled, Connect.Interrupted -> return
@@ -90,7 +92,18 @@ internal class ConnectStates(
                 STATE_READY -> Result.success(Unit)
                 // waiting or failed: the user's settings first, since a denied app also sees no route
                 STATE_WAITING, STATE_FAILED -> Result.failure(awaiting.refusal(errorDomain, errorCode, errorDesc))
-                else -> Result.failure(SocketIOException(errorDesc ?: "Connection cancelled"))
+                else ->
+                    Result.failure(
+                        SocketIOException(
+                            if (errorDesc ==
+                                null
+                            ) {
+                                IoFault.ConnectCancelled
+                            } else {
+                                IoFault.Platform(PlatformDetail.Text(errorDesc))
+                            },
+                        ),
+                    )
             },
         )
     }

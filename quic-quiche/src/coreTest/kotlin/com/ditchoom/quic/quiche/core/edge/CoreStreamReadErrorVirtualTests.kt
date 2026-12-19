@@ -63,7 +63,7 @@ class CoreStreamReadErrorVirtualTests {
             pair.runUntil { failure != null }
             val read = assertIs<QuicStreamReadException>(failure, "a quiche stream error must not read as a clean end: $failure")
             assertEquals(QuicStreamReadError.InvalidStreamState, read.error)
-            assertEquals(stream.streamId.id, read.streamId)
+            assertEquals(stream.streamId, read.streamId)
         }
 
     @Test

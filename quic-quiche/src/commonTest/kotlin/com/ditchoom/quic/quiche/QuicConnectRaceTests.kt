@@ -29,7 +29,6 @@ import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -145,7 +144,8 @@ class QuicConnectRaceTests {
                 is Answer.Fails -> {
                     delay(answer.after)
                     throw QuicCloseException(
-                        QuicConnectionEnd.ByASide.ByLocal(QuicError.InternalError("no QUIC endpoint at $endpoint")),
+                        // The attempt that failed, as the application code: the race reports the last failure, and the test says which one that was.
+                        QuicConnectionEnd.ByASide.ByLocal(QuicError.ApplicationError(dialled.size.toLong())),
                         QuicCloseCircumstance.HandshakeFailed,
                     )
                 }
@@ -412,7 +412,7 @@ class QuicConnectRaceTests {
                     )
                 }
 
-            assertTrue(thrown.message!!.contains("192.0.2.2"), "the reported failure is the last one: ${thrown.message}")
+            assertEquals(QuicError.ApplicationError(2L), thrown.quicError, "the reported failure is the last one: ${thrown.message}")
             assertEquals(emptyList(), engine.open())
         }
 

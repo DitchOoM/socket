@@ -17,6 +17,8 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -104,7 +106,7 @@ internal class NWTcpListener(
                     is ListenStart.Failed -> if (!ephemeral || !start.addressInUse) throw start.error
                 }
             }
-            throw SocketIOException("No port free in both address families after $MAX_EPHEMERAL_LISTEN_ATTEMPTS draws")
+            throw SocketIOException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_LISTEN_ATTEMPTS))
         } catch (e: Throwable) {
             channel.close()
             throw e
@@ -133,7 +135,7 @@ internal class NWTcpListener(
         requestedPort: Int,
         errno: Int,
     ) = SocketIOException(
-        "Cannot listen on port $requestedPort: its IPv4 half is unavailable (${strerror(errno)?.toKString() ?: "errno $errno"})",
+        IoFault.PortUnavailable(Port(requestedPort), PlatformDetail.of(strerror(errno)?.toKString())),
     )
 
     /** How one listener start ended. A failed listener has already been cancelled. */
@@ -166,7 +168,7 @@ internal class NWTcpListener(
                     serverTls.createListener(port, backlog, config.options)
                 }
             )
-                ?: throw SocketIOException("Failed to configure server listener")
+                ?: throw SocketIOException(IoFault.ListenerNotConfigured)
 
         // Set new connection handler — each accepted connection gets a state handler
         // to wait until it's ready before sending to the channel.

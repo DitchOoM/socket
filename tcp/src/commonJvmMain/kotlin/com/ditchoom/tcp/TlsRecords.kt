@@ -11,11 +11,15 @@ import com.ditchoom.buffer.pool.isPooledChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TlsFault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -114,7 +118,7 @@ internal class TlsRecords(
             // Nothing sealed and plaintext left: the engine will not seal any more (its outbound is done). Returning the empty
             // count would have a caller that writes until the buffer is empty spin on it for ever; this is a closed write side.
             if (plaintextConsumed == 0 && plainText.hasRemaining() && engine.isOutboundDone) {
-                throw SocketClosedException.General("TLS: the connection is closed for writing")
+                throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Write))
             }
             return BytesWritten(plaintextConsumed)
         } catch (e: Throwable) {
@@ -163,9 +167,9 @@ internal class TlsRecords(
             try {
                 engine.wrap(plainText.byteBuffer, encrypted.byteBuffer)
             } catch (e: javax.net.ssl.SSLHandshakeException) {
-                throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
+                throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
             } catch (e: javax.net.ssl.SSLException) {
-                throw SSLProtocolException(e.message ?: "TLS wrap error", e)
+                throw SSLProtocolException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
             }
         when (checkNotNull(result.status)) {
             SSLEngineResult.Status.BUFFER_UNDERFLOW ->
@@ -393,10 +397,10 @@ internal class TlsRecords(
                         engine.unwrap(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
                     } catch (e: javax.net.ssl.SSLHandshakeException) {
                         outbound = Outbound.Cut
-                        throw failed(SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e))
+                        throw failed(SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
                     } catch (e: javax.net.ssl.SSLException) {
                         outbound = Outbound.Cut
-                        throw failed(SSLProtocolException(e.message ?: "TLS unwrap error", e))
+                        throw failed(SSLProtocolException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
                     }
                 when (checkNotNull(result.status)) {
                     SSLEngineResult.Status.BUFFER_OVERFLOW -> {

@@ -32,9 +32,11 @@ import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
 import com.ditchoom.tcp.internal.seat.sharedPartialRecords
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CancellationException
@@ -234,10 +236,10 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
      * read exactly as a peer's FIN does; the state is set before that shutdown, so only a FIN that arrived
      * while the socket was still open is [SocketClosedException.EndOfStream].
      */
-    internal fun endOfStream(detail: String): SocketClosedException =
+    internal fun endOfStream(): SocketClosedException =
         when (closeState.get()) {
-            CloseState.Open -> SocketClosedException.EndOfStream(detail)
-            CloseState.Closing, CloseState.Closed -> SocketClosedException.General("Socket closed during read")
+            CloseState.Open -> SocketClosedException.EndOfStream()
+            CloseState.Closing, CloseState.Closed -> SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read))
         }
 
     /** The socket's state, for a test failure that needs to say what this side was doing. */
@@ -246,7 +248,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
     internal suspend fun shutdownWrite(): WriteShutdown =
         offTheAndroidMainThread {
-            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            if (!isOpen) throw SocketClosedException.General()
             tlsHandler?.sendCloseNotify(Duration.INFINITE)
             socket.shutdownOutputNow()
         }

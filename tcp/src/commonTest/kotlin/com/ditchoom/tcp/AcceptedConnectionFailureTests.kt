@@ -21,6 +21,8 @@ import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
@@ -70,7 +72,7 @@ class AcceptedConnectionFailureTests {
             val refused =
                 config.preparingAccepted<String>(remotePort = 4242, serverPort = { 7000 }) {
                     closed++
-                    throw SocketIOException("Invalid argument")
+                    throw SocketIOException(IoFault.Platform(PlatformDetail.Text("Invalid argument")))
                 }
             assertNull(refused)
             assertEquals(1, closed, "what failed was given the one chance to close what it held")
@@ -101,7 +103,7 @@ class AcceptedConnectionFailureTests {
                 SocketConnectionException.Other(
                     ConnectionFailureReason.DescriptorsExhausted(descriptorExhaustion(DescriptorTable.Process)),
                     Dialed.Target(Dial("localhost", 7000)),
-                    "no descriptor left",
+                    PlatformDetail.Text("no descriptor left"),
                 )
             val thrown =
                 assertFailsWith<SocketConnectionException.Other> {

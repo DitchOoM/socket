@@ -4,6 +4,7 @@ package com.ditchoom.quic.trust
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.quic.KeyMaterialPart
+import com.ditchoom.transport.PlatformDetail
 import kotlin.time.Instant
 
 /** A [PeerCertificate] could not be generated or presented; [failure] says why. */
@@ -19,16 +20,16 @@ sealed interface PeerCertificateFailure {
 
     /** The platform could not generate a P-256 key pair. [detail] is the platform's own diagnostic. */
     data class KeyGenerationFailed(
-        val detail: String,
+        val detail: PlatformDetail,
     ) : PeerCertificateFailure {
-        override val description get() = "ECDSA P-256 key generation failed: $detail"
+        override val description get() = "ECDSA P-256 key generation failed" + detail.suffix()
     }
 
     /** The platform could not sign the certificate. [detail] is the platform's own diagnostic. */
     data class SigningFailed(
-        val detail: String,
+        val detail: PlatformDetail,
     ) : PeerCertificateFailure {
-        override val description get() = "ECDSA P-256 signing failed: $detail"
+        override val description get() = "ECDSA P-256 signing failed" + detail.suffix()
     }
 
     /** The backend wrote [part] in the wrong shape ([actualBytes] bytes; see [KeyMaterialPart.expected]). */
@@ -53,8 +54,8 @@ sealed interface PeerCertificateFailure {
 
     /** The PEM files for the TLS stack could not be written. [detail] is the platform's own diagnostic. */
     data class PemFilesFailed(
-        val detail: String,
+        val detail: PlatformDetail,
     ) : PeerCertificateFailure {
-        override val description get() = "Writing the certificate and key PEM files failed: $detail"
+        override val description get() = "Writing the certificate and key PEM files failed" + detail.suffix()
     }
 }

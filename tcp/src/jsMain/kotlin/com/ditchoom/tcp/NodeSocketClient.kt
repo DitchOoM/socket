@@ -27,6 +27,7 @@ import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
@@ -34,8 +35,10 @@ import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
@@ -217,7 +220,7 @@ internal open class NodeSocket(
     private suspend fun readRaw(timeout: Duration): ReadBuffer {
         val socket =
             netSocket
-                ?: throw SocketClosedException.General("Socket closed. transmissionError=$hadTransmissionError")
+                ?: throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         // Don't pre-check isOpen() — the channel may still have buffered data from
         // "data" events that fired before a "close" event set isClosed=true.
         // Draining the channel first prevents a race where fast-closing servers
@@ -233,10 +236,7 @@ internal open class NodeSocket(
                 try {
                     incomingMessageChannel.receive()
                 } catch (e: ClosedReceiveChannelException) {
-                    throw SocketClosedException.General(
-                        "Socket is already closed. transmissionError=$hadTransmissionError",
-                        e,
-                    )
+                    throw SocketClosedException.General(nodeClosure(hadTransmissionError), e)
                 }
             }
         val message =
@@ -251,9 +251,7 @@ internal open class NodeSocket(
 
     private fun bytesOf(message: SocketDataRead<ReadBuffer>): ReadBuffer {
         if (message.bytesRead < 0) {
-            throw SocketClosedException.General(
-                "Received ${message.bytesRead} from server indicating a socket close. transmissionError=$hadTransmissionError",
-            )
+            throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         }
         return message.result
     }
@@ -293,7 +291,7 @@ internal open class NodeSocket(
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
         val socket = netSocket
         if (socket == null || !isOpen) {
-            throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
+            throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         }
         val written = packerFor(socket).writeGroupWithin(buffers, deadline)
         if (written < 0) {
@@ -313,7 +311,7 @@ internal open class NodeSocket(
     ): WriteResult {
         val socket = netSocket
         if (socket == null || !isOpen) {
-            throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
+            throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         }
         val packer = packerFor(socket)
         // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): a write returns once Node flushed its bytes to the OS, which
@@ -351,7 +349,7 @@ internal open class NodeSocket(
     internal fun shutdownWrite(): WriteShutdown {
         val socket = netSocket
         if (socket == null || !isOpen) {
-            throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
+            throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         }
         socket.end {}
         return WriteShutdown.Sent
@@ -384,7 +382,7 @@ internal open class NodeSocket(
 
     /** A failure (a read error, a write deadline blown, the peer's close): the socket is destroyed at once, and reads already have their cause. */
     fun cleanSocket(socket: Socket) {
-        endIncoming(SocketClosedException.General("Socket closed during read"))
+        endIncoming(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
         release(socket, reset = false)
     }
 
@@ -395,7 +393,7 @@ internal open class NodeSocket(
      */
     internal fun endGracefully(socket: Socket) {
         if (ending != Ending.Open) return
-        endIncoming(SocketClosedException.General("Socket closed during read"))
+        endIncoming(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
         isClosed = true
         if (socket.asDynamic().destroyed == true) {
             release(socket, reset = false)
@@ -458,7 +456,7 @@ internal open class NodeSocket(
         scopedSends.close()
         val socket = netSocket ?: return
         endGracefully(socket)
-        packer?.close(SocketClosedException.General("Socket is closed"))
+        packer?.close(SocketClosedException.General())
     }
 
     /**
@@ -474,13 +472,13 @@ internal open class NodeSocket(
         // The reset comes first: failing a write whose bytes are in flight tears the socket down by a plain destroy ([NodeGatherSink]),
         // and a socket already destroyed cannot be reset any more.
         if (socket != null) {
-            endIncoming(SocketClosedException.General("Socket closed during read"))
+            endIncoming(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
             release(socket, reset = true)
         }
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         scopedSends.close()
-        if (socket != null) packer?.close(SocketClosedException.General("Socket is closed"))
+        if (socket != null) packer?.close(SocketClosedException.General())
     }
 }
 
@@ -575,7 +573,7 @@ internal class NodeTcpConnection internal constructor(
         if (netSocket.resetAtConnect) {
             // Connected, then reset before the `connect` event: the connection's reads end with the reset, as after any reset.
             hadTransmissionError = true
-            endIncoming(SocketClosedException.ConnectionReset("Connection reset by the peer right after the connect"))
+            endIncoming(SocketClosedException.ConnectionReset())
             cleanSocket(netSocket)
             return
         }
@@ -616,7 +614,7 @@ private fun nodeHandshake(
             "TLSv1.1" -> TlsVersion.Tls11
             "TLSv1.2" -> TlsVersion.Tls12
             "TLSv1.3" -> TlsVersion.Tls13
-            else -> throw SSLProtocolException("The handshake settled on $protocol, which is not a TLS version")
+            else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol.toString()))
         }
     val resumption =
         when {

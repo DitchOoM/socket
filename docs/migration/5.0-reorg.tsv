@@ -1265,6 +1265,8 @@ type	com.ditchoom.socket.webtransport.WebTransportCloseInfoJs	com.ditchoom.webtr
 type	com.ditchoom.socket.webtransport.WebTransportDatagramDuplexStream	com.ditchoom.webtransport.WebTransportDatagramDuplexStream
 type	com.ditchoom.socket.webtransport.WebTransportException	com.ditchoom.webtransport.WebTransportException
 type	com.ditchoom.socket.webtransport.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
+type	com.ditchoom.socket.webtransport.WebTransportFailure.SessionError	com.ditchoom.webtransport.WebTransportFailure.PlatformFailed (or the case that names the failure: ConnectionEnded, SessionEnded, SessionLimitReached, ...)
+type	com.ditchoom.socket.webtransport.WebTransportFailure.TlsHandshake	com.ditchoom.webtransport.WebTransportFailure.TlsBadCertificate (badCertificate = true) or com.ditchoom.webtransport.WebTransportFailure.TlsHandshakeFailed
 type	com.ditchoom.socket.webtransport.WebTransportOptions	com.ditchoom.webtransport.WebTransportOptions
 type	com.ditchoom.socket.webtransport.WebTransportSession	com.ditchoom.webtransport.WebTransportSession
 type	com.ditchoom.socket.webtransport.WebTransportStreamAbortException	com.ditchoom.webtransport.WebTransportStreamAbortException

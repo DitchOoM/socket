@@ -1641,6 +1641,7 @@ public final class com/ditchoom/quic/QuicCloseException : com/ditchoom/transport
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;Lcom/ditchoom/quic/QuicCloseCircumstance;)V
 	public final fun getCircumstance ()Lcom/ditchoom/quic/QuicCloseCircumstance;
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getQuicError ()Lcom/ditchoom/quic/QuicError;
 }
 
@@ -2332,14 +2333,10 @@ public final class com/ditchoom/quic/QuicError$ConnectionRefused : com/ditchoom/
 }
 
 public final class com/ditchoom/quic/QuicError$CryptoBufferExceeded : com/ditchoom/quic/QuicTransportError {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/QuicError$CryptoBufferExceeded;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicError$CryptoBufferExceeded;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$CryptoBufferExceeded;
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicError$CryptoBufferExceeded;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCode ()J
-	public final fun getDetail ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2411,14 +2408,10 @@ public final class com/ditchoom/quic/QuicError$IdleTimeout : com/ditchoom/quic/Q
 }
 
 public final class com/ditchoom/quic/QuicError$InternalError : com/ditchoom/quic/QuicTransportError {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/QuicError$InternalError;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicError$InternalError;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$InternalError;
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicError$InternalError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCode ()J
-	public final fun getDetail ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2546,14 +2539,10 @@ public final class com/ditchoom/quic/QuicError$TransportApplicationError : com/d
 }
 
 public final class com/ditchoom/quic/QuicError$TransportParameterError : com/ditchoom/quic/QuicTransportError {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/QuicError$TransportParameterError;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicError$TransportParameterError;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$TransportParameterError;
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicError$TransportParameterError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCode ()J
-	public final fun getDetail ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2794,7 +2783,9 @@ public final class com/ditchoom/quic/QuicName$Unnamed : com/ditchoom/quic/QuicNa
 
 public final class com/ditchoom/quic/QuicNativeMemoryRequiredException : java/lang/IllegalArgumentException {
 	public static final field Companion Lcom/ditchoom/quic/QuicNativeMemoryRequiredException$Companion;
-	public fun <init> (Lcom/ditchoom/quic/QuicWriteTarget;Ljava/lang/String;)V
+	public fun <init> (Lcom/ditchoom/quic/QuicWriteTarget;Lcom/ditchoom/quic/RejectedBuffer;)V
+	public final fun getBuffer ()Lcom/ditchoom/quic/RejectedBuffer;
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getTarget ()Lcom/ditchoom/quic/QuicWriteTarget;
 }
 
@@ -3718,11 +3709,11 @@ public final class com/ditchoom/quic/QuicStreamDirection : java/lang/Enum {
 }
 
 public final class com/ditchoom/quic/QuicStreamException : java/lang/Exception {
-	public fun <init> (JLcom/ditchoom/quic/QuicStreamAbort;)V
-	public fun <init> (JLcom/ditchoom/quic/QuicStreamAbort;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (JLcom/ditchoom/quic/QuicStreamAbort;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/quic/QuicStreamAbort;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/quic/QuicStreamAbort;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAbort ()Lcom/ditchoom/quic/QuicStreamAbort;
-	public final fun getStreamId ()J
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getStreamId-_eCsS1Y ()J
 }
 
 public final class com/ditchoom/quic/QuicStreamId : java/lang/Comparable {
@@ -3814,10 +3805,10 @@ public final class com/ditchoom/quic/QuicStreamReadError$ReadInProgress : com/di
 }
 
 public final class com/ditchoom/quic/QuicStreamReadException : java/lang/Exception {
-	public fun <init> (JLcom/ditchoom/quic/QuicStreamReadError;)V
-	public fun <init> (JLcom/ditchoom/quic/QuicStreamReadError;Ljava/lang/String;)V
+	public synthetic fun <init> (JLcom/ditchoom/quic/QuicStreamReadError;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getError ()Lcom/ditchoom/quic/QuicStreamReadError;
-	public final fun getStreamId ()J
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getStreamId-_eCsS1Y ()J
 }
 
 public abstract interface class com/ditchoom/quic/QuicStreamReceiver {
@@ -4087,6 +4078,32 @@ public final class com/ditchoom/quic/ReceiverPlace : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/ReceiverPlace;
 	public static fun values ()[Lcom/ditchoom/quic/ReceiverPlace;
+}
+
+public abstract interface class com/ditchoom/quic/RejectedBuffer {
+	public abstract fun getBufferType ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/RejectedBuffer$ManagedHeap : com/ditchoom/quic/RejectedBuffer {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/RejectedBuffer$ManagedHeap;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/RejectedBuffer$ManagedHeap;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/RejectedBuffer$ManagedHeap;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getBufferType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/RejectedBuffer$NoNativeAddress : com/ditchoom/quic/RejectedBuffer {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/RejectedBuffer$NoNativeAddress;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/RejectedBuffer$NoNativeAddress;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/RejectedBuffer$NoNativeAddress;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getBufferType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/ScopedRead {
@@ -5616,13 +5633,13 @@ public final class com/ditchoom/quic/trust/PeerCertificateFailure$Closed : com/d
 }
 
 public final class com/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed : com/ditchoom/quic/trust/PeerCertificateFailure {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed;
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
-	public final fun getDetail ()Ljava/lang/String;
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -5642,25 +5659,25 @@ public final class com/ditchoom/quic/trust/PeerCertificateFailure$MalformedKeyMa
 }
 
 public final class com/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed : com/ditchoom/quic/trust/PeerCertificateFailure {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed;
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
-	public final fun getDetail ()Ljava/lang/String;
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed : com/ditchoom/quic/trust/PeerCertificateFailure {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed;
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
-	public final fun getDetail ()Ljava/lang/String;
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

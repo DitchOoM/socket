@@ -23,6 +23,7 @@ import com.ditchoom.tcp.HandoffKind
 import com.ditchoom.tcp.HandoffSink
 import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException
@@ -212,7 +213,7 @@ internal class TcpSeat(
     }
 
     /** Any thread, once: reads and writes still waiting fail, and the loop lets go of the channel. */
-    fun close(cause: Throwable = SocketClosedException.General("Socket is closed.")) {
+    fun close(cause: Throwable = SocketClosedException.General()) {
         if (!life.compareAndSet(Life.Open, Life.Closed(cause))) {
             hand(HandoffKind.CloseClaimLost)
             return
@@ -231,7 +232,7 @@ internal class TcpSeat(
      * was closed already: the channel is then closed by whoever closed the seat.
      */
     fun finish(ended: Runnable): Boolean {
-        if (!life.compareAndSet(Life.Open, Life.Closed(SocketClosedException.General("Socket is closed.")))) {
+        if (!life.compareAndSet(Life.Open, Life.Closed(SocketClosedException.General()))) {
             hand(HandoffKind.FinishClaimLost)
             return false
         }
@@ -250,7 +251,7 @@ internal class TcpSeat(
      * Any thread, once: what [close] does, and the loop then resets the connection (dropping what is unsent) in place of a
      * graceful close. The seat reads nothing and writes nothing more on the caller's account: only the command it queues.
      */
-    fun abort(cause: Throwable = SocketClosedException.General("Socket is closed.")) {
+    fun abort(cause: Throwable = SocketClosedException.General()) {
         if (!life.compareAndSet(Life.Open, Life.Closed(cause))) {
             // A close already began and the channel may still be closing gracefully: the reset still goes out.
             hand(HandoffKind.AbortClaimLost)
@@ -284,7 +285,7 @@ internal class TcpSeat(
 
     override fun loopStopped(end: LoopStopped) {
         hand(HandoffKind.LoopEnded)
-        failAll(SocketClosedException.General("The socket's loop stopped", end.cause))
+        failAll(SocketClosedException.General(ClosedFault.LoopStopped, end.cause))
     }
 
     /** Loop thread: drops what the peer sent, a bounded amount a turn; the peer's end, or a failure, closes the channel. */
@@ -421,7 +422,7 @@ internal class TcpSeat(
     private fun closedCause(): Throwable =
         when (val now = life.load()) {
             is Life.Closed -> now.cause
-            Life.Open -> SocketClosedException.General("Socket is closed.")
+            Life.Open -> SocketClosedException.General()
         }
 
     private fun wrapIo(e: Exception): Throwable = channel.failureOf(e)
@@ -469,7 +470,7 @@ internal class TcpSeat(
 
         /** A writer gave up with its bytes in a gather: the seat closes (so a waiting reader learns it), then the channel. */
         override fun closeLink() {
-            close(SocketClosedException.General("A write was cancelled with its bytes in flight: the socket closed"))
+            close(SocketClosedException.General(ClosedFault.WriteCancelledInFlight))
             channel.closeNow()
         }
     }

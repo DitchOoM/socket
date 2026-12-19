@@ -15,6 +15,8 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
@@ -287,8 +289,7 @@ internal suspend fun Server.listenSuspend(
         // Handle errors (e.g., port already in use)
         on<Any>("error") { error ->
             if (!cont.isCompleted) {
-                val message = error.asDynamic().message as? String ?: "Server error"
-                cont.resumeWithException(SocketIOException(message))
+                cont.resumeWithException(SocketIOException(IoFault.Platform(PlatformDetail.of(error.asDynamic().message as? String))))
             }
         }
 

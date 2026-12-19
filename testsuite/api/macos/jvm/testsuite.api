@@ -35,17 +35,33 @@ public final class com/ditchoom/testsuite/harness/HarnessManifest$Companion {
 }
 
 public final class com/ditchoom/testsuite/harness/HarnessUnavailable : java/lang/IllegalStateException {
-	public fun <init> (Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason;Ljava/lang/String;)V
-	public final fun getDetail ()Ljava/lang/String;
+	public fun <init> (Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason;)V
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getReason ()Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason;
 }
 
-public final class com/ditchoom/testsuite/harness/HarnessUnavailable$Reason : java/lang/Enum {
-	public static final field ScenarioNotInManifest Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason;
-	public static final field SidecarRejectedRequest Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason;
-	public static fun values ()[Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason;
+public abstract interface class com/ditchoom/testsuite/harness/HarnessUnavailable$Reason {
+	public abstract fun describe ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testsuite/harness/HarnessUnavailable$Reason$RelayStatsRejected : com/ditchoom/testsuite/harness/HarnessUnavailable$Reason {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason$RelayStatsRejected;
+	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason$RelayStatsRejected;IILjava/lang/Object;)Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason$RelayStatsRejected;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStatus ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testsuite/harness/HarnessUnavailable$Reason$UdpToxiNotInManifest : com/ditchoom/testsuite/harness/HarnessUnavailable$Reason {
+	public static final field INSTANCE Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason$UdpToxiNotInManifest;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/testsuite/harness/LegStats {

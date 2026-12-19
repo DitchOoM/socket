@@ -52,11 +52,9 @@ sealed interface QuicStreamAbort {
  * STOP_SENDING from RESET_STREAM and read the peer application error code where available.
  */
 class QuicStreamException(
-    val streamId: Long,
+    val streamId: QuicStreamId,
     val abort: QuicStreamAbort,
-    message: String,
     cause: Throwable? = null,
-) : Exception(message, cause) {
-    /** An abort described only by its type; the message is derived from [streamId] and [abort]. */
-    constructor(streamId: Long, abort: QuicStreamAbort) : this(streamId, abort, "QUIC stream $streamId aborted by the peer: $abort")
+) : Exception("", cause) {
+    override val message: String get() = "QUIC stream ${streamId.id} aborted by the peer: $abort"
 }

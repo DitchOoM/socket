@@ -19,6 +19,22 @@ sealed interface QuicWriteTarget {
     data object Datagram : QuicWriteTarget
 }
 
+/** What kind of buffer a rejected write was handed. */
+sealed interface RejectedBuffer {
+    /** The buffer's runtime type name. */
+    val bufferType: String
+
+    /** A managed heap buffer: what `BufferFactory.Default` allocates on Linux Kotlin/Native and `BufferFactory.managed()` / `wrap(ByteArray)` allocate everywhere. */
+    data class ManagedHeap(
+        override val bufferType: String,
+    ) : RejectedBuffer
+
+    /** A buffer type that exposes no native memory address. */
+    data class NoNativeAddress(
+        override val bufferType: String,
+    ) : RejectedBuffer
+}
+
 /**
  * A write was handed a buffer without native memory where the QUIC engine reads the buffer's raw address in place.
  *
@@ -29,44 +45,50 @@ sealed interface QuicWriteTarget {
  * [QuicConnection.bufferFactory] or `BufferFactory.deterministic()`, as [message] spells out.
  *
  * Thrown by every quiche-backed connection on every platform, so the precondition is stated as a type
- * rather than as a `NullPointerException` deep in the driver. [target] says which write.
+ * rather than as a `NullPointerException` deep in the driver. [target] says which write and [buffer] which kind of buffer.
  */
 class QuicNativeMemoryRequiredException(
     val target: QuicWriteTarget,
-    message: String,
-) : IllegalArgumentException(message) {
-    @InternalQuicApi companion object {
-        /**
-         * Build the rejection for [buffer], describing what kind of buffer it was so the message names
-         * the factory situation: a managed heap buffer (`BufferFactory.Default` on Linux Kotlin/Native,
-         * `BufferFactory.managed()` / `BufferFactory.wrap(ByteArray)` everywhere) reads differently from
-         * an opaque buffer type that exposes neither kind of memory.
-         */
-        fun forBuffer(
-            target: QuicWriteTarget,
-            buffer: ReadBuffer,
-        ): QuicNativeMemoryRequiredException {
+    val buffer: RejectedBuffer,
+) : IllegalArgumentException("") {
+    override val message: String
+        get() {
             val where =
                 when (target) {
                     is QuicWriteTarget.Stream -> "a write on stream ${target.streamId}"
                     is QuicWriteTarget.Datagram -> "datagramChannel().send"
                 }
-            val bufferType = buffer::class.simpleName ?: "ReadBuffer"
             val situation =
-                if (buffer.managedMemoryAccess != null) {
-                    "$bufferType — a managed heap buffer, which is what BufferFactory.Default allocates on " +
-                        "Linux Kotlin/Native and what BufferFactory.managed() / BufferFactory.wrap(ByteArray) " +
-                        "allocate on every platform"
-                } else {
-                    "$bufferType — a buffer type that exposes no native memory address"
+                when (buffer) {
+                    is RejectedBuffer.ManagedHeap ->
+                        "${buffer.bufferType} — a managed heap buffer, which is what BufferFactory.Default allocates on " +
+                            "Linux Kotlin/Native and what BufferFactory.managed() / BufferFactory.wrap(ByteArray) " +
+                            "allocate on every platform"
+                    is RejectedBuffer.NoNativeAddress -> "${buffer.bufferType} — a buffer type that exposes no native memory address"
                 }
+            return "$where was handed a buffer without native memory ($situation): " +
+                "the QUIC engine reads the buffer's raw address and cannot take a heap buffer on any platform. " +
+                "Nothing was sent. Allocate outbound buffers from QuicConnection.bufferFactory (BufferPool.io " +
+                "unless TransportConfig.bufferFactory overrode it) or BufferFactory.deterministic(), and free them " +
+                "once the write returns — e.g. bufferFactory.allocate(n).use { out -> …; stream.write(out) }."
+        }
+
+    @InternalQuicApi companion object {
+        /** Build the rejection for [buffer]: a managed heap buffer reads differently from an opaque buffer type that exposes neither kind of memory. */
+        fun forBuffer(
+            target: QuicWriteTarget,
+            buffer: ReadBuffer,
+        ): QuicNativeMemoryRequiredException {
+            val bufferType = buffer::class.simpleName ?: "ReadBuffer"
             return QuicNativeMemoryRequiredException(
                 target,
-                "$where was handed a buffer without native memory ($situation): " +
-                    "the QUIC engine reads the buffer's raw address and cannot take a heap buffer on any platform. " +
-                    "Nothing was sent. Allocate outbound buffers from QuicConnection.bufferFactory (BufferPool.io " +
-                    "unless TransportConfig.bufferFactory overrode it) or BufferFactory.deterministic(), and free them " +
-                    "once the write returns — e.g. bufferFactory.allocate(n).use { out -> …; stream.write(out) }.",
+                if (buffer.managedMemoryAccess !=
+                    null
+                ) {
+                    RejectedBuffer.ManagedHeap(bufferType)
+                } else {
+                    RejectedBuffer.NoNativeAddress(bufferType)
+                },
             )
         }
     }

@@ -42,7 +42,7 @@ internal class ReadCarry {
         }
     }
 
-    fun closed() = SocketClosedException.General("Socket is closed.")
+    fun closed() = SocketClosedException.General()
 
     sealed interface State {
         data object Empty : State

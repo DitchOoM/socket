@@ -21,11 +21,13 @@ import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TrustStoreUsed
@@ -91,7 +93,7 @@ internal class AppleServerTls private constructor(
                 !picked.isNullOrEmpty() ->
                     ProtocolNegotiation.Agreed(
                         offer.firstOrNull { it.name == picked }
-                            ?: throw SSLProtocolException("Network.framework picked $picked, not in $offer"),
+                            ?: throw SSLProtocolException(TlsFault.ApplicationProtocolNotOffered(picked)),
                     )
                 offer.isEmpty() -> ProtocolNegotiation.NotOffered
                 else -> ProtocolNegotiation.NotNegotiated
@@ -208,7 +210,7 @@ internal class AppleServerHandshakes(
                 delay(config.connectTimeout)
                 if (settle()) {
                     release.abort()
-                    refused(remote, SSLHandshakeFailedException("The TLS handshake did not finish within ${config.connectTimeout}"))
+                    refused(remote, SSLHandshakeFailedException(TlsFault.HandshakeTimedOut(config.connectTimeout)))
                 }
             }
         nw_helper_start(conn)
@@ -229,7 +231,11 @@ internal class AppleServerHandshakes(
         errorDesc: String?,
     ): SSLSocketException {
         val message = errorDesc ?: "TLS handshake failed"
-        if (errorDomain != SocketErrorTypeTls || !tls.requiresClientCertificate) return SSLHandshakeFailedException(message)
+        if (errorDomain != SocketErrorTypeTls ||
+            !tls.requiresClientCertificate
+        ) {
+            return SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
+        }
         return when (errorCode) {
             // The client sent no certificate: Security reports the alert as a certificate required, or a failed handshake.
             ERR_SSL_CERTIFICATE_REQUIRED, ERR_SSL_HANDSHAKE_FAIL ->
@@ -245,7 +251,7 @@ internal class AppleServerHandshakes(
                         chain = PresentedChain.NotReported,
                     ),
                 )
-            else -> SSLHandshakeFailedException(message)
+            else -> SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
         }
     }
 

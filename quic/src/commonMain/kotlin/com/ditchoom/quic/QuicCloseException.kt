@@ -14,9 +14,10 @@ class QuicCloseException private constructor(
     val end: QuicConnectionEnd,
     /** What the local endpoint was doing when it ended; see [QuicCloseCircumstance]. */
     val circumstance: QuicCloseCircumstance,
-    message: String,
     cause: Throwable?,
-) : SocketClosedException(withReason(message, end), cause) {
+) : SocketClosedException(cause) {
+    override val message: String get() = withReason(end.summaryDuring(circumstance), end)
+
     /** The protocol error code [end] carries, for callers that want the *why* without the *who*: see [QuicConnectionEnd.quicError]. */
     val quicError: QuicError get() = end.quicError
 
@@ -27,7 +28,7 @@ class QuicCloseException private constructor(
     constructor(
         end: QuicConnectionEnd,
         circumstance: QuicCloseCircumstance,
-    ) : this(end, circumstance, end.summaryDuring(circumstance), end.thrownForTrace())
+    ) : this(end, circumstance, end.thrownForTrace())
 
     private companion object {
         /** [message] with the end appended unless it closed cleanly: "connection closed [peer: ProtocolViolation (0xa)]". */

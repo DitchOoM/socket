@@ -233,6 +233,7 @@ public final class com/ditchoom/transport/CertificateHashPinningException : com/
 	public fun <init> (Lcom/ditchoom/transport/CertificateHashPinningFailure;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/CertificateHashPinningFailure;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getFailure ()Lcom/ditchoom/transport/CertificateHashPinningFailure;
+	public fun getMessage ()Ljava/lang/String;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
@@ -355,8 +356,89 @@ public final class com/ditchoom/transport/ChainVerdict {
 public final class com/ditchoom/transport/ClientCertificateRejectedException : com/ditchoom/transport/SSLSocketException {
 	public fun <init> (Lcom/ditchoom/transport/PeerCertificateRejection;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/PeerCertificateRejection;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getMessage ()Ljava/lang/String;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 	public final fun getRejection ()Lcom/ditchoom/transport/PeerCertificateRejection;
+}
+
+public abstract interface class com/ditchoom/transport/ClosedFault {
+	public abstract fun describe ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ClosedFault$Answered : com/ditchoom/transport/ClosedFault {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public final fun component1 ()Lcom/ditchoom/outcome/Failure;
+	public final fun copy (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/transport/ClosedFault$Answered;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/ClosedFault$Answered;Lcom/ditchoom/outcome/Failure;ILjava/lang/Object;)Lcom/ditchoom/transport/ClosedFault$Answered;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ClosedFault$Closed : com/ditchoom/transport/ClosedFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/ClosedFault$Closed;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ClosedFault$ClosedAfterTransmissionError : com/ditchoom/transport/ClosedFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/ClosedFault$ClosedAfterTransmissionError;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ClosedFault$ClosedDuring : com/ditchoom/transport/ClosedFault {
+	public fun <init> (Lcom/ditchoom/transport/SocketOperation;)V
+	public final fun component1 ()Lcom/ditchoom/transport/SocketOperation;
+	public final fun copy (Lcom/ditchoom/transport/SocketOperation;)Lcom/ditchoom/transport/ClosedFault$ClosedDuring;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/ClosedFault$ClosedDuring;Lcom/ditchoom/transport/SocketOperation;ILjava/lang/Object;)Lcom/ditchoom/transport/ClosedFault$ClosedDuring;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOperation ()Lcom/ditchoom/transport/SocketOperation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ClosedFault$LoopStopped : com/ditchoom/transport/ClosedFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/ClosedFault$LoopStopped;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ClosedFault$NotConnected : com/ditchoom/transport/ClosedFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/ClosedFault$NotConnected;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ClosedFault$Platform : com/ditchoom/transport/ClosedFault {
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/transport/ClosedFault$Platform;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/ClosedFault$Platform;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/transport/ClosedFault$Platform;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ClosedFault$WriteCancelledInFlight : com/ditchoom/transport/ClosedFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/ClosedFault$WriteCancelledInFlight;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/ConnectFailed : com/ditchoom/sansio/Fact, com/ditchoom/transport/ConnectSummary, com/ditchoom/transport/SocketObserved {
@@ -945,6 +1027,116 @@ public final class com/ditchoom/transport/InterfaceKind : java/lang/Enum {
 public abstract interface annotation class com/ditchoom/transport/InternalSocketApi : java/lang/annotation/Annotation {
 }
 
+public abstract interface class com/ditchoom/transport/IoFault {
+	public abstract fun describe ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$BufferNotAddressable : com/ditchoom/transport/IoFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/IoFault$BufferNotAddressable;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$ConnectCancelled : com/ditchoom/transport/IoFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/IoFault$ConnectCancelled;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$ConnectionNotCreated : com/ditchoom/transport/IoFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/IoFault$ConnectionNotCreated;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$InvalidAddress : com/ditchoom/transport/IoFault {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/transport/IoFault$InvalidAddress;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/IoFault$InvalidAddress;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/IoFault$InvalidAddress;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHost ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$ListenerNotConfigured : com/ditchoom/transport/IoFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/IoFault$ListenerNotConfigured;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$NoEphemeralPort : com/ditchoom/transport/IoFault {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/transport/IoFault$NoEphemeralPort;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/IoFault$NoEphemeralPort;IILjava/lang/Object;)Lcom/ditchoom/transport/IoFault$NoEphemeralPort;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$Platform : com/ditchoom/transport/IoFault {
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/transport/IoFault$Platform;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/IoFault$Platform;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/transport/IoFault$Platform;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$PortUnavailable : com/ditchoom/transport/IoFault {
+	public synthetic fun <init> (ILcom/ditchoom/transport/PlatformDetail;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-w_eRqFc ()I
+	public final fun component2 ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun copy-5IX1Pp8 (ILcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/transport/IoFault$PortUnavailable;
+	public static synthetic fun copy-5IX1Pp8$default (Lcom/ditchoom/transport/IoFault$PortUnavailable;ILcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/transport/IoFault$PortUnavailable;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getPort-w_eRqFc ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$SendAllocationFailed : com/ditchoom/transport/IoFault {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/transport/IoFault$SendAllocationFailed;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/transport/IoFault$SendAllocationFailed;JILjava/lang/Object;)Lcom/ditchoom/transport/IoFault$SendAllocationFailed;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSize-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/IoFault$StreamFailed : com/ditchoom/transport/IoFault {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public final fun component1 ()Lcom/ditchoom/outcome/Failure;
+	public final fun copy (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/transport/IoFault$StreamFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/IoFault$StreamFailed;Lcom/ditchoom/outcome/Failure;ILjava/lang/Object;)Lcom/ditchoom/transport/IoFault$StreamFailed;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/IoTuning {
 	public static final field Companion Lcom/ditchoom/transport/IoTuning$Companion;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1000,6 +1192,7 @@ public final class com/ditchoom/transport/LinkFacts$OfTcp : com/ditchoom/transpo
 public final class com/ditchoom/transport/LinkLost : com/ditchoom/transport/SocketException {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getKind-0OPBoro ()I
+	public fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/LinkNames {
@@ -1150,6 +1343,7 @@ public final class com/ditchoom/transport/NetworkBinding$Kind : com/ditchoom/tra
 public final class com/ditchoom/transport/NoApplicationProtocolException : com/ditchoom/transport/SSLSocketException {
 	public fun <init> (Ljava/util/List;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/util/List;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getOffered ()Ljava/util/List;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
@@ -1460,16 +1654,25 @@ public final class com/ditchoom/transport/Placed {
 
 public abstract interface class com/ditchoom/transport/PlatformDetail {
 	public static final field Companion Lcom/ditchoom/transport/PlatformDetail$Companion;
+	public fun suffix ()Ljava/lang/String;
+	public fun textOr (Ljava/lang/String;)Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/PlatformDetail$Companion {
 	public final fun of (Ljava/lang/String;)Lcom/ditchoom/transport/PlatformDetail;
 }
 
+public final class com/ditchoom/transport/PlatformDetail$DefaultImpls {
+	public static fun suffix (Lcom/ditchoom/transport/PlatformDetail;)Ljava/lang/String;
+	public static fun textOr (Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/PlatformDetail$None : com/ditchoom/transport/PlatformDetail {
 	public static final field INSTANCE Lcom/ditchoom/transport/PlatformDetail$None;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
+	public fun suffix ()Ljava/lang/String;
+	public fun textOr (Ljava/lang/String;)Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1481,11 +1684,13 @@ public final class com/ditchoom/transport/PlatformDetail$Text : com/ditchoom/tra
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
+	public fun suffix ()Ljava/lang/String;
+	public fun textOr (Ljava/lang/String;)Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class com/ditchoom/transport/PlatformIOException : java/io/IOException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public fun <init> (Ljava/lang/Throwable;)V
 }
 
 public abstract interface class com/ditchoom/transport/PlatformVerifyError {
@@ -1663,20 +1868,24 @@ public final class com/ditchoom/transport/ResolveFailure$Unsupported : com/ditch
 }
 
 public final class com/ditchoom/transport/SSLHandshakeFailedException : com/ditchoom/transport/SSLSocketException {
+	public fun <init> (Lcom/ditchoom/transport/TlsFault;Ljava/lang/Throwable;Lcom/ditchoom/transport/ConnectionFailureReason;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/TlsFault;Ljava/lang/Throwable;Lcom/ditchoom/transport/ConnectionFailureReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Ljava/lang/Exception;)V
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lcom/ditchoom/transport/ConnectionFailureReason;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lcom/ditchoom/transport/ConnectionFailureReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFault ()Lcom/ditchoom/transport/TlsFault;
+	public fun getMessage ()Ljava/lang/String;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
 public final class com/ditchoom/transport/SSLProtocolException : com/ditchoom/transport/SSLSocketException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lcom/ditchoom/transport/ConnectionFailureReason;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lcom/ditchoom/transport/ConnectionFailureReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/transport/TlsFault;Ljava/lang/Throwable;Lcom/ditchoom/transport/ConnectionFailureReason;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/TlsFault;Ljava/lang/Throwable;Lcom/ditchoom/transport/ConnectionFailureReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFault ()Lcom/ditchoom/transport/TlsFault;
+	public fun getMessage ()Ljava/lang/String;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
 public abstract class com/ditchoom/transport/SSLSocketException : com/ditchoom/transport/SocketException, com/ditchoom/transport/ConnectionFailure {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
 public final class com/ditchoom/transport/ScopeDrainThrew : com/ditchoom/sansio/Fact, com/ditchoom/transport/ScopeObserved {
@@ -1806,6 +2015,7 @@ public final class com/ditchoom/transport/Scopes : com/ditchoom/sansio/Layer {
 
 public final class com/ditchoom/transport/ServerCertificateRejectedException : com/ditchoom/transport/SSLSocketException {
 	public fun <init> (Lcom/ditchoom/transport/PeerCertificateRejection;)V
+	public fun getMessage ()Ljava/lang/String;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 	public final fun getRejection ()Lcom/ditchoom/transport/PeerCertificateRejection;
 }
@@ -1918,62 +2128,77 @@ public final class com/ditchoom/transport/SocketCloseAsked : com/ditchoom/sansio
 }
 
 public abstract class com/ditchoom/transport/SocketClosedException : com/ditchoom/transport/SocketException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getCause ()Ljava/lang/Throwable;
-	public fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/SocketClosedException$BrokenPipe : com/ditchoom/transport/SocketClosedException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 }
 
 public final class com/ditchoom/transport/SocketClosedException$ConnectionReset : com/ditchoom/transport/SocketClosedException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 }
 
 public final class com/ditchoom/transport/SocketClosedException$EndOfStream : com/ditchoom/transport/SocketClosedException {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/SocketClosedException$EndUnconfirmed : com/ditchoom/transport/SocketClosedException {
 	public fun <init> ()V
-}
-
-public final class com/ditchoom/transport/SocketClosedException$General : com/ditchoom/transport/SocketClosedException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-}
-
-public abstract class com/ditchoom/transport/SocketConnectionException : com/ditchoom/transport/SocketException, com/ditchoom/transport/ConnectionFailure {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun getCause ()Ljava/lang/Throwable;
-	public abstract fun getDialed ()Lcom/ditchoom/address/Dialed;
 	public fun getMessage ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/SocketClosedException$General : com/ditchoom/transport/SocketClosedException {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/transport/ClosedFault;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/ClosedFault;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFault ()Lcom/ditchoom/transport/ClosedFault;
+	public fun getMessage ()Ljava/lang/String;
+}
+
+public abstract class com/ditchoom/transport/SocketConnectionException : com/ditchoom/transport/SocketException, com/ditchoom/transport/ConnectionFailure {
+	public synthetic fun <init> (Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public abstract fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getMessage ()Ljava/lang/String;
+	public abstract fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+}
+
 public final class com/ditchoom/transport/SocketConnectionException$HostUnreachable : com/ditchoom/transport/SocketConnectionException {
-	public fun <init> (Lcom/ditchoom/address/Dialed;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
 public final class com/ditchoom/transport/SocketConnectionException$NetworkUnreachable : com/ditchoom/transport/SocketConnectionException {
-	public fun <init> (Lcom/ditchoom/address/Dialed;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
 public final class com/ditchoom/transport/SocketConnectionException$Other : com/ditchoom/transport/SocketConnectionException {
-	public fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;Lcom/ditchoom/address/Dialed;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;Lcom/ditchoom/address/Dialed;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
@@ -1981,7 +2206,7 @@ public final class com/ditchoom/transport/SocketConnectionException$Refused : co
 	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getDialed ()Lcom/ditchoom/address/Dialed;
-	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
@@ -1993,10 +2218,10 @@ public final class com/ditchoom/transport/SocketEvents {
 }
 
 public abstract class com/ditchoom/transport/SocketException : com/ditchoom/transport/PlatformIOException, com/ditchoom/sansio/Described {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun getCause ()Ljava/lang/Throwable;
-	public fun getMessage ()Ljava/lang/String;
+	public abstract fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/SocketFactPartsKt {
@@ -2010,9 +2235,10 @@ public final class com/ditchoom/transport/SocketFactPartsKt {
 }
 
 public final class com/ditchoom/transport/SocketIOException : com/ditchoom/transport/SocketException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/transport/IoFault;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/IoFault;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getCause ()Ljava/lang/Throwable;
+	public final fun getFault ()Lcom/ditchoom/transport/IoFault;
 	public fun getMessage ()Ljava/lang/String;
 }
 
@@ -2024,6 +2250,16 @@ public abstract interface class com/ditchoom/transport/SocketObserved : com/ditc
 
 public final class com/ditchoom/transport/SocketObservedKt {
 	public static final fun levelOf (Lcom/ditchoom/outcome/End;)I
+}
+
+public final class com/ditchoom/transport/SocketOperation : java/lang/Enum {
+	public static final field Accept Lcom/ditchoom/transport/SocketOperation;
+	public static final field Connect Lcom/ditchoom/transport/SocketOperation;
+	public static final field Read Lcom/ditchoom/transport/SocketOperation;
+	public static final field Write Lcom/ditchoom/transport/SocketOperation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/SocketOperation;
+	public static fun values ()[Lcom/ditchoom/transport/SocketOperation;
 }
 
 public class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads, com/ditchoom/io/LateLoopSink {
@@ -2063,8 +2299,10 @@ public final class com/ditchoom/transport/SocketReadsKt {
 }
 
 public final class com/ditchoom/transport/SocketResourceException : com/ditchoom/transport/SocketException, com/ditchoom/transport/ConnectionFailure {
-	public fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;Ljava/lang/String;)V
-	public fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;Lcom/ditchoom/transport/PlatformDetail;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
@@ -2080,8 +2318,6 @@ public final class com/ditchoom/transport/SocketSendsKt {
 public final class com/ditchoom/transport/SocketTimeoutException : com/ditchoom/transport/SocketException, com/ditchoom/transport/ConnectionFailure {
 	public fun <init> (Lcom/ditchoom/transport/TimeoutContext;Lcom/ditchoom/io/LocalStall;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/TimeoutContext;Lcom/ditchoom/io/LocalStall;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/io/LocalStall;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/io/LocalStall;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getCause ()Ljava/lang/Throwable;
 	public final fun getContext ()Lcom/ditchoom/transport/TimeoutContext;
 	public final fun getLocalStall ()Lcom/ditchoom/io/LocalStall;
@@ -2094,6 +2330,7 @@ public final class com/ditchoom/transport/SocketUnknownHostException : com/ditch
 	public synthetic fun <init> (Lcom/ditchoom/address/Host$Name;Lcom/ditchoom/transport/Unresolved;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAnswer ()Lcom/ditchoom/transport/Unresolved;
 	public fun getCause ()Ljava/lang/Throwable;
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getName ()Lcom/ditchoom/address/Host$Name;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
@@ -2284,13 +2521,13 @@ public final class com/ditchoom/transport/TimeoutContext$Connect : com/ditchoom/
 }
 
 public final class com/ditchoom/transport/TimeoutContext$Platform : com/ditchoom/transport/TimeoutContext {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/transport/TimeoutContext$Platform;
-	public static synthetic fun copy$default (Lcom/ditchoom/transport/TimeoutContext$Platform;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/TimeoutContext$Platform;
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/transport/TimeoutContext$Platform;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/TimeoutContext$Platform;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/transport/TimeoutContext$Platform;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDetail ()Ljava/lang/String;
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2331,10 +2568,133 @@ public final class com/ditchoom/transport/TimeoutContext$Write : com/ditchoom/tr
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/transport/TlsFault {
+	public abstract fun describe ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$ApplicationProtocolNotOffered : com/ditchoom/transport/TlsFault {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/transport/TlsFault$ApplicationProtocolNotOffered;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/TlsFault$ApplicationProtocolNotOffered;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/TlsFault$ApplicationProtocolNotOffered;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPicked ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$ApplicationProtocolUnrecognised : com/ditchoom/transport/TlsFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/TlsFault$ApplicationProtocolUnrecognised;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$CertificateTooLarge : com/ditchoom/transport/TlsFault {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/transport/TlsFault$CertificateTooLarge;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/transport/TlsFault$CertificateTooLarge;JILjava/lang/Object;)Lcom/ditchoom/transport/TlsFault$CertificateTooLarge;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimit-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$HandshakeTimedOut : com/ditchoom/transport/TlsFault {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/transport/TlsFault$HandshakeTimedOut;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/transport/TlsFault$HandshakeTimedOut;JILjava/lang/Object;)Lcom/ditchoom/transport/TlsFault$HandshakeTimedOut;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimit-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$IoFailed : com/ditchoom/transport/TlsFault {
+	public fun <init> (Lcom/ditchoom/transport/TlsIoPhase;Lcom/ditchoom/transport/PlatformDetail;)V
+	public final fun component1 ()Lcom/ditchoom/transport/TlsIoPhase;
+	public final fun component2 ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun copy (Lcom/ditchoom/transport/TlsIoPhase;Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/transport/TlsFault$IoFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/TlsFault$IoFailed;Lcom/ditchoom/transport/TlsIoPhase;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/transport/TlsFault$IoFailed;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getPhase ()Lcom/ditchoom/transport/TlsIoPhase;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$NotATlsVersion : com/ditchoom/transport/TlsFault {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/transport/TlsFault$NotATlsVersion;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/TlsFault$NotATlsVersion;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/TlsFault$NotATlsVersion;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProtocol ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$NotATlsWireVersion : com/ditchoom/transport/TlsFault {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/transport/TlsFault$NotATlsWireVersion;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/TlsFault$NotATlsWireVersion;IILjava/lang/Object;)Lcom/ditchoom/transport/TlsFault$NotATlsWireVersion;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWire ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$Platform : com/ditchoom/transport/TlsFault {
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/transport/TlsFault$Platform;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/TlsFault$Platform;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/transport/TlsFault$Platform;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$SetupFailed : com/ditchoom/transport/TlsFault {
+	public fun <init> (Lcom/ditchoom/transport/TlsSetupStep;)V
+	public final fun component1 ()Lcom/ditchoom/transport/TlsSetupStep;
+	public final fun copy (Lcom/ditchoom/transport/TlsSetupStep;)Lcom/ditchoom/transport/TlsFault$SetupFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/TlsFault$SetupFailed;Lcom/ditchoom/transport/TlsSetupStep;ILjava/lang/Object;)Lcom/ditchoom/transport/TlsFault$SetupFailed;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStep ()Lcom/ditchoom/transport/TlsSetupStep;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$TrustStoreNotLoaded : com/ditchoom/transport/TlsFault {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/ditchoom/transport/TlsFault$TrustStoreNotLoaded;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/TlsFault$TrustStoreNotLoaded;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/transport/TlsFault$TrustStoreNotLoaded;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTried ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TlsIdentityException : com/ditchoom/transport/SSLSocketException {
 	public fun <init> (Lcom/ditchoom/transport/TlsIdentityFault;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/TlsIdentityFault;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getFault ()Lcom/ditchoom/transport/TlsIdentityFault;
+	public fun getMessage ()Ljava/lang/String;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
@@ -2352,6 +2712,32 @@ public final class com/ditchoom/transport/TlsIdentityFault : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/TlsIdentityFault;
 	public static fun values ()[Lcom/ditchoom/transport/TlsIdentityFault;
+}
+
+public final class com/ditchoom/transport/TlsIoPhase : java/lang/Enum {
+	public static final field Handshake Lcom/ditchoom/transport/TlsIoPhase;
+	public static final field Read Lcom/ditchoom/transport/TlsIoPhase;
+	public static final field Shutdown Lcom/ditchoom/transport/TlsIoPhase;
+	public static final field Unwrap Lcom/ditchoom/transport/TlsIoPhase;
+	public static final field Wrap Lcom/ditchoom/transport/TlsIoPhase;
+	public static final field Write Lcom/ditchoom/transport/TlsIoPhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/TlsIoPhase;
+	public static fun values ()[Lcom/ditchoom/transport/TlsIoPhase;
+}
+
+public final class com/ditchoom/transport/TlsSetupStep : java/lang/Enum {
+	public static final field AlpnOffer Lcom/ditchoom/transport/TlsSetupStep;
+	public static final field ClientMethod Lcom/ditchoom/transport/TlsSetupStep;
+	public static final field ClientTrustStore Lcom/ditchoom/transport/TlsSetupStep;
+	public static final field Context Lcom/ditchoom/transport/TlsSetupStep;
+	public static final field HostnameVerification Lcom/ditchoom/transport/TlsSetupStep;
+	public static final field ServerMethod Lcom/ditchoom/transport/TlsSetupStep;
+	public static final field SocketAttach Lcom/ditchoom/transport/TlsSetupStep;
+	public static final field SslObject Lcom/ditchoom/transport/TlsSetupStep;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/TlsSetupStep;
+	public static fun values ()[Lcom/ditchoom/transport/TlsSetupStep;
 }
 
 public final class com/ditchoom/transport/TransportConfig {

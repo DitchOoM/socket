@@ -71,7 +71,7 @@ private class MemoryByteStream(
         try {
             writeChannel.send(copy)
         } catch (_: ClosedSendChannelException) {
-            throw SocketClosedException.General("Stream is closed")
+            throw SocketClosedException.General()
         }
         return WriteResult.Wrote.of(remaining, 0)
     }

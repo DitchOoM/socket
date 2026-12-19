@@ -500,8 +500,9 @@ public final class com/ditchoom/network/NetworkMonitorKt {
 
 public final class com/ditchoom/network/NetworkMonitorPermissionException : java/lang/IllegalStateException {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/network/NetworkMonitorScript {
