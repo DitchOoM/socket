@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
@@ -33,7 +35,7 @@ class DialEndTellsItsMemoryTests {
         override val peerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable
 
         override suspend fun connect(
-            peer: QuicPeer,
+            to: Dial,
             options: QuicOptions,
             transport: TransportConfig,
             timeout: Duration,
@@ -43,8 +45,7 @@ class DialEndTellsItsMemoryTests {
         }
 
         override suspend fun serve(
-            port: Int,
-            host: String,
+            at: BindTo,
             tls: QuicTlsConfig,
             options: QuicOptions,
         ): QuicServe<QuicListener> = error("not dialled")
@@ -53,7 +54,7 @@ class DialEndTellsItsMemoryTests {
     private val recorder = Recorder(1.MiB, WhenFull.DropOldest)
     private val observedConfig = TransportConfig.Default.observe(Buffers.Info, recorder)
     private val config get() = observedConfig
-    private val peer = QuicPeer.Named("example.test", 443)
+    private val peer = Dial("example.test", 443)
     private val alpn = Alpn("test")
 
     private fun ends() =

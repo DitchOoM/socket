@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -30,7 +32,7 @@ import kotlin.time.Instant
  * the process's own clocks, so neither test could move them.
  */
 class ClockInjectionFollowsTheClockTests {
-    private val key = QuicSessionKey.of("example.test", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test"))))
+    private val key = QuicSessionKey.of(Host("example.test"), Port(443), QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test"))))
 
     private fun ticket(): QuicSessionTicket {
         val bytes = BufferFactory.managed().allocate(4.bytes)

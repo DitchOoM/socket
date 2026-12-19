@@ -1,5 +1,7 @@
 package com.ditchoom.quic
 
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Dial
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -33,6 +35,7 @@ internal class TlsAlertTable : ConformanceTable<AlertOutcome>("tls-alerts") {
         val notDone: String? = null,
     )
 
+    private val dialed = Dialed.Target(Dial("example.test", 443))
     private val offered = listOf(ApplicationProtocol.Http3, ApplicationProtocol("hq-interop"))
 
     private val handshake = "Failure/Unavailable/Socket/Unreachable(TlsHandshake)"
@@ -101,11 +104,11 @@ internal class TlsAlertTable : ConformanceTable<AlertOutcome>("tls-alerts") {
         steps: List<Step>,
     ): AlertOutcome {
         val code = rows.first { it.id == case.id }.id.code
-        val we = QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(code)).dialFailure(offered)
+        val we = QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(code)).dialFailure(offered, dialed)
         // The peer's alert as it travels: CRYPTO_ERROR 0x100 + alert in a CONNECTION_CLOSE, decoded by our transport-code reader.
         val wire = QuicError.fromTransportCode(0x100L + code)
         check(wire is QuicError.CryptoError && wire.tlsAlert == code) { "alert $code did not survive its wire code: $wire" }
-        val peer = QuicConnectionEnd.ByASide.ByPeerTransport(wire).dialFailure(offered)
+        val peer = QuicConnectionEnd.ByASide.ByPeerTransport(wire).dialFailure(offered, dialed)
         return AlertOutcome(we.toString(), peer.toString())
     }
 }
