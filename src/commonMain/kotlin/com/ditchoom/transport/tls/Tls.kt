@@ -1,9 +1,9 @@
 package com.ditchoom.transport.tls
 
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 
 /**
  * What TLS a connection carries: [Negotiated] once its handshake completed, [None] for plaintext. A connect whose
@@ -95,6 +95,6 @@ enum class TlsVersion(
         @InternalSocketApi
         fun ofWire(wire: Int): TlsVersion =
             entries.firstOrNull { it.wire == wire }
-                ?: throw SSLProtocolException(TlsFault.NotATlsWireVersion(wire))
+                ?: throw TransportException(TlsFault.NotATlsWireVersion(wire))
     }
 }

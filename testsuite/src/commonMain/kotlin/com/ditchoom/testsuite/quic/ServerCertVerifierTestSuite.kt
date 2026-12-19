@@ -22,10 +22,10 @@ import com.ditchoom.quic.forEach
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
@@ -244,7 +244,7 @@ abstract class ServerCertVerifierTestSuite {
                             }
                         assertTrue(outcome != null, "the connect was still waiting on the verifier 10 s after its $budget budget")
                         val failed = assertIs<Unreachable>(outcome.failure(), "a verifier that never answers does not connect")
-                        assertEquals(ConnectionFailureReason.Timeout, failed.why, "the handshake's budget ended the connect")
+                        assertIs<TransportFailure.Timeout>(failed.why, "the handshake's budget ended the connect")
                     } finally {
                         serving.cancel()
                     }

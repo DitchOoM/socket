@@ -5,6 +5,7 @@ package com.ditchoom.transport
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.call.Attempt
@@ -139,16 +140,17 @@ class DialOpen<V>(
 internal fun dialRepeat(why: Failure): Repeat =
     when (why) {
         is Unreachable ->
-            when (why.why) {
-                is ConnectionFailureReason.AccessDenied,
-                ConnectionFailureReason.TlsBadCertificate,
-                ConnectionFailureReason.TlsProtocolMismatch,
-                ConnectionFailureReason.TlsNoApplicationProtocol,
-                is ConnectionFailureReason.TlsIdentityUnusable,
-                ConnectionFailureReason.OutOfMemory,
-                is ConnectionFailureReason.DescriptorsExhausted,
+            when (val failure = why.why) {
+                is TransportFailure.Connect.AccessDenied,
+                is TransportFailure.Tls.NoApplicationProtocol,
+                is TransportFailure.Tls.IdentityUnusable,
+                is TlsFault.Platform,
+                is TransportFailure.Connect.OutOfMemory,
+                is TransportFailure.Connect.DescriptorsExhausted,
+                is TransportFailure.Resource,
                 -> Repeat.Never
-                else -> Repeat.Always
+                // A certificate that is not trusted fails the same way on every try.
+                else -> if (failure.cause == FailureFacts.Cause.Trust) Repeat.Never else Repeat.Always
             }
         else -> Repeat.Never
     }

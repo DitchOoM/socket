@@ -580,7 +580,7 @@ type	com.ditchoom.socket.AttemptResult	com.ditchoom.transport.AttemptResult
 type	com.ditchoom.socket.AttemptVerdict	com.ditchoom.transport.AttemptVerdict
 type	com.ditchoom.socket.ByteIn	com.ditchoom.io.ByteIn
 type	com.ditchoom.socket.ByteOut	com.ditchoom.io.ByteOut
-type	com.ditchoom.socket.CertificateHashPinningException	com.ditchoom.transport.CertificateHashPinningException
+type	com.ditchoom.socket.CertificateHashPinningException	com.ditchoom.transport.TransportFailure.Tls.CertificateHashPinning
 type	com.ditchoom.socket.CertificateHashPinningFailure	com.ditchoom.transport.CertificateHashPinningFailure
 type	com.ditchoom.socket.ChainFault	com.ditchoom.transport.ChainFault
 type	com.ditchoom.socket.ChainVerdict	com.ditchoom.transport.ChainVerdict
@@ -595,8 +595,8 @@ type	com.ditchoom.socket.ConnectSummary	com.ditchoom.transport.ConnectSummary
 type	com.ditchoom.socket.ConnectTiming	com.ditchoom.transport.ConnectTiming
 type	com.ditchoom.socket.Connected	com.ditchoom.transport.Connected
 type	com.ditchoom.socket.ConnectionDsl	com.ditchoom.io.IoDsl
-type	com.ditchoom.socket.ConnectionFailure	com.ditchoom.transport.ConnectionFailure
-type	com.ditchoom.socket.ConnectionFailureReason	com.ditchoom.transport.ConnectionFailureReason
+type	com.ditchoom.socket.ConnectionFailure	internal (deleted: TransportFailure carries facts; match the leaf)
+type	com.ditchoom.socket.ConnectionFailureReason	internal (deleted: the failure tree's leaf plus its facts replace it; the reason of Unreachable, NotBound and NotAccepted is a TransportFailure)
 type	com.ditchoom.socket.DecodeRejected	com.ditchoom.io.DecodeRejected
 type	com.ditchoom.socket.DecoderFindsNoFrames	com.ditchoom.io.DecoderFindsNoFrames
 type	com.ditchoom.socket.Defect	com.ditchoom.transport.Defect
@@ -627,14 +627,14 @@ type	com.ditchoom.socket.LocalStall	com.ditchoom.io.LocalStall
 type	com.ditchoom.socket.MemoryLink	com.ditchoom.tcp.MemoryLink
 type	com.ditchoom.socket.NameResolution	com.ditchoom.transport.NameResolution
 type	com.ditchoom.socket.NetworkAccess	com.ditchoom.transport.NetworkAccess
-type	com.ditchoom.socket.NoApplicationProtocolException	com.ditchoom.transport.NoApplicationProtocolException
+type	com.ditchoom.socket.NoApplicationProtocolException	com.ditchoom.transport.TransportFailure.Tls.NoApplicationProtocol
 type	com.ditchoom.socket.NoCommonProtocol	com.ditchoom.transport.NoCommonProtocol
 type	com.ditchoom.socket.NotBound	com.ditchoom.transport.NotBound
 type	com.ditchoom.socket.ObserverDrains	com.ditchoom.transport.ObserverDrains
 type	com.ditchoom.socket.PhaseEnded	com.ditchoom.transport.PhaseEnded
 type	com.ditchoom.socket.PhaseKind	com.ditchoom.transport.PhaseKind
 type	com.ditchoom.socket.PhaseStarted	com.ditchoom.transport.PhaseStarted
-type	com.ditchoom.socket.PlatformIOException	com.ditchoom.transport.PlatformIOException
+type	com.ditchoom.socket.PlatformIOException	internal (deleted: a platform error becomes IoFault.Platform inside TransportException)
 type	com.ditchoom.socket.PlatformVerifyError	com.ditchoom.transport.PlatformVerifyError
 type	com.ditchoom.socket.PresentedCertificate	com.ditchoom.transport.PresentedCertificate
 type	com.ditchoom.socket.PresentedChain	com.ditchoom.transport.PresentedChain
@@ -645,32 +645,32 @@ type	com.ditchoom.socket.RedialHints	com.ditchoom.transport.RedialHints
 type	com.ditchoom.socket.Resolution	com.ditchoom.transport.Resolution
 type	com.ditchoom.socket.ResolveFailure	com.ditchoom.transport.ResolveFailure
 type	com.ditchoom.socket.ResolvedAddress	(deleted: use IpAddress (com.ditchoom.address); resolve through TransportConfig.nameResolution)
-type	com.ditchoom.socket.SSLHandshakeFailedException	com.ditchoom.transport.SSLHandshakeFailedException
-type	com.ditchoom.socket.SSLProtocolException	com.ditchoom.transport.SSLProtocolException
-type	com.ditchoom.socket.SSLSocketException	com.ditchoom.transport.SSLSocketException
+type	com.ditchoom.socket.SSLHandshakeFailedException	com.ditchoom.transport.TlsFault.HandshakeFailed
+type	com.ditchoom.socket.SSLProtocolException	com.ditchoom.transport.TlsFault (NotATlsVersion, NotATlsWireVersion, Platform, ...)
+type	com.ditchoom.socket.SSLSocketException	com.ditchoom.transport.TransportFailure.Tls
 type	com.ditchoom.socket.ScopedReads	com.ditchoom.io.ScopedReads
 type	com.ditchoom.socket.ScopedSends	com.ditchoom.io.ScopedSends
-type	com.ditchoom.socket.ServerCertificateRejectedException	com.ditchoom.transport.ServerCertificateRejectedException
+type	com.ditchoom.socket.ServerCertificateRejectedException	com.ditchoom.transport.TransportFailure.Tls.ServerCertificateRejected
 type	com.ditchoom.socket.ServerCertificateRejection	com.ditchoom.transport.PeerCertificateRejection
 type	com.ditchoom.socket.ServerSocket	com.ditchoom.tcp.TcpListener
 type	com.ditchoom.socket.SlowStep	com.ditchoom.transport.SlowStep
-type	com.ditchoom.socket.SocketClosedException	com.ditchoom.transport.SocketClosedException
-type	com.ditchoom.socket.SocketConnectionException	com.ditchoom.transport.SocketConnectionException
+type	com.ditchoom.socket.SocketClosedException	com.ditchoom.transport.TransportFailure.Closed (a leaf of the tree, thrown inside TransportException)
+type	com.ditchoom.socket.SocketConnectionException	com.ditchoom.transport.TransportFailure.Connect
 type	com.ditchoom.socket.SocketController	com.ditchoom.tcp.SocketController
 type	com.ditchoom.socket.SocketEvents	com.ditchoom.transport.SocketEvents
-type	com.ditchoom.socket.SocketException	com.ditchoom.transport.SocketException
-type	com.ditchoom.socket.SocketIOException	com.ditchoom.transport.SocketIOException
+type	com.ditchoom.socket.SocketException	com.ditchoom.transport.TransportException (one final exception; the leaf is `failure`, a TransportFailure)
+type	com.ditchoom.socket.SocketIOException	com.ditchoom.transport.TransportFailure.Io (IoFault.*)
 type	com.ditchoom.socket.SocketNetwork	com.ditchoom.tcp.SocketNetwork
 type	com.ditchoom.socket.SocketObserved	com.ditchoom.transport.SocketObserved
-type	com.ditchoom.socket.SocketTimeoutException	com.ditchoom.transport.SocketTimeoutException
-type	com.ditchoom.socket.SocketUnknownHostException	com.ditchoom.transport.SocketUnknownHostException
+type	com.ditchoom.socket.SocketTimeoutException	com.ditchoom.transport.TransportFailure.Timeout
+type	com.ditchoom.socket.SocketUnknownHostException	com.ditchoom.transport.TransportFailure.UnknownHost
 type	com.ditchoom.socket.SocketWriteStalledException	(deleted: nothing throws a stall; a write that cannot go on answers a failure in its Outcome)
 type	com.ditchoom.socket.StepHeld	com.ditchoom.transport.StepHeld
 type	com.ditchoom.socket.StepSite	com.ditchoom.transport.StepSite
 type	com.ditchoom.socket.StillWaiting	com.ditchoom.transport.StillWaiting
 type	com.ditchoom.socket.SystemTrustFailure	com.ditchoom.transport.SystemTrustFailure
 type	com.ditchoom.socket.TcpOption	com.ditchoom.tcp.TcpOption
-type	com.ditchoom.socket.TimeoutContext	com.ditchoom.transport.TimeoutContext
+type	com.ditchoom.socket.TimeoutContext	com.ditchoom.transport.TransportFailure.Timeout (Connect, Handshake, Read, Write, StreamOpen, Platform: one leaf per context)
 type	com.ditchoom.socket.Tls	com.ditchoom.transport.tls.Tls
 type	com.ditchoom.socket.TlsConfig	com.ditchoom.tcp.TlsConfig
 type	com.ditchoom.socket.TlsResumption	com.ditchoom.transport.tls.TlsResumption
@@ -1983,3 +1983,19 @@ type	com.ditchoom.io.datagram.Udp	com.ditchoom.io.datagram.DatagramLayer (alpha1
 type	com.ditchoom.io.datagram.UdpObserved	com.ditchoom.io.datagram.DatagramObserved (alpha10, D7)
 type	com.ditchoom.io.datagram.UdpLoopLate	com.ditchoom.io.datagram.DatagramLoopLate (alpha10, D7)
 type	com.ditchoom.transport.ConnectPhase.QuicHandshake	com.ditchoom.transport.ConnectPhase.Handshake (alpha10, D7: the phase is the winning attempt's handshake, whatever the protocol)
+type	com.ditchoom.transport.SocketClosedException.General	com.ditchoom.transport.ClosedFault (the fault is the leaf: Closed, ClosedDuring, NotConnected, ...)
+type	com.ditchoom.transport.SocketClosedException.ConnectionReset	com.ditchoom.transport.TransportFailure.Closed.ConnectionReset
+type	com.ditchoom.transport.SocketClosedException.BrokenPipe	com.ditchoom.transport.TransportFailure.Closed.BrokenPipe
+type	com.ditchoom.transport.SocketClosedException.EndOfStream	com.ditchoom.transport.TransportFailure.Closed.EndOfStream
+type	com.ditchoom.transport.SocketClosedException.EndUnconfirmed	com.ditchoom.transport.TransportFailure.Closed.EndUnconfirmed
+type	com.ditchoom.transport.SocketConnectionException.Refused	com.ditchoom.transport.TransportFailure.Connect.Refused
+type	com.ditchoom.transport.SocketConnectionException.NetworkUnreachable	com.ditchoom.transport.TransportFailure.Connect.NetworkUnreachable
+type	com.ditchoom.transport.SocketConnectionException.HostUnreachable	com.ditchoom.transport.TransportFailure.Connect.HostUnreachable
+type	com.ditchoom.transport.SocketConnectionException.Other	com.ditchoom.transport.TransportFailure.Connect.Unclassified (and the other Connect leaves: ResetWhileConnecting, AccessDenied, OutOfMemory, DescriptorsExhausted)
+type	com.ditchoom.transport.Unresolved	com.ditchoom.transport.TransportFailure.UnknownHost (NoAddress, ResolveFailed)
+type	com.ditchoom.transport.SocketResourceException	com.ditchoom.transport.TransportFailure.Resource
+type	com.ditchoom.transport.ClientCertificateRejectedException	com.ditchoom.transport.TransportFailure.Tls.ClientCertificateRejected
+type	com.ditchoom.transport.TlsIdentityException	com.ditchoom.transport.TransportFailure.Tls.IdentityUnusable
+type	com.ditchoom.transport.LinkLost	com.ditchoom.transport.TransportFailure.Closed.LinkLost
+type	com.ditchoom.tcp.ListenerNotBound	com.ditchoom.tcp.TcpFailure.ListenerNotBound (thrown inside com.ditchoom.tcp.TcpException)
+type	com.ditchoom.socket.SocketConnectionException.Other	com.ditchoom.transport.TransportFailure.Connect.Unclassified (and the other Connect leaves: ResetWhileConnecting, AccessDenied, OutOfMemory, DescriptorsExhausted)

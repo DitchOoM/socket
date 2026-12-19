@@ -9,12 +9,12 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
@@ -89,7 +89,10 @@ class ClientIdentityJvmTests {
                         readString(deadline = 5.seconds)
                     }.orReturn { error("no connection: $it") }
                 }
-                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
             }
         }
@@ -107,7 +110,7 @@ class ClientIdentityJvmTests {
                     ) { }
                         .fold({ null }, { it })
                 val reason = assertIs<Unreachable>(failure).why
-                assertIs<ConnectionFailureReason.TlsIdentityUnusable>(reason)
+                assertIs<TransportFailure.Tls.IdentityUnusable>(reason)
             }
         }
 }

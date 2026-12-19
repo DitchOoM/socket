@@ -20,11 +20,9 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.HarnessConfig
 import com.ditchoom.testkit.scaled
-import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.byteStream
 import com.ditchoom.transport.orThrow
@@ -88,7 +86,7 @@ class SimpleSocketTests {
                     HarnessConfig.netemBlackholePort,
                     TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                 )
-            assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why).why)
+            assertIs<TransportFailure.Timeout>(assertIs<Unreachable>(why).why)
         }
 
     @Test
@@ -117,7 +115,7 @@ class SimpleSocketTests {
                     HarnessConfig.netemBlackholePort,
                     TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                 )
-            assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why).why)
+            assertIs<TransportFailure.Timeout>(assertIs<Unreachable>(why).why)
         }
 
     @Test
@@ -241,7 +239,8 @@ class SimpleSocketTests {
             val buffer =
                 try {
                     clientToServer.readBuffer(5.seconds)
-                } catch (e: SocketTimeoutException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Timeout) throw e
                     throw AssertionError("the client's read timed out: $clientToServer; server: $server\n${accepts.describe()}", e)
                 }
             val dataReceivedFromServer = buffer.readText(buffer.remaining())
@@ -507,10 +506,8 @@ class ClientCancellationTests {
                         client.readBuffer(30.seconds)
                     } catch (_: kotlinx.coroutines.CancellationException) {
                         // Expected when cancelled
-                    } catch (_: SocketClosedException) {
-                        // Also acceptable if socket was closed
-                    } catch (_: SocketException) {
-                        // May get this on some platforms
+                    } catch (_: TransportException) {
+                        // Also acceptable: the socket was closed, or whatever else a platform gives
                     }
                 }
 
@@ -575,10 +572,8 @@ class ClientCancellationTests {
                         }
                     } catch (_: kotlinx.coroutines.CancellationException) {
                         // Expected when cancelled
-                    } catch (_: SocketClosedException) {
-                        // Also acceptable
-                    } catch (_: SocketException) {
-                        // May get this on some platforms
+                    } catch (_: TransportException) {
+                        // Also acceptable: the socket was closed, or whatever else a platform gives
                     }
                 }
 
@@ -648,10 +643,8 @@ class ClientCancellationTests {
                         client.readInto(buffer, 30.seconds)
                     } catch (_: kotlinx.coroutines.CancellationException) {
                         // Expected
-                    } catch (_: SocketClosedException) {
-                        // Also acceptable
-                    } catch (_: SocketException) {
-                        // May get this on some platforms
+                    } catch (_: TransportException) {
+                        // Also acceptable: the socket was closed, or whatever else a platform gives
                     }
                 }
 

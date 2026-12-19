@@ -22,9 +22,9 @@ import com.ditchoom.tcp.linux.SSL_set_session
 import com.ditchoom.tcp.linux.TLS_client_method
 import com.ditchoom.tcp.linux.ssl_ctx_root_count
 import com.ditchoom.tcp.linux.ssl_ctx_set_verify_peer
-import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsSetupStep
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.cinterop.CPointer
@@ -148,8 +148,8 @@ internal class LinuxTlsContext(
     val files: CaFilesAsOf,
 ) {
     val pointer: CPointer<SSL_CTX> =
-        SSL_CTX_new(TLS_client_method() ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.ClientMethod)))
-            ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.Context))
+        SSL_CTX_new(TLS_client_method() ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.ClientMethod)))
+            ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.Context))
 
     /** Reported when a chain is refused. */
     val trustStore: TrustStoreUsed =
@@ -178,7 +178,7 @@ internal class LinuxTlsContext(
             }
         }
         if (SSL_CTX_set_default_verify_paths(pointer) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(pointer))
-        throw SSLProtocolException(TlsFault.TrustStoreNotLoaded(locations.map { it.file }))
+        throw TransportException(TlsFault.TrustStoreNotLoaded(locations.map { it.file }))
     }
 
     /** Counts one more holder in; false once the last has left. */

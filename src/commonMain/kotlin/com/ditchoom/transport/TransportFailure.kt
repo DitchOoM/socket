@@ -1,0 +1,522 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+
+package com.ditchoom.transport
+
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
+import com.ditchoom.io.DescriptorExhaustion
+import com.ditchoom.io.LocalStall
+import com.ditchoom.outcome.FailureException
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.FailureFacts.Cause
+import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.Described
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
+import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.TlsIdentity
+import kotlin.time.Duration
+
+/**
+ * Every way a transport call fails, nested coarse to fine, each leaf with its three facts ([state][FailureFacts.state],
+ * [cause][FailureFacts.cause], [retry][FailureFacts.retry]) set on the leaf itself:
+ *
+ * ```
+ * TransportFailure
+ * ├── Closed    the connection is gone: ConnectionReset, BrokenPipe, EndOfStream, EndUnconfirmed, LinkLost, ClosedFault.*
+ * ├── Connect   no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting, AccessDenied,
+ *               OutOfMemory, DescriptorsExhausted, Unclassified
+ * ├── UnknownHost  NoAddress, ResolveFailed
+ * ├── Timeout   Connect, Handshake, Read, Write, StreamOpen, Platform
+ * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial)
+ * ├── Tls       TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
+ *               ClientCertificateRejected, IdentityUnusable
+ * └── Io        IoFault.*
+ * ```
+ *
+ * One final [TransportException] carries a failure where a throw is forced. Match the fine leaf for the detail and read the
+ * facts for the policy:
+ *
+ * ```kotlin
+ * when (val failure = exception.failure) {
+ *     is TransportFailure.Closed -> reconnect()
+ *     is TransportFailure.Connect.Refused -> showServerDown()
+ *     else -> when (failure.retry) { Retry.Transient -> backoff(); else -> giveUp() }
+ * }
+ * ```
+ */
+sealed interface TransportFailure : FailureFacts {
+    /** A one-line rendering, derived on demand: nothing is built on the throw path. The leaf is the API; this is for a log. */
+    val description: String
+
+    /** The connection is gone, closed locally, by the peer, or by the path. */
+    sealed interface Closed : TransportFailure {
+        /** The peer sent RST (ECONNRESET / ECONNABORTED). [platform] is the platform's own words, diagnostic only. */
+        data class ConnectionReset(
+            val platform: PlatformDetail = PlatformDetail.None,
+        ) : Closed {
+            override val description: String get() = "Connection reset by peer" + platform.suffix()
+            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /** A write reached a peer that had already closed its end (EPIPE). [platform] is the platform's own words, diagnostic only. */
+        data class BrokenPipe(
+            val platform: PlatformDetail = PlatformDetail.None,
+        ) : Closed {
+            override val description: String get() = "Broken pipe" + platform.suffix()
+            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /** A clean end: the peer closed the connection gracefully (a read of no bytes). */
+        data object EndOfStream : Closed {
+            override val description: String get() = "Connection closed by peer"
+            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * The connection ended without the peer's TLS `close_notify`, so what it sent may be whole or cut short (RFC 8446 §6.1): a
+         * peer that skips it, a broken one, or someone on the path. Every byte that arrived is read first; then every read fails
+         * with this (`End.Lost` with `LossKind.EndUnconfirmed` from the scoped reads and sessions).
+         *
+         * JVM, Android and Linux tell. Apple's Network.framework and Node do not: there it reads as a clean end, so over TLS too,
+         * data that only a close ends cannot be known whole.
+         */
+        data object EndUnconfirmed : Closed {
+            override val description: String get() = "The connection ended without TLS close_notify"
+            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /** The link was lost for [kind], a reason a link itself can give; what a test's `MemoryLink.lose` makes. */
+        @InternalSocketApi
+        data class LinkLost(
+            val kind: LossKind,
+        ) : Closed {
+            override val description: String get() = "The link was lost: $kind"
+            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
+            override val cause: Cause get() = Cause.Network
+            override val retry: Retry get() = Retry.OnNetworkChange
+        }
+    }
+
+    /**
+     * No connection was made to [dialed]. Always the open phase: nothing existed and nothing was sent. [platform] is what the
+     * platform said beyond the leaf: its own text, or nothing. **Diagnostic only**, it varies per platform and version; branch on the
+     * leaf, never on it.
+     */
+    sealed interface Connect : TransportFailure {
+        /** Where the connect was going when it failed. */
+        val dialed: Dialed
+
+        /** What the platform said beyond the leaf. Diagnostic only. */
+        val platform: PlatformDetail
+
+        /** The remote host actively refused the connection (ECONNREFUSED). */
+        data class Refused(
+            override val dialed: Dialed,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "Connection refused by peer: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /** No route to the destination network (ENETUNREACH). */
+        data class NetworkUnreachable(
+            override val dialed: Dialed,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "Network is unreachable: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Network
+            override val retry: Retry get() = Retry.OnNetworkChange
+        }
+
+        /** No route to the destination host (EHOSTUNREACH). */
+        data class HostUnreachable(
+            override val dialed: Dialed,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "No route to host: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Network
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /** The peer reset the connection while it was being made: a reset racing the connect. Nothing was ever open. */
+        data class ResetWhileConnecting(
+            override val dialed: Dialed,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "Connection reset while connecting: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * The user's settings withhold [access] from this app, so there is no path until they change it: Apple's Local Network
+         * privacy grant, or cellular or Wi-Fi data turned off for the app. Retrying cannot help; tell the user which switch to turn.
+         */
+        data class AccessDenied(
+            override val dialed: Dialed,
+            val access: NetworkAccess,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "${access.description}: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+
+        /** The platform could not allocate memory to establish the connection (ENOMEM). */
+        data class OutOfMemory(
+            override val dialed: Dialed,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "Out of memory establishing connection: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /** No file descriptor was left for the socket, as [exhaustion] says (`EMFILE` / `ENFILE`). */
+        data class DescriptorsExhausted(
+            override val dialed: Dialed,
+            val exhaustion: DescriptorExhaustion,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String get() = "Socket could not be created: ${exhaustion.description}: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * A connect failure this library does not (yet) classify; [platform] keeps the platform's own words, diagnostic only. If a
+         * new condition needs portable handling, promote it to its own leaf and map it in every platform mapper. Its facts are
+         * the cautious ones: the cause is not known, so it is not retried as it is.
+         */
+        data class Unclassified(
+            override val dialed: Dialed,
+            override val platform: PlatformDetail,
+        ) : Connect {
+            override val description: String get() = "Unclassified connection failure: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+    }
+
+    /** DNS resolution failed for [name]. Only a name can fail to resolve: an IP literal is never resolved. */
+    sealed interface UnknownHost : TransportFailure {
+        /** The name that did not resolve. */
+        val name: Host.Name
+
+        /** The resolver answered, and the name has no address. */
+        data class NoAddress(
+            override val name: Host.Name,
+        ) : UnknownHost {
+            override val description: String get() = "Failed to get a socket address for hostname: $name (no address)"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+
+        /** The resolver could not answer, for [why]. */
+        data class ResolveFailed(
+            override val name: Host.Name,
+            val why: ResolveFailure,
+        ) : UnknownHost {
+            override val description: String get() = "Failed to get a socket address for hostname: $name ($why)"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Network
+            override val retry: Retry get() = Retry.OnNetworkChange
+        }
+    }
+
+    /**
+     * A deadline passed. [localStall] says whether this process stalled around the timeout, so it was not (only) the network's
+     * silence; see [LocalStall].
+     */
+    sealed interface Timeout : TransportFailure {
+        /** Whether this process stalled around the timeout. */
+        val localStall: LocalStall
+
+        /** The connect handshake exceeded [deadline]; [dialed] is where it was going. */
+        data class Connect(
+            val deadline: Duration,
+            val dialed: Dialed,
+            override val localStall: LocalStall,
+        ) : Timeout {
+            override val description: String get() = "Connection to $dialed timed out after $deadline"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Time
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * A handshake (QUIC's) ran out of its bound with nothing from the peer; the bound itself is not carried here. No connection
+         * was handed over.
+         */
+        data class Handshake(
+            override val localStall: LocalStall,
+        ) : Timeout {
+            override val description: String get() = "The handshake timed out"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Time
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /** A read exceeded [deadline] (the `Deadline.Within` contract). */
+        data class Read(
+            val deadline: Duration,
+            override val localStall: LocalStall,
+        ) : Timeout {
+            override val description: String get() = "Read timed out after $deadline"
+            override val state: FailureFacts.State get() = TransportStates.usableSentNoAck
+            override val cause: Cause get() = Cause.Time
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /** A write exceeded [deadline]. */
+        data class Write(
+            val deadline: Duration,
+            override val localStall: LocalStall,
+        ) : Timeout {
+            override val description: String get() = "Write timed out after $deadline"
+            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
+            override val cause: Cause get() = Cause.Time
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * Opening a stream waited [deadline] for the peer to allow another one (a multiplexed transport whose peer limits how many
+         * streams may be open at once, such as QUIC's MAX_STREAMS). Nothing was created: the connection is still usable and a
+         * later open may succeed.
+         */
+        data class StreamOpen(
+            val deadline: Duration,
+            override val localStall: LocalStall,
+        ) : Timeout {
+            override val description: String get() = "Stream open timed out after $deadline waiting for the peer's stream limit"
+            override val state: FailureFacts.State get() = TransportStates.usableNotSent
+            override val cause: Cause get() = Cause.Time
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * A timeout surfaced by a platform primitive that gave us only a string (an errno description, a JDK exception message,
+         * the NIO selector), with no structured operation or deadline to recover. A distinct leaf, so "no structured detail"
+         * is never mistaken for a deadline that is absent.
+         */
+        data class Platform(
+            val detail: PlatformDetail,
+            override val localStall: LocalStall,
+        ) : Timeout {
+            override val description: String get() = detail.textOr("Operation timed out")
+            override val state: FailureFacts.State get() = TransportStates.endedSentNoAck
+            override val cause: Cause get() = Cause.Time
+            override val retry: Retry get() = Retry.Transient
+        }
+    }
+
+    /**
+     * The platform ran out of a resource (descriptors, memory) while a socket was used for something that names no connect target:
+     * an accept, an open, a read. A connect that ran out of one is a [Connect.OutOfMemory] or [Connect.DescriptorsExhausted],
+     * which name where it was going. The call did nothing; what it was used on is still there.
+     */
+    sealed interface Resource : TransportFailure {
+        /** What the platform said beyond the leaf. Diagnostic only. */
+        val platform: PlatformDetail
+
+        /** The platform could not allocate memory (ENOMEM). */
+        data class OutOfMemory(
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Resource {
+            override val description: String get() = "Out of memory" + platform.suffix()
+            override val state: FailureFacts.State get() = TransportStates.usableNotSent
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /** No file descriptor was left, as [exhaustion] says (`EMFILE` / `ENFILE`). */
+        data class DescriptorsExhausted(
+            val exhaustion: DescriptorExhaustion,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Resource {
+            override val description: String get() = "Socket could not be created: ${exhaustion.description}" + platform.suffix()
+            override val state: FailureFacts.State get() = TransportStates.usableNotSent
+            override val cause: Cause get() = Cause.Local
+            override val retry: Retry get() = Retry.Transient
+        }
+    }
+
+    /** Certificate, handshake, ALPN, pinning, identity and trust failures. The leaves of the TLS stack's own faults are [TlsFault]. */
+    sealed interface Tls : TransportFailure {
+        /**
+         * The server answered the ALPN offer with a `no_application_protocol` alert (RFC 7301 §3.2): it speaks none of [offered].
+         * Retrying with the same offer fails the same way.
+         */
+        data class NoApplicationProtocol(
+            val offered: List<ApplicationProtocol>,
+        ) : Tls {
+            override val description: String get() = "The server accepts none of the offered application protocols $offered"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+
+        /**
+         * Leaf-certificate hash pinning (W3C `serverCertificateHashes`) rejected the peer. Produced by the quiche backend on every
+         * platform with QUIC, Apple included, after the handshake; [failure] is a sealed type a `when` discriminates exhaustively.
+         */
+        data class CertificateHashPinning(
+            val failure: CertificateHashPinningFailure,
+        ) : Tls {
+            override val description: String get() = failure.description
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Trust
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+
+        /**
+         * A client refused the server's certificate chain, for [rejection]: a QUIC client before the connection is handed to the
+         * caller, a TLS client during the handshake. The connection is already closed.
+         */
+        data class ServerCertificateRejected(
+            val rejection: PeerCertificateRejection,
+        ) : Tls {
+            override val description: String get() = rejection.description
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Trust
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+
+        /**
+         * A server refused the certificate chain a client presented, for [rejection] ([PeerCertificateRejection.NoPeerCertificate]
+         * when [ClientAuth.Required] found none): the connection is closed and the server goes on accepting.
+         */
+        data class ClientCertificateRejected(
+            val rejection: PeerCertificateRejection,
+        ) : Tls {
+            override val description: String get() = rejection.description
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Trust
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+
+        /**
+         * A TLS endpoint could not use its configured [identity][TlsIdentity], as [fault] says: a server was not bound, a client did
+         * not connect.
+         */
+        data class IdentityUnusable(
+            val fault: TlsIdentityFault,
+        ) : Tls {
+            override val description: String get() = "TLS identity unusable: ${fault.description}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Caller
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+    }
+
+    /** A socket I/O error that fits no more specific area; the leaves are [IoFault]. */
+    sealed interface Io : TransportFailure
+}
+
+/** What the platform said about a failure beyond its leaf: its own text, or nothing. Diagnostic only; never branch on it. */
+sealed interface PlatformDetail {
+    /** The platform said nothing more. */
+    data object None : PlatformDetail
+
+    /** The platform's own words. */
+    data class Text(
+        val text: String,
+    ) : PlatformDetail
+
+    companion object {
+        /** What a platform call's message says: its words, or nothing when it gave none. */
+        fun of(message: String?): PlatformDetail = if (message == null) None else Text(message)
+    }
+
+    /** The platform's words, or [default] when it said nothing. */
+    fun textOr(default: String): String = if (this is Text) text else default
+
+    /** A message tail: ` (text)`, or nothing. */
+    fun suffix(): String = if (this is Text) " ($text)" else ""
+}
+
+/** A kind of network access a user can withhold from one app in the system's settings. */
+enum class NetworkAccess(
+    val description: String,
+) {
+    /**
+     * Reaching devices on the local network: Apple's Local Network privacy grant, or Android's
+     * `ACCESS_LOCAL_NETWORK` runtime permission (Android 17+, for apps targeting API 37+).
+     */
+    LocalNetwork("This app is not allowed to reach the local network"),
+
+    /** Cellular data for this app. */
+    CellularData("Cellular data is turned off for this app"),
+
+    /** Wi-Fi for this app. */
+    WifiData("Wi-Fi is turned off for this app"),
+}
+
+/** Why a [TlsIdentity] cannot be used. */
+enum class TlsIdentityFault(
+    val description: String,
+) {
+    /** The PEM or PKCS#12 bytes could not be read. */
+    Unreadable("the certificate or key could not be read"),
+
+    /** The identity holds no certificate or no private key. */
+    Incomplete("no certificate or no private key"),
+
+    /** The PKCS#12 store did not open with the password given. */
+    WrongPassword("the PKCS#12 password is wrong"),
+
+    /** The private key's algorithm is not one this platform supports. */
+    UnsupportedKeyAlgorithm("the private key's algorithm is not supported here"),
+
+    /** The private key does not belong to the leaf certificate. */
+    KeyDoesNotMatch("the private key does not match the leaf certificate"),
+
+    /** The platform cannot present a client certificate (`TlsConfig.withClientIdentity`) yet. */
+    ClientIdentityUnsupported("this platform cannot present a client certificate yet"),
+
+    /** The platform cannot serve TLS from a TCP server. */
+    ServerTlsUnsupported("this platform cannot terminate TLS on a TCP server yet"),
+
+    /** The platform cannot use a PEM identity; use [TlsIdentity.pkcs12] (Apple takes PKCS#12 only). */
+    PemUnsupportedOnPlatform("this platform cannot use a PEM identity; use TlsIdentity.pkcs12"),
+
+    /** The platform cannot serve [ClientAuth.Optional] (Apple: Network.framework has no way to ask without requiring). */
+    ClientAuthOptionalUnsupported("this platform cannot serve ClientAuth.Optional; use None or Required"),
+}
+
+/**
+ * The one exception the transport throws, where a throw is forced: the throwing form of a verb, a misuse, a callback that threw,
+ * an interop caller. It carries the [failure] and derives its message from it, so nothing is built on the throw path.
+ * Match `exception.failure` for the leaf; `failureFacts()` gives the facts of any module's exception alike.
+ */
+class TransportException(
+    override val failure: TransportFailure,
+    override val cause: Throwable? = null,
+) : Exception(),
+    FailureException,
+    Described {
+    override val message: String get() = failure.description
+
+    override fun describe(out: FactWriter) = failure.describeTo(out)
+}

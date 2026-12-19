@@ -11,8 +11,9 @@ import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.trust.CertificateHash
-import com.ditchoom.transport.CertificateHashPinningException
 import com.ditchoom.transport.CertificateHashPinningFailure
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlin.time.Instant
 
 /** SHA-256 digest length in bytes — the only algorithm `serverCertificateHashes` defines. */
@@ -28,7 +29,7 @@ private const val MAX_PEER_CERT_CAPACITY = MAX_CERT_CAPACITY
  * every quiche connect path. No-op
  * when no hashes are pinned. Reads the peer's leaf DER via [readPeerCertDer] (which routes through the
  * driver loop, serialized with all other conn access), hashes it (SHA-256) and compares against [pinned].
- * On any failure it [closeConnection]s and throws [CertificateHashPinningException] (with a structured
+ * On any failure it [closeConnection]s and throws [TransportFailure.Tls.CertificateHashPinning] (with a structured
  * [CertificateHashPinningFailure]), so an unverified connection is never handed back.
  *
  * [readPeerCertDer] is snprintf-style: copies the DER into the buffer it is handed when it fits within
@@ -61,13 +62,17 @@ internal suspend fun verifyServerCertificateHashes(
             try {
                 val len = readPeerCertDer(derBuf, capacity)
                 when {
-                    len <= 0 -> throw CertificateHashPinningException(CertificateHashPinningFailure.NoPeerCertificate)
+                    len <= 0 -> throw TransportException(
+                        TransportFailure.Tls.CertificateHashPinning(CertificateHashPinningFailure.NoPeerCertificate),
+                    )
                     len > capacity -> {
                         // snprintf-style: the DER did not fit; grow (bounded) and re-read. A certificate
                         // larger than the (already generous) cap can't be obtained to verify — fail closed.
                         if (len > MAX_PEER_CERT_CAPACITY) {
-                            throw CertificateHashPinningException(
-                                CertificateHashPinningFailure.CertificateTooLarge(len.bytes, MAX_PEER_CERT_CAPACITY.bytes),
+                            throw TransportException(
+                                TransportFailure.Tls.CertificateHashPinning(
+                                    CertificateHashPinningFailure.CertificateTooLarge(len.bytes, MAX_PEER_CERT_CAPACITY.bytes),
+                                ),
                             )
                         }
                         capacity = len
@@ -78,8 +83,10 @@ internal suspend fun verifyServerCertificateHashes(
                         derBuf.resetForRead()
                         val match = matchLeafHash(derBuf, pinned, bufferFactory)
                         if (!match.matched) {
-                            throw CertificateHashPinningException(
-                                CertificateHashPinningFailure.HashMismatch(pinned.size, match.computedLeafHash),
+                            throw TransportException(
+                                TransportFailure.Tls.CertificateHashPinning(
+                                    CertificateHashPinningFailure.HashMismatch(pinned.size, match.computedLeafHash),
+                                ),
                             )
                         }
                         // The leaf is the operator's own pinned cert; enforce the W3C constraints on it so
@@ -88,11 +95,13 @@ internal suspend fun verifyServerCertificateHashes(
                         derBuf.position(0)
                         val fields =
                             parseLeafFields(derBuf)
-                                ?: throw CertificateHashPinningException(
-                                    CertificateHashPinningFailure.CertificateParseFailed("native X.509 parser returned no fields"),
+                                ?: throw TransportException(
+                                    TransportFailure.Tls.CertificateHashPinning(
+                                        CertificateHashPinningFailure.CertificateParseFailed("native X.509 parser returned no fields"),
+                                    ),
                                 )
                         checkServerCertificatePinConstraints(fields, now)?.let {
-                            throw CertificateHashPinningException(it)
+                            throw TransportException(TransportFailure.Tls.CertificateHashPinning(it))
                         }
                         return
                     }

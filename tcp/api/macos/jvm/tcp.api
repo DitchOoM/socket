@@ -275,10 +275,6 @@ public final class com/ditchoom/tcp/LinkStats$NotCounted : com/ditchoom/tcp/Link
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/tcp/ListenerNotBound : java/lang/IllegalStateException {
-	public fun <init> ()V
-}
-
 public final class com/ditchoom/tcp/LoopHandoff : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun component2 ()Lcom/ditchoom/tcp/HandoffKind;
@@ -405,7 +401,7 @@ public final class com/ditchoom/tcp/OrderedWrites : com/ditchoom/io/chunk/WriteR
 }
 
 public final class com/ditchoom/tcp/OrderedWritesKt {
-	public static final fun notTaken-LRDsOJo (J)Lcom/ditchoom/transport/SocketTimeoutException;
+	public static final fun notTaken-LRDsOJo (J)Lcom/ditchoom/transport/TransportException;
 	public static final fun settle-HG0u8IE (Lcom/ditchoom/io/WriteResult;J)V
 }
 
@@ -683,7 +679,29 @@ public final class com/ditchoom/tcp/TcpDelivery$SentNoAck : com/ditchoom/outcome
 public abstract interface class com/ditchoom/tcp/TcpDelivery$Undelivered : com/ditchoom/outcome/Delivery$Undelivered, com/ditchoom/tcp/TcpDelivery {
 }
 
+public final class com/ditchoom/tcp/TcpException : java/lang/Exception, com/ditchoom/outcome/FailureException {
+	public fun <init> (Lcom/ditchoom/tcp/TcpFailure;)V
+	public synthetic fun getFailure ()Lcom/ditchoom/outcome/FailureFacts;
+	public fun getFailure ()Lcom/ditchoom/tcp/TcpFailure;
+	public fun getMessage ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/tcp/TcpFact : com/ditchoom/transport/SocketLayerFact {
+}
+
+public abstract interface class com/ditchoom/tcp/TcpFailure : com/ditchoom/outcome/FailureFacts {
+	public abstract fun getDescription ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/TcpFailure$ListenerNotBound : com/ditchoom/tcp/TcpFailure {
+	public static final field INSTANCE Lcom/ditchoom/tcp/TcpFailure$ListenerNotBound;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/tcp/TcpFrameHandler {

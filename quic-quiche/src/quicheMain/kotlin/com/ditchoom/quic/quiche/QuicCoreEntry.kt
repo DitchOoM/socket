@@ -35,8 +35,9 @@ import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.AddressedDatagramChannel
 import kotlinx.coroutines.CancellationException
@@ -240,7 +241,8 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
         QuicConnect.Failed(ended.end)
     } catch (refused: QuicRefusedException) {
         QuicConnect.Refused(refused.refusal)
-    } catch (unknown: SocketUnknownHostException) {
+    } catch (unknown: TransportException) {
+        if (unknown.failure !is TransportFailure.UnknownHost) throw unknown
         QuicConnect.NameNotFound
     } catch (unrouted: UnresolvedRouteSourceException) {
         QuicConnect.Failed(unroutedEnd(unrouted.reason))

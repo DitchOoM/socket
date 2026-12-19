@@ -33,7 +33,6 @@ import com.ditchoom.testkit.net.connect
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Counted
 import com.ditchoom.transport.InternalSocketApi
@@ -45,6 +44,7 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
@@ -278,7 +278,7 @@ class TcpOwnerTests {
         val server =
             bound.fold({ it }, { why ->
                 val reason = (why as? NotBound)?.why
-                if (reason == ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) {
+                if (reason == TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) {
                     recordSkip(
                         TcpOwnerTests::class,
                         SkipReason.TransportUnavailable("TCP server TLS is not implemented on this platform yet: $why"),

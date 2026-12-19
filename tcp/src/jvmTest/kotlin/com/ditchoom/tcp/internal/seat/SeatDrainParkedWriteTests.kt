@@ -8,7 +8,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +86,10 @@ class SeatDrainParkedWriteTests {
             seat.loop.barrier()
             held.proceed.countDown()
             val failure = withTimeout(10.seconds) { writing.await() }.exceptionOrNull()
-            assertIs<SocketClosedException>(failure, "a write parked after the drain began is still waiting: $failure")
+            assertIs<TransportFailure.Closed>(
+                assertIs<TransportException>(failure).failure,
+                "a write parked after the drain began is still waiting: $failure",
+            )
         }
 
     private suspend fun ChannelLoop.barrier() {

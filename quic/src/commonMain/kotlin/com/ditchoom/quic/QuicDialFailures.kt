@@ -2,15 +2,20 @@ package com.ditchoom.quic
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dialed
+import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
-import com.ditchoom.transport.ConnectionFailure
-import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
@@ -55,56 +60,59 @@ internal fun QuicConnectionEnd.dialFailure(
     when (this) {
         is QuicConnectionEnd.Refused.ServerCertificate -> Untrusted(refusal)
         is QuicConnectionEnd.Refused.EarlyData -> EarlyDataRefused(reason, change)
-        is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(ConnectionFailureReason.AccessDenied(denial.access), dialed)
-        is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(refusal.reason(), dialed)
+        is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(TransportFailure.Connect.AccessDenied(dialed, denial.access), dialed)
+        is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(refusal.failure(dialed), dialed)
         is QuicConnectionEnd.ByASide.ByPeerTransport ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert == TLS_NO_APPLICATION_PROTOCOL -> NoCommonProtocol(offered)
-                error is QuicError.CryptoError -> Unreachable(ConnectionFailureReason.TlsHandshake, dialed)
-                else -> Unreachable(ConnectionFailureReason.Refused, dialed)
+                error is QuicError.CryptoError -> Unreachable(TlsFault.HandshakeFailed(PlatformDetail.None), dialed)
+                else -> Unreachable(TransportFailure.Connect.Refused(dialed), dialed)
             }
-        is QuicConnectionEnd.ByASide.ByPeerApplication -> Unreachable(ConnectionFailureReason.Refused, dialed)
+        is QuicConnectionEnd.ByASide.ByPeerApplication -> Unreachable(TransportFailure.Connect.Refused(dialed), dialed)
         is QuicConnectionEnd.ByASide.ByLocal ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert in CERTIFICATE_ALERTS -> Untrusted(TrustFailure.Alerted(error.tlsAlert))
-                else -> Unreachable(ConnectionFailureReason.TlsHandshake, dialed)
+                else -> Unreachable(TlsFault.HandshakeFailed(PlatformDetail.None), dialed)
             }
-        is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Lifecycle.NeverSent -> Unreachable(ConnectionFailureReason.Timeout, dialed)
-        is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.reason(), dialed)
-        is QuicConnectionEnd.Network -> Unreachable(ConnectionFailureReason.NetworkUnreachable, dialed)
+        is QuicConnectionEnd.TimedOut.Idle -> Unreachable(TransportFailure.Timeout.Handshake(localStall), dialed)
+        is QuicConnectionEnd.TimedOut.Handshake -> Unreachable(TransportFailure.Timeout.Handshake(LocalStall.Unsupported), dialed)
+        is QuicConnectionEnd.Lifecycle.NeverSent ->
+            Unreachable(TransportFailure.Timeout.Connect(waited, dialed, LocalStall.Unsupported), dialed)
+        is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.failure(), dialed)
+        is QuicConnectionEnd.Network -> Unreachable(TransportFailure.Connect.NetworkUnreachable(dialed), dialed)
         is QuicConnectionEnd.OurFailure.Loop -> throw thrown
         is QuicConnectionEnd.OurFailure.Caller -> throw thrown
         is QuicConnectionEnd.OurFailure.Processing -> throw thrown
         // A loop stopped by its owner, or a server-side lifecycle a client's connect never reaches.
         is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Lifecycle ->
-            Unreachable(ConnectionFailureReason.Unknown(toString()), dialed)
+            Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(toString())), dialed)
     }
 
 /** Why no listener was bound on [port] when its socket could not be opened as this fault says. */
-internal fun QuicSocketFault.notBound(at: BindTo): NotBound = NotBound(at, reason())
+internal fun QuicSocketFault.notBound(at: BindTo): NotBound = NotBound(at, failure())
 
-private fun QuicSocketFault.reason(): ConnectionFailureReason =
+private fun QuicSocketFault.failure(): TransportFailure =
     when (this) {
-        is QuicSocketFault.DescriptorsExhausted -> ConnectionFailureReason.DescriptorsExhausted(exhaustion)
-        QuicSocketFault.Closed -> ConnectionFailureReason.NetworkUnreachable
-        is QuicSocketFault.Unnamed -> thrown.reason()
-        is QuicSocketFault.ReopenRefused -> thrown.reason()
-        is QuicSocketFault.MoveRefused -> thrown.reason()
-        is QuicSocketFault.OpenRefused -> thrown.reason()
-        is QuicSocketFault.Repeated -> thrown.reason()
+        is QuicSocketFault.DescriptorsExhausted -> TransportFailure.Resource.DescriptorsExhausted(exhaustion)
+        QuicSocketFault.Closed -> ClosedFault.Closed
+        is QuicSocketFault.Unnamed -> thrown.failure()
+        is QuicSocketFault.ReopenRefused -> thrown.failure()
+        is QuicSocketFault.MoveRefused -> thrown.failure()
+        is QuicSocketFault.OpenRefused -> thrown.failure()
+        is QuicSocketFault.Repeated -> thrown.failure()
     }
 
-private fun Throwable.reason(): ConnectionFailureReason =
-    (this as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(toString())
+private fun Throwable.failure(): TransportFailure =
+    (this as? TransportException)?.failure ?: IoFault.Platform(PlatformDetail.Text(toString()))
 
-private fun QuicSendRefusal.reason(): ConnectionFailureReason =
+private fun QuicSendRefusal.failure(dialed: Dialed): TransportFailure =
     when (this) {
-        QuicSendRefusal.NetworkUnreachable -> ConnectionFailureReason.NetworkUnreachable
-        QuicSendRefusal.HostUnreachable -> ConnectionFailureReason.HostUnreachable
-        QuicSendRefusal.PortUnreachable -> ConnectionFailureReason.Refused
-        QuicSendRefusal.NoBufferSpace -> ConnectionFailureReason.OutOfMemory
+        QuicSendRefusal.NetworkUnreachable -> TransportFailure.Connect.NetworkUnreachable(dialed)
+        QuicSendRefusal.HostUnreachable -> TransportFailure.Connect.HostUnreachable(dialed)
+        QuicSendRefusal.PortUnreachable -> TransportFailure.Connect.Refused(dialed)
+        QuicSendRefusal.NoBufferSpace -> TransportFailure.Connect.OutOfMemory(dialed)
         QuicSendRefusal.MessageTooLarge, QuicSendRefusal.PermissionDenied, is QuicSendRefusal.Unnamed ->
-            ConnectionFailureReason.Unknown(toString())
+            TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(toString()))
     }
 
 /**

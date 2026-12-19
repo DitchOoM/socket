@@ -4,7 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
-import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.TransportException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -63,7 +63,7 @@ class AppleListenerIpv4PortTests {
                         server.bind(BindTo.anyAddress(Port(port)))
                         server.close()
                         fail("a listener on $port started while another socket holds its IPv4 half, so 127.0.0.1:$port never reaches it")
-                    } catch (e: SocketException) {
+                    } catch (e: TransportException) {
                         e
                     }
                 assertTrue(error.message.orEmpty().contains("$port"), "the refusal names the port: ${error.message}")

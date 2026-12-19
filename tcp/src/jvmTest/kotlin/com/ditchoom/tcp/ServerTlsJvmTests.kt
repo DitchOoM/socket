@@ -7,18 +7,18 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readCopyOrNull
@@ -206,9 +206,9 @@ class ServerTlsJvmTests {
             serving(tls().withClientAuth(client.trustedAsClient(required = true))) { port, events ->
                 assertFails { jsse(server).dial(port).roundTrip("x") }
                 val refused = events.next<HandshakeRefused>()
-                val why = assertIs<ClientCertificateRejectedException>(refused.failure)
+                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(refused.failure).failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
-                assertEquals(ConnectionFailureReason.TlsBadCertificate, why.reason)
+                assertEquals(FailureFacts.Cause.Trust, why.cause)
                 jsse(server, presenting = client).dial(port).use { assertEquals("ok", it.roundTrip("ok")) }
             }
         }
@@ -220,7 +220,10 @@ class ServerTlsJvmTests {
             val stranger = TestKeys.generate(alias = "stranger")
             serving(tls().withClientAuth(trusted.trustedAsClient(required = true))) { port, events ->
                 assertFails { jsse(server, presenting = stranger).dial(port).roundTrip("x") }
-                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
                 // A stranger with the anchor's own subject name fails the signature check; one with another name has no issuer.
@@ -281,7 +284,9 @@ class ServerTlsJvmTests {
                 val client = jsse(server).dial(port)
                 client.sslParameters = client.sslParameters.also { it.applicationProtocols = arrayOf("http/1.1") }
                 assertFailsWith<SSLException> { client.roundTrip("x") }
-                assertIs<NoApplicationProtocolException>(events.next<HandshakeRefused>().failure)
+                assertIs<TransportFailure.Tls.NoApplicationProtocol>(
+                    assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                )
             }
         }
 
@@ -392,6 +397,6 @@ class ServerTlsJvmTests {
                 error("bound")
             }, { it })
         val reason = assertIs<NotBound>(why).why
-        return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(reason).fault
+        return assertIs<TransportFailure.Tls.IdentityUnusable>(reason).fault
     }
 }

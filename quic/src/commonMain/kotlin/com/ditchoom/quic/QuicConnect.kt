@@ -6,6 +6,7 @@ package com.ditchoom.quic
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
@@ -18,7 +19,6 @@ import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ConnectRecorder
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.DialOpen
@@ -30,9 +30,11 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
@@ -417,7 +419,16 @@ fun <T> QuicConnect<T>.answer(
     when (this) {
         is QuicConnect.Connected -> Outcome.ok(value)
         is QuicConnect.Refused -> Outcome.failed(QuicRejected(refusal))
-        QuicConnect.NameNotFound -> Outcome.failed(Unreachable(ConnectionFailureReason.UnknownHost, dialed))
+        QuicConnect.NameNotFound ->
+            Outcome.failed(
+                Unreachable(
+                    when (val identity = dialed.dial.identity) {
+                        is Host.Name -> TransportFailure.UnknownHost.NoAddress(identity)
+                        is Host.Literal -> TransportFailure.Connect.Unclassified(dialed, PlatformDetail.None)
+                    },
+                    dialed,
+                ),
+            )
         is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols, dialed))
     }
 

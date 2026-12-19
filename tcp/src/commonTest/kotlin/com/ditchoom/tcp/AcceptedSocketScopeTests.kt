@@ -8,7 +8,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
@@ -18,7 +19,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 
@@ -47,7 +47,7 @@ class AcceptedSocketScopeTests {
                 connectTcp(Dial("127.0.0.1", server.port())) {
                     handling.await()
                     serverJob.cancelAndJoin()
-                    assertFailsWith<SocketClosedException>("the server's close must reach the client as its stream's end") {
+                    assertFailsWithFailure<TransportFailure.Closed>("the server's close must reach the client as its stream's end") {
                         readBuffer(5.seconds)
                     }
                 }.orReturn { error("no connection: $it") }

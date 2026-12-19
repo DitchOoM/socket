@@ -14,16 +14,12 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
-import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.GoodbyeOutcome
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -120,10 +116,11 @@ internal class JvmTlsHandler(
         try {
             doHandshake(timeout)
         } catch (e: javax.net.ssl.SSLHandshakeException) {
-            throw alpnRefusal(e) ?: refusedChain(e) ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
+            throw alpnRefusal(e) ?: refusedChain(e) ?: TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(e.message)), e)
         } catch (e: javax.net.ssl.SSLException) {
-            throw alpnRefusal(e) ?: refusedChain(e) ?: SSLProtocolException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
-        } catch (e: SSLHandshakeFailedException) {
+            throw alpnRefusal(e) ?: refusedChain(e) ?: TransportException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
+        } catch (e: TransportException) {
+            if (e.failure !is TransportFailure.Tls) throw e
             throw alpnRefusal(e) ?: refusedChain(e) ?: e
         } catch (e: java.security.cert.CertificateException) {
             // Conscrypt lets the trust manager's verdict out of the engine bare, not wrapped in an SSLHandshakeException.
@@ -154,7 +151,7 @@ internal class JvmTlsHandler(
         }
 
     /** A refused chain as this end's typed rejection, or null when [failure] is not one. */
-    private suspend fun refusedChain(failure: Throwable): SSLSocketException? =
+    private suspend fun refusedChain(failure: Throwable): TransportException? =
         when (side) {
             is TlsSide.Client -> chainRejection(failure, side.host)
             is TlsSide.Server -> clientChainRejection(failure, side.tls.clientTrust)
@@ -164,13 +161,18 @@ internal class JvmTlsHandler(
     private suspend fun clientChainRejection(
         failure: Throwable,
         clientTrust: TrustStoreUsed?,
-    ): ClientCertificateRejectedException? {
+    ): TransportException? {
         val causes = generateSequence(failure) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES)
         if (causes.any { it.message?.contains("Empty client certificate chain", ignoreCase = true) == true }) {
-            return ClientCertificateRejectedException(PeerCertificateRejection.NoPeerCertificate, failure)
+            return TransportException(
+                TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
+                failure,
+            )
         }
         return withContext(Dispatchers.IO) {
-            JvmChainRejection.of(failure, "the client", clientTrust)?.let { ClientCertificateRejectedException(it, failure) }
+            JvmChainRejection.of(failure, "the client", clientTrust)?.let {
+                TransportException(TransportFailure.Tls.ClientCertificateRejected(it), failure)
+            }
         }
     }
 
@@ -199,13 +201,16 @@ internal class JvmTlsHandler(
      * [failure] as the server's `no_application_protocol` alert (RFC 7301 §3.2), or null when it is another
      * failure. JSSE and Conscrypt type no alert, so the alert's name in their message is what tells it apart.
      */
-    private fun alpnRefusal(failure: Throwable): NoApplicationProtocolException? {
+    private fun alpnRefusal(failure: Throwable): TransportException? {
         var cause: Throwable? = failure
         while (cause != null) {
             if (cause.message?.contains("no_application_protocol", ignoreCase = true) == true ||
                 cause.message?.contains("No available application protocol", ignoreCase = true) == true
             ) {
-                return NoApplicationProtocolException(config.applicationProtocols, failure)
+                return TransportException(
+                    TransportFailure.Tls.NoApplicationProtocol(config.applicationProtocols),
+                    failure,
+                )
             }
             cause = cause.cause
         }
@@ -216,11 +221,11 @@ internal class JvmTlsHandler(
     private suspend fun chainRejection(
         failure: Throwable,
         host: Host,
-    ): ServerCertificateRejectedException? =
+    ): TransportException? =
         withContext(Dispatchers.IO) {
             JvmChainRejection
                 .of(failure, host.toString())
-                ?.let(::ServerCertificateRejectedException)
+                ?.let { TransportException(TransportFailure.Tls.ServerCertificateRejected(it), failure) }
         }
 
     private fun negotiation(): ProtocolNegotiation =
@@ -532,5 +537,5 @@ private fun jsseVersion(protocol: String): TlsVersion =
         "TLSv1.1" -> TlsVersion.Tls11
         "TLSv1.2" -> TlsVersion.Tls12
         "TLSv1.3" -> TlsVersion.Tls13
-        else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol.toString()))
+        else -> throw TransportException(TlsFault.NotATlsVersion(protocol.toString()))
     }

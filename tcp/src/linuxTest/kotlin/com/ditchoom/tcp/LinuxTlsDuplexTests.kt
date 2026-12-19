@@ -7,8 +7,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -16,7 +17,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -73,7 +73,7 @@ class LinuxTlsDuplexTests {
                     tls = TlsConfig.Insecure,
                 ) {
                     val socket = this
-                    assertFailsWith<SocketTimeoutException> { socket.readBuffer(300.milliseconds) }
+                    assertFailsWithFailure<TransportFailure.Timeout> { socket.readBuffer(300.milliseconds) }
                 }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()

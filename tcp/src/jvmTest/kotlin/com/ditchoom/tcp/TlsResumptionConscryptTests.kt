@@ -11,7 +11,8 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.tcp.internal.seat.Whose
-import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import kotlinx.coroutines.runBlocking
@@ -21,7 +22,6 @@ import java.nio.channels.SocketChannel
 import javax.net.ssl.SSLContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /** [TlsReconnectTests] through Android's TLS engine. On the JVM alone: elsewhere Conscrypt is the platform's own. */
@@ -42,7 +42,7 @@ class TlsResumptionConscryptTests {
                 SessionServer("TLSv1.3").use { server ->
                     fun connect() = SocketChannel.open(InetSocketAddress("127.0.0.1", server.port))
                     assertEquals("Full", connect().use { say(it, server.port, contexts, chainOnly, "other.test") })
-                    assertFailsWith<SSLSocketException> {
+                    assertFailsWithFailure<TransportFailure.Tls> {
                         connect().use {
                             say(
                                 it,

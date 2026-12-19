@@ -19,7 +19,7 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 class Unreachable
     @InternalSocketApi
     constructor(
-        val why: ConnectionFailureReason,
+        val why: TransportFailure,
         val dialed: Dialed,
     ) : Unavailable,
         Described {
@@ -39,7 +39,7 @@ class Unreachable
 class NotAccepted
     @InternalSocketApi
     constructor(
-        val why: ConnectionFailureReason,
+        val why: TransportFailure,
     ) : Unavailable,
         Described {
         override fun describe(out: FactWriter) = out.put("why", why)
@@ -117,7 +117,7 @@ class NotBound
     @InternalSocketApi
     constructor(
         val at: BindTo,
-        val why: ConnectionFailureReason,
+        val why: TransportFailure,
     ) : Unavailable,
         Described {
         override fun describe(out: FactWriter) {

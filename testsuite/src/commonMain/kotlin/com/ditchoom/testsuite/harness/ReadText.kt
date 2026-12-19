@@ -6,7 +6,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlin.time.Duration
 
 /**
@@ -16,8 +17,8 @@ import kotlin.time.Duration
 suspend fun TcpConnection.readText(deadline: Duration): String =
     read(Deadline.Within(deadline)) { readString() }.orReturn { why ->
         throw when (why) {
-            End.PeerFinished -> SocketClosedException.EndOfStream()
-            is End.PeerReset -> SocketClosedException.ConnectionReset()
-            else -> SocketClosedException.General(ClosedFault.Answered(why))
+            End.PeerFinished -> TransportException(TransportFailure.Closed.EndOfStream)
+            is End.PeerReset -> TransportException(TransportFailure.Closed.ConnectionReset())
+            else -> TransportException(ClosedFault.Answered(why))
         }
     }

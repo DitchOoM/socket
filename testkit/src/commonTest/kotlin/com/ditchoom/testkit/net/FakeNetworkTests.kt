@@ -18,9 +18,9 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.fault.FaultSchedule
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CompletableDeferred
@@ -173,22 +173,13 @@ class FakeNetworkTests {
             fun why(outcome: Outcome<Unit>) = outcome.fold({ error("connected") }, { it })
 
             net.refuse("chat.test", 7000)
-            assertEquals(
-                ConnectionFailureReason.Refused,
-                assertIs<Unreachable>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why,
-            )
+            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why)
             net.restore("chat.test")
 
-            assertEquals(
-                ConnectionFailureReason.Refused,
-                assertIs<Unreachable>(why(net.connectTcp(Dial("quiet.test", 1), config) { })).why,
-            )
+            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(why(net.connectTcp(Dial("quiet.test", 1), config) { })).why)
 
             net.unknown("typo.test")
-            assertEquals(
-                ConnectionFailureReason.UnknownHost,
-                assertIs<Unreachable>(why(net.connectTcp(Dial("typo.test", 7000), config) { })).why,
-            )
+            assertIs<TransportFailure.UnknownHost>(assertIs<Unreachable>(why(net.connectTcp(Dial("typo.test", 7000), config) { })).why)
 
             net.untrusted("chat.test")
             assertIs<Untrusted>(why(net.connectTcp(Dial("chat.test", 7000), config) { }))
@@ -196,16 +187,12 @@ class FakeNetworkTests {
 
             val before = testScheduler.currentTime
             net.noAnswer("chat.test")
-            assertEquals(
-                ConnectionFailureReason.Timeout,
-                assertIs<Unreachable>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why,
-            )
+            assertIs<TransportFailure.Timeout>(assertIs<Unreachable>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why)
             assertEquals(5_000, testScheduler.currentTime - before)
             net.restore("chat.test")
 
             net.offline()
-            assertEquals(
-                ConnectionFailureReason.NetworkUnreachable,
+            assertIs<TransportFailure.Connect.NetworkUnreachable>(
                 assertIs<Unreachable>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why,
             )
         }

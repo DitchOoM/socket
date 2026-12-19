@@ -8,8 +8,9 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -407,7 +408,8 @@ class IoUringManagerTests {
             var timedOut = false
             try {
                 client.readBuffer(200.milliseconds)
-            } catch (e: SocketTimeoutException) {
+            } catch (e: TransportException) {
+                if (e.failure !is TransportFailure.Timeout) throw e
                 timedOut = true
             }
 

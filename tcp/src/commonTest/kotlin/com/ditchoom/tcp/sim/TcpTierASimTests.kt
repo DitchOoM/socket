@@ -9,7 +9,8 @@ import com.ditchoom.io.testkit.buffer
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.tcp.sim.OwnedStream
 import com.ditchoom.testkit.fault.FaultSchedule
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -126,7 +127,7 @@ class TcpTierASimTests {
             pipe.clientEndpoint.writeAvailable(payload("a"))
             pipe.clientEndpoint.writeAvailable(payload("b"))
             // The connection is torn down once 2 units have crossed; the 3rd write hits the RST.
-            assertFailsWith<SocketClosedException.ConnectionReset> { pipe.clientEndpoint.writeAvailable(payload("c")) }
+            assertFailsWithFailure<TransportFailure.Closed.ConnectionReset> { pipe.clientEndpoint.writeAvailable(payload("c")) }
             advanceUntilIdle()
             assertTrue(pipe.wasReset)
             // The server drains the two delivered runs, then observes the reset.

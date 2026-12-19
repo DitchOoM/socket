@@ -38,7 +38,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
 /**
- * The [ChunkedReads] of a socket: what a [SocketException] means for the link, and what the link counts for its observer.
+ * The [ChunkedReads] of a socket: what a [TransportException] means for the link, and what the link counts for its observer.
  */
 @InternalSocketApi
 open class SocketReads(
@@ -148,7 +148,7 @@ open class SocketReads(
         if (counted is LinkTally.On) counted.told(End.Threw(cause))
     }
 
-    override fun failureOf(thrown: Throwable): Failure? = (thrown as? SocketException)?.asFailure(ourSide)
+    override fun failureOf(thrown: Throwable): Failure? = (thrown as? TransportException)?.asFailure(ourSide)
 
     override fun closed(end: End) {
         val counted = tally

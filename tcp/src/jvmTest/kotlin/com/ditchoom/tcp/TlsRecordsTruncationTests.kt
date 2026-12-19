@@ -6,11 +6,9 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.io.LocalStall
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketOperation
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.runBlocking
 import org.conscrypt.Conscrypt
 import java.nio.ByteBuffer
@@ -84,7 +82,11 @@ class TlsRecordsTruncationTests {
                         // The room is asked for when bytes are given, as the socket does.
                         val into by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         if (arriving == Arriving.OneByOnePastDeadlines) inTime = !inTime
-                        if (!inTime) throw SocketTimeoutException(TimeoutContext.Read(Duration.ZERO), LocalStall.Unsupported)
+                        if (!inTime) {
+                            throw TransportException(
+                                TransportFailure.Timeout.Read(Duration.ZERO, LocalStall.Unsupported),
+                            )
+                        }
                         if (!source.hasRemaining()) throw end()
                         val n = minOf(arriving.chunk, source.remaining(), into.byteBuffer.remaining())
                         repeat(n) { into.byteBuffer.put(source.get()) }
@@ -106,10 +108,12 @@ class TlsRecordsTruncationTests {
                         assertTrue(ends.isEmpty(), "data after $ends")
                         text.append(read.readText(read.remaining()))
                     }
-                } catch (_: SocketTimeoutException) {
-                    // Nothing yet: read on.
-                } catch (e: SocketClosedException) {
-                    ends += e.javaClass.simpleName
+                } catch (thrown: TransportException) {
+                    when (thrown.failure) {
+                        is TransportFailure.Timeout -> Unit // Nothing yet: read on.
+                        is TransportFailure.Closed -> ends += thrown.failure::class.simpleName.orEmpty()
+                        else -> throw thrown
+                    }
                 }
             }
             listOf(text.toString()) + ends
@@ -136,8 +140,8 @@ class TlsRecordsTruncationTests {
                         val got =
                             read(w.client, bytes, arriving) {
                                 when (how) {
-                                    Cut.Fin -> SocketClosedException.EndOfStream()
-                                    Cut.Rst -> SocketClosedException.ConnectionReset()
+                                    Cut.Fin -> TransportException(TransportFailure.Closed.EndOfStream)
+                                    Cut.Rst -> TransportException(TransportFailure.Closed.ConnectionReset())
                                 }
                             }
                         assertEquals(listOf(text, end, end), got, "$engine, $how at byte $cut of $length, $arriving")
@@ -155,8 +159,8 @@ class TlsRecordsTruncationTests {
         everyEngine { engine, wire ->
             val cases =
                 listOf(
-                    SocketClosedException.EndOfStream() to "EndUnconfirmed",
-                    SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)) to "General",
+                    TransportException(TransportFailure.Closed.EndOfStream) to "EndUnconfirmed",
+                    TransportException(ClosedFault.ClosedDuring(SocketOperation.Read)) to "ClosedDuring",
                 )
             for ((raw, end) in cases) {
                 val w = wire()
@@ -202,7 +206,10 @@ class TlsRecordsTruncationTests {
             runBlocking {
                 repeat(2) {
                     val read = runCatching { records.unwrap(Duration.INFINITE, Whose.Callers) }
-                    assertTrue(read.exceptionOrNull() is SSLSocketException, "$engine, read $it: $read")
+                    assertTrue(
+                        ((read.exceptionOrNull() as? TransportException)?.failure is TransportFailure.Tls),
+                        "$engine, read $it: $read",
+                    )
                 }
             }
         }

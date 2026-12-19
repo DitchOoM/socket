@@ -7,9 +7,10 @@ import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
-import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Untrusted
@@ -26,13 +27,15 @@ class AppleTlsChainRejectionTests {
     fun eachTrustStatusNamesItsFault() {
         fun fault(status: Int) =
             assertIs<PeerCertificateRejection.ChainNotVerified>(
-                assertIs<ServerCertificateRejectedException>(
-                    NWSocketWrapper.mapSocketException(
-                        SocketErrorTypeTls,
-                        "TLS error $status",
-                        WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
-                        status,
-                    ),
+                assertIs<TransportFailure.Tls.ServerCertificateRejected>(
+                    assertIs<TransportException>(
+                        NWSocketWrapper.mapSocketException(
+                            SocketErrorTypeTls,
+                            "TLS error $status",
+                            WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
+                            status,
+                        ),
+                    ).failure,
                 ).rejection,
             ).verdict.fault
         assertEquals(ChainFault.UntrustedIssuer, fault(-9813))
@@ -40,13 +43,15 @@ class AppleTlsChainRejectionTests {
         assertEquals(ChainFault.NotYetValid, fault(-9815))
         assertEquals(ChainFault.NameMismatch, fault(-9843))
         // A handshake failure that is not the chain's keeps its old type.
-        assertIs<SSLProtocolException>(
-            NWSocketWrapper.mapSocketException(
-                SocketErrorTypeTls,
-                "TLS error -9806",
-                WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
-                -9806,
-            ),
+        assertIs<TlsFault>(
+            assertIs<TransportException>(
+                NWSocketWrapper.mapSocketException(
+                    SocketErrorTypeTls,
+                    "TLS error -9806",
+                    WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
+                    -9806,
+                ),
+            ).failure,
         )
     }
 

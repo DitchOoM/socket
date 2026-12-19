@@ -14,10 +14,10 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import org.junit.Assume.assumeTrue
@@ -60,7 +60,7 @@ class AndroidLocalNetworkDeniedTest {
                 }
             }
 
-        val denied = assertIs<ConnectionFailureReason.AccessDenied>(assertIs<Unreachable>(answer.fold({ null }, { it })).why)
+        val denied = assertIs<TransportFailure.Connect.AccessDenied>(assertIs<Unreachable>(answer.fold({ null }, { it })).why)
         assertEquals(NetworkAccess.LocalNetwork, denied.access, "the denial names the access the permission grants")
         assertTrue(took < 2.seconds, "the denial took $took, so the connect waited instead of failing on the refused send")
     }

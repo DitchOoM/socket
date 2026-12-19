@@ -9,10 +9,10 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.describe
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketConnectionException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.udp.DeniedAccess
 import com.ditchoom.udp.NwRequiredInterface
 import com.ditchoom.udp.UdpConnectError
@@ -38,26 +38,35 @@ internal fun pinnedTo(radio: NetworkKind.Radio): ConnectedUdpOpener {
 
 /**
  * The typed connect failure for a primary socket NW would not open. Only [UdpConnectError] says why,
- * so it decides the [ConnectionFailureReason]: no route and a user's denial are not a refusal.
+ * so it decides the [TransportFailure] leaf: no route and a user's denial are not a refusal.
  */
 internal fun connectFailure(
     endpoint: SocketAddress,
     refusal: UdpConnectException,
-): SocketConnectionException {
+): TransportException {
     val dialed = Dialed.Endpoint(endpoint, Dial.Endpoints(endpoint, emptyList(), Host.Literal(endpoint.ip)))
     return when (val error = refusal.error) {
         is UdpConnectError.Unreachable ->
-            SocketConnectionException.HostUnreachable(dialed, PlatformDetail.Text("$endpoint: ${error.describe()}"), refusal)
+            TransportException(
+                TransportFailure.Connect.HostUnreachable(dialed, PlatformDetail.Text("$endpoint: ${error.describe()}")),
+                refusal,
+            )
         is UdpConnectError.Denied ->
-            SocketConnectionException.Other(
-                ConnectionFailureReason.AccessDenied(error.access.toNetworkAccess()),
-                dialed,
-                PlatformDetail.Text("$endpoint: ${error.describe()}"),
+            TransportException(
+                TransportFailure.Connect.AccessDenied(
+                    dialed,
+                    error.access.toNetworkAccess(),
+                    PlatformDetail.Text("$endpoint: ${error.describe()}"),
+                ),
                 refusal,
             )
         is UdpConnectError.AddressInUse, is UdpConnectError.LocalAddressUnavailable, is UdpConnectError.NotPermitted,
         is UdpConnectError.SocketUnavailable, is UdpConnectError.OsError, is UdpConnectError.PlatformError, is UdpConnectError.Transport,
-        -> SocketConnectionException.Refused(dialed, PlatformDetail.of(refusal.message), refusal)
+        ->
+            TransportException(
+                TransportFailure.Connect.Refused(dialed, PlatformDetail.of(refusal.message)),
+                refusal,
+            )
     }
 }
 

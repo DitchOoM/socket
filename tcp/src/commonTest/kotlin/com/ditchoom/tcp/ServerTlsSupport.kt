@@ -14,9 +14,9 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
@@ -80,7 +80,7 @@ internal suspend fun withTlsServer(
     val server =
         bound.fold({ it }, { why ->
             val reason = (why as? com.ditchoom.transport.NotBound)?.why
-            if (reason == ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) {
+            if (reason == TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) {
                 recordSkip(
                     site,
                     SkipReason.TransportUnavailable("TCP server TLS is not implemented on this platform yet: $why"),

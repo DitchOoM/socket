@@ -2,10 +2,11 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
@@ -16,7 +17,6 @@ import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
@@ -43,10 +43,10 @@ class JvmTlsBareCertificateFailureTests {
                     rawWrite = { _, _ -> 0 },
                     engineFor = { RefusingEngine(failure) },
                 )
-            val refused = assertFailsWith<ServerCertificateRejectedException> { client.handshake(10.seconds) }
+            val refused = assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> { client.handshake(10.seconds) }
             val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
             assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
-            assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)
+            assertEquals(FailureFacts.Cause.Trust, refused.cause)
         }
 
     /** An engine that is mid-handshake and throws [failure] from the first unwrap, as Conscrypt does. */

@@ -26,14 +26,12 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LinkLost
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelResult
@@ -92,7 +90,7 @@ class MemoryLink(
     }
 
     private val sends = AtomicReference<Sends>(Sends.Free)
-    private val peerGone = AtomicReference<SocketException?>(null)
+    private val peerGone = AtomicReference<TransportException?>(null)
 
     private val reads = Reads()
 
@@ -129,17 +127,17 @@ class MemoryLink(
     fun finish() = ends(Outcome.failed(End.PeerFinished), null)
 
     /** After what was enqueued, the peer resets: [com.ditchoom.outcome.End.PeerReset]. Sends fail from then on. */
-    fun reset() = ends(Outcome.failed(LinkFailures.peerReset), SocketClosedException.ConnectionReset())
+    fun reset() = ends(Outcome.failed(LinkFailures.peerReset), TransportException(TransportFailure.Closed.ConnectionReset()))
 
     /**
      * After what was enqueued, the link is lost for [kind], any [LossKind]: reads and sends end with [com.ditchoom.outcome.End.Lost].
      * Enqueue part of a message first for a loss in the middle of it.
      */
     fun lose(kind: LossKind) {
-        val thrown: SocketException =
+        val thrown: TransportException =
             when (kind) {
-                LossKind.EndUnconfirmed -> SocketClosedException.EndUnconfirmed()
-                else -> LinkLost(kind)
+                LossKind.EndUnconfirmed -> TransportException(TransportFailure.Closed.EndUnconfirmed)
+                else -> TransportException(TransportFailure.Closed.LinkLost(kind))
             }
         peerGone.store(thrown)
         arrivals.close(thrown)
@@ -201,7 +199,7 @@ class MemoryLink(
     private fun closeNow() {
         linkReads.close()
         // What every link's read does when this side closes it.
-        val closed = SocketClosedException.General()
+        val closed = TransportException(ClosedFault.Closed)
         arrivals.close(closed)
         peerGone.compareAndSet(null, closed)
         while (true) (holds.tryReceive().getOrNull() ?: break).gate.complete(Unit)
@@ -210,7 +208,7 @@ class MemoryLink(
 
     private fun ends(
         end: Outcome<ReadBuffer>,
-        gone: SocketException?,
+        gone: TransportException?,
     ) {
         if (gone != null) peerGone.store(gone).also { resumeSends() }
         ends.trySend(end)
@@ -250,8 +248,8 @@ class MemoryLink(
             val late = if (got == null) late() else ReadBuffer.EMPTY_BUFFER
             return when {
                 late.hasRemaining() -> late
-                got == null -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
-                got.exceptionOrNull() is SocketException -> throw got.exceptionOrNull()!!
+                got == null -> throw TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
+                got.exceptionOrNull() is TransportException -> throw got.exceptionOrNull()!!
                 got.isClosed -> ends.receive().also { ends.trySend(it) }.erased()
                 else -> (got.getOrThrow() as Step.Chunk).bytes
             }
@@ -284,7 +282,7 @@ class MemoryLink(
             if (held is Sends.Stalled) {
                 recordFirst(bytes, held.allowance.exchange(0))
                 if (withTimeoutOrNull(deadline) { held.resumed.await() } == null) {
-                    throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+                    throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
                 }
             }
             peerGone.load()?.let { throw it }

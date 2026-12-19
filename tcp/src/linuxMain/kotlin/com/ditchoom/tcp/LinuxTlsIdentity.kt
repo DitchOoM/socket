@@ -7,8 +7,9 @@ import com.ditchoom.tcp.linux.SSL
 import com.ditchoom.tcp.linux.SSL_CTX
 import com.ditchoom.tcp.linux.ssl_use_pem_identity
 import com.ditchoom.tcp.linux.ssl_use_pkcs12_identity
-import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
@@ -53,7 +54,7 @@ internal fun useIdentity(
                     }
                 }
         }
-    if (fault != 0) throw TlsIdentityException(faultOf(fault))
+    if (fault != 0) throw TransportException(TransportFailure.Tls.IdentityUnusable(faultOf(fault)))
 }
 
 private fun faultOf(code: Int): TlsIdentityFault =

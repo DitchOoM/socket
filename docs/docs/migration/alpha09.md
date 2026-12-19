@@ -353,7 +353,7 @@ catch (e: SocketConnectionException.Refused) { log("refused ${e.host ?: "?"}:${e
 is Unreachable -> println("retry later: ${why.why}")           // where? unknown
 ```
 
-```kotlin given="why: Unreachable, e: SocketConnectionException"
+```kotlin skip="alpha09 API: SocketConnectionException is gone in alpha10, see the failure tree there"
 println("retry later: ${why.why} at ${why.dialed}")
 println("${e.reason} at ${e.dialed}")
 

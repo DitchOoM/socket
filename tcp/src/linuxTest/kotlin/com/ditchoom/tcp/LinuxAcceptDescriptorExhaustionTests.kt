@@ -9,9 +9,9 @@ import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.atDescriptorLimit
-import com.ditchoom.transport.ConnectionFailure
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,7 +71,7 @@ class LinuxAcceptDescriptorExhaustionTests {
                             second.close()
                         }
                     }
-                val reason = assertIs<ConnectionFailureReason.DescriptorsExhausted>((thrown as? ConnectionFailure)?.reason, "$thrown")
+                val reason = assertIs<TransportFailure.Connect.DescriptorsExhausted>((thrown as? TransportException)?.failure, "$thrown")
                 assertEquals(DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Soft(limit)), reason.exhaustion)
             } finally {
                 server.close()

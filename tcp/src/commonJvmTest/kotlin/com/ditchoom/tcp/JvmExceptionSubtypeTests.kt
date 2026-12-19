@@ -5,10 +5,9 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -39,11 +38,12 @@ class JvmExceptionSubtypeTests {
                     socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
-                } catch (e: SocketConnectionException.Refused) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Connect.Refused) throw e
                     e
                 }
-            assertIs<SocketConnectionException.Refused>(ex)
-            assertTrue(ex.platform is PlatformDetail.Text, "the platform detail should be set")
+            val refused = assertIs<TransportFailure.Connect.Refused>(ex.failure)
+            assertTrue(refused.platform is PlatformDetail.Text, "the platform detail should be set")
         }
 
     @Test
@@ -71,12 +71,13 @@ class JvmExceptionSubtypeTests {
                 try {
                     client.readBuffer(2.seconds)
                     fail("Should have thrown")
-                } catch (e: SocketClosedException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Closed) throw e
                     e
                 }
 
             // On JVM, reading after graceful peer close produces EndOfStream
-            assertIs<SocketClosedException.EndOfStream>(ex)
+            assertIs<TransportFailure.Closed.EndOfStream>(assertIs<TransportException>(ex).failure)
 
             client.close()
             server.close()
@@ -92,13 +93,14 @@ class JvmExceptionSubtypeTests {
                     socket.open(Dial("nonexistent.jvm.test.invalid", 80))
                     socket.close()
                     fail("Should have thrown")
-                } catch (e: SocketUnknownHostException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.UnknownHost) throw e
                     e
                 }
-            assertIs<SocketUnknownHostException>(ex)
+            val unknown = assertIs<TransportFailure.UnknownHost>(ex.failure)
             assertTrue(
-                ex.name.ascii == "nonexistent.jvm.test.invalid" || ex.message.contains("nonexistent.jvm.test.invalid"),
-                "Hostname should be preserved, got: hostname=${ex.name}, message=${ex.message}",
+                unknown.name.ascii == "nonexistent.jvm.test.invalid" || ex.message.contains("nonexistent.jvm.test.invalid"),
+                "Hostname should be preserved, got: hostname=${unknown.name}, message=${ex.message}",
             )
         }
 }

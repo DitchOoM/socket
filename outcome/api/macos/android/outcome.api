@@ -79,6 +79,24 @@ public abstract interface class com/ditchoom/outcome/Delivery$Undelivered$Refuse
 public abstract interface class com/ditchoom/outcome/Delivery$Undelivered$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered {
 }
 
+public abstract interface class com/ditchoom/outcome/DeliveryAtFailure : com/ditchoom/outcome/Delivery {
+}
+
+public final class com/ditchoom/outcome/DeliveryAtFailure$Acked : com/ditchoom/outcome/Delivery$Delivered$Acked, com/ditchoom/outcome/DeliveryAtFailure {
+	public static final field INSTANCE Lcom/ditchoom/outcome/DeliveryAtFailure$Acked;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/DeliveryAtFailure$NotSent : com/ditchoom/outcome/Delivery$Undelivered$NotSent, com/ditchoom/outcome/DeliveryAtFailure {
+	public static final field INSTANCE Lcom/ditchoom/outcome/DeliveryAtFailure$NotSent;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/DeliveryAtFailure$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered$SentNoAck, com/ditchoom/outcome/DeliveryAtFailure {
+	public static final field INSTANCE Lcom/ditchoom/outcome/DeliveryAtFailure$SentNoAck;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/outcome/End : com/ditchoom/outcome/Failure {
 }
 
@@ -248,7 +266,133 @@ public abstract interface class com/ditchoom/outcome/Evidenced {
 	public abstract fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
 }
 
+public abstract interface class com/ditchoom/outcome/FactsOf {
+}
+
+public final class com/ditchoom/outcome/FactsOf$NotOurs : com/ditchoom/outcome/FactsOf {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FactsOf$NotOurs;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FactsOf$Ours : com/ditchoom/outcome/FactsOf {
+	public fun <init> (Lcom/ditchoom/outcome/FailureFacts;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/outcome/FailureFacts;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/outcome/FailureException {
+	public abstract fun getFailure ()Lcom/ditchoom/outcome/FailureFacts;
+}
+
+public abstract interface class com/ditchoom/outcome/FailureFacts {
+	public abstract fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
+	public abstract fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public abstract fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
+}
+
+public abstract interface class com/ditchoom/outcome/FailureFacts$Cause {
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Cause$Caller : com/ditchoom/outcome/FailureFacts$Cause {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Caller;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Cause$Defect : com/ditchoom/outcome/FailureFacts$Cause {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Defect;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Cause$Local : com/ditchoom/outcome/FailureFacts$Cause {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Local;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Cause$Network : com/ditchoom/outcome/FailureFacts$Cause {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Network;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Cause$Peer : com/ditchoom/outcome/FailureFacts$Cause {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Peer;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Cause$Time : com/ditchoom/outcome/FailureFacts$Cause {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Time;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Cause$Trust : com/ditchoom/outcome/FailureFacts$Cause {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Cause$Trust;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/FailureFacts$Retry {
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Retry$NotAsIs : com/ditchoom/outcome/FailureFacts$Retry {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Retry$NotAsIs;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Retry$OnNetworkChange : com/ditchoom/outcome/FailureFacts$Retry {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Retry$OnNetworkChange;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/FailureFacts$Retry$PeerSaid : com/ditchoom/outcome/FailureFacts$Retry {
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Retry$PeerSaid$After : com/ditchoom/outcome/FailureFacts$Retry$PeerSaid {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWait-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Retry$PeerSaid$Elsewhere : com/ditchoom/outcome/FailureFacts$Retry$PeerSaid {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Retry$PeerSaid$Elsewhere;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$Retry$Transient : com/ditchoom/outcome/FailureFacts$Retry {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$Retry$Transient;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/FailureFacts$State {
+}
+
+public final class com/ditchoom/outcome/FailureFacts$State$Ended : com/ditchoom/outcome/FailureFacts$State {
+	public fun <init> (Lcom/ditchoom/outcome/DeliveryAtFailure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDelivery ()Lcom/ditchoom/outcome/DeliveryAtFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$State$NeverOpened : com/ditchoom/outcome/FailureFacts$State {
+	public static final field INSTANCE Lcom/ditchoom/outcome/FailureFacts$State$NeverOpened;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFacts$State$StillUsable : com/ditchoom/outcome/FailureFacts$State {
+	public fun <init> (Lcom/ditchoom/outcome/DeliveryAtFailure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDelivery ()Lcom/ditchoom/outcome/DeliveryAtFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/FailureFactsKt {
+	public static final fun failureFacts (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/FactsOf;
 }
 
 public final class com/ditchoom/outcome/Feature {

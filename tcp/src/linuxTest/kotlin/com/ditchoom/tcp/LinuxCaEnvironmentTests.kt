@@ -2,7 +2,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.cinterop.toKString
 import platform.posix.getenv
@@ -15,7 +16,6 @@ import platform.posix.unsetenv
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -35,7 +35,7 @@ class LinuxCaEnvironmentTests {
             try {
                 unsetenv("SSL_CERT_FILE")
                 val without = LinuxTlsContexts()
-                assertFailsWith<SSLSocketException> {
+                assertFailsWithFailure<TransportFailure.Tls> {
                     LinuxTcpConnection(anyNameIsLoopback(TlsConfig.Default), without).handshakeAs("localhost", server.port)
                 }
                 check(setenv("SSL_CERT_FILE", bundle, 1) == 0)

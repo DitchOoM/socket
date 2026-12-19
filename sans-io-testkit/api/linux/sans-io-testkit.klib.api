@@ -614,6 +614,22 @@ abstract class com.ditchoom.sansio.testkit.conformance/SourceId : com.ditchoom.s
     final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/SourceId.toString|toString(){}[0]
 }
 
+abstract class com.ditchoom.sansio.testkit.contract/FailureTreeContract { // com.ditchoom.sansio.testkit.contract/FailureTreeContract|null[0]
+    constructor <init>() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.<init>|<init>(){}[0]
+
+    abstract val leaves // com.ditchoom.sansio.testkit.contract/FailureTreeContract.leaves|{}leaves[0]
+        abstract fun <get-leaves>(): kotlin.collections/List<com.ditchoom.outcome/FailureFacts> // com.ditchoom.sansio.testkit.contract/FailureTreeContract.leaves.<get-leaves>|<get-leaves>(){}[0]
+
+    abstract fun exceptionOf(com.ditchoom.outcome/FailureFacts): kotlin/Throwable // com.ditchoom.sansio.testkit.contract/FailureTreeContract.exceptionOf|exceptionOf(com.ditchoom.outcome.FailureFacts){}[0]
+    abstract fun isOpenPhase(com.ditchoom.outcome/FailureFacts): kotlin/Boolean // com.ditchoom.sansio.testkit.contract/FailureTreeContract.isOpenPhase|isOpenPhase(com.ditchoom.outcome.FailureFacts){}[0]
+    abstract fun messageOf(com.ditchoom.outcome/FailureFacts): kotlin/String // com.ditchoom.sansio.testkit.contract/FailureTreeContract.messageOf|messageOf(com.ditchoom.outcome.FailureFacts){}[0]
+    final fun callerAndDefectAreNeverRetriedAsTheyAre() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.callerAndDefectAreNeverRetriedAsTheyAre|callerAndDefectAreNeverRetriedAsTheyAre(){}[0]
+    final fun everyLeafHasFactsThroughItsException() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.everyLeafHasFactsThroughItsException|everyLeafHasFactsThroughItsException(){}[0]
+    final fun neverOpenedIsOnlyForOpenPhaseLeaves() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.neverOpenedIsOnlyForOpenPhaseLeaves|neverOpenedIsOnlyForOpenPhaseLeaves(){}[0]
+    final fun theMessageComesFromTheFailure() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.theMessageComesFromTheFailure|theMessageComesFromTheFailure(){}[0]
+    final fun theTreeHasLeaves() // com.ditchoom.sansio.testkit.contract/FailureTreeContract.theTreeHasLeaves|theTreeHasLeaves(){}[0]
+}
+
 abstract class com.ditchoom.sansio.testkit/ContractSuite { // com.ditchoom.sansio.testkit/ContractSuite|null[0]
     constructor <init>() // com.ditchoom.sansio.testkit/ContractSuite.<init>|<init>(){}[0]
 

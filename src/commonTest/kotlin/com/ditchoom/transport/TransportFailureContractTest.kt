@@ -1,0 +1,229 @@
+@file:OptIn(InternalSocketApi::class)
+
+package com.ditchoom.transport
+
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.DescriptorExhaustion
+import com.ditchoom.io.DescriptorLimit
+import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.LocalStall
+import com.ditchoom.outcome.DeliveryAtFailure
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.testkit.contract.FailureTreeContract
+import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.seconds
+
+/** The shared failure-tree contract over every leaf of [TransportFailure], plus what each family's facts promise. */
+class TransportFailureContractTest : FailureTreeContract() {
+    override val leaves: List<FailureFacts> = allLeaves()
+
+    override fun isOpenPhase(leaf: FailureFacts): Boolean =
+        when (leaf as TransportFailure) {
+            is TransportFailure.Connect,
+            is TransportFailure.UnknownHost,
+            is TransportFailure.Timeout.Connect,
+            is TransportFailure.Timeout.Handshake,
+            is TransportFailure.Tls.NoApplicationProtocol,
+            is TransportFailure.Tls.CertificateHashPinning,
+            is TransportFailure.Tls.ServerCertificateRejected,
+            is TransportFailure.Tls.ClientCertificateRejected,
+            is TransportFailure.Tls.IdentityUnusable,
+            ClosedFault.NotConnected,
+            is IoFault.ConnectCancelled,
+            is IoFault.NoEphemeralPort,
+            is IoFault.PortUnavailable,
+            is IoFault.InvalidAddress,
+            IoFault.ConnectionNotCreated,
+            IoFault.ListenerNotConfigured,
+            is TlsFault.HandshakeFailed,
+            is TlsFault.CertificateInvalid,
+            is TlsFault.HandshakeTimedOut,
+            is TlsFault.SetupFailed,
+            is TlsFault.TrustStoreNotLoaded,
+            is TlsFault.ApplicationProtocolNotOffered,
+            TlsFault.ApplicationProtocolUnrecognised,
+            is TlsFault.NotATlsVersion,
+            is TlsFault.NotATlsWireVersion,
+            is TlsFault.CertificateTooLarge,
+            -> true
+            else -> false
+        }
+
+    override fun exceptionOf(leaf: FailureFacts): Throwable = TransportException(leaf as TransportFailure)
+
+    override fun messageOf(leaf: FailureFacts): String = (leaf as TransportFailure).description
+
+    @Test
+    fun aResetThatRacesTheConnectNeverOpenedAndIsThePeers() {
+        val leaf = TransportFailure.Connect.ResetWhileConnecting(DIALED)
+        assertEquals(FailureFacts.State.NeverOpened, leaf.state)
+        assertEquals(FailureFacts.Cause.Peer, leaf.cause)
+        assertEquals(FailureFacts.Retry.Transient, leaf.retry)
+    }
+
+    @Test
+    fun aResetOfAnOpenConnectionEndedAndMayHaveBeenDelivered() {
+        val state = assertIs<FailureFacts.State.Ended>(TransportFailure.Closed.ConnectionReset().state)
+        assertEquals(DeliveryAtFailure.SentNoAck, state.delivery)
+    }
+
+    @Test
+    fun aLostLinkWaitsForTheNetworkOrABackoff() {
+        assertEquals(FailureFacts.Retry.OnNetworkChange, TransportFailure.Closed.LinkLost(LossKind.NetworkGone).retry)
+    }
+
+    @Test
+    fun anUntrustedCertificateIsNeverRetriedAsItIs() {
+        assertEquals(FailureFacts.Cause.Trust, TlsFault.CertificateInvalid(PlatformDetail.None).cause)
+        assertEquals(FailureFacts.Retry.NotAsIs, TlsFault.CertificateInvalid(PlatformDetail.None).retry)
+    }
+
+    @Test
+    fun theExceptionDerivesItsMessageFromTheFailure() {
+        assertEquals("Connection refused by peer: $DIALED", TransportException(TransportFailure.Connect.Refused(DIALED)).message)
+    }
+}
+
+private val DIALED = Dialed.Target(Dial("h", 443))
+private val NAME = Host("h") as Host.Name
+private val STALL = LocalStall.Unsupported
+private val EXHAUSTION = DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Unreadable)
+private val DETAIL = PlatformDetail.Text("x")
+
+/** One instance of every leaf. The `when` below is exhaustive, so a leaf added to the tree breaks this file until it is listed. */
+private fun allLeaves(): List<TransportFailure> {
+    val leaves =
+        listOf(
+            TransportFailure.Closed.ConnectionReset(),
+            TransportFailure.Closed.BrokenPipe(),
+            TransportFailure.Closed.EndOfStream,
+            TransportFailure.Closed.EndUnconfirmed,
+            TransportFailure.Closed.LinkLost(LossKind.Other),
+            ClosedFault.Closed,
+            ClosedFault.ClosedDuring(SocketOperation.Read),
+            ClosedFault.ClosedAfterTransmissionError,
+            ClosedFault.NotConnected,
+            ClosedFault.LoopStopped,
+            ClosedFault.WriteCancelledInFlight,
+            ClosedFault.Answered(End.PeerFinished),
+            ClosedFault.Platform(DETAIL),
+            TransportFailure.Connect.Refused(DIALED),
+            TransportFailure.Connect.NetworkUnreachable(DIALED),
+            TransportFailure.Connect.HostUnreachable(DIALED),
+            TransportFailure.Connect.ResetWhileConnecting(DIALED),
+            TransportFailure.Connect.AccessDenied(DIALED, NetworkAccess.LocalNetwork),
+            TransportFailure.Connect.OutOfMemory(DIALED),
+            TransportFailure.Connect.DescriptorsExhausted(DIALED, EXHAUSTION),
+            TransportFailure.Connect.Unclassified(DIALED, DETAIL),
+            TransportFailure.UnknownHost.NoAddress(NAME),
+            TransportFailure.UnknownHost.ResolveFailed(NAME, ResolveFailure.NoNetwork),
+            TransportFailure.Timeout.Connect(1.seconds, DIALED, STALL),
+            TransportFailure.Timeout.Handshake(STALL),
+            TransportFailure.Timeout.Read(1.seconds, STALL),
+            TransportFailure.Timeout.Write(1.seconds, STALL),
+            TransportFailure.Timeout.StreamOpen(1.seconds, STALL),
+            TransportFailure.Timeout.Platform(DETAIL, STALL),
+            TransportFailure.Resource.OutOfMemory(),
+            TransportFailure.Resource.DescriptorsExhausted(EXHAUSTION),
+            TransportFailure.Tls.NoApplicationProtocol(emptyList<ApplicationProtocol>()),
+            TransportFailure.Tls.CertificateHashPinning(CertificateHashPinningFailure.NoPeerCertificate),
+            TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
+            TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
+            TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable),
+            TlsFault.HandshakeFailed(DETAIL),
+            TlsFault.CertificateInvalid(DETAIL),
+            TlsFault.Platform(DETAIL),
+            TlsFault.IoFailed(TlsIoPhase.Read, DETAIL),
+            TlsFault.HandshakeTimedOut(1.seconds),
+            TlsFault.SetupFailed(TlsSetupStep.Context),
+            TlsFault.TrustStoreNotLoaded(emptyList()),
+            TlsFault.ApplicationProtocolNotOffered("h2"),
+            TlsFault.ApplicationProtocolUnrecognised,
+            TlsFault.NotATlsVersion("x"),
+            TlsFault.NotATlsWireVersion(0),
+            TlsFault.CertificateTooLarge(1.bytes),
+            IoFault.Platform(DETAIL),
+            IoFault.ConnectCancelled,
+            IoFault.SendAllocationFailed(1.bytes),
+            IoFault.NoEphemeralPort(1),
+            IoFault.BufferNotAddressable,
+            IoFault.PortUnavailable(Port(1), DETAIL),
+            IoFault.InvalidAddress("x"),
+            IoFault.ConnectionNotCreated,
+            IoFault.ListenerNotConfigured,
+            IoFault.StreamFailed(End.PeerFinished),
+        )
+    leaves.forEach { leaf -> check(leafName(leaf).isNotEmpty()) }
+    return leaves
+}
+
+private fun leafName(leaf: TransportFailure): String =
+    when (leaf) {
+        is TransportFailure.Closed.ConnectionReset -> "ConnectionReset"
+        is TransportFailure.Closed.BrokenPipe -> "BrokenPipe"
+        TransportFailure.Closed.EndOfStream -> "EndOfStream"
+        TransportFailure.Closed.EndUnconfirmed -> "EndUnconfirmed"
+        is TransportFailure.Closed.LinkLost -> "LinkLost"
+        ClosedFault.Closed -> "Closed"
+        is ClosedFault.ClosedDuring -> "ClosedDuring"
+        ClosedFault.ClosedAfterTransmissionError -> "ClosedAfterTransmissionError"
+        ClosedFault.NotConnected -> "NotConnected"
+        ClosedFault.LoopStopped -> "LoopStopped"
+        ClosedFault.WriteCancelledInFlight -> "WriteCancelledInFlight"
+        is ClosedFault.Answered -> "Answered"
+        is ClosedFault.Platform -> "ClosedPlatform"
+        is TransportFailure.Connect.Refused -> "Refused"
+        is TransportFailure.Connect.NetworkUnreachable -> "NetworkUnreachable"
+        is TransportFailure.Connect.HostUnreachable -> "HostUnreachable"
+        is TransportFailure.Connect.ResetWhileConnecting -> "ResetWhileConnecting"
+        is TransportFailure.Connect.AccessDenied -> "AccessDenied"
+        is TransportFailure.Connect.OutOfMemory -> "ConnectOutOfMemory"
+        is TransportFailure.Connect.DescriptorsExhausted -> "ConnectDescriptorsExhausted"
+        is TransportFailure.Connect.Unclassified -> "Unclassified"
+        is TransportFailure.UnknownHost.NoAddress -> "NoAddress"
+        is TransportFailure.UnknownHost.ResolveFailed -> "ResolveFailed"
+        is TransportFailure.Timeout.Connect -> "TimeoutConnect"
+        is TransportFailure.Timeout.Handshake -> "TimeoutHandshake"
+        is TransportFailure.Timeout.Read -> "TimeoutRead"
+        is TransportFailure.Timeout.Write -> "TimeoutWrite"
+        is TransportFailure.Timeout.StreamOpen -> "TimeoutStreamOpen"
+        is TransportFailure.Timeout.Platform -> "TimeoutPlatform"
+        is TransportFailure.Resource.OutOfMemory -> "ResourceOutOfMemory"
+        is TransportFailure.Resource.DescriptorsExhausted -> "ResourceDescriptorsExhausted"
+        is TransportFailure.Tls.NoApplicationProtocol -> "NoApplicationProtocol"
+        is TransportFailure.Tls.CertificateHashPinning -> "CertificateHashPinning"
+        is TransportFailure.Tls.ServerCertificateRejected -> "ServerCertificateRejected"
+        is TransportFailure.Tls.ClientCertificateRejected -> "ClientCertificateRejected"
+        is TransportFailure.Tls.IdentityUnusable -> "IdentityUnusable"
+        is TlsFault.HandshakeFailed -> "HandshakeFailed"
+        is TlsFault.CertificateInvalid -> "CertificateInvalid"
+        is TlsFault.Platform -> "TlsPlatform"
+        is TlsFault.IoFailed -> "IoFailed"
+        is TlsFault.HandshakeTimedOut -> "HandshakeTimedOut"
+        is TlsFault.SetupFailed -> "SetupFailed"
+        is TlsFault.TrustStoreNotLoaded -> "TrustStoreNotLoaded"
+        is TlsFault.ApplicationProtocolNotOffered -> "ApplicationProtocolNotOffered"
+        TlsFault.ApplicationProtocolUnrecognised -> "ApplicationProtocolUnrecognised"
+        is TlsFault.NotATlsVersion -> "NotATlsVersion"
+        is TlsFault.NotATlsWireVersion -> "NotATlsWireVersion"
+        is TlsFault.CertificateTooLarge -> "CertificateTooLarge"
+        is IoFault.Platform -> "IoPlatform"
+        IoFault.ConnectCancelled -> "ConnectCancelled"
+        is IoFault.SendAllocationFailed -> "SendAllocationFailed"
+        is IoFault.NoEphemeralPort -> "NoEphemeralPort"
+        IoFault.BufferNotAddressable -> "BufferNotAddressable"
+        is IoFault.PortUnavailable -> "PortUnavailable"
+        is IoFault.InvalidAddress -> "InvalidAddress"
+        IoFault.ConnectionNotCreated -> "ConnectionNotCreated"
+        IoFault.ListenerNotConfigured -> "ListenerNotConfigured"
+        is IoFault.StreamFailed -> "StreamFailed"
+    }

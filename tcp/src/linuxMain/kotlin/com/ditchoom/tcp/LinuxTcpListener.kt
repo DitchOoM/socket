@@ -20,11 +20,9 @@ import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -232,7 +230,8 @@ class LinuxTcpListener internal constructor(
         failure: Throwable,
     ) {
         val typed =
-            failure as? SSLSocketException ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(failure.message)), failure)
+            (failure as? TransportException)?.takeIf { it.failure is TransportFailure.Tls }
+                ?: TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(failure.message)), failure)
         config.watch.tell { HandshakeRefused(remotePort, typed, Where.Server(boundPort)) }
     }
 
@@ -268,7 +267,7 @@ class LinuxTcpListener internal constructor(
                     if (host != null && host != "::" && host != "0.0.0.0") {
                         val result = inet_pton(AF_INET6, host, addr.sin6_addr.ptr)
                         if (result != 1) {
-                            throw SocketIOException(IoFault.InvalidAddress(host))
+                            throw TransportException(IoFault.InvalidAddress(host))
                         }
                     }
                     // sin6_addr is already zeroed (in6addr_any equivalent)
@@ -284,7 +283,7 @@ class LinuxTcpListener internal constructor(
                     if (host != null && host != "0.0.0.0") {
                         val result = inet_pton(AF_INET, host, addr.sin_addr.ptr)
                         if (result != 1) {
-                            throw SocketIOException(IoFault.InvalidAddress(host))
+                            throw TransportException(IoFault.InvalidAddress(host))
                         }
                     } else {
                         addr.sin_addr.s_addr = htonl(INADDR_ANY.convert())
@@ -320,7 +319,8 @@ class LinuxTcpListener internal constructor(
         if (listening.value == 0) return null
         return try {
             descriptor.withOpen(::acceptOn)
-        } catch (_: SocketClosedException) {
+        } catch (thrown: TransportException) {
+            if (thrown.failure !is TransportFailure.Closed) throw thrown
             // Closed before this accept named the descriptor.
             listening.value = 0
             null
@@ -385,7 +385,7 @@ class LinuxTcpListener internal constructor(
 
     override fun isListening(): Boolean = listening.value == 1 && descriptor.isOpen
 
-    override fun port(): Port = if (boundPort > 0) Port(boundPort) else throw ListenerNotBound()
+    override fun port(): Port = if (boundPort > 0) Port(boundPort) else throw TcpException(TcpFailure.ListenerNotBound)
 
     /** Stops listening and cancels a pending accept; the last one out closes the descriptor. */
     override suspend fun close() {

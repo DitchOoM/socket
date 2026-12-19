@@ -3,10 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
-import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.SocketResourceException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,9 +13,9 @@ import kotlin.test.assertTrue
 import java.net.SocketException as JdkSocketException
 
 /**
- * The JDK reports a full descriptor table as strerror's phrase in a `SocketException` (`SocketChannel.open`,
+ * The JDK reports a full descriptor table as strerror's phrase in a `TransportException` (`SocketChannel.open`,
  * `ServerSocketChannel.accept`) or an `IOException`. [wrapJvmException] names it, with the process's limit, instead of
- * an opaque [SocketIOException].
+ * an opaque [IoFault.Platform].
  */
 class JvmDescriptorExhaustionTests {
     @Test
@@ -42,8 +40,6 @@ class JvmDescriptorExhaustionTests {
         assertEquals(DescriptorTable.Process, exhaustionOf(mapped).table)
     }
 
-    private fun exhaustionOf(mapped: SocketException): DescriptorExhaustion {
-        val other = assertIs<SocketResourceException>(mapped, "$mapped")
-        return assertIs<ConnectionFailureReason.DescriptorsExhausted>(other.reason).exhaustion
-    }
+    private fun exhaustionOf(mapped: TransportException): DescriptorExhaustion =
+        assertIs<TransportFailure.Resource.DescriptorsExhausted>(mapped.failure, "$mapped").exhaustion
 }

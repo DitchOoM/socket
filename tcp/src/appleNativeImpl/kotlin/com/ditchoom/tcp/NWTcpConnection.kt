@@ -20,12 +20,9 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NameResolution
-import com.ditchoom.transport.NoApplicationProtocolException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketOperation
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.tls.CertificateCheck
@@ -70,7 +67,7 @@ internal class NWTcpConnection internal constructor(
                 if (closedLocally &&
                     e !is kotlinx.coroutines.CancellationException
                 ) {
-                    throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Connect))
+                    throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Connect))
                 }
                 throw e
             }
@@ -87,7 +84,7 @@ internal class NWTcpConnection internal constructor(
         // Closed after the connection was ready and before it was adopted: the close found nothing to end.
         if (closedLocally) {
             ready.release.abort()
-            throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Connect))
+            throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Connect))
         }
         this.connectionReady = true
     }
@@ -127,10 +124,10 @@ internal class NWTcpConnection internal constructor(
     private fun alpnRefusal(
         errorDomain: Int,
         errorCode: Int,
-    ): NoApplicationProtocolException? {
+    ): TransportException? {
         val offered = config.tls?.applicationProtocols.orEmpty()
         return if (errorDomain == SocketErrorTypeTls && errorCode == ERR_SSL_FATAL_ALERT && offered.isNotEmpty()) {
-            NoApplicationProtocolException(offered)
+            TransportException(TransportFailure.Tls.NoApplicationProtocol(offered))
         } else {
             null
         }
@@ -187,7 +184,7 @@ internal class NWTcpConnection internal constructor(
                 keep_alive = NSNumber(bool = config.options.keepAlive),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
                 identity = identity,
-            ) ?: throw SocketIOException(IoFault.ConnectionNotCreated)
+            ) ?: throw TransportException(IoFault.ConnectionNotCreated)
         trace.mark("created")
         // One state handler for the connection's whole life, installed before it starts: a `failed` that arrives right after
         // `ready` reaches the release however far the connect has got. It holds the continuation only until the connect settles,
@@ -221,7 +218,9 @@ internal class NWTcpConnection internal constructor(
             }
                 ?: run {
                     trace.mark("connect timeout (${config.connectTimeout}) elapsed")
-                    throw SocketTimeoutException(TimeoutContext.Connect(config.connectTimeout, dialed), LocalStall.Unsupported)
+                    throw TransportException(
+                        TransportFailure.Timeout.Connect(config.connectTimeout, dialed, LocalStall.Unsupported),
+                    )
                 }
         } catch (e: Throwable) {
             attempted(attempt)

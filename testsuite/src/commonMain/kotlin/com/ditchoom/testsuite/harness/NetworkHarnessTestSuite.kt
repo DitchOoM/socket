@@ -30,11 +30,10 @@ import com.ditchoom.testsuite.quic.TEST_ALPN
 import com.ditchoom.testsuite.quic.runQuicTest
 import com.ditchoom.testsuite.quic.scaled
 import com.ditchoom.testsuite.quic.within
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.asWriteException
@@ -44,7 +43,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.yield
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -296,7 +294,8 @@ abstract class NetworkHarnessTestSuite {
                                     write(
                                         Deadline.Within(1.seconds.scaled),
                                     ) { writeText("x") }.orReturn { throw it.asWriteException(1.seconds.scaled) }
-                                } catch (_: SocketClosedException) {
+                                } catch (thrown: TransportException) {
+                                    if (thrown.failure !is TransportFailure.Closed) throw thrown
                                     break
                                 }
                                 yield()
@@ -304,7 +303,7 @@ abstract class NetworkHarnessTestSuite {
                             val thrown = readResult.await()
                             assertNotNull(thrown, "expected the parked read to throw after peer reset")
                             assertTrue(
-                                thrown is SocketClosedException,
+                                (thrown is TransportException && thrown.failure is TransportFailure.Closed),
                                 "expected SocketClosedException, got ${thrown::class.simpleName}(${thrown.message})",
                             )
                         }
@@ -345,11 +344,7 @@ abstract class NetworkHarnessTestSuite {
                                 )
                             },
                             no = { why ->
-                                assertEquals(
-                                    ConnectionFailureReason.Timeout,
-                                    assertIs<Unreachable>(why).why,
-                                    "the blackhole connect failed as $why",
-                                )
+                                assertIs<TransportFailure.Timeout>(assertIs<Unreachable>(why).why, "the blackhole connect failed as $why")
                             },
                         )
                     }

@@ -11,10 +11,10 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
@@ -30,7 +30,6 @@ import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -124,7 +123,7 @@ class TlsBulkReadTests {
                     rawRead = { room, _ ->
                         // The room is asked for when bytes are given, as the socket does.
                         val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
-                        val bytes = reads.removeFirstOrNull() ?: throw SocketClosedException.EndOfStream()
+                        val bytes = reads.removeFirstOrNull() ?: throw TransportException(TransportFailure.Closed.EndOfStream)
                         buffer.byteBuffer.put(bytes)
                         bytes.size
                     },
@@ -154,7 +153,7 @@ class TlsBulkReadTests {
             val made = plaintexts.allocated
             repeat(LIFETIME_READS - 3) { records.unwrap(Duration.INFINITE, Whose.Librarys).let(records::giveBack) }
             assertEquals(made, plaintexts.allocated, "chunks allocated by reads that gave each back")
-            assertFailsWith<SocketClosedException.EndUnconfirmed> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
+            assertFailsWithFailure<TransportFailure.Closed.EndUnconfirmed> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
             // Two buffers were in the pool before the failed read took one: both are there again only if it gave its back.
             repeat(2) { plaintexts.takeRaw(client.session.applicationBufferSize.bytes) }
             assertEquals(made, plaintexts.allocated, "buffers allocated, the failed read's included")
@@ -186,7 +185,7 @@ class TlsBulkReadTests {
                     rawRead = { room, _ ->
                         // The room is asked for when bytes are given, as the socket does.
                         val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
-                        if (!wire.hasRemaining()) throw SocketClosedException.EndOfStream()
+                        if (!wire.hasRemaining()) throw TransportException(TransportFailure.Closed.EndOfStream)
                         socketReads++
                         val into = buffer.byteBuffer
                         val n = minOf(into.remaining(), wire.remaining())
@@ -235,7 +234,11 @@ class TlsBulkReadTests {
                         // The room is asked for when bytes are given, as the socket does.
                         val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         val bytes = reads.removeFirst()
-                        if (bytes.isEmpty()) throw SocketTimeoutException(TimeoutContext.Read(Duration.ZERO), LocalStall.Unsupported)
+                        if (bytes.isEmpty()) {
+                            throw TransportException(
+                                TransportFailure.Timeout.Read(Duration.ZERO, LocalStall.Unsupported),
+                            )
+                        }
                         buffer.byteBuffer.put(bytes)
                         bytes.size
                     },
@@ -250,7 +253,8 @@ class TlsBulkReadTests {
                     val bytes = records.unwrap(Duration.INFINITE, Whose.Callers)
                     got += bytes[0]
                     assertEquals(HALF, bytes.remaining())
-                } catch (_: SocketTimeoutException) {
+                } catch (thrown: TransportException) {
+                    if (thrown.failure !is TransportFailure.Timeout) throw thrown
                 }
             }
             assertEquals(listOf<Byte>(0, 1), got, "the first byte of each record read")
@@ -347,7 +351,8 @@ class TlsBulkReadTests {
             val data =
                 try {
                     records.unwrap(Duration.INFINITE, Whose.Callers)
-                } catch (_: SocketClosedException.EndUnconfirmed) {
+                } catch (thrown: TransportException) {
+                    if (thrown.failure !is TransportFailure.Closed.EndUnconfirmed) throw thrown
                     return ReadToEnd(received, reads, factory.allocated)
                 }
             received += data.remaining()

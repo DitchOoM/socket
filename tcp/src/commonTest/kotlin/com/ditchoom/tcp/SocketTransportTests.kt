@@ -39,18 +39,15 @@ import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.testkit.view
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.RedialHints
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
@@ -94,21 +91,23 @@ import kotlin.time.TimeSource
 class SocketTransportTests {
     @Test
     fun aRefusedCertificateEndsTheDialAsUntrustedAndAnotherHandshakeFailureAsUnreachable() {
-        val untrusted = dialEnd(ServerCertificateRejectedException(PeerCertificateRejection.NoPeerCertificate))
+        val untrusted =
+            dialEnd(
+                TransportException(
+                    TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
+                ),
+            )
         assertSame(PeerCertificateRejection.NoPeerCertificate, assertIs<TrustFailure.Chain>(assertIs<Untrusted>(untrusted).why).rejection)
         assertIs<Rejected>(untrusted, "never retried")
         val pinned =
-            SSLHandshakeFailedException(
-                TlsFault.Platform(PlatformDetail.Text("bad certificate")),
-                reason = ConnectionFailureReason.TlsBadCertificate,
-            )
+            TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text("bad certificate")))
         assertIs<Untrusted>(dialEnd(pinned))
         val handshake =
-            assertIs<Unreachable>(dialEnd(SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake_failure")))))
-        assertSame(ConnectionFailureReason.TlsHandshake, handshake.why)
+            assertIs<Unreachable>(dialEnd(TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake_failure")))))
+        assertIs<TlsFault.HandshakeFailed>(handshake.why)
         assertIs<Unavailable>(handshake, "retried as any dial that failed")
         assertIs<Unreachable>(
-            dialEnd(SocketIOException(IoFault.Platform(PlatformDetail.Text("an I/O failure while dialing")))),
+            dialEnd(TransportException(IoFault.Platform(PlatformDetail.Text("an I/O failure while dialing")))),
             "a socket's failure is retried",
         )
         val bug = IllegalStateException("not a socket's")
@@ -117,10 +116,10 @@ class SocketTransportTests {
 
     @Test
     fun aLinkThatThrowsASocketFailureIsLostAndOneThatThrowsAnythingElseIsThrew() {
-        assertIs<End.PeerReset>(linkEnd(SocketClosedException.ConnectionReset()))
+        assertIs<End.PeerReset>(linkEnd(TransportException(TransportFailure.Closed.ConnectionReset())))
         assertEquals(
             LossKind.Other,
-            assertIs<End.Lost>(linkEnd(SocketIOException(IoFault.Platform(PlatformDetail.Text("an I/O failure"))))).why,
+            assertIs<End.Lost>(linkEnd(TransportException(IoFault.Platform(PlatformDetail.Text("an I/O failure"))))).why,
         )
         val bug = IllegalStateException("a bug below the pump")
         assertSame(bug, assertIs<End.Threw>(linkEnd(bug), "a bug is never a lost link").cause)
@@ -154,7 +153,7 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed = session.runOn(TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), TransportConfig.Default.leaked()))
-            assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
             assertEquals(0, frames.built.load(), "the machine is never built for a link that never opened")
         }
 

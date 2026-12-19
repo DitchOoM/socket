@@ -7,8 +7,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
-import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.CertificateCheck
@@ -16,7 +17,6 @@ import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -56,8 +56,8 @@ class LinuxIpLiteralNameTests {
                     trust.replaceCaFile(DNS_ONLY_CERT_PEM)
                     val tls = TlsConfig.Default.withCertificateCheck(check)
                     assertEquals("hi", echoVia(trust, port, "localhost", tls))
-                    val refused = assertFailsWith<SSLSocketException> { echoVia(trust, port, "127.0.0.1", tls) }
-                    assertEquals<ConnectionFailureReason>(ConnectionFailureReason.TlsBadCertificate, refused.reason, "$refused")
+                    val refused = assertFailsWithFailure<TransportFailure.Tls> { echoVia(trust, port, "127.0.0.1", tls) }
+                    assertEquals(FailureFacts.Cause.Trust, refused.cause, "$refused")
                 } finally {
                     trust.close()
                 }

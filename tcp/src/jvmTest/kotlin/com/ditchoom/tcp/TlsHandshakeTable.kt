@@ -12,11 +12,9 @@ import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
@@ -136,7 +134,7 @@ internal object HandshakeRig {
                                     try {
                                         toClient.receive()
                                     } catch (_: ClosedReceiveChannelException) {
-                                        throw SocketClosedException.EndOfStream()
+                                        throw TransportException(TransportFailure.Closed.EndOfStream)
                                     },
                                 ).also { head = it }
                     val into = buffer.byteBuffer
@@ -184,12 +182,13 @@ internal object HandshakeRig {
         }
         val sni = serverNameOf(synchronized(firstFlight) { firstFlight.toByteArray() })
         val failure = outcome ?: return established(client, sni)
-        return when {
-            failure is NoApplicationProtocolException -> HandshakeVerdict.NoCommonProtocol(sni, failure.offered.map { it.name })
-            failure is ServerCertificateRejectedException ->
-                HandshakeVerdict.CertificateRefused(sni, (failure.rejection as PeerCertificateRejection.ChainNotVerified).verdict.fault)
+        val tree = (failure as? TransportException)?.failure
+        return when (tree) {
+            is TransportFailure.Tls.NoApplicationProtocol -> HandshakeVerdict.NoCommonProtocol(sni, tree.offered.map { it.name })
+            is TransportFailure.Tls.ServerCertificateRejected ->
+                HandshakeVerdict.CertificateRefused(sni, (tree.rejection as PeerCertificateRejection.ChainNotVerified).verdict.fault)
             else ->
-                HandshakeVerdict.Failed(sni, failure.javaClass.simpleName, (failure as? SSLSocketException)?.reason?.toString() ?: "none")
+                HandshakeVerdict.Failed(sni, failure.javaClass.simpleName, tree?.let { it::class.simpleName } ?: "none")
         }
     }
 

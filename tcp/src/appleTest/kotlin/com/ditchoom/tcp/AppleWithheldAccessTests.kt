@@ -2,10 +2,11 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.TransportFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 
 class AppleWithheldAccessTests {
@@ -25,6 +26,6 @@ class AppleWithheldAccessTests {
     @Test
     fun aDeniedLocalNetworkIsATypedConnectFailure() {
         val failure = WithheldAccess.Known(NetworkAccess.LocalNetwork).connectFailure(Dialed.Target(Dial("printer.local", 9100)))
-        assertEquals(ConnectionFailureReason.AccessDenied(NetworkAccess.LocalNetwork), failure.reason)
+        assertEquals(NetworkAccess.LocalNetwork, assertIs<TransportFailure.Connect.AccessDenied>(failure.failure).access)
     }
 }

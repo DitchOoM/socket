@@ -17,19 +17,16 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_protocol
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_peer_certificates
 import com.ditchoom.transport.ChainVerdict
-import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
@@ -93,7 +90,7 @@ internal class AppleServerTls private constructor(
                 !picked.isNullOrEmpty() ->
                     ProtocolNegotiation.Agreed(
                         offer.firstOrNull { it.name == picked }
-                            ?: throw SSLProtocolException(TlsFault.ApplicationProtocolNotOffered(picked)),
+                            ?: throw TransportException(TlsFault.ApplicationProtocolNotOffered(picked)),
                     )
                 offer.isEmpty() -> ProtocolNegotiation.NotOffered
                 else -> ProtocolNegotiation.NotNegotiated
@@ -126,8 +123,8 @@ internal class AppleServerTls private constructor(
                 when (val auth = config.clientAuth) {
                     ClientAuth.None -> null
                     is ClientAuth.Optional ->
-                        throw TlsIdentityException(
-                            TlsIdentityFault.ClientAuthOptionalUnsupported,
+                        throw TransportException(
+                            TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientAuthOptionalUnsupported),
                             UnsupportedOperationException(
                                 "ClientAuth.Optional is not available through Network.framework; use None or Required",
                             ),
@@ -189,7 +186,8 @@ internal class AppleServerHandshakes(
                                     it.adopt(conn, release)
                                     it.connectionReady = true
                                 }
-                            } catch (e: SSLSocketException) {
+                            } catch (e: TransportException) {
+                                if (e.failure !is TransportFailure.Tls) throw e
                                 release.cancelGracefully()
                                 refused(remote, e)
                                 null
@@ -210,7 +208,7 @@ internal class AppleServerHandshakes(
                 delay(config.connectTimeout)
                 if (settle()) {
                     release.abort()
-                    refused(remote, SSLHandshakeFailedException(TlsFault.HandshakeTimedOut(config.connectTimeout)))
+                    refused(remote, TransportException(TlsFault.HandshakeTimedOut(config.connectTimeout)))
                 }
             }
         nw_helper_start(conn)
@@ -218,7 +216,7 @@ internal class AppleServerHandshakes(
 
     private fun refused(
         remote: Int,
-        failure: SSLSocketException,
+        failure: TransportException,
     ) {
         config.watch.tell { HandshakeRefused(remote, failure, Where.Server(serverPort())) }
     }
@@ -229,29 +227,31 @@ internal class AppleServerHandshakes(
         errorDomain: Int,
         errorCode: Int,
         errorDesc: String?,
-    ): SSLSocketException {
+    ): TransportException {
         val message = errorDesc ?: "TLS handshake failed"
         if (errorDomain != SocketErrorTypeTls ||
             !tls.requiresClientCertificate
         ) {
-            return SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
+            return TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(message)))
         }
         return when (errorCode) {
             // The client sent no certificate: Security reports the alert as a certificate required, or a failed handshake.
             ERR_SSL_CERTIFICATE_REQUIRED, ERR_SSL_HANDSHAKE_FAIL ->
-                ClientCertificateRejectedException(
-                    PeerCertificateRejection.NoPeerCertificate,
+                TransportException(
+                    TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
                 )
             in SEC_TRUST_REFUSALS ->
-                ClientCertificateRejectedException(
-                    PeerCertificateRejection.ChainNotVerified(
-                        serverName = "the client",
-                        verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
-                        trustStore = tls.clientTrust,
-                        chain = PresentedChain.NotReported,
+                TransportException(
+                    TransportFailure.Tls.ClientCertificateRejected(
+                        PeerCertificateRejection.ChainNotVerified(
+                            serverName = "the client",
+                            verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
+                            trustStore = tls.clientTrust,
+                            chain = PresentedChain.NotReported,
+                        ),
                     ),
                 )
-            else -> SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
+            else -> TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(message)))
         }
     }
 

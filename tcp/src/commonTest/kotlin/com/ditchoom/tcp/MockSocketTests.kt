@@ -8,10 +8,10 @@ import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -71,7 +71,7 @@ class MockSocketTests {
             mock.close()
 
             assertFalse(mock.isOpen)
-            assertFailsWith<SocketClosedException> {
+            assertFailsWithFailure<TransportFailure.Closed> {
                 mock.readBuffer(1.seconds)
             }
         }
@@ -82,9 +82,9 @@ class MockSocketTests {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             mock.open(Dial("localhost", 80))
 
-            mock.enqueueReadError(SocketIOException(IoFault.Platform(PlatformDetail.Text("test error"))))
+            mock.enqueueReadError(TransportException(IoFault.Platform(PlatformDetail.Text("test error"))))
 
-            assertFailsWith<SocketException> {
+            assertFailsWith<TransportException> {
                 mock.readBuffer(1.seconds)
             }
         }
@@ -98,7 +98,7 @@ class MockSocketTests {
             mock.simulateDisconnect()
             assertFalse(mock.isOpen)
 
-            assertFailsWith<SocketClosedException> {
+            assertFailsWithFailure<TransportFailure.Closed> {
                 mock.readBuffer(1.seconds)
             }
         }

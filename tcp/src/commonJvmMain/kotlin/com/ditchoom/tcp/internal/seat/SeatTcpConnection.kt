@@ -49,12 +49,12 @@ import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
 import com.ditchoom.tcp.writeGroupWithin
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.closeGracefully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -135,7 +135,7 @@ internal abstract class SeatTcpConnection(
     /** Scoped reads' bytes: the seat's own buffers, with no handle, or what TLS decrypted. */
     private inner class SeatChunks : ChunkReads {
         override fun now(): Any {
-            if (!isOpen) return SocketClosedException.General()
+            if (!isOpen) return TransportException(ClosedFault.Closed)
             if (tlsHandler != null || onAndroidMainThread() || !readMutex.tryLock()) return NotNow
             try {
                 seat.chunks.readFor(Whose.Librarys)
@@ -155,7 +155,7 @@ internal abstract class SeatTcpConnection(
 
         override suspend fun next(deadline: Duration): Any =
             offTheAndroidMainThread<Any>(onAbandoned = { abandoned -> if (abandoned is ReadBuffer) late = abandoned }) {
-                if (!isOpen) throw SocketClosedException.General()
+                if (!isOpen) throw TransportException(ClosedFault.Closed)
                 // TLS's own read, with no call between that would need a frame of its own.
                 translateRead { tlsHandler?.unwrap(deadline, Whose.Librarys) ?: lendable(deadline) }.erased()
             }
@@ -220,12 +220,12 @@ internal abstract class SeatTcpConnection(
                 for (i in 0 until buffers.size) write(buffers[i], deadline)
                 return
             }
-            if (!isOpen) throw SocketClosedException.General()
+            if (!isOpen) throw TransportException(ClosedFault.Closed)
             val written = seat.writer.writeGroupWithin(direct, deadline)
             if (written < 0) {
                 // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
                 if (written == WRITE_EXPIRED) close()
-                throw SocketTimeoutException(TimeoutContext.Write(deadline), seat.loop.stallNow())
+                throw TransportException(TransportFailure.Timeout.Write(deadline, seat.loop.stallNow()))
             }
         }
 
@@ -237,7 +237,7 @@ internal abstract class SeatTcpConnection(
             val jvm = bytes.unwrapFully()
             if (tls == null || jvm !is BaseJvmBuffer || onAndroidMainThread()) return inOrder.write(bytes, deadline)
             // What write does with these, with none of the frames it needs for other links and buffers.
-            if (!isOpen) throw SocketClosedException.General()
+            if (!isOpen) throw TransportException(ClosedFault.Closed)
             tls.wrap(jvm, deadline)
             if (bytes.hasRemaining()) throw notTaken(deadline)
         }
@@ -291,7 +291,7 @@ internal abstract class SeatTcpConnection(
                 queued: PlatformBuffer?,
                 bytes: ReadBuffer,
             ) {
-                if (!isOpen) throw SocketClosedException.General()
+                if (!isOpen) throw TransportException(ClosedFault.Closed)
                 val first = queued?.unwrapFully()
                 val second = bytes.unwrapFully()
                 if (second !is BaseJvmBuffer || (first != null && first !is BaseJvmBuffer)) {
@@ -361,7 +361,7 @@ internal abstract class SeatTcpConnection(
         try {
             return seat.read(deadline, ::eof)
         } catch (expired: ReadDeadlineExpired) {
-            throw SocketTimeoutException(TimeoutContext.Read(deadline), expired.stall)
+            throw TransportException(TransportFailure.Timeout.Read(deadline, expired.stall))
         }
     }
 
@@ -411,7 +411,7 @@ internal abstract class SeatTcpConnection(
         deadline: Duration,
     ): WriteResult =
         offTheAndroidMainThread {
-            if (!isOpen) throw SocketClosedException.General()
+            if (!isOpen) throw TransportException(ClosedFault.Closed)
             val taken = writeAny(buffer) { jvm -> tlsHandler?.wrap(jvm, deadline) ?: BytesWritten(rawSocketWrite(jvm, deadline)) }
             WriteResult.Wrote.of(taken.count, buffer.remaining())
         }
@@ -431,13 +431,13 @@ internal abstract class SeatTcpConnection(
             if (::seat.isInitialized) seat.writer.tally.split()
             return super.writeGathered(buffers, deadline)
         }
-        if (!isOpen) throw SocketClosedException.General()
+        if (!isOpen) throw TransportException(ClosedFault.Closed)
         val written = seat.writer.writeGroupWithin(direct, deadline)
         if (written < 0) {
             // Destructive when part of the write may be out (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
             // Nothing of it left (WRITE_EXPIRED_UNSENT): the link goes on.
             if (written == WRITE_EXPIRED) close()
-            throw SocketTimeoutException(TimeoutContext.Write(deadline), seat.loop.stallNow())
+            throw TransportException(TransportFailure.Timeout.Write(deadline, seat.loop.stallNow()))
         }
         return Outcome.ok(BytesWritten(written))
     }
@@ -465,7 +465,7 @@ internal abstract class SeatTcpConnection(
         } catch (expired: WriteDeadlineExpired) {
             // Part of the write may be out: the link ends. Nothing of it left (it waited in the queue, or its gather withdrew it): it goes on.
             if (expired.bytesMayBeOut) close()
-            throw SocketTimeoutException(TimeoutContext.Write(timeout), expired.stall)
+            throw TransportException(TransportFailure.Timeout.Write(timeout, expired.stall))
         }
     }
 

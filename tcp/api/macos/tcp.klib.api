@@ -440,6 +440,26 @@ sealed interface com.ditchoom.tcp/TcpDelivery : com.ditchoom.outcome/Delivery { 
 
 sealed interface com.ditchoom.tcp/TcpFact : com.ditchoom.transport/SocketLayerFact // com.ditchoom.tcp/TcpFact|null[0]
 
+sealed interface com.ditchoom.tcp/TcpFailure : com.ditchoom.outcome/FailureFacts { // com.ditchoom.tcp/TcpFailure|null[0]
+    abstract val description // com.ditchoom.tcp/TcpFailure.description|{}description[0]
+        abstract fun <get-description>(): kotlin/String // com.ditchoom.tcp/TcpFailure.description.<get-description>|<get-description>(){}[0]
+
+    final object ListenerNotBound : com.ditchoom.tcp/TcpFailure { // com.ditchoom.tcp/TcpFailure.ListenerNotBound|null[0]
+        final val cause // com.ditchoom.tcp/TcpFailure.ListenerNotBound.cause|{}cause[0]
+            final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.tcp/TcpFailure.ListenerNotBound.cause.<get-cause>|<get-cause>(){}[0]
+        final val description // com.ditchoom.tcp/TcpFailure.ListenerNotBound.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.tcp/TcpFailure.ListenerNotBound.description.<get-description>|<get-description>(){}[0]
+        final val retry // com.ditchoom.tcp/TcpFailure.ListenerNotBound.retry|{}retry[0]
+            final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.tcp/TcpFailure.ListenerNotBound.retry.<get-retry>|<get-retry>(){}[0]
+        final val state // com.ditchoom.tcp/TcpFailure.ListenerNotBound.state|{}state[0]
+            final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.tcp/TcpFailure.ListenerNotBound.state.<get-state>|<get-state>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpFailure.ListenerNotBound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpFailure.ListenerNotBound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/TcpFailure.ListenerNotBound.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.tcp/TcpReceiving { // com.ditchoom.tcp/TcpReceiving|null[0]
     sealed interface NotReceiving : com.ditchoom.tcp/TcpReceiving { // com.ditchoom.tcp/TcpReceiving.NotReceiving|null[0]
         final class Ended : com.ditchoom.tcp/TcpReceiving.NotReceiving { // com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended|null[0]
@@ -549,10 +569,6 @@ final class com.ditchoom.tcp/HalfClosed : com.ditchoom.sansio/Fact, com.ditchoom
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HalfClosed.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HalfClosed.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/HalfClosed.write|write(com.ditchoom.sansio.FactWriter){}[0]
-}
-
-final class com.ditchoom.tcp/ListenerNotBound : kotlin/IllegalStateException { // com.ditchoom.tcp/ListenerNotBound|null[0]
-    constructor <init>() // com.ditchoom.tcp/ListenerNotBound.<init>|<init>(){}[0]
 }
 
 final class com.ditchoom.tcp/LoopHandoff : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/LoopHandoff|null[0]
@@ -747,6 +763,15 @@ final class com.ditchoom.tcp/TcpConfig { // com.ditchoom.tcp/TcpConfig|null[0]
     }
 }
 
+final class com.ditchoom.tcp/TcpException : com.ditchoom.outcome/FailureException, kotlin/Exception { // com.ditchoom.tcp/TcpException|null[0]
+    constructor <init>(com.ditchoom.tcp/TcpFailure) // com.ditchoom.tcp/TcpException.<init>|<init>(com.ditchoom.tcp.TcpFailure){}[0]
+
+    final val failure // com.ditchoom.tcp/TcpException.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.tcp/TcpFailure // com.ditchoom.tcp/TcpException.failure.<get-failure>|<get-failure>(){}[0]
+    final val message // com.ditchoom.tcp/TcpException.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.tcp/TcpException.message.<get-message>|<get-message>(){}[0]
+}
+
 final class com.ditchoom.tcp/TcpOptions { // com.ditchoom.tcp/TcpOptions|null[0]
     final val enabled // com.ditchoom.tcp/TcpOptions.enabled|{}enabled[0]
         final fun <get-enabled>(): kotlin.collections/Set<com.ditchoom.tcp/TcpOption> // com.ditchoom.tcp/TcpOptions.enabled.<get-enabled>|<get-enabled>(){}[0]
@@ -932,7 +957,7 @@ final fun (com.ditchoom.tcp/TlsConfig).com.ditchoom.tcp/noneAgreed(): com.ditcho
 final fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.tcp/TcpConnection).com.ditchoom.tcp/receiveFrames(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., kotlin.collections/List<com.ditchoom.buffer.codec/Codec<*>> = ..., com.ditchoom.tcp/TcpFrameHandler<#A>): com.ditchoom.tcp/TcpReceiving // com.ditchoom.tcp/receiveFrames|receiveFrames@com.ditchoom.tcp.TcpConnection(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;kotlin.collections.List<com.ditchoom.buffer.codec.Codec<*>>;com.ditchoom.tcp.TcpFrameHandler<0:0>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final fun com.ditchoom.tcp/inBackground(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.tcp/inBackground|inBackground(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 final fun com.ditchoom.tcp/networkCapabilities(): com.ditchoom.tcp/NetworkCapabilities // com.ditchoom.tcp/networkCapabilities|networkCapabilities(){}[0]
-final fun com.ditchoom.tcp/notTaken(kotlin.time/Duration): com.ditchoom.transport/SocketTimeoutException // com.ditchoom.tcp/notTaken|notTaken(kotlin.time.Duration){}[0]
+final fun com.ditchoom.tcp/notTaken(kotlin.time/Duration): com.ditchoom.transport/TransportException // com.ditchoom.tcp/notTaken|notTaken(kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.tcp/TcpConnection).com.ditchoom.tcp/close(com.ditchoom.transport/Shutdown): com.ditchoom.transport/ShutdownReport // com.ditchoom.tcp/close|close@com.ditchoom.tcp.TcpConnection(com.ditchoom.transport.Shutdown){}[0]
 final suspend fun (com.ditchoom.tcp/TcpConnection.Companion).com.ditchoom.tcp/connect(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpConnection> // com.ditchoom.tcp/connect|connect@com.ditchoom.tcp.TcpConnection.Companion(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
 final suspend fun (com.ditchoom.tcp/TcpConnection.Companion).com.ditchoom.tcp/connect(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig, com.ditchoom.tcp/ClientTls, com.ditchoom.tcp/TcpOptions, com.ditchoom.tcp/Reach): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpConnection> // com.ditchoom.tcp/connect|connect@com.ditchoom.tcp.TcpConnection.Companion(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions;com.ditchoom.tcp.Reach){}[0]

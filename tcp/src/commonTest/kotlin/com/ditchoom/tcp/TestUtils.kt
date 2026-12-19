@@ -11,9 +11,9 @@ import com.ditchoom.testkit.scaled
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -257,7 +257,7 @@ internal suspend fun probeNetemBlackhole(): BlackholeProbe =
             { why ->
                 // The SYN-ACK is dropped: the connect's own deadline passes.
                 if (why is Unreachable &&
-                    why.why == ConnectionFailureReason.Timeout
+                    why.why is TransportFailure.Timeout
                 ) {
                     BlackholeProbe.Blackholing
                 } else {

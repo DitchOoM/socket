@@ -7,7 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,7 +24,7 @@ class SeatReaderSharedTest {
     private class Script(
         var chunks: Int = 0,
         var end: Int = 0,
-        var failure: SocketIOException? = null,
+        var failure: TransportException? = null,
     ) : ChannelRead {
         private var taken = 0
 
@@ -87,10 +87,10 @@ class SeatReaderSharedTest {
     @Test
     fun aFailedChannelFailsEveryReadWithTheSameCause() =
         runTest {
-            val cause = SocketIOException(IoFault.Platform(PlatformDetail.Text("reset")))
+            val cause = TransportException(IoFault.Platform(PlatformDetail.Text("reset")))
             val reader = SeatReader(Script(failure = cause), Chunks(), NoArms())
-            assertSame(cause, assertFailsWith<SocketIOException> { reader.read { error("eof") } })
-            assertSame(cause, assertFailsWith<SocketIOException> { reader.read { error("eof") } })
+            assertSame(cause, assertFailsWith<TransportException> { reader.read { error("eof") } })
+            assertSame(cause, assertFailsWith<TransportException> { reader.read { error("eof") } })
         }
 
     @Test

@@ -6,16 +6,13 @@ import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
-import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
@@ -94,7 +91,7 @@ internal object NodeServerTls {
     fun refusalAfterHandshake(
         socket: dynamic,
         auth: ClientAuth,
-    ): SSLSocketException? {
+    ): TransportException? {
         if (auth !is ClientAuth.Optional) return null
         if (!presented(socket)) return null
         if (socket.authorized == true) return null
@@ -109,22 +106,22 @@ internal object NodeServerTls {
         socket: dynamic,
         config: TlsServerConfig,
         handshakeTimeout: Duration,
-    ): SSLSocketException {
+    ): TransportException {
         val code = (error?.code as? String).orEmpty()
         val message = (error?.message as? String).orEmpty()
         val said = "$code $message".lowercase()
         return when {
             code == "ERR_TLS_HANDSHAKE_TIMEOUT" ->
-                SSLHandshakeFailedException(TlsFault.HandshakeTimedOut(handshakeTimeout))
+                TransportException(TlsFault.HandshakeTimedOut(handshakeTimeout))
             "no_application_protocol" in said || "no application protocol" in said ->
-                NoApplicationProtocolException(config.applicationProtocols)
+                TransportException(TransportFailure.Tls.NoApplicationProtocol(config.applicationProtocols))
             // A client certificate Node refused (`rejectUnauthorized`) ends the connection with no error of its own: the reason is the socket's.
             socket?.authorizationError != null ->
                 rejection(socket.authorizationError, null, config.clientAuth)
-                    ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
+                    ?: TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(message)))
             else ->
                 rejection(error, config, config.clientAuth)
-                    ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(message.ifEmpty { null })))
+                    ?: TransportException(TlsFault.HandshakeFailed(PlatformDetail.of(message.ifEmpty { null })))
         }
     }
 
@@ -133,13 +130,15 @@ internal object NodeServerTls {
         error: dynamic,
         config: TlsServerConfig?,
         auth: ClientAuth,
-    ): SSLSocketException? {
+    ): TransportException? {
         val verifyCode = error as? String
         val code = verifyCode ?: (error?.code as? String).orEmpty()
         val message = if (verifyCode != null) "client certificate $verifyCode" else (error?.message as? String).orEmpty()
         val said = "$code $message".lowercase()
         if ("peer_did_not_return_a_certificate" in said || "peer did not return a certificate" in said) {
-            return ClientCertificateRejectedException(PeerCertificateRejection.NoPeerCertificate)
+            return TransportException(
+                TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
+            )
         }
         val fault = faultOf(code.uppercase()) ?: if (config == null) ChainFault.Other else return null
         val rejection =
@@ -149,7 +148,7 @@ internal object NodeServerTls {
                 trustUsed(auth),
                 PresentedChain.NotReported,
             )
-        return ClientCertificateRejectedException(rejection)
+        return TransportException(TransportFailure.Tls.ClientCertificateRejected(rejection))
     }
 
     /** The roots a client's certificate was checked against, as far as Node says: only the anchors the application supplied are named. */
@@ -189,13 +188,13 @@ internal object NodeServerTls {
                 picked.isNullOrEmpty() -> ProtocolNegotiation.NotNegotiated
                 else ->
                     config.applicationProtocols.firstOrNull { it.octetString() == picked }?.let { ProtocolNegotiation.Agreed(it) }
-                        ?: throw SSLProtocolException(TlsFault.ApplicationProtocolUnrecognised)
+                        ?: throw TransportException(TlsFault.ApplicationProtocolUnrecognised)
             }
         val version =
             when (val protocol = socket.getProtocol() as? String) {
                 "TLSv1.2" -> TlsVersion.Tls12
                 "TLSv1.3" -> TlsVersion.Tls13
-                else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol.toString()))
+                else -> throw TransportException(TlsFault.NotATlsVersion(protocol.toString()))
             }
         val resumption =
             when {

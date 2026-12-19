@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.TlsVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /** [TlsReconnectTests] under a trust the test chooses. */
@@ -32,7 +32,7 @@ class NodeTlsReconnectTests {
     fun aSessionIsNotOfferedToAnotherName() =
         serving(TlsVersion.Tls13) { server ->
             trust.handshakeWith(server.port)
-            assertFailsWith<SSLSocketException> { trust.handshakeWith(server.port, "other.test") }
+            assertFailsWithFailure<TransportFailure.Tls> { trust.handshakeWith(server.port, "other.test") }
         }
 
     /** Where no system CA file is found, the trust is Node's own, which an app can change. */
@@ -52,7 +52,7 @@ class NodeTlsReconnectTests {
             } finally {
                 tls.setDefaultCACertificates(before)
             }
-            assertFailsWith<SSLSocketException> { nodes.handshakeWith(server.port) }
+            assertFailsWithFailure<TransportFailure.Tls> { nodes.handshakeWith(server.port) }
         }
 
     private fun serving(

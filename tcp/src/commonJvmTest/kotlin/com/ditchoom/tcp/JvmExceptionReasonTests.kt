@@ -2,10 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketResourceException
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportFailure
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLHandshakeException
 import kotlin.test.Test
@@ -13,7 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 /**
- * Unit tests for the JVM error-mapper's structured [ConnectionFailureReason] output (issue #166).
+ * Unit tests for the JVM error-mapper's structured failure facts (issue #166).
  * These call [wrapJvmException] with synthetic platform exceptions — no network — to pin the
  * cause-classification the mapper adds on top of the exception subtype.
  */
@@ -21,8 +20,7 @@ class JvmExceptionReasonTests {
     @Test
     fun outOfMemory_mapsToOutOfMemoryReason() {
         val mapped = wrapJvmException(OutOfMemoryError("Java heap space"))
-        val other = assertIs<SocketResourceException>(mapped)
-        assertEquals(ConnectionFailureReason.OutOfMemory, other.reason)
+        assertIs<TransportFailure.Resource.OutOfMemory>(mapped.failure)
     }
 
     @Test
@@ -30,22 +28,20 @@ class JvmExceptionReasonTests {
         val ex = SSLHandshakeException("PKIX path building failed")
         ex.initCause(CertificateException("unable to find valid certification path"))
         val mapped = wrapJvmException(ex)
-        val ssl = assertIs<SSLHandshakeFailedException>(mapped)
-        assertEquals(ConnectionFailureReason.TlsBadCertificate, ssl.reason)
+        val ssl = assertIs<TlsFault.CertificateInvalid>(mapped.failure)
+        assertEquals(FailureFacts.Cause.Trust, ssl.cause)
     }
 
     @Test
     fun sslHandshakeWithoutCert_mapsToTlsHandshake() {
         val mapped = wrapJvmException(SSLHandshakeException("Received fatal alert: handshake_failure"))
-        val ssl = assertIs<SSLHandshakeFailedException>(mapped)
         // message says "handshake_failure" but no cert cause and no cert wording → generic handshake.
-        assertEquals(ConnectionFailureReason.TlsHandshake, ssl.reason)
+        assertIs<TlsFault.HandshakeFailed>(mapped.failure)
     }
 
     @Test
     fun refused_carriesRefusedReason() {
         val mapped = wrapJvmException(java.net.ConnectException("Connection refused"), WhileDialing.To(Dialed.Target(Dial("h", 1))))
-        val refused = assertIs<SocketConnectionException.Refused>(mapped)
-        assertEquals(ConnectionFailureReason.Refused, refused.reason)
+        assertIs<TransportFailure.Connect.Refused>(mapped.failure)
     }
 }

@@ -1,8 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.TlsIdentity
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -46,7 +47,7 @@ internal object TlsIdentityKeys {
 
     private fun pemStore(identity: TlsIdentity.Pem): KeyStore {
         val chain = certificates(identity.chain)
-        if (chain.isEmpty()) throw TlsIdentityException(TlsIdentityFault.Incomplete)
+        if (chain.isEmpty()) throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
         val key = privateKey(identity.privateKey)
         checkMatches(key, chain.first())
         return KeyStore.getInstance("PKCS12").apply {
@@ -62,14 +63,21 @@ internal object TlsIdentityKeys {
         } catch (e: IOException) {
             // JSSE reports a wrong password as an IOException caused by an UnrecoverableKeyException.
             val wrong = generateSequence<Throwable>(e) { it.cause }.any { it is UnrecoverableKeyException }
-            throw TlsIdentityException(if (wrong) TlsIdentityFault.WrongPassword else TlsIdentityFault.Unreadable, e)
+            throw TransportException(
+                TransportFailure.Tls.IdentityUnusable(if (wrong) TlsIdentityFault.WrongPassword else TlsIdentityFault.Unreadable),
+                e,
+            )
         } catch (e: GeneralSecurityException) {
-            throw TlsIdentityException(TlsIdentityFault.Unreadable, e)
+            throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable), e)
         }
         val alias =
-            store.aliases().toList().firstOrNull { store.isKeyEntry(it) } ?: throw TlsIdentityException(TlsIdentityFault.Incomplete)
-        val key = store.getKey(alias, identity.password) ?: throw TlsIdentityException(TlsIdentityFault.Incomplete)
-        val chain = store.getCertificateChain(alias) ?: throw TlsIdentityException(TlsIdentityFault.Incomplete)
+            store.aliases().toList().firstOrNull { store.isKeyEntry(it) }
+                ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
+        val key =
+            store.getKey(alias, identity.password)
+                ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
+        val chain =
+            store.getCertificateChain(alias) ?: throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
         // Re-keyed under the empty password every key manager here is initialised with.
         return KeyStore.getInstance("PKCS12").apply {
             load(null, null)
@@ -81,19 +89,19 @@ internal object TlsIdentityKeys {
         try {
             CertificateFactory.getInstance("X.509").generateCertificates(ByteArrayInputStream(bytesOf(pem))).toList()
         } catch (e: GeneralSecurityException) {
-            throw TlsIdentityException(TlsIdentityFault.Unreadable, e)
+            throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable), e)
         }
 
     private fun privateKey(pem: ReadBuffer): PrivateKey {
         val text = String(bytesOf(pem), Charsets.US_ASCII)
         val begin = text.indexOf(PEM_BEGIN)
         val end = text.indexOf(PEM_END)
-        if (begin < 0 || end < begin) throw TlsIdentityException(TlsIdentityFault.Incomplete)
+        if (begin < 0 || end < begin) throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete))
         val der =
             try {
                 Base64.getMimeDecoder().decode(text.substring(begin + PEM_BEGIN.length, end))
             } catch (e: IllegalArgumentException) {
-                throw TlsIdentityException(TlsIdentityFault.Unreadable, e)
+                throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable), e)
             }
         val spec = PKCS8EncodedKeySpec(der)
         var failure: Exception? = null
@@ -104,7 +112,10 @@ internal object TlsIdentityKeys {
                 failure = e
             }
         }
-        throw TlsIdentityException(TlsIdentityFault.UnsupportedKeyAlgorithm, failure)
+        throw TransportException(
+            TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.UnsupportedKeyAlgorithm),
+            failure,
+        )
     }
 
     /** Signs and verifies once: a key that is not the leaf's fails the bind, not every handshake. Keys with no plain signature are not checked. */
@@ -132,7 +143,7 @@ internal object TlsIdentityKeys {
             } catch (e: GeneralSecurityException) {
                 false
             }
-        if (!matches) throw TlsIdentityException(TlsIdentityFault.KeyDoesNotMatch)
+        if (!matches) throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.KeyDoesNotMatch))
     }
 
     /** [buffer]'s bytes from its position to its limit; its position does not move. The one copy a platform key API needs, made once at bind. */

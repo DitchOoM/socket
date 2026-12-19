@@ -15,8 +15,11 @@ import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
+import com.ditchoom.transport.isClosedFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineStart
@@ -25,7 +28,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.yield
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -104,7 +106,7 @@ class ExceptionConformanceTests {
 
                     Toxiproxy.addDownToxic(Toxiproxy.Proxy.ECHO)
 
-                    assertFailsWith<SocketClosedException> {
+                    assertFailsWithFailure<TransportFailure.Closed> {
                         // The first write may succeed into the local kernel buffer;
                         // subsequent writes hit the dropped pipe. 20 × 50ms = ~1s,
                         // which is plenty for the JVM to surface EPIPE.
@@ -170,7 +172,7 @@ class ExceptionConformanceTests {
 
                     // Parent-class assertion: see KDoc — `reset_peer` lands as
                     // EPIPE→BrokenPipe on the write-after pattern, not ECONNRESET.
-                    assertFailsWith<SocketClosedException> {
+                    assertFailsWithFailure<TransportFailure.Closed> {
                         repeat(20) {
                             socket.write(Deadline.Within(2.seconds)) { writeText("post-reset") }.orThrow()
                             delay(50.milliseconds)
@@ -272,7 +274,8 @@ class ExceptionConformanceTests {
                     while (!readResult.isCompleted) {
                         try {
                             socket.write(Deadline.Within(1.seconds)) { writeText("x") }.orThrow()
-                        } catch (_: SocketClosedException) {
+                        } catch (thrown: TransportException) {
+                            if (thrown.failure !is TransportFailure.Closed) throw thrown
                             // RST already in our send buffer's face. The parked
                             // read will see the same close; just wait for it.
                             break
@@ -282,7 +285,7 @@ class ExceptionConformanceTests {
                     val thrown = readResult.await()
                     assertNotNull(thrown, "expected the parked read to throw")
                     assertTrue(
-                        thrown is SocketClosedException,
+                        thrown.isClosedFailure(),
                         "expected SocketClosedException, got " +
                             "${thrown::class.simpleName}(${thrown.message})",
                     )

@@ -5,13 +5,9 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.test.Test
 import kotlin.test.assertIs
@@ -31,7 +27,7 @@ class AppleExceptionMappingTests {
     @Test
     fun dnsError_mapsToSocketUnknownHostException() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypeDns, "DNS error: nodomain", dialing)
-        assertIs<SocketUnknownHostException>(result)
+        assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(result).failure)
         // The platform's own words are the cause's: the exception itself names the host and why it has no address.
         assertTrue(result.cause?.message?.contains("DNS error: nodomain") == true)
     }
@@ -39,7 +35,7 @@ class AppleExceptionMappingTests {
     @Test
     fun dnsError_withNullMessage_mapsToSocketUnknownHostException() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypeDns, null, dialing)
-        assertIs<SocketUnknownHostException>(result)
+        assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== TLS errors ====================
@@ -47,20 +43,20 @@ class AppleExceptionMappingTests {
     @Test
     fun tlsError_handshake_mapsToSSLHandshakeFailedException() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "errSSLXCertChainInvalid: Invalid certificate chain")
-        assertIs<SSLHandshakeFailedException>(result)
+        assertIs<TransportFailure.Tls>(assertIs<TransportException>(result).failure)
         assertTrue(result.message.contains("certificate"))
     }
 
     @Test
     fun tlsError_protocol_mapsToSSLProtocolException() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "errSSLProtocol: SSL protocol error")
-        assertIs<SSLProtocolException>(result)
+        assertIs<TlsFault>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun tlsError_withNullMessage_mapsToSSLProtocolException() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, null)
-        assertIs<SSLProtocolException>(result)
+        assertIs<TlsFault>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== POSIX errors ====================
@@ -68,31 +64,31 @@ class AppleExceptionMappingTests {
     @Test
     fun posixError_connectionRefused_mapsToSocketConnectionRefusedException() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 111: Connection refused", dialing)
-        assertIs<SocketConnectionException.Refused>(result)
+        assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun posixError_timedOut_mapsToSocketTimeoutException() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 110: Connection timed out")
-        assertIs<SocketTimeoutException>(result)
+        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun posixError_connectionReset_mapsToSocketClosedConnectionReset() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 104: Connection reset by peer")
-        assertIs<SocketClosedException.ConnectionReset>(result)
+        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun posixError_brokenPipe_mapsToSocketClosedBrokenPipe() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 32: Broken pipe")
-        assertIs<SocketClosedException.BrokenPipe>(result)
+        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun posixError_networkUnreachable_mapsToNetworkUnreachable() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 101: Network is unreachable", dialing)
-        assertIs<SocketConnectionException.NetworkUnreachable>(result)
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<TransportException>(result).failure)
     }
 
     @Test
@@ -103,13 +99,13 @@ class AppleExceptionMappingTests {
                 "POSIX error 113: No route to host (Host is unreachable)",
                 dialing,
             )
-        assertIs<SocketConnectionException.HostUnreachable>(result)
+        assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<TransportException>(result).failure)
     }
 
     @Test
     fun posixError_generic_mapsToSocketIOException() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 99: Something else")
-        assertIs<SocketIOException>(result)
+        assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== POSIX DNS errors (macOS reports DNS failures as POSIX) ====================
@@ -122,7 +118,7 @@ class AppleExceptionMappingTests {
                 "POSIX error 8: nodename nor servname provided, or not known",
                 dialing,
             )
-        assertIs<SocketUnknownHostException>(result)
+        assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== Unknown errors ====================
@@ -130,7 +126,7 @@ class AppleExceptionMappingTests {
     @Test
     fun unknownErrorType_mapsToSocketIOException() {
         val result = NWSocketWrapper.mapSocketException(99, "some unknown error")
-        assertIs<SocketIOException>(result)
+        assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== General ====================
@@ -138,7 +134,7 @@ class AppleExceptionMappingTests {
     @Test
     fun posixError_notConnected_mapsToSocketClosedBrokenPipe() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 57: Socket is not connected")
-        assertIs<SocketClosedException.BrokenPipe>(result)
+        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== Fallback unreachable ====================
@@ -146,7 +142,7 @@ class AppleExceptionMappingTests {
     @Test
     fun posixError_bareUnreachable_mapsToNetworkUnreachable() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 65: Destination unreachable", dialing)
-        assertIs<SocketConnectionException.NetworkUnreachable>(result)
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== Send error mapping (uses same mapSocketException path) ====================
@@ -160,7 +156,7 @@ class AppleExceptionMappingTests {
                 SocketErrorTypePosix,
                 "POSIX error 32: Broken pipe",
             )
-        assertIs<SocketClosedException.BrokenPipe>(result)
+        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(result).failure)
     }
 
     @Test
@@ -170,6 +166,6 @@ class AppleExceptionMappingTests {
                 SocketErrorTypePosix,
                 "POSIX error 54: Connection reset by peer",
             )
-        assertIs<SocketClosedException.ConnectionReset>(result)
+        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(result).failure)
     }
 }

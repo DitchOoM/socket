@@ -38,30 +38,21 @@ import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
-import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedSends
-import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketOperation
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TlsSetupStep
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
@@ -240,7 +231,7 @@ class LinuxTcpConnection internal constructor(
             connected?.let { closeSocket(it) }
             currentCoroutineContext().ensureActive()
             if (!closeRequested.isCompleted) throw e
-            throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Connect))
+            throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Connect))
         }
         return checkNotNull(connected) { "a connect race ended without a descriptor or a failure" }
     }
@@ -267,19 +258,18 @@ class LinuxTcpConnection internal constructor(
                     context,
                     PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString()}"),
                 ) {
-                    SocketConnectionException.Other(
-                        ConnectionFailureReason.UnknownHost,
-                        it,
-                        PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}"),
+                    TransportException(
+                        TransportFailure.Connect.Unclassified(
+                            it,
+                            PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}"),
+                        ),
                     )
                 }
             }
             val entry =
                 result.value?.pointed ?: throw connectFailure(context, PlatformDetail.Text("No address found for ${candidate.ip}")) {
-                    SocketConnectionException.Other(
-                        ConnectionFailureReason.UnknownHost,
-                        it,
-                        PlatformDetail.Text("No address found for ${candidate.ip}"),
+                    TransportException(
+                        TransportFailure.Connect.Unclassified(it, PlatformDetail.Text("No address found for ${candidate.ip}")),
                     )
                 }
             try {
@@ -327,7 +317,7 @@ class LinuxTcpConnection internal constructor(
         tlsSession = session
 
         // Create SSL connection
-        val ssl = SSL_new(session.context.pointer) ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.SslObject))
+        val ssl = SSL_new(session.context.pointer) ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.SslObject))
         this.ssl = ssl
         session.resumeOn(ssl)
 
@@ -348,17 +338,17 @@ class LinuxTcpConnection internal constructor(
             // The host as a certificate names it (certificateHost): an address without its brackets and zone, a name in A-labels
             // without its root dot. The C wrapper tells an address from a name by inet_pton, which parses neither "[::1]" nor "fe80::1%en0".
             if (ssl_set_verify_host(ssl, identity.certificateHost) != 1) {
-                throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.HostnameVerification))
+                throw TransportException(TlsFault.SetupFailed(TlsSetupStep.HostnameVerification))
             }
         }
 
         val offer = currentTlsConfig.applicationProtocols
         if (offer.isNotEmpty() && setAlpnOffer(offer) != 0) {
-            throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.AlpnOffer))
+            throw TransportException(TlsFault.SetupFailed(TlsSetupStep.AlpnOffer))
         }
 
         // Attach socket to SSL: its writes send with MSG_NOSIGNAL, so a reset peer is an error, not SIGPIPE.
-        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.SocketAttach))
+        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw TransportException(TlsFault.SetupFailed(TlsSetupStep.SocketAttach))
 
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, identity, session.context.trustStore, timeout)
@@ -393,11 +383,11 @@ class LinuxTcpConnection internal constructor(
         tls: LinuxServerTls,
         timeout: Duration,
     ) {
-        if (!tls.hold()) throw SocketClosedException.General()
+        if (!tls.hold()) throw TransportException(ClosedFault.Closed)
         serverTls = tls
-        val ssl = SSL_new(tls.pointer) ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.SslObject))
+        val ssl = SSL_new(tls.pointer) ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.SslObject))
         this.ssl = ssl
-        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.SocketAttach))
+        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw TransportException(TlsFault.SetupFailed(TlsSetupStep.SocketAttach))
         val mark = config.clocks.marks.markNow()
         val witness = HandshakeWitness("server", mark, timeout)
         while (true) {
@@ -420,7 +410,7 @@ class LinuxTcpConnection internal constructor(
         remaining: Duration,
     ) {
         if (remaining.isNegative() || handshakeWait(witness, fd, events.toShort(), remaining)) {
-            throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(witness.report(ssl, fd))))
+            throw TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(witness.report(ssl, fd))))
         }
     }
 
@@ -449,14 +439,27 @@ class LinuxTcpConnection internal constructor(
         val verify = SSL_get_verify_result(ssl)
         val detail = getOpenSSLError()
         return when {
-            kind == 2 -> NoApplicationProtocolException(tls.config.applicationProtocols, Exception(detail))
-            kind == 1 -> ClientCertificateRejectedException(PeerCertificateRejection.NoPeerCertificate, Exception(detail))
-            verify != X509_V_OK.convert<Long>() && verify != X509_V_ERR_INVALID_CALL.convert<Long>() ->
-                ClientCertificateRejectedException(
-                    PeerCertificateRejection.ChainNotVerified("the client", verdictOf(verify), tls.trustStore, presentedChain()),
+            kind == 2 ->
+                TransportException(
+                    TransportFailure.Tls.NoApplicationProtocol(tls.config.applicationProtocols),
                     Exception(detail),
                 )
-            else -> SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("SSL handshake failed: $detail")))
+            kind == 1 ->
+                TransportException(
+                    TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
+                    Exception(detail),
+                )
+            verify != X509_V_OK.convert<Long>() && verify != X509_V_ERR_INVALID_CALL.convert<Long>() ->
+                TransportException(
+                    TransportFailure.Tls.ClientCertificateRejected(
+                        PeerCertificateRejection.ChainNotVerified("the client", verdictOf(verify), tls.trustStore, presentedChain()),
+                    ),
+                    Exception(detail),
+                )
+            else ->
+                TransportException(
+                    TlsFault.HandshakeFailed(PlatformDetail.Text("SSL handshake failed: $detail")),
+                )
         }
     }
 
@@ -477,7 +480,7 @@ class LinuxTcpConnection internal constructor(
                 if (offered != null) {
                     ProtocolNegotiation.Agreed(offered)
                 } else {
-                    throw SSLProtocolException(TlsFault.ApplicationProtocolNotOffered(text))
+                    throw TransportException(TlsFault.ApplicationProtocolNotOffered(text))
                 }
             } else if (ssl_client_offered_alpn(ssl) != 0) {
                 ProtocolNegotiation.NotNegotiated
@@ -496,7 +499,7 @@ class LinuxTcpConnection internal constructor(
             PeerCertificates.Presented(
                 List(count) { index ->
                     val length = ssl_peer_certificate_der(ssl, index, scratch, MAX_CERTIFICATE_DER)
-                    if (length < 0) throw SSLProtocolException(TlsFault.CertificateTooLarge(MAX_CERTIFICATE_DER.bytes))
+                    if (length < 0) throw TransportException(TlsFault.CertificateTooLarge(MAX_CERTIFICATE_DER.bytes))
                     val der = config.bufferFactory.allocate(length.bytes)
                     for (i in 0 until length) der.writeByte(scratch[i].toByte())
                     der.resetForRead()
@@ -607,13 +610,18 @@ class LinuxTcpConnection internal constructor(
                     val events = if (error == SSL_ERROR_WANT_READ) POLLIN else POLLOUT
                     val remaining = timeout - mark.elapsedNow()
                     if (remaining.isNegative() || handshakeWait(witness, fd, events.toShort(), remaining)) {
-                        throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(witness.report(ssl, fd))))
+                        throw TransportException(
+                            TlsFault.HandshakeFailed(PlatformDetail.Text(witness.report(ssl, fd))),
+                        )
                     }
                 }
                 else -> {
                     if (ssl_peer_refused_alpn() != 0) {
                         val detail = getOpenSSLError()
-                        throw NoApplicationProtocolException(currentTlsConfig.applicationProtocols, Exception(detail))
+                        throw TransportException(
+                            TransportFailure.Tls.NoApplicationProtocol(currentTlsConfig.applicationProtocols),
+                            Exception(detail),
+                        )
                     }
                     // A verify result says something only once verification ran on a chain the server presented. A
                     // peer that sent none (a plaintext server answering the ClientHello) leaves it at
@@ -628,11 +636,11 @@ class LinuxTcpConnection internal constructor(
                                 trustStore = trustStore,
                                 chain = presentedChain(),
                             )
-                        throw ServerCertificateRejectedException(rejection)
+                        throw TransportException(TransportFailure.Tls.ServerCertificateRejected(rejection))
                     }
                     val errorStr = getOpenSSLError()
-                    throw SSLHandshakeFailedException(
-                        TlsFault.Platform(PlatformDetail.Text("SSL handshake failed: $errorStr (error=$error)")),
+                    throw TransportException(
+                        TlsFault.HandshakeFailed(PlatformDetail.Text("SSL handshake failed: $errorStr (error=$error)")),
                     )
                 }
             }
@@ -661,8 +669,10 @@ class LinuxTcpConnection internal constructor(
         val errorCode = -result
         if (errorCode == ETIME || errorCode == ETIMEDOUT) return Waited.TimedOut
         // A close cancels a parked poll: the socket is closed, not its handshake failed.
-        if (errorCode == ECANCELED || errorCode == EBADF) throw SocketClosedException.General()
-        throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("Poll failed: ${strerror(errorCode)?.toKString()}")))
+        if (errorCode == ECANCELED || errorCode == EBADF) throw TransportException(ClosedFault.Closed)
+        throw TransportException(
+            TlsFault.HandshakeFailed(PlatformDetail.Text("Poll failed: ${strerror(errorCode)?.toKString()}")),
+        )
     }
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true) { readBufferSource.giveBack(it) }
@@ -699,7 +709,7 @@ class LinuxTcpConnection internal constructor(
             // Receives into the buffer's own memory, so one without it (native, or an array that can be pinned) is refused:
             // a staged copy would take the bytes and drop them.
             if (buffer.nativeMemoryAccess == null && buffer.managedMemoryAccess == null) {
-                throw SocketIOException(IoFault.BufferNotAddressable)
+                throw TransportException(IoFault.BufferNotAddressable)
             }
             val bytesRead =
                 buffer.withNativeAddress { address, _ ->
@@ -721,7 +731,7 @@ class LinuxTcpConnection internal constructor(
                     buffer
                 }
                 // The peer's end ends reads only: this side may still write, until it closes.
-                bytesRead == 0 -> throw SocketClosedException.EndOfStream()
+                bytesRead == 0 -> throw TransportException(TransportFailure.Closed.EndOfStream)
                 else -> handleReadError(-bytesRead)
             }
         } catch (e: CancellationException) {
@@ -757,8 +767,16 @@ class LinuxTcpConnection internal constructor(
                         SSL_ERROR_ZERO_RETURN -> return 0
                         // The socket itself: its end with no close_notify before it (a read of 0), or its error.
                         SSL_ERROR_SYSCALL ->
-                            throw if (result == 0) SocketClosedException.EndUnconfirmed() else mapErrnoToException(failure, "recv")
-                        else -> throw SSLProtocolException(TlsFault.IoFailed(TlsIoPhase.Read, PlatformDetail.Text(getOpenSSLError())))
+                            throw if (result ==
+                                0
+                            ) {
+                                TransportException(TransportFailure.Closed.EndUnconfirmed)
+                            } else {
+                                mapErrnoToException(failure, "recv")
+                            }
+                        else -> throw TransportException(
+                            TlsFault.IoFailed(TlsIoPhase.Read, PlatformDetail.Text(getOpenSSLError())),
+                        )
                     }
                 }
             val remaining = timeout - mark.elapsedNow()
@@ -802,11 +820,11 @@ class LinuxTcpConnection internal constructor(
             io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
         }
 
-    private fun readTimeout(deadline: Duration) = SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
+    private fun readTimeout(deadline: Duration) = TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
 
     private fun handleReadError(errorCode: Int): Nothing {
         val ex = mapErrnoToException(errorCode, "recv")
-        if (ex is SocketClosedException) closeInternal()
+        if ((ex is TransportException && ex.failure is TransportFailure.Closed)) closeInternal()
         throw ex
     }
 
@@ -830,12 +848,12 @@ class LinuxTcpConnection internal constructor(
             packer.value.tally.split()
             return super.writeGathered(buffers, deadline)
         }
-        if (!descriptor.isOpen) throw SocketClosedException.General()
+        if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         val written = packer.value.writeGroupWithin(buffers, deadline)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()
-            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         buffers.movedPastWritten()
         return Outcome.ok(BytesWritten(written))
@@ -858,14 +876,14 @@ class LinuxTcpConnection internal constructor(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
-        if (!descriptor.isOpen) throw SocketClosedException.General()
+        if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
         // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
         val written = packer.value.writeWithin(buffer, deadline)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
             if (written == WRITE_EXPIRED) closeInternal()
-            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
@@ -914,7 +932,7 @@ class LinuxTcpConnection internal constructor(
                     // the uniform typed Write timeout. An UntilClosed write submits with no linked
                     // timeout and never lands here.
                     closeInternal()
-                    throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+                    throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
                 }
                 handleWriteError(errorCode)
             }
@@ -952,7 +970,9 @@ class LinuxTcpConnection internal constructor(
                         when (SSL_get_error(ssl, result)) {
                             SSL_ERROR_WANT_READ -> POLLIN.toShort()
                             SSL_ERROR_WANT_WRITE -> POLLOUT.toShort()
-                            else -> throw SSLProtocolException(TlsFault.IoFailed(TlsIoPhase.Write, PlatformDetail.Text(getOpenSSLError())))
+                            else -> throw TransportException(
+                                TlsFault.IoFailed(TlsIoPhase.Write, PlatformDetail.Text(getOpenSSLError())),
+                            )
                         }
                     }
                 recordHalfSent = true
@@ -966,11 +986,11 @@ class LinuxTcpConnection internal constructor(
         }
     }
 
-    private fun writeTimeout(deadline: Duration) = SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+    private fun writeTimeout(deadline: Duration) = TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
 
     private fun handleWriteError(errorCode: Int): Nothing {
         val ex = mapErrnoToException(errorCode, "send")
-        if (ex is SocketClosedException) closeInternal()
+        if ((ex is TransportException && ex.failure is TransportFailure.Closed)) closeInternal()
         throw ex
     }
 
@@ -992,7 +1012,9 @@ class LinuxTcpConnection internal constructor(
                     when (SSL_get_error(ssl, result)) {
                         SSL_ERROR_WANT_WRITE -> POLLOUT.toShort()
                         SSL_ERROR_WANT_READ -> POLLIN.toShort()
-                        else -> throw SSLProtocolException(TlsFault.IoFailed(TlsIoPhase.Shutdown, PlatformDetail.Text(getOpenSSLError())))
+                        else -> throw TransportException(
+                            TlsFault.IoFailed(TlsIoPhase.Shutdown, PlatformDetail.Text(getOpenSSLError())),
+                        )
                     }
                 }
             waitForPoll(fd, SocketDescriptor.Lane.Write, events, Duration.INFINITE)
@@ -1055,7 +1077,7 @@ class LinuxTcpConnection internal constructor(
         releaseBuffers()
         // Told last: the end, then what the connection still holds once its pools gave their memory back.
         scopedReads.close()
-        if (packer.isInitialized()) packer.value.close(SocketClosedException.General())
+        if (packer.isInitialized()) packer.value.close(TransportException(ClosedFault.Closed))
     }
 
     /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
@@ -1067,7 +1089,7 @@ class LinuxTcpConnection internal constructor(
         releaseBuffers()
         scopedReads.close()
         closeRequested.complete(Unit)
-        if (packer.isInitialized()) packer.value.close(SocketClosedException.General())
+        if (packer.isInitialized()) packer.value.close(TransportException(ClosedFault.Closed))
     }
 
     /**

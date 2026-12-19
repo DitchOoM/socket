@@ -4,7 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.readText
 import com.ditchoom.tcp.internal.seat.Whose
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.runBlocking
 import org.conscrypt.Conscrypt
 import java.nio.ByteBuffer
@@ -12,7 +14,6 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration
 import com.ditchoom.buffer.bytes as byteCount
 
@@ -58,7 +59,7 @@ class TlsRecordsMemoryTests {
                 client,
                 rawRead = { room, _ ->
                     waiting(read)
-                    if (read + 1 >= bounds.size) throw SocketClosedException.EndOfStream()
+                    if (read + 1 >= bounds.size) throw TransportException(TransportFailure.Closed.EndOfStream)
                     val piece = ByteBuffer.wrap(wire, bounds[read], bounds[read + 1] - bounds[read])
                     read++
                     room.room().byteBuffer.put(piece)
@@ -75,7 +76,7 @@ class TlsRecordsMemoryTests {
             val text = bytes.readText(bytes.remaining())
             records.giveBack(bytes)
             // Idle after its echo: the read that waits for the next bytes holds nothing in either pool.
-            assertFailsWith<SocketClosedException> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
+            assertFailsWithFailure<TransportFailure.Closed> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
             assertEquals(0, plaintexts.out(), "plaintext buffers out once the connection is idle")
             assertEquals(0, partials.out(), "partial-record buffers out once the connection is idle")
             text

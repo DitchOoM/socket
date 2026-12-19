@@ -13,8 +13,8 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.readString
@@ -141,7 +141,7 @@ class EarlyClientsTests {
                         val connection = withTimeout(20.seconds) { taken.receive() }
                         try {
                             text = connection.readString(deadline = 10.seconds)
-                        } catch (_: SocketException) {
+                        } catch (_: TransportException) {
                         } finally {
                             connection.close()
                         }

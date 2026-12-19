@@ -16,8 +16,8 @@ import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.orThrow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +88,7 @@ class AppleDescriptorReleaseTests {
             try {
                 try {
                     peer.read(Deadline.Within(5.seconds)) { skip() }.fold({ }, { })
-                } catch (_: SocketException) {
+                } catch (_: TransportException) {
                 }
             } finally {
                 peer.close()
@@ -101,7 +101,7 @@ class AppleDescriptorReleaseTests {
         while (true) {
             try {
                 socket.read(Deadline.Within(5.seconds)) { skip() }.fold({ }, { return })
-            } catch (_: SocketException) {
+            } catch (_: TransportException) {
                 return
             }
         }
@@ -259,7 +259,7 @@ class AppleDescriptorReleaseTests {
                 val socket = TcpConnection.allocate()
                 try {
                     socket.open(Dial("127.0.0.1", REFUSED_PORT))
-                } catch (_: SocketException) {
+                } catch (_: TransportException) {
                 }
                 socket.close()
             }
@@ -292,7 +292,7 @@ class AppleDescriptorReleaseTests {
                             TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                             tls = TlsConfig.Default,
                         ).close()
-                    } catch (_: SocketException) {
+                    } catch (_: TransportException) {
                     }
                 }
             }
@@ -310,7 +310,7 @@ class AppleDescriptorReleaseTests {
                             TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                             tls = TlsConfig.Default,
                         ).close()
-                    } catch (_: SocketException) {
+                    } catch (_: TransportException) {
                     }
                 }
             }
@@ -344,7 +344,7 @@ class AppleDescriptorReleaseTests {
                             chunk.resetForRead()
                             socket.writeAvailable(chunk, 100.milliseconds)
                         }
-                    } catch (_: SocketException) {
+                    } catch (_: TransportException) {
                     }
                     socket.close()
                 }

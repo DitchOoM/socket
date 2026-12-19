@@ -10,10 +10,9 @@ import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.scaled
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -117,7 +116,7 @@ class DataIntegrityTests {
                             val buffer = client.readBuffer(10.seconds)
                             val chunk = buffer.readByteArray(buffer.remaining())
                             receivedBytes.addAll(chunk.toList())
-                        } catch (e: SocketException) {
+                        } catch (e: TransportException) {
                             // Connection closed or other error
                             accepts.note("server read ended after ${receivedBytes.size} bytes: ${e::class.simpleName}")
                             break
@@ -242,7 +241,8 @@ class DataIntegrityTests {
                             try {
                                 val chunk = client.readString(deadline = 1.seconds)
                                 sb.append(chunk)
-                            } catch (e: SocketClosedException) {
+                            } catch (e: TransportException) {
+                                if (e.failure !is TransportFailure.Closed) throw e
                                 // Connection closed, we have all the data
                                 accepts.note("server read ended after ${sb.length} chars: ${e::class.simpleName}")
                                 break
@@ -354,10 +354,12 @@ class DataIntegrityTests {
         while (text.length < length && started.elapsedNow() < budget) {
             try {
                 text.append(readString(deadline = readDeadline))
-            } catch (_: SocketTimeoutException) {
-                expiredDeadlines++
-            } catch (_: SocketClosedException) {
-                break
+            } catch (thrown: TransportException) {
+                when (thrown.failure) {
+                    is TransportFailure.Timeout -> expiredDeadlines++
+                    is TransportFailure.Closed -> break
+                    else -> throw thrown
+                }
             }
         }
         return Received(text.toString(), expiredDeadlines, started.elapsedNow())

@@ -17,8 +17,9 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readInto
@@ -244,7 +245,8 @@ class TlsValidPathConformanceTests {
                         if (n <= 0) break
                         totalBytes += n
                         readCount++
-                    } catch (_: SocketClosedException) {
+                    } catch (thrown: TransportException) {
+                        if (thrown.failure !is TransportFailure.Closed) throw thrown
                         break
                     }
                 }
@@ -384,7 +386,8 @@ class TlsValidPathConformanceTests {
                         if (remaining <= 0) break
                         collected.append(chunk.readText(remaining))
                         readCount++
-                    } catch (_: SocketClosedException) {
+                    } catch (thrown: TransportException) {
+                        if (thrown.failure !is TransportFailure.Closed) throw thrown
                         break
                     }
                 }

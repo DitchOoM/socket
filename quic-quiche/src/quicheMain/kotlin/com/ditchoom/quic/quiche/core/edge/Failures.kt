@@ -26,7 +26,8 @@ import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_INVALID_STREAM_STATE
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_RESET
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.quic.quiche.legacyStreamDeadlinePassed
-import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -143,7 +144,7 @@ private fun exceptionOf(
         is Raised.FactoryNotNative ->
             QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Datagram, failure.buffer)
         is Raised.RouteUnresolved -> UnresolvedRouteSourceException(failure.reason)
-        is Raised.ChainRefused -> ServerCertificateRejectedException(failure.rejection)
+        is Raised.ChainRefused -> TransportException(TransportFailure.Tls.ServerCertificateRejected(failure.rejection))
         is Raised.LoopsClosed ->
             when (val end = failure.end) {
                 is LoopEnd.Closed -> CoreLoopsClosed(end)

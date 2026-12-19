@@ -11,7 +11,7 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.loop.LoopClock
 import com.ditchoom.tcp.NoLimitReason
-import com.ditchoom.transport.PlatformIOException
+import com.ditchoom.transport.TransportException
 import kotlin.concurrent.Volatile
 
 /** Where a seat's gathers stand between drives: nothing owed, owed and waiting for writability, or handed to the loop. */
@@ -137,7 +137,7 @@ internal class SeatGathers(
                         allowed >= asked -> channel.write(sources, count)
                         else -> channel.writeCapped(sources, count, allowed)
                     }
-                } catch (e: PlatformIOException) {
+                } catch (e: TransportException) {
                     clear(count)
                     writer.gatherFailed(e)
                     return
@@ -215,10 +215,10 @@ internal class SeatGathers(
 
 /**
  * A non-blocking gathering write: the first [count] of [sources], as many bytes as the socket takes now. A failure of the
- * socket is thrown as a [PlatformIOException].
+ * socket is thrown as a [TransportException].
  */
 internal fun interface Writev {
-    @Throws(PlatformIOException::class)
+    @Throws(TransportException::class)
     fun write(
         sources: Array<ReadBuffer?>,
         count: Int,
@@ -228,7 +228,7 @@ internal fun interface Writev {
      * [write] of at most [max] bytes of the first [count] of [sources]: what an unsent limit that only counts asks for. A
      * channel that cannot cap a write writes all of it, and its limit is then only the kernel's own.
      */
-    @Throws(PlatformIOException::class)
+    @Throws(TransportException::class)
     fun writeCapped(
         sources: Array<ReadBuffer?>,
         count: Int,

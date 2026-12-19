@@ -6,11 +6,9 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -41,10 +39,11 @@ class WrapNodeErrorTests {
                     socket.open(Dial("this.host.does.not.exist.invalid", 80))
                     socket.close()
                     fail("Should have thrown for invalid hostname")
-                } catch (e: SocketUnknownHostException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.UnknownHost) throw e
                     e
                 }
-            assertIs<SocketUnknownHostException>(ex)
+            assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(ex).failure)
             assertTrue(ex.message.isNotBlank())
         }
 
@@ -59,10 +58,11 @@ class WrapNodeErrorTests {
                     socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
-                } catch (e: SocketConnectionException.Refused) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Connect.Refused) throw e
                     e
                 }
-            assertIs<SocketConnectionException.Refused>(ex)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(ex).failure)
         }
 
     @Test
@@ -93,10 +93,11 @@ class WrapNodeErrorTests {
                 try {
                     client.readBuffer(2.seconds)
                     fail("Should have thrown")
-                } catch (e: SocketClosedException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Closed) throw e
                     e
                 }
-            assertIs<SocketClosedException>(ex)
+            assertIs<TransportFailure.Closed>(assertIs<TransportException>(ex).failure)
 
             client.close()
             server.close()
@@ -136,10 +137,11 @@ class WrapNodeErrorTests {
                         kotlinx.coroutines.delay(5)
                     }
                     fail("Should have thrown when writing to closed connection")
-                } catch (e: SocketClosedException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Closed) throw e
                     e
                 }
-            assertIs<SocketClosedException>(ex)
+            assertIs<TransportFailure.Closed>(assertIs<TransportException>(ex).failure)
 
             client.close()
             server.close()
@@ -156,16 +158,18 @@ class WrapNodeErrorTests {
                     socket.open(Dial("10.255.255.1", 80))
                     socket.close()
                     fail("Should have thrown")
-                } catch (e: SocketTimeoutException) {
-                    e
-                } catch (e: SocketConnectionException) {
-                    // Some environments route 10.255.255.1 and get immediate failure
-                    return@runTestNoTimeSkipping
+                } catch (e: TransportException) {
+                    when (e.failure) {
+                        is TransportFailure.Timeout -> e
+                        // Some environments route 10.255.255.1 and get immediate failure
+                        is TransportFailure.Connect -> return@runTestNoTimeSkipping
+                        else -> throw e
+                    }
                 } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                     // Coroutine-level timeout may fire before socket-level timeout
                     return@runTestNoTimeSkipping
                 }
-            assertIs<SocketTimeoutException>(ex)
+            assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
             assertTrue(ex.message.isNotBlank())
         }
 }

@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -13,16 +14,16 @@ import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ConnectRecorder
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.dialEnd
@@ -116,11 +117,17 @@ private suspend fun dial(
         socket.close()
         // A connect timeout inside open ends as a cancellation of its own; only the caller's cancellation leaves as one.
         if (e is CancellationException && !currentCoroutineContext().isActive) throw e
+        val dialed = Dialed.Target(to)
         return Outcome.failed(
             when (e) {
-                is CancellationException -> Unreachable(ConnectionFailureReason.Timeout, Dialed.Target(to))
-                is NoApplicationProtocolException -> NoCommonProtocol(e.offered)
-                else -> dialEnd(e, Dialed.Target(to))
+                is CancellationException ->
+                    Unreachable(TransportFailure.Timeout.Connect(config.connectTimeout, dialed, LocalStall.Unsupported), dialed)
+                is TransportException ->
+                    when (val failure = e.failure) {
+                        is TransportFailure.Tls.NoApplicationProtocol -> NoCommonProtocol(failure.offered)
+                        else -> dialEnd(e, dialed)
+                    }
+                else -> dialEnd(e, dialed)
             },
         )
     }

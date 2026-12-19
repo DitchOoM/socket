@@ -16,7 +16,8 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.tcp.linux.*
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
@@ -116,7 +117,7 @@ internal class IoUringGatherSink(
             if (sent == -EAGAIN) return Inline.NeedsRing
             if (sent < 0) {
                 val failure = mapErrnoToException(-sent, "sendmsg")
-                if (failure is SocketClosedException) closeLink()
+                if ((failure is TransportException && failure.failure is TransportFailure.Closed)) closeLink()
                 writer.gatherFailed(failure)
                 return Inline.Done
             }
@@ -208,7 +209,7 @@ internal class IoUringGatherSink(
             val result = if (sent == -ECANCELED && writer.abandonedPending && descriptor.isOpen) 0 else sent
             if (result < 0) {
                 val failure = mapErrnoToException(-result, "sendmsg")
-                if (failure is SocketClosedException) closeLink()
+                if ((failure is TransportException && failure.failure is TransportFailure.Closed)) closeLink()
                 writer.gatherFailed(failure)
                 return@launch
             }

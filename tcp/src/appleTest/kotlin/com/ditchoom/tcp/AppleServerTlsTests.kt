@@ -15,14 +15,14 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
@@ -136,7 +136,10 @@ class AppleServerTlsTests {
                 TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 assertFails { connectsWith(null, port) }
-                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
                 // The listener goes on.
                 connectsWith(p12(), port)
@@ -154,7 +157,10 @@ class AppleServerTlsTests {
                 TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 assertFails { connectsWith(p12(MtlsTestMaterial.STRANGER_P12_BASE64), port) }
-                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
             }
@@ -170,7 +176,7 @@ class AppleServerTlsTests {
                     tls = mutual(ClientAuth.Optional(ClientTrust.Anchors(buffer(MtlsTestMaterial.CA_CERT)))),
                 )
             val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
-            assertEquals(ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ClientAuthOptionalUnsupported), why)
+            assertEquals(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientAuthOptionalUnsupported), why)
         }
 
     @Test
@@ -179,7 +185,7 @@ class AppleServerTlsTests {
             suspend fun faultOf(identity: TlsIdentity): TlsIdentityFault {
                 val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = TlsServerConfig.of(identity))
                 val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
-                return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
+                return assertIs<TransportFailure.Tls.IdentityUnusable>(why).fault
             }
             assertEquals(TlsIdentityFault.Incomplete, faultOf(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64)))
             assertEquals(TlsIdentityFault.WrongPassword, faultOf(p12(password = "not the password")))
@@ -196,7 +202,7 @@ class AppleServerTlsTests {
                     tls = TlsServerConfig.of(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)),
                 )
             val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
-            assertEquals(ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform), why)
+            assertEquals(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform), why)
         }
 
     @Test
@@ -207,7 +213,7 @@ class AppleServerTlsTests {
                     .connect(Dial(LOOPBACK, 1), client(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)))
                     .fold({ null }, { it })
             assertEquals(
-                ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform),
+                TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform),
                 assertIs<Unreachable>(failure).why,
             )
         }
@@ -218,7 +224,7 @@ class AppleServerTlsTests {
             val failure =
                 TcpConnection.connect(Dial(LOOPBACK, 1), client(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64))).fold({ null }, { it })
             assertEquals(
-                ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.Incomplete),
+                TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete),
                 assertIs<Unreachable>(failure).why,
             )
         }

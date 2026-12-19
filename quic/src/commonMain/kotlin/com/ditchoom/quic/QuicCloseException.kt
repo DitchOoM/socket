@@ -1,13 +1,19 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.outcome.DeliveryAtFailure
+import com.ditchoom.outcome.FailureException
+import com.ditchoom.outcome.FailureFacts
 
 /**
  * Thrown when a QUIC stream or connection operation fails because the connection (or stream) is gone.
  *
- * Extends [SocketClosedException] so it is caught alongside TCP/TLS connection-lost errors
- * (`catch (e: SocketClosedException)`, or `catch (e: IOException)` on JVM/Android), and carries the typed [end] the
+ * A final exception of its own: it no longer extends the transport's exception, because the transport's failures are one
+ * sealed tree that another module cannot extend. A uniform "any connection lost" check asks the facts
+ * (`failureFacts()`: `state` is `Ended`), which every module's exception answers alike. It carries the typed [end] the
  * connection reached and the [circumstance] the local endpoint was in, so a caller never parses the message.
+ *
+ * Interim (alpha10, first slice of the failure tree): the exception answers [QuicEndFacts], facts derived from the group of
+ * its [end]. The QUIC failure tree replaces this with `QuicException(failure)` in a later slice.
  */
 class QuicCloseException private constructor(
     /** How the connection ended, exhaustively. */
@@ -15,8 +21,11 @@ class QuicCloseException private constructor(
     /** What the local endpoint was doing when it ended; see [QuicCloseCircumstance]. */
     val circumstance: QuicCloseCircumstance,
     cause: Throwable?,
-) : SocketClosedException(cause) {
+) : Exception(cause),
+    FailureException {
     override val message: String get() = withReason(end.summaryDuring(circumstance), end)
+
+    override val failure: FailureFacts get() = QuicEndFacts(end)
 
     /** The protocol error code [end] carries, for callers that want the *why* without the *who*: see [QuicConnectionEnd.quicError]. */
     val quicError: QuicError get() = end.quicError
@@ -74,3 +83,45 @@ private fun QuicConnectionEnd.thrownForTrace(): Throwable? =
         is QuicConnectionEnd.Network.NoUsablePath, is QuicConnectionEnd.Network.NoErrorRecorded,
         -> null
     }
+
+/** The interim facts of a QUIC close, derived from the group of its [end]. */
+internal data class QuicEndFacts(
+    val end: QuicConnectionEnd,
+) : FailureFacts {
+    override val state: FailureFacts.State
+        get() =
+            when (end) {
+                is QuicConnectionEnd.Refused -> FailureFacts.State.NeverOpened
+                is QuicConnectionEnd.Lifecycle.NeverSent -> FailureFacts.State.Ended(DeliveryAtFailure.NotSent)
+                else -> FailureFacts.State.Ended(DeliveryAtFailure.SentNoAck)
+            }
+
+    override val cause: FailureFacts.Cause
+        get() =
+            when (end) {
+                is QuicConnectionEnd.ByASide.ByLocal -> FailureFacts.Cause.Local
+                is QuicConnectionEnd.ByASide -> FailureFacts.Cause.Peer
+                is QuicConnectionEnd.TimedOut -> FailureFacts.Cause.Time
+                is QuicConnectionEnd.Network -> FailureFacts.Cause.Network
+                is QuicConnectionEnd.Refused.ServerCertificate -> FailureFacts.Cause.Trust
+                is QuicConnectionEnd.Refused.AccessDenied -> FailureFacts.Cause.Local
+                is QuicConnectionEnd.Refused.EarlyData -> FailureFacts.Cause.Peer
+                is QuicConnectionEnd.Refused.HandshakeSend -> FailureFacts.Cause.Network
+                is QuicConnectionEnd.OurFailure.LoopStopped -> FailureFacts.Cause.Local
+                is QuicConnectionEnd.OurFailure -> FailureFacts.Cause.Defect
+                is QuicConnectionEnd.Lifecycle.NeverSent -> FailureFacts.Cause.Time
+                is QuicConnectionEnd.Lifecycle.Released -> FailureFacts.Cause.Caller
+                is QuicConnectionEnd.Lifecycle.ServerClosed,
+                is QuicConnectionEnd.Lifecycle.ServerClosedUnsettled,
+                -> FailureFacts.Cause.Local
+            }
+
+    override val retry: FailureFacts.Retry
+        get() =
+            when (end) {
+                is QuicConnectionEnd.TimedOut -> FailureFacts.Retry.Transient
+                is QuicConnectionEnd.Network -> FailureFacts.Retry.OnNetworkChange
+                is QuicConnectionEnd.Lifecycle.NeverSent -> FailureFacts.Retry.Transient
+                else -> FailureFacts.Retry.NotAsIs
+            }
+}

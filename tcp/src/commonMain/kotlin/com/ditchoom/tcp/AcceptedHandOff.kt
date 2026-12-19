@@ -4,13 +4,11 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.AcceptFailed
-import com.ditchoom.transport.ConnectionFailure
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
@@ -67,7 +65,14 @@ internal inline fun <T : Any> TcpConfig.preparingAccepted(
         throw e
     } catch (e: Exception) {
         val failure = typed(e)
-        if ((failure as? ConnectionFailure)?.reason is ConnectionFailureReason.DescriptorsExhausted) throw failure
+        if (failure is TransportException &&
+            (
+                failure.failure is TransportFailure.Resource.DescriptorsExhausted ||
+                    failure.failure is TransportFailure.Connect.DescriptorsExhausted
+            )
+        ) {
+            throw failure
+        }
         watch.tell { AcceptFailed(remotePort, acceptEnd(failure), Where.Server(serverPort())) }
         null
     }
@@ -92,7 +97,7 @@ internal fun <Raw> handshakenFlow(
     acceptEach: suspend (deliver: (Raw) -> Unit) -> Unit,
     closeRaw: (Raw) -> Unit,
     handshake: suspend (Raw) -> TcpConnection,
-    refused: (Raw, SSLSocketException) -> Unit,
+    refused: (Raw, TransportException) -> Unit,
 ): Flow<TcpConnection> =
     flow {
         coroutineScope {
@@ -119,16 +124,18 @@ internal fun <Raw> handshakenFlow(
                                                 withTimeout(timeout) { handshake(raw).also(hold) }
                                             }
                                         } catch (e: TimeoutCancellationException) {
-                                            val late = Exception("The TLS handshake did not finish within $timeout", e)
-                                            refused(raw, SSLHandshakeFailedException(late))
+                                            refused(raw, TransportException(TlsFault.HandshakeTimedOut(timeout), e))
                                             return@launch
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Throwable) {
                                             refused(
                                                 raw,
-                                                e as? SSLSocketException
-                                                    ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e),
+                                                (e as? TransportException)?.takeIf { it.failure is TransportFailure.Tls }
+                                                    ?: TransportException(
+                                                        TlsFault.HandshakeFailed(PlatformDetail.of(e.message)),
+                                                        e,
+                                                    ),
                                             )
                                             return@launch
                                         }

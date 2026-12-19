@@ -15,19 +15,20 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.tcp.ListenerNotBound
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpException
+import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -221,10 +222,8 @@ internal class NetServer(
             }
         val made = Listener(Channel(Channel.UNLIMITED))
         if (!net.bound(here, chosen, made)) {
-            throw SocketConnectionException.Other(
-                ConnectionFailureReason.Unknown("address in use"),
-                Dialed.Target(DialTo.loopback(Port(chosen))),
-                PlatformDetail.Text("$here:$chosen is already bound on the fake network."),
+            throw TransportException(
+                TransportFailure.Connect.Unclassified(Dialed.Target(DialTo.loopback(Port(chosen))), PlatformDetail.Text("address in use")),
             )
         }
         listener = made
@@ -235,7 +234,7 @@ internal class NetServer(
 
     override fun isListening(): Boolean = listener != null
 
-    override fun port(): Port = if (at < 0) throw ListenerNotBound() else Port(at)
+    override fun port(): Port = if (at < 0) throw TcpException(TcpFailure.ListenerNotBound) else Port(at)
 
     override suspend fun close() {
         val made = listener ?: return

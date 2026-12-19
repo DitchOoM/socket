@@ -13,9 +13,8 @@ import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 import com.ditchoom.tcp.internal.seat.Whose
-import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer
 import javax.net.ssl.SSLContext
@@ -127,7 +126,7 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
                                 Shape.Reset -> StreamReads(FIRST + SECOND, listOf("ConnectionReset", "ConnectionReset"))
                                 Shape.CutRecord -> StreamReads(FIRST, listOf("EndUnconfirmed", "EndUnconfirmed"))
                                 Shape.CutHeader -> StreamReads("", listOf("EndUnconfirmed", "EndUnconfirmed"))
-                                Shape.Corrupt -> StreamReads(FIRST, listOf("SSLProtocolException", "SSLProtocolException"))
+                                Shape.Corrupt -> StreamReads(FIRST, listOf("Platform", "Platform"))
                             }
                         val steps =
                             script {
@@ -194,8 +193,8 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
                         // The room is asked for when bytes are given, as the socket does.
                         val into by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         when (val next = pieces.firstOrNull()) {
-                            null, End.Fin -> throw SocketClosedException.EndOfStream()
-                            End.Rst -> throw SocketClosedException.ConnectionReset()
+                            null, End.Fin -> throw TransportException(TransportFailure.Closed.EndOfStream)
+                            End.Rst -> throw TransportException(TransportFailure.Closed.ConnectionReset())
                             is ByteBuffer -> {
                                 val n = minOf(next.remaining(), into.byteBuffer.remaining())
                                 val limit = next.limit()
@@ -224,12 +223,12 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
                         check(ends.isEmpty()) { "data after $ends" }
                         text.append(read.readText(read.remaining()))
                     }
-                } catch (_: SocketTimeoutException) {
-                    // nothing yet: read on
-                } catch (e: SocketClosedException) {
-                    ends += e.javaClass.simpleName
-                } catch (e: SSLSocketException) {
-                    ends += e.javaClass.simpleName
+                } catch (thrown: TransportException) {
+                    when (thrown.failure) {
+                        is TransportFailure.Timeout -> Unit // nothing yet: read on
+                        is TransportFailure.Closed, is TransportFailure.Tls -> ends += thrown.failure::class.simpleName.orEmpty()
+                        else -> throw thrown
+                    }
                 }
             }
             StreamReads(text.toString(), ends)

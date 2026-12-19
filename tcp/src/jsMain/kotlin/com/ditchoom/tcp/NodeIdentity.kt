@@ -2,8 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
-import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.TlsIdentity
 
 /**
@@ -43,7 +44,7 @@ internal object NodeIdentity {
         try {
             return js("require('tls')").createSecureContext(options)
         } catch (e: Throwable) {
-            throw TlsIdentityException(faultOf(e, identity), e)
+            throw TransportException(TransportFailure.Tls.IdentityUnusable(faultOf(e, identity)), e)
         }
     }
 

@@ -6,7 +6,8 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
@@ -18,7 +19,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
@@ -48,7 +48,7 @@ class LinuxTlsReconnectTests {
         trusting(version) { server, trust ->
             trust.handshakeWith(server.port)
             trust.replaceCaFile(UNRELATED_ROOT_PEM)
-            assertFailsWith<ServerCertificateRejectedException> { trust.handshakeWith(server.port) }
+            assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> { trust.handshakeWith(server.port) }
         }
 
     /** A session of a connection that did not check the name is no use to one that does, whose name the certificate lacks. */
@@ -58,14 +58,14 @@ class LinuxTlsReconnectTests {
             val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
             assertEquals(HandshakeSeen.Full, trust.handshakeWith(server.port, "other.test", anyName))
             assertEquals(HandshakeSeen.Resumed, trust.handshakeWith(server.port, "other.test", anyName))
-            assertFailsWith<ServerCertificateRejectedException> { trust.handshakeWith(server.port, "other.test") }
+            assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> { trust.handshakeWith(server.port, "other.test") }
         }
 
     @Test
     fun aSessionIsNotOfferedToAnotherName() =
         trusting(TlsVersion.Tls13) { server, trust ->
             trust.handshakeWith(server.port, "localhost")
-            assertFailsWith<ServerCertificateRejectedException> { trust.handshakeWith(server.port, "other.test") }
+            assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> { trust.handshakeWith(server.port, "other.test") }
         }
 
     @Test

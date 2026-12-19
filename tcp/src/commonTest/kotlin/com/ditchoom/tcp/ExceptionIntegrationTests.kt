@@ -7,12 +7,9 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.scaled
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
@@ -65,17 +62,20 @@ class ExceptionIntegrationTests {
                     socket.open(Dial("this.host.does.not.exist.invalid", 80))
                     socket.close()
                     fail("Should have thrown for invalid hostname")
-                } catch (e: SocketException) {
+                } catch (e: TransportException) {
                     e
                 }
             val elapsed = started.elapsedNow()
             val outcome =
-                when (ex) {
-                    is SocketTimeoutException ->
+                when (ex.failure) {
+                    is TransportFailure.Timeout ->
                         "the resolver did not answer within the $DNS_FAILURE_RESOLVER_BUDGET budget (gave up after $elapsed)"
                     else -> "a ${ex::class.simpleName} after $elapsed, which is a mapping bug"
                 }
-            assertIs<SocketUnknownHostException>(ex, "Expected SocketUnknownHostException; $outcome: ${ex.message}")
+            assertIs<TransportFailure.UnknownHost>(
+                assertIs<TransportException>(ex).failure,
+                "Expected SocketUnknownHostException; $outcome: ${ex.message}",
+            )
         }
 
     // ──────────────────────────────────────────────────────────────────
@@ -93,10 +93,11 @@ class ExceptionIntegrationTests {
                     socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
-                } catch (e: SocketConnectionException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Connect) throw e
                     e
                 }
-            assertIs<SocketConnectionException>(ex)
+            assertIs<TransportFailure.Connect>(assertIs<TransportException>(ex).failure)
         }
 
     // ──────────────────────────────────────────────────────────────────
@@ -129,10 +130,11 @@ class ExceptionIntegrationTests {
                 try {
                     client.readBuffer(2.seconds)
                     fail("Should have thrown on reading from closed connection")
-                } catch (e: SocketClosedException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Closed) throw e
                     e
                 }
-            assertIs<SocketClosedException>(ex)
+            assertIs<TransportFailure.Closed>(assertIs<TransportException>(ex).failure)
 
             client.close()
             server.close()
@@ -168,10 +170,11 @@ class ExceptionIntegrationTests {
                 try {
                     client.readBuffer(2.seconds)
                     fail("Should have thrown on reading from closed connection")
-                } catch (e: SocketClosedException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Closed) throw e
                     e
                 }
-            assertIs<SocketClosedException>(ex)
+            assertIs<TransportFailure.Closed>(assertIs<TransportException>(ex).failure)
 
             client.close()
             server.close()
@@ -275,7 +278,8 @@ class ExceptionIntegrationTests {
                     socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown")
-                } catch (e: SocketConnectionException) {
+                } catch (e: TransportException) {
+                    if (e.failure !is TransportFailure.Connect) throw e
                     e
                 }
             assertTrue(ex.message.isNotBlank(), "Exception message should not be blank")
@@ -291,13 +295,17 @@ class ExceptionIntegrationTests {
                     socket.open(Dial("nonexistent.test.invalid", 80))
                     socket.close()
                     fail("Should have thrown")
-                } catch (e: SocketException) {
+                } catch (e: TransportException) {
                     e
                 }
-            assertIs<SocketUnknownHostException>(ex, "Expected SocketUnknownHostException but got ${ex::class.simpleName}: ${ex.message}")
+            assertIs<TransportFailure.UnknownHost>(
+                assertIs<TransportException>(ex).failure,
+                "Expected SocketUnknownHostException but got ${ex::class.simpleName}: ${ex.message}",
+            )
             assertTrue(
-                ex.name.ascii == "nonexistent.test.invalid" || ex.message.contains("nonexistent.test.invalid"),
-                "Hostname should be preserved, got hostname=${ex.name}, message=${ex.message}",
+                (ex.failure as TransportFailure.UnknownHost).name.ascii == "nonexistent.test.invalid" ||
+                    ex.message.contains("nonexistent.test.invalid"),
+                "Hostname should be preserved, got message=${ex.message}",
             )
         }
 

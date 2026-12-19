@@ -9,40 +9,40 @@ import com.ditchoom.outcome.Failure
 import kotlin.time.Duration
 
 /** What a failed read of [deadline] is thrown as, for callers that prefer exceptions to an `Outcome`. */
-fun Failure.asReadException(deadline: Duration): SocketException =
+fun Failure.asReadException(deadline: Duration): TransportException =
     when (this) {
-        is DeadlinePassed -> SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
+        is DeadlinePassed -> TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
         else -> asClosedException()
     }
 
 /** What a failed write of [deadline] is thrown as, for callers that prefer exceptions to an `Outcome`. */
-fun Failure.asWriteException(deadline: Duration): SocketException =
+fun Failure.asWriteException(deadline: Duration): TransportException =
     when (this) {
-        is DeadlinePassed -> SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+        is DeadlinePassed -> TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
         else -> asClosedException()
     }
 
-private fun Failure.asClosedException(): SocketException =
+private fun Failure.asClosedException(): TransportException =
     when (this) {
-        End.PeerFinished -> SocketClosedException.EndOfStream()
-        is End.PeerReset -> SocketClosedException.ConnectionReset()
-        is End -> SocketClosedException.General(ClosedFault.Answered(this))
-        else -> SocketIOException(IoFault.StreamFailed(this))
+        End.PeerFinished -> TransportException(TransportFailure.Closed.EndOfStream)
+        is End.PeerReset -> TransportException(TransportFailure.Closed.ConnectionReset())
+        is End -> TransportException(ClosedFault.Answered(this))
+        else -> TransportException(IoFault.StreamFailed(this))
     }
 
 /** What the socket threw, as the outcome of a read or a send on a link this side keeps as [ourSide]. */
-internal fun SocketException.asFailure(ourSide: OurSide): Failure =
-    when (this) {
-        is SocketTimeoutException -> LinkFailures.deadline
-        is LinkLost -> End.Lost(kind)
-        is SocketClosedException.EndOfStream -> End.PeerFinished
-        is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> LinkFailures.peerReset
-        is SocketClosedException.EndUnconfirmed -> LinkFailures.unconfirmed
-        is SocketConnectionException.NetworkUnreachable, is SocketConnectionException.HostUnreachable -> LinkFailures.networkGone
+internal fun TransportException.asFailure(ourSide: OurSide): Failure =
+    when (val failure = this.failure) {
+        is TransportFailure.Timeout -> LinkFailures.deadline
+        is TransportFailure.Closed.LinkLost -> End.Lost(failure.kind)
+        TransportFailure.Closed.EndOfStream -> End.PeerFinished
+        is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
+        TransportFailure.Closed.EndUnconfirmed -> LinkFailures.unconfirmed
+        is TransportFailure.Connect.NetworkUnreachable, is TransportFailure.Connect.HostUnreachable -> LinkFailures.networkGone
         else ->
             when (ourSide) {
                 OurSide.Closed -> LinkFailures.weClosed
                 // Only this side's own teardown throws a close with nothing behind it.
-                OurSide.Open -> if (this is SocketClosedException.General && cause == null) LinkFailures.weClosed else LinkFailures.lost
+                OurSide.Open -> if (failure is ClosedFault.Closed && cause == null) LinkFailures.weClosed else LinkFailures.lost
             }
     }

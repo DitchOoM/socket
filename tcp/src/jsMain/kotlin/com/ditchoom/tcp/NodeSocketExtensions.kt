@@ -6,21 +6,11 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.readDescriptorLimit
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.SocketUnknownHostException
-import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.Unresolved
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.khronos.webgl.Uint8Array
@@ -98,7 +88,9 @@ internal suspend fun connect(
                         if (!cont.isCompleted) {
                             socket.destroy()
                             cont.resumeWithException(
-                                SocketTimeoutException(TimeoutContext.Connect(timeout, dialed), LocalStall.Unsupported),
+                                TransportException(
+                                    TransportFailure.Timeout.Connect(timeout, dialed, LocalStall.Unsupported),
+                                ),
                             )
                         }
                     }, timeout.inWholeMilliseconds.toInt())
@@ -116,7 +108,7 @@ internal suspend fun connect(
                     }
                     cont.resumeWithException(
                         if (errorCode(e) == NO_APPLICATION_PROTOCOL_ALERT) {
-                            NoApplicationProtocolException(offered)
+                            TransportException(TransportFailure.Tls.NoApplicationProtocol(offered))
                         } else {
                             wrapNodeError(e, WhileDialing.To(dialed))
                         },
@@ -157,34 +149,42 @@ internal suspend fun Socket.write(buffer: Uint8Array) {
 }
 
 /**
- * Maps a Node.js error object to the appropriate [SocketException] subtype.
+ * Maps a Node.js error object to the appropriate [TransportException] subtype.
  */
 internal fun wrapNodeError(
     e: dynamic,
     context: WhileDialing,
-): SocketException {
+): TransportException {
     val errorStr = e.toString() as String
     val code = errorCode(e)
 
     return when {
         code == "ECONNREFUSED" ->
-            connectFailure(context, PlatformDetail.Text(errorStr)) { SocketConnectionException.Refused(it, PlatformDetail.of(errorStr)) }
+            connectFailure(context, PlatformDetail.Text(errorStr)) {
+                TransportException(TransportFailure.Connect.Refused(it, PlatformDetail.of(errorStr)))
+            }
         code == "ETIMEDOUT" ->
-            SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("Connection timed out: $errorStr")), LocalStall.Unsupported)
+            TransportException(
+                TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $errorStr"), LocalStall.Unsupported),
+            )
         code == "ECONNRESET" ->
-            SocketClosedException.ConnectionReset(PlatformDetail.Text(errorStr))
+            TransportException(TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(errorStr)))
         code == "EPIPE" ->
-            SocketClosedException.BrokenPipe(PlatformDetail.Text(errorStr))
+            TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(errorStr)))
         code == "ENETUNREACH" ->
             connectFailure(
                 context,
                 PlatformDetail.Text(errorStr),
-            ) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(errorStr)) }
+            ) {
+                TransportException(
+                    TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(errorStr)),
+                )
+            }
         code == "EHOSTUNREACH" ->
             connectFailure(
                 context,
                 PlatformDetail.Text(errorStr),
-            ) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(errorStr)) }
+            ) { TransportException(TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(errorStr))) }
         code == "EMFILE" || code == "ENFILE" -> {
             val exhaustion =
                 DescriptorExhaustion(
@@ -198,10 +198,8 @@ internal fun wrapNodeError(
                     readDescriptorLimit(),
                 )
             connectFailure(context, PlatformDetail.Text(errorStr)) {
-                SocketConnectionException.Other(
-                    ConnectionFailureReason.DescriptorsExhausted(exhaustion),
-                    it,
-                    PlatformDetail.Text(errorStr),
+                TransportException(
+                    TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, PlatformDetail.Text(errorStr)),
                 )
             }
         }
@@ -209,15 +207,11 @@ internal fun wrapNodeError(
             when (context) {
                 is WhileDialing.To ->
                     when (val target = context.dialed.dial.identity) {
-                        is Host.Name -> SocketUnknownHostException(target, Unresolved.NoAddress)
+                        is Host.Name -> TransportException(TransportFailure.UnknownHost.NoAddress(target))
                         is Host.Literal ->
-                            SocketConnectionException.Other(
-                                ConnectionFailureReason.UnknownHost,
-                                context.dialed,
-                                PlatformDetail.Text(errorStr),
-                            )
+                            TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.Text(errorStr)))
                     }
-                WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.Text(errorStr)))
+                WhileDialing.Not -> TransportException(IoFault.Platform(PlatformDetail.Text(errorStr)))
             }
         // Node.js surfaces TLS cert validation failures with OpenSSL X.509
         // error codes (DEPTH_ZERO_SELF_SIGNED_CERT etc.) — the error message
@@ -228,19 +222,13 @@ internal fun wrapNodeError(
         // assert SSLSocketException specifically — map cert codes here so the
         // cross-platform contract holds on jsNode.
         code in tlsCertErrorCodes ->
-            SSLHandshakeFailedException(
-                TlsFault.Platform(PlatformDetail.Text(errorStr)),
-                reason = ConnectionFailureReason.TlsBadCertificate,
-            )
+            TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text(errorStr)))
         code == "ERR_TLS_CERT_ALTNAME_INVALID" ->
-            SSLHandshakeFailedException(
-                TlsFault.Platform(PlatformDetail.Text(errorStr)),
-                reason = ConnectionFailureReason.TlsBadCertificate,
-            )
+            TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text(errorStr)))
         errorStr.contains("ERR_TLS") || errorStr.contains("SSL") ->
-            SSLProtocolException(TlsFault.Platform(PlatformDetail.Text(errorStr)))
+            TransportException(TlsFault.Platform(PlatformDetail.Text(errorStr)))
         else ->
-            SocketIOException(IoFault.Platform(PlatformDetail.Text(errorStr)))
+            TransportException(IoFault.Platform(PlatformDetail.Text(errorStr)))
     }
 }
 

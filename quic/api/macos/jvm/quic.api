@@ -1637,10 +1637,11 @@ public final class com/ditchoom/quic/QuicCloseCircumstance$Unstated : com/ditcho
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/QuicCloseException : com/ditchoom/transport/SocketClosedException {
+public final class com/ditchoom/quic/QuicCloseException : java/lang/Exception, com/ditchoom/outcome/FailureException {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;Lcom/ditchoom/quic/QuicCloseCircumstance;)V
 	public final fun getCircumstance ()Lcom/ditchoom/quic/QuicCloseCircumstance;
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public fun getFailure ()Lcom/ditchoom/outcome/FailureFacts;
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getQuicError ()Lcom/ditchoom/quic/QuicError;
 }

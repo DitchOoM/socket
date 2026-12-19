@@ -2,6 +2,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.FailureFacts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -95,9 +96,8 @@ class ConnectRaceTests {
                     is Address.ConnectsRegardless -> withContext(NonCancellable) { delay(address.after) }
                     is Address.Fatal -> {
                         delay(address.after)
-                        throw SSLHandshakeFailedException(
-                            TlsFault.Platform(PlatformDetail.Text("the peer's certificate is not trusted")),
-                            reason = ConnectionFailureReason.TlsBadCertificate,
+                        throw TransportException(
+                            TlsFault.CertificateInvalid(PlatformDetail.Text("the peer's certificate is not trusted")),
                         )
                     }
                 }
@@ -147,9 +147,8 @@ class ConnectRaceTests {
         runTest {
             // ENETUNREACH from a host with no route to the first address arrives at once, with no ICMP and no timeout.
             val unreachable =
-                SocketConnectionException.NetworkUnreachable(
-                    DIALED,
-                    PlatformDetail.Text("Network is unreachable (errno=101)"),
+                TransportException(
+                    TransportFailure.Connect.NetworkUnreachable(DIALED, PlatformDetail.Text("Network is unreachable (errno=101)")),
                 )
             for (pacing in listOf(ConnectPacing.Staggered(250.milliseconds), ConnectPacing.Sequential, ConnectPacing.Simultaneous)) {
                 val started = ArrayList<Int>()
@@ -251,7 +250,7 @@ class ConnectRaceTests {
     fun aFatalFailureEndsTheRaceBeforeTheNextAttemptStarts() =
         runTest {
             val script = Script(this)
-            assertFailsWith<SSLHandshakeFailedException> {
+            assertFailsWithFailure<TransportFailure.Tls> {
                 race(Address.Fatal(50.milliseconds), Address.Connects(1.milliseconds), script = script)
             }
 
@@ -263,7 +262,7 @@ class ConnectRaceTests {
     fun aFatalFailureOnALaterAttemptCancelsTheEarlierOne() =
         runTest {
             val script = Script(this)
-            assertFailsWith<SSLHandshakeFailedException> { race(Address.Silent, Address.Fatal(10.milliseconds), script = script) }
+            assertFailsWithFailure<TransportFailure.Tls> { race(Address.Silent, Address.Fatal(10.milliseconds), script = script) }
 
             assertEquals(listOf(0L, 250L), script.startedAt)
             assertEquals(260L, testScheduler.currentTime, "the silent attempt did not hold the race open")
@@ -274,11 +273,11 @@ class ConnectRaceTests {
         runTest {
             val script = Script(this)
             val error =
-                assertFailsWith<SSLHandshakeFailedException> {
+                assertFailsWithFailure<TransportFailure.Tls> {
                     race(Address.Silent, Address.Fatal(10.milliseconds), Address.Connects(1.milliseconds), script = script)
                 }
 
-            assertEquals(ConnectionFailureReason.TlsBadCertificate, error.reason)
+            assertEquals(FailureFacts.Cause.Trust, error.cause)
             assertEquals(listOf(0L, 250L), script.startedAt, "the third address is never tried")
             assertEquals(260L, testScheduler.currentTime, "the silent attempt did not hold the race open")
             assertEquals(listOf<Address>(Address.Silent), script.cancelled)
@@ -289,7 +288,7 @@ class ConnectRaceTests {
         runTest {
             // The fatal lands at 270 (started at 250); the first attempt still completes at 300.
             val script = Script(this)
-            assertFailsWith<SSLHandshakeFailedException> {
+            assertFailsWithFailure<TransportFailure.Tls> {
                 race(
                     Address.ConnectsRegardless(300.milliseconds),
                     Address.Fatal(20.milliseconds),
@@ -320,7 +319,7 @@ class ConnectRaceTests {
     fun sequentialPacingStopsAtAFatalFailure() =
         runTest {
             val script = Script(this)
-            assertFailsWith<SSLHandshakeFailedException> {
+            assertFailsWithFailure<TransportFailure.Tls> {
                 race(Address.Fatal(5.milliseconds), Address.Connects(1.milliseconds), pacing = ConnectPacing.Sequential, script = script)
             }
 

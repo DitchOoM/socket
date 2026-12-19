@@ -1,18 +1,18 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
-import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -29,12 +29,12 @@ class LinuxTlsChainRejectionTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 val refused =
-                    assertFailsWith<ServerCertificateRejectedException> {
+                    assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> {
                         val config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
                         openOrThrow("127.0.0.1", server.port, config, tls = TlsConfig.Default).close()
                     }
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
-                assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)
+                assertEquals(FailureFacts.Cause.Trust, refused.cause)
                 assertEquals("127.0.0.1", chain.serverName)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
                 // A self-signed leaf: X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT.
@@ -44,7 +44,7 @@ class LinuxTlsChainRejectionTests {
                 assertTrue(store.roots > 0, "the system CA file holds roots: ${store.description}")
                 val presented = assertIs<PresentedChain.Certificates>(chain.chain, chain.chain.description)
                 assertEquals(listOf(PresentedCertificate("/CN=localhost", "/CN=localhost")), presented.certificates)
-                assertTrue(refused.message.orEmpty().contains("/CN=localhost"), "the message names the chain: ${refused.message}")
+                assertTrue(refused.description.contains("/CN=localhost"), "the message names the chain: ${refused.description}")
             } finally {
                 server.close()
             }

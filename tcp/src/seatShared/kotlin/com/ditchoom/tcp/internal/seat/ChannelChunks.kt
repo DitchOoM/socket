@@ -2,7 +2,7 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.chunk.NotNow
-import com.ditchoom.transport.PlatformIOException
+import com.ditchoom.transport.TransportException
 
 /** The seat's [channel], read into buffers from [buffers], by whoever the read state says may read it. */
 internal class ChannelChunks(
@@ -15,7 +15,7 @@ internal class ChannelChunks(
         val n =
             try {
                 channel.read(buffer)
-            } catch (e: PlatformIOException) {
+            } catch (e: TransportException) {
                 buffers.giveBack(buffer)
                 return ReadState.Failed(e)
             }

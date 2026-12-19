@@ -7,7 +7,9 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.yield
@@ -49,7 +51,7 @@ private class Sink(
         }
         when (mode) {
             Mode.Takes -> if (writer.advance(total)) gather(writer.stagedFirst, writer.stagedCount)
-            Mode.Fails -> writer.gatherFailed(SocketClosedException.General())
+            Mode.Fails -> writer.gatherFailed(TransportException(ClosedFault.Closed))
             Mode.Holds -> held = total
         }
     }
@@ -83,7 +85,7 @@ class WriteWithinTests {
         runTestNoTimeSkipping {
             sink.mode = Sink.Mode.Fails
             val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.writeWithin(bytes("abcd"), 5.seconds) } }
-            assertTrue(write.await().exceptionOrNull() is SocketClosedException)
+            assertTrue(write.await().exceptionOrNull().isClosedFailure())
         }
 
     @Test

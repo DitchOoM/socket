@@ -3,11 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.tcp.linux.*
-import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketConnectionException
-import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.EAGAIN
 import platform.posix.EBADF
@@ -39,37 +36,37 @@ class LinuxExceptionMappingTests {
     @Test
     fun econnrefused_producesRefused() {
         val ex = mapErrnoToException(ECONNREFUSED, "connect", dialing)
-        assertIs<SocketConnectionException.Refused>(ex)
+        assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun econnreset_producesConnectionReset() {
         val ex = mapErrnoToException(ECONNRESET, "recv")
-        assertIs<SocketClosedException.ConnectionReset>(ex)
+        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun econnaborted_producesConnectionReset() {
         val ex = mapErrnoToException(ECONNABORTED, "recv")
-        assertIs<SocketClosedException.ConnectionReset>(ex)
+        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun epipe_producesBrokenPipe() {
         val ex = mapErrnoToException(EPIPE, "send")
-        assertIs<SocketClosedException.BrokenPipe>(ex)
+        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun enotconn_producesBrokenPipe() {
         val ex = mapErrnoToException(ENOTCONN, "send")
-        assertIs<SocketClosedException.BrokenPipe>(ex)
+        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun eshutdown_producesBrokenPipe() {
         val ex = mapErrnoToException(ESHUTDOWN, "send")
-        assertIs<SocketClosedException.BrokenPipe>(ex)
+        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -77,7 +74,7 @@ class LinuxExceptionMappingTests {
         // EBADF surfaces when an in-flight send/recv hits an fd the peer-close race already
         // closed (closeInternal set sockfd = -1). The fd is gone → the socket is closed.
         val ex = mapErrnoToException(EBADF, "send")
-        assertIs<SocketClosedException>(ex)
+        assertIs<TransportFailure.Closed>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -85,43 +82,43 @@ class LinuxExceptionMappingTests {
         // io_uring completes in-flight SQEs with -ECANCELED when their fd is closed (a deliberate
         // close, not coroutine cancellation — that path rethrows CancellationException upstream).
         val ex = mapErrnoToException(ECANCELED, "recv")
-        assertIs<SocketClosedException>(ex)
+        assertIs<TransportFailure.Closed>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun enetunreach_producesNetworkUnreachable() {
         val ex = mapErrnoToException(ENETUNREACH, "connect", dialing)
-        assertIs<SocketConnectionException.NetworkUnreachable>(ex)
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun ehostunreach_producesHostUnreachable() {
         val ex = mapErrnoToException(EHOSTUNREACH, "connect", dialing)
-        assertIs<SocketConnectionException.HostUnreachable>(ex)
+        assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun etimedout_producesSocketTimeoutException() {
         val ex = mapErrnoToException(ETIMEDOUT, "read")
-        assertIs<SocketTimeoutException>(ex)
+        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun etime_producesSocketTimeoutException() {
         val ex = mapErrnoToException(ETIME, "read")
-        assertIs<SocketTimeoutException>(ex)
+        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun eagain_producesSocketTimeoutException() {
         val ex = mapErrnoToException(EAGAIN, "recv")
-        assertIs<SocketTimeoutException>(ex)
+        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
     fun unknownErrno_producesSocketIOException() {
         val ex = mapErrnoToException(999, "op")
-        assertIs<SocketIOException>(ex)
+        assertIs<TransportFailure.Io>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -141,10 +138,10 @@ class LinuxExceptionMappingTests {
         val ex =
             try {
                 throwFromResult(-ECONNREFUSED, "connect", dialing)
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 e
             }
-        assertIs<SocketConnectionException.Refused>(ex)
+        assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -152,10 +149,10 @@ class LinuxExceptionMappingTests {
         val ex =
             try {
                 throwFromResult(-ENETUNREACH, "connect", dialing)
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 e
             }
-        assertIs<SocketConnectionException.NetworkUnreachable>(ex)
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -163,10 +160,10 @@ class LinuxExceptionMappingTests {
         val ex =
             try {
                 throwFromResult(-EHOSTUNREACH, "connect", dialing)
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 e
             }
-        assertIs<SocketConnectionException.HostUnreachable>(ex)
+        assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -174,10 +171,10 @@ class LinuxExceptionMappingTests {
         val ex =
             try {
                 throwFromResult(-ECONNRESET, "recv")
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 e
             }
-        assertIs<SocketClosedException.ConnectionReset>(ex)
+        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -185,10 +182,10 @@ class LinuxExceptionMappingTests {
         val ex =
             try {
                 throwFromResult(-EPIPE, "send")
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 e
             }
-        assertIs<SocketClosedException.BrokenPipe>(ex)
+        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -199,10 +196,10 @@ class LinuxExceptionMappingTests {
         val ex =
             try {
                 throwFromResult(-EBADF, "send")
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 e
             }
-        assertIs<SocketClosedException>(ex)
+        assertIs<TransportFailure.Closed>(assertIs<TransportException>(ex).failure)
     }
 
     @Test
@@ -210,9 +207,9 @@ class LinuxExceptionMappingTests {
         val ex =
             try {
                 throwFromResult(-ETIMEDOUT, "read")
-            } catch (e: SocketException) {
+            } catch (e: TransportException) {
                 e
             }
-        assertIs<SocketTimeoutException>(ex)
+        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
     }
 }

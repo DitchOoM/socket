@@ -24,10 +24,10 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -113,7 +113,8 @@ class CoreConnectShapeTests {
     fun aBlockAnsweringAFailureIsTheBlocksValueNotTheConnectsFailure() =
         recordedBlocking {
             bound { port ->
-                val own = Unreachable(ConnectionFailureReason.Refused, Dialed.Target(Dial(LOOPBACK, port)))
+                val own =
+                    Unreachable(TransportFailure.Connect.Refused(Dialed.Target(Dial(LOOPBACK, port))), Dialed.Target(Dial(LOOPBACK, port)))
                 val answer: Outcome<Unreachable> = connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) { own }
                 assertEquals(own, answer.orReturn { fail("the block's value was flattened into a failure: $it") })
             }

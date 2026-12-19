@@ -13,8 +13,9 @@ import com.ditchoom.testkit.fault.Fault
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
@@ -120,12 +121,12 @@ class ImpairedStreamPipe(
     private fun triggerReset() {
         if (wasReset) return
         wasReset = true
-        val cause = SocketClosedException.ConnectionReset()
+        val cause = TransportException(TransportFailure.Closed.ConnectionReset())
         toServer.close(cause)
         toClient.close(cause)
     }
 
-    private fun resetException() = SocketClosedException.ConnectionReset()
+    private fun resetException() = TransportException(TransportFailure.Closed.ConnectionReset())
 
     private inner class Endpoint(
         private val inbound: Channel<ReadBuffer>,
@@ -146,7 +147,8 @@ class ImpairedStreamPipe(
                         inbound.receive()
                     }
                 Outcome.ok(buffer)
-            } catch (_: SocketClosedException.ConnectionReset) {
+            } catch (thrown: TransportException) {
+                if (thrown.failure !is TransportFailure.Closed.ConnectionReset) throw thrown
                 Outcome.failed(End.PeerReset(EndCode.None))
             } catch (_: ClosedReceiveChannelException) {
                 Outcome.failed(End.PeerFinished)

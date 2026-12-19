@@ -2,17 +2,18 @@ package com.ditchoom.tcp
 
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 
 class ConnectStatesTests {
     private fun states(release: NwConnectionRelease) = ConnectStates(release, NwStateTrace("test"))
 
     private suspend fun ConnectStates.awaitReady(start: () -> Unit) =
-        awaitReady({ _, _, desc -> SocketIOException(IoFault.Platform(PlatformDetail.of(desc))) }, start)
+        awaitReady({ _, _, desc -> TransportException(IoFault.Platform(PlatformDetail.of(desc))) }, start)
 
     private fun ConnectStates.deliver(state: Int) = onState(state, errorDomain = 0, errorCode = 0, errorDesc = null, nwEntryNs = 0)
 
@@ -53,7 +54,7 @@ class ConnectStatesTests {
     fun aFailureBeforeReadyFailsTheConnect() {
         val release = NwConnectionRelease(null)
         val states = states(release)
-        assertFailsWith<SocketIOException> {
+        assertFailsWithFailure<TransportFailure.Io> {
             runBlocking {
                 states.awaitReady {
                     states.deliver(4)

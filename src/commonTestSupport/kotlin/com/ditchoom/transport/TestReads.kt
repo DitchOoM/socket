@@ -12,6 +12,8 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.read
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.FailureException
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import kotlin.time.Duration
@@ -23,23 +25,26 @@ private fun policyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) 
 
 /**
  * A read answered [End.WeClosed]: this side's own `close()` (a test's teardown closing the server and the sockets it accepted) ended it.
- * A [SocketClosedException] still, and typed so that a server handler a teardown cut short can be told from one that failed.
+ * Typed so that a server handler a teardown cut short can be told from one that failed.
  */
 class LocalCloseEndedRead(
     val end: End.WeClosed,
-) : SocketClosedException() {
+) : Exception(),
+    FailureException {
+    override val failure: FailureFacts get() = ClosedFault.Closed
+
     override val message: String get() = "A read answered $end"
 }
 
-/** The next chunk, copied; the caller frees it. Throws [SocketClosedException] when the link ended, a timeout when the deadline passed. */
+/** The next chunk, copied; the caller frees it. Throws a [TransportException] when the link ended, a timeout when the deadline passed. */
 suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformBuffer =
     read(policyOf(deadline)) { copy() }.orReturn { why ->
         when (why) {
-            End.PeerFinished -> throw SocketClosedException.EndOfStream()
-            is End.PeerReset -> throw SocketClosedException.ConnectionReset()
-            is DeadlinePassed -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
+            End.PeerFinished -> throw TransportException(TransportFailure.Closed.EndOfStream)
+            is End.PeerReset -> throw TransportException(TransportFailure.Closed.ConnectionReset())
+            is DeadlinePassed -> throw TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
             is End.WeClosed -> throw LocalCloseEndedRead(why)
-            else -> throw SocketClosedException.General(ClosedFault.Answered(why))
+            else -> throw TransportException(ClosedFault.Answered(why))
         }
     }
 
@@ -77,3 +82,6 @@ fun Lent.consume(): Int = remaining.also { skip() }
 fun Outcome<Unit>.orThrow(deadline: Duration = Duration.INFINITE) {
     fold({ }, { throw it.asWriteException(deadline) })
 }
+
+/** Whether this is an exception that carries a closed-connection failure: a [TransportException], or a test's own [LocalCloseEndedRead]. */
+fun Throwable?.isClosedFailure(): Boolean = (this as? FailureException)?.failure is TransportFailure.Closed

@@ -10,7 +10,7 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TransportException
 
 /**
  * A [PackingWriter]'s gathers on a Node `net.Socket`: several writes are `cork`ed, written and `uncork`ed, which Node
@@ -46,7 +46,7 @@ internal class NodeGatherSink(
         if (error == null) {
             writer.gatherDone(inFlight)
         } else {
-            writer.gatherFailed(SocketClosedException.General(ClosedFault.Platform(PlatformDetail.Text(error.toString()))))
+            writer.gatherFailed(TransportException(ClosedFault.Platform(PlatformDetail.Text(error.toString()))))
         }
     }
 

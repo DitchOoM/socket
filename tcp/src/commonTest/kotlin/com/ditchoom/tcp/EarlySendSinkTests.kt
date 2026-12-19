@@ -7,7 +7,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
-import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -89,7 +90,7 @@ class EarlySendSinkTests {
     fun aSendThatFailsAfterItsWriteReturnedIsTheNextWritesFailure() =
         runTest {
             assertSame(Unit, writer.writeNow(bytes("abc")))
-            val failure = SocketClosedException.General()
+            val failure = TransportException(ClosedFault.Closed)
             platform.complete(failure)
             assertSame(failure, sink.failure())
             // The next write is refused with that failure, with no send started.
@@ -142,7 +143,7 @@ class EarlySendSinkTests {
     fun aLateGathersFailureFailsItsWritersWithTheSendsFailure() =
         runTest {
             val big = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.write(bytes("123456789")) } }
-            val failure = SocketClosedException.General()
+            val failure = TransportException(ClosedFault.Closed)
             platform.complete(failure)
             assertSame(failure, big.await().exceptionOrNull())
             assertSame(failure, sink.failure())
@@ -171,7 +172,9 @@ class EarlySendSinkTests {
         runTest {
             platform.refuse = true
             val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { writer.write(bytes("abc")) } }
-            assertTrue(write.await().exceptionOrNull() is com.ditchoom.transport.SocketIOException)
+            assertTrue(
+                (write.await().exceptionOrNull() as? com.ditchoom.transport.TransportException)?.failure is com.ditchoom.transport.IoFault,
+            )
             assertEquals(0, sink.sendsOutstanding)
         }
 
@@ -210,7 +213,7 @@ class EarlySendSinkTests {
         runTest {
             writer.writeNow(bytes("a"))
             val sent = sink.whenSent()
-            platform.complete(SocketClosedException.General())
+            platform.complete(TransportException(ClosedFault.Closed))
             assertTrue(sent.isCompleted)
             assertEquals(0, sink.sendsOutstanding)
         }

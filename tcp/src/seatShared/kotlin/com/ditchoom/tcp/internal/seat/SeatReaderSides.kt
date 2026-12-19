@@ -5,15 +5,15 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.resumeOffThisThread
-import com.ditchoom.transport.PlatformIOException
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CancellableContinuation
 
 /**
  * A non-blocking read of the seat's socket into [into]'s write window: bytes read, 0 when none are there, -1 at the end of
- * the stream. A failure of the socket is thrown as a [PlatformIOException]; the OS's own exception stops at the actual.
+ * the stream. A failure of the socket is thrown as a [TransportException]; the OS's own exception stops at the actual.
  */
 internal fun interface ChannelRead {
-    @Throws(PlatformIOException::class)
+    @Throws(TransportException::class)
     fun read(into: PlatformBuffer): Int
 }
 

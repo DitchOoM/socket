@@ -35,8 +35,9 @@ import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CancellationException
@@ -234,12 +235,12 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /**
      * What a read that saw end of stream failed with. Closing shuts the input down first, which ends a parked
      * read exactly as a peer's FIN does; the state is set before that shutdown, so only a FIN that arrived
-     * while the socket was still open is [SocketClosedException.EndOfStream].
+     * while the socket was still open is [TransportFailure.Closed.EndOfStream].
      */
-    internal fun endOfStream(): SocketClosedException =
+    internal fun endOfStream(): TransportException =
         when (closeState.get()) {
-            CloseState.Open -> SocketClosedException.EndOfStream()
-            CloseState.Closing, CloseState.Closed -> SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read))
+            CloseState.Open -> TransportException(TransportFailure.Closed.EndOfStream)
+            CloseState.Closing, CloseState.Closed -> TransportException(ClosedFault.ClosedDuring(SocketOperation.Read))
         }
 
     /** The socket's state, for a test failure that needs to say what this side was doing. */
@@ -248,7 +249,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
     internal suspend fun shutdownWrite(): WriteShutdown =
         offTheAndroidMainThread {
-            if (!isOpen) throw SocketClosedException.General()
+            if (!isOpen) throw TransportException(ClosedFault.Closed)
             tlsHandler?.sendCloseNotify(Duration.INFINITE)
             socket.shutdownOutputNow()
         }

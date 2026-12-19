@@ -6,31 +6,46 @@ title: Error Handling
 # Error Handling
 
 A connect, a read and a write answer an `Outcome`: the value, or the `Failure` that says why there is none. Nothing a network does is thrown at you.
-`SocketException` is the same set of failures as exceptions, for code that prefers them.
+`TransportException` carries the same failures as an exception, for code that prefers them: `exception.failure` is the leaf, and every leaf says
+its `state`, `cause` and `retry`.
 
 ## Exception Hierarchy
 
 These are the exceptions a `Failure` converts to (see [After the connect](#after-the-connect)).
 
 ```
-sealed SocketException
-├── sealed SocketClosedException          — connection is gone
-│   ├── ConnectionReset                   — peer sent RST (ECONNRESET)
-│   ├── BrokenPipe                        — wrote to closed peer (EPIPE)
-│   ├── EndOfStream                       — clean EOF (peer closed gracefully)
-│   ├── EndUnconfirmed                      — TLS connection ended without close_notify: data may be whole or cut short
-│   └── General                           — closed, reason not categorized
-├── sealed SocketConnectionException      — failed to connect
-│   ├── Refused                           — nothing listening (ECONNREFUSED)
-│   ├── NetworkUnreachable                — no route to network (ENETUNREACH)
-│   └── HostUnreachable                   — no route to host (EHOSTUNREACH)
-├── SocketUnknownHostException            — DNS resolution failed
-├── SocketTimeoutException                — connect/read/write timed out
-├── SocketIOException                     — generic I/O error (catch-all)
-└── sealed SSLSocketException             — TLS/SSL errors
-    ├── SSLHandshakeFailedException       — certificate or handshake failure
-    └── SSLProtocolException              — other TLS protocol errors
+sealed TransportFailure : FailureFacts          — one tree, coarse to fine; thrown inside the final TransportException
+├── sealed Closed      — the connection is gone
+│   ├── ConnectionReset, BrokenPipe, EndOfStream
+│   ├── EndUnconfirmed — TLS connection ended without close_notify: data may be whole or cut short
+│   ├── LinkLost       — the network under the connection went away
+│   └── ClosedFault.*  — closed by this side, not connected, loop stopped, ...
+├── sealed Connect     — no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting,
+│                        AccessDenied, OutOfMemory, DescriptorsExhausted, Unclassified
+├── sealed UnknownHost — NoAddress, ResolveFailed
+├── sealed Timeout     — Connect, Handshake, Read, Write, StreamOpen, Platform
+├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial
+├── sealed Tls         — TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
+│                        ClientCertificateRejected, IdentityUnusable
+└── sealed Io          — IoFault.*
 ```
+
+Each leaf sets all three facts, so a caller decides without knowing the leaf:
+
+```kotlin skip="the shape of the real types, shown for reading"
+when (val failure = exception.failure) {
+    is TransportFailure.Connect.Refused -> showNothingListening(failure.dialed)
+    else -> when (failure.retry) {
+        FailureFacts.Retry.Transient -> backoffAndRedial()
+        FailureFacts.Retry.OnNetworkChange -> waitForNetworkOrBackoff()
+        is FailureFacts.Retry.PeerSaid -> followThePeer(failure.retry)
+        FailureFacts.Retry.NotAsIs -> giveUp(failure.cause)
+    }
+}
+```
+
+`exception.failureFacts()` answers `FactsOf.Ours(failure)` for any module's exception (`TransportException`, `TcpException`) and
+`FactsOf.NotOurs` for anything else, a `CancellationException` included.
 
 ## Connect failures are values
 
@@ -57,9 +72,9 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 
 | Failure | When |
 |---|---|
-| `Unreachable(ConnectionFailureReason.Refused)` | nothing is listening on the target port |
-| `Unreachable(ConnectionFailureReason.UnknownHost)` | the name has no address |
-| `Unreachable(ConnectionFailureReason.Timeout)` | no answer within `TransportConfig.connectTimeout` |
+| `Unreachable(TransportFailure.Connect.Refused)` | nothing is listening on the target port |
+| `Unreachable(TransportFailure.UnknownHost)` | the name has no address |
+| `Unreachable(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
 | `Untrusted(rejection)` | the server's certificate chain or name was not trusted |
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered |
 | `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |
@@ -94,7 +109,7 @@ To throw instead, convert the failure: `why.asReadException(deadline)` and `why.
 ### TLS Ends That Are Not Confirmed
 
 Over TLS, a peer ends its stream with `close_notify`. A connection that ends without it may have been cut short or not, so once
-the bytes that arrived are read, reads fail with `End.Lost` and `LossKind.EndUnconfirmed` (`SocketClosedException.EndUnconfirmed` as an exception)
+the bytes that arrived are read, reads fail with `End.Lost` and `LossKind.EndUnconfirmed` (`TransportFailure.Closed.EndUnconfirmed` as an exception)
 instead of the clean end. JVM, Android and Linux tell the two apart; Apple and Node do not. Closing a connection sends our own `close_notify` on JVM and
 Android (after everything written, within the close's bound, on every OS) and on Linux (one best-effort `SSL_shutdown` as the descriptor is freed);
 an aborted or failed connection sends none, so the peer sees a cut, not a finished stream.

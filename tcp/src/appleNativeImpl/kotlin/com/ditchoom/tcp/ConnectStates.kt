@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.AtomicReference
@@ -46,7 +46,7 @@ internal class ConnectStates(
         while (true) {
             val current = connect.value
             if (current === Connect.Interrupted) {
-                continuation.resumeWith(Result.failure(SocketIOException(IoFault.ConnectCancelled)))
+                continuation.resumeWith(Result.failure(TransportException(IoFault.ConnectCancelled)))
                 return@suspendCancellableCoroutine
             }
             if (connect.compareAndSet(current, awaiting)) break
@@ -65,7 +65,7 @@ internal class ConnectStates(
                 Connect.NotStarted -> if (connect.compareAndSet(current, Connect.Interrupted)) return
                 is Connect.Awaiting ->
                     if (connect.compareAndSet(current, Connect.Settled)) {
-                        current.continuation.resumeWith(Result.failure(SocketIOException(IoFault.ConnectCancelled)))
+                        current.continuation.resumeWith(Result.failure(TransportException(IoFault.ConnectCancelled)))
                         return
                     }
                 Connect.Settled, Connect.Interrupted -> return
@@ -94,7 +94,7 @@ internal class ConnectStates(
                 STATE_WAITING, STATE_FAILED -> Result.failure(awaiting.refusal(errorDomain, errorCode, errorDesc))
                 else ->
                     Result.failure(
-                        SocketIOException(
+                        TransportException(
                             if (errorDesc ==
                                 null
                             ) {

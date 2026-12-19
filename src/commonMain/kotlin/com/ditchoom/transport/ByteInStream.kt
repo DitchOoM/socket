@@ -18,8 +18,8 @@ import com.ditchoom.outcome.orReturn
  * (TLS plaintext), and never copied by this function. The processor frees what it has consumed; [SuspendingStreamProcessor.release]
  * frees the rest.
  *
- * A refill that finds the link ended throws [EndOfStreamException] for a clean end, [SocketClosedException] for a reset or a close,
- * and [SocketTimeoutException] when [policy] passed. A processor has one reader: do not mix its reads with this link's own.
+ * A refill that finds the link ended throws [TransportFailure.Closed.EndOfStream] for a clean end, another [TransportFailure.Closed] for a reset or a close,
+ * and [TransportFailure.Timeout] when [policy] passed. A processor has one reader: do not mix its reads with this link's own.
  *
  * ```
  * val stream = socket.byteStream(StreamProcessor.builder(pool).buildSuspending())

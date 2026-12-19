@@ -12,10 +12,11 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
@@ -58,7 +59,7 @@ class MockTcpClientConnection(
 
     fun simulateDisconnect() {
         open = false
-        readQueue.trySend(Result.failure(SocketClosedException.General()))
+        readQueue.trySend(Result.failure(TransportException(ClosedFault.Closed)))
     }
 
     override suspend fun open(to: Dial) {
@@ -77,7 +78,7 @@ class MockTcpClientConnection(
 
     private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer> =
         translateRead {
-            if (!open) throw SocketClosedException.General()
+            if (!open) throw TransportException(ClosedFault.Closed)
             withTimeout(deadline) { readQueue.receive() }.getOrThrow()
         }
 
@@ -85,7 +86,7 @@ class MockTcpClientConnection(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
-        if (!open) throw SocketClosedException.General()
+        if (!open) throw TransportException(ClosedFault.Closed)
         val bytes = buffer.remaining()
         // Copy the buffer content so the original can be reused
         val copy = BufferFactory.Default.allocate(bytes.bytes)

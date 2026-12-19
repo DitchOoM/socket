@@ -12,8 +12,10 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
-import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.assertFailsWithFailure
+import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -24,7 +26,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
@@ -90,7 +91,7 @@ class AbortTests {
         withConnectedPair { client, _ ->
             client.abort()
             assertTrue(!client.isOpen)
-            assertFailsWith<SocketClosedException> { client.writeAvailable(chunk(16), Duration.INFINITE) }
+            assertFailsWithFailure<TransportFailure.Closed> { client.writeAvailable(chunk(16), Duration.INFINITE) }
             val why = client.read(Deadline.Within(2.seconds)) { }.fold({ fail("a read after the abort returned $it") }, { it })
             assertEquals(LinkFailures.weClosed, why)
         }
@@ -146,7 +147,7 @@ class AbortTests {
                 client.abort()
                 // The write has no deadline: only the abort ends it, and a write it did not wake never returns (the guard fails it).
                 val error = withTimeout(HANG_GUARD) { failure.await() }
-                assertTrue(error is SocketClosedException, "the parked write failed with $error")
+                assertTrue(error.isClosedFailure(), "the parked write failed with $error")
                 var delivered = 0L
                 var ended: Any? = null
                 while (ended == null) {

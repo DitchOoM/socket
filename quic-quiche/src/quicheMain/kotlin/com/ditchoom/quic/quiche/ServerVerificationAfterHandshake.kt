@@ -8,8 +8,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.X509PinFields
-import com.ditchoom.transport.CertificateHashPinningException
-import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 
 /** Where this platform checks a run-to-completion client's server chain against a trust store, for [options]. */
@@ -80,9 +80,13 @@ internal sealed interface CheckClose {
 /** The close [refused] calls for, the check's own verdict: its refusal with the reason it gave, its bound, or neither. */
 internal fun checkCloseOf(refused: Throwable): CheckClose =
     when (refused) {
-        is CertificateHashPinningException -> CheckClose.Refused(TrustFailure.Pin(refused.failure))
-        is ServerCertificateRejectedException -> CheckClose.Refused(TrustFailure.Chain(refused.rejection))
         is ServerCheckOutlastedHandshake -> CheckClose.Overdue
+        is TransportException ->
+            when (val failure = refused.failure) {
+                is TransportFailure.Tls.CertificateHashPinning -> CheckClose.Refused(TrustFailure.Pin(failure.failure))
+                is TransportFailure.Tls.ServerCertificateRejected -> CheckClose.Refused(TrustFailure.Chain(failure.rejection))
+                else -> CheckClose.Abandoned
+            }
         else -> CheckClose.Abandoned
     }
 

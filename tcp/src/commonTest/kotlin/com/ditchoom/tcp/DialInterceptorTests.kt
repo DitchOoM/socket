@@ -32,11 +32,11 @@ import com.ditchoom.sansio.call.RetryBudgetSpent
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
 import com.ditchoom.transport.ConnectFailed
-import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
@@ -143,7 +143,7 @@ class DialInterceptorTests {
                 TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = testServerTls()).fold({ it }, { why ->
                     val reason = (why as? NotBound)?.why
                     if (reason ==
-                        ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)
+                        TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)
                     ) {
                         return@runTestNoTimeSkipping
                     }
@@ -187,7 +187,7 @@ class DialInterceptorTests {
                 TcpConnection
                     .connect(Dial(LOOPBACK_V4, REFUSED_PORT), config)
                     .fold({ fail("connected to the refused port") }, { it })
-            assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(why, "was $why").why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(why, "was $why").why)
             assertEquals(3, inner.runs, "retry made three attempts in all")
             repeat(3) { withTimeout(10.seconds) { while (told.facts.receive() !is ConnectFailed) Unit } }
         }
@@ -265,7 +265,7 @@ class DialInterceptorTests {
                     .withInterceptor(inner)
                     .withInterceptor(retry(quick.withBudget(quick.budget.withMinimum(10)), MonotonicClock))
             val closed = session.runOn(TcpConnection.transport(Dial(LOOPBACK_V4, REFUSED_PORT), config))
-            assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
             assertEquals(6, inner.runs, "two session dials, each retried to three attempts")
         }
 }
