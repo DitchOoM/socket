@@ -33,7 +33,8 @@ internal suspend fun InteropHost.downloadAllMigrating(
     val endpoint = peer.endpoints.first()
     val capture = connectionCapture()
     try {
-        val client = connectCoreClient(endpoint.address.ip, endpoint.port, peer.serverName, capture.options(options), CONNECT_TIMEOUT)
+        val client =
+            connectCoreClient(endpoint.address.toString(), endpoint.port, peer.serverName, capture.options(options), CONNECT_TIMEOUT)
         client.connection.public().asBlock { connection -> transferMoving(client, connection, urls, downloads) }
     } catch (failure: Exception) {
         capture.keep()

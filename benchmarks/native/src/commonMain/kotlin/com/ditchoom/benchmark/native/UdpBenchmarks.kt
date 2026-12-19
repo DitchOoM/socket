@@ -60,7 +60,7 @@ internal class UdpPair(
                 // Teardown closed the channel.
             }
         }
-        client = UdpSocket.connect(host, server.localAddress.port, host, 0)
+        client = UdpSocket.connect(host, server.localAddress.port.number, host, 0)
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('u'.code.toByte()) }
         request.resetForRead()

@@ -1,5 +1,6 @@
 package com.ditchoom.transport.trace
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.trace.net.TracedCapability
 import com.ditchoom.transport.trace.net.TracedNetworkState
@@ -15,8 +16,7 @@ import com.ditchoom.transport.Liveness as TransportLiveness
  * compared, never reconstructed), mirroring the source type.
  */
 data class TracePath(
-    /** 4 (IPv4), 6 (IPv6), or 0 (unknown). */
-    val family: Int,
+    val family: IpFamily,
     val port: Int,
     val hi: Long,
     val lo: Long,

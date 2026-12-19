@@ -2,11 +2,12 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -29,7 +30,7 @@ class SocketAddressCodecDifferentialTests {
     private val codec = SocketAddressCodec(linuxSockAddrLayout)
 
     private fun codecBytes(addr: LinuxSocketAddress): List<Byte> {
-        val size = if (addr.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE
+        val size = if (addr.family == IpFamily.V6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE
         val buf = BufferFactory.deterministic().allocate(size.bytes)
         codec.encode(buf, addr, EncodeContext.Empty)
         buf.resetForRead()
@@ -46,7 +47,7 @@ class SocketAddressCodecDifferentialTests {
 
     @Test
     fun ipv4_codec_matches_writeSockaddr_byteForByte() {
-        val addr = LinuxSocketAddress("127.0.0.1", 8080, AddressFamily.IPv4, hi = 0L, lo = 0x7F000001L)
+        val addr = LinuxSocketAddress(IpAddress.V4(0x7F000001), 8080)
         assertEquals(SOCKADDR_IN_SIZE, codecBytes(addr).size)
         assertEquals(writeSockaddrBytes(addr), codecBytes(addr))
     }
@@ -54,14 +55,14 @@ class SocketAddressCodecDifferentialTests {
     @Test
     fun ipv6_codec_matches_writeSockaddr_byteForByte() {
         // 2001:db8::1 → hi = 0x20010db800000000, lo = 0x1
-        val addr = LinuxSocketAddress("2001:db8::1", 443, AddressFamily.IPv6, hi = 0x20010db800000000uL.toLong(), lo = 1L)
+        val addr = LinuxSocketAddress(IpAddress.V6(0x20010db800000000uL.toLong(), 1L), 443)
         assertEquals(SOCKADDR_IN6_SIZE, codecBytes(addr).size)
         assertEquals(writeSockaddrBytes(addr), codecBytes(addr))
     }
 
     @Test
     fun ipv6_loopback_codec_matches_writeSockaddr() {
-        val addr = LinuxSocketAddress("::1", 9000, AddressFamily.IPv6, hi = 0L, lo = 1L)
+        val addr = LinuxSocketAddress(IpAddress.V6(0L, 1L), 9000)
         assertEquals(writeSockaddrBytes(addr), codecBytes(addr))
     }
 }

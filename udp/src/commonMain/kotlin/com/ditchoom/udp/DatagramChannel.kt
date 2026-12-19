@@ -1,10 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 
 /**
  * The receive half of a datagram endpoint — unreliable, pre-framed, **addressed** messages.

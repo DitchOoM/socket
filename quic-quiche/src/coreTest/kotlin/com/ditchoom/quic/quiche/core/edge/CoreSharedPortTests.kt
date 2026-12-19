@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -31,8 +32,6 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.MultiplexedDatagram
@@ -139,7 +138,7 @@ class CoreSharedPortTests {
         client: SharedPort,
         server: SharedPort,
     ): QuicConnection {
-        val at = QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), server.socket.localAddress.port)
+        val at = QuicCandidate(IpAddress(LOOPBACK), server.socket.localAddress.port.number)
         return connectQuicOnCore(client.socket.quic, at, "localhost", options, WAIT, memory = leakedMemory())
             .getOrElse { throw AssertionError("the client on the shared port did not connect: $it") }
     }

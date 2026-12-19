@@ -8,7 +8,6 @@ import android.os.CancellationSignal
 import android.system.ErrnoException
 import android.system.OsConstants
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.net.Inet6Address
 import java.net.InetAddress
 import kotlin.coroutines.resume
 
@@ -40,14 +39,12 @@ private object SystemDnsResolver : HostResolver {
     /** DnsResolver is a DNS client: it would send even 127.0.0.1 to the network's server. A literal is its own answer. */
     private fun literal(host: String): Resolution {
         val address = InetAddresses.parseNumericAddress(host)
-        return Resolution.Resolved(listOf(ResolvedAddress(address.hostAddress.orEmpty(), familyOf(address))))
+        return resolvedInOrder(ipAddressesOf(listOf(address.hostAddress.orEmpty())), host)
     }
 
     private const val RCODE_NOERROR = 0
     private const val RCODE_SERVFAIL = 2
     private const val RCODE_NXDOMAIN = 3
-
-    private fun familyOf(address: InetAddress) = if (address is Inet6Address) IpFamily.V6 else IpFamily.V4
 
     private suspend fun query(host: String): Resolution =
         suspendCancellableCoroutine { continuation ->
@@ -64,10 +61,7 @@ private object SystemDnsResolver : HostResolver {
                         answer: List<InetAddress>,
                         rcode: Int,
                     ) {
-                        val records =
-                            answer.map {
-                                ResolvedAddress(it.hostAddress.orEmpty(), familyOf(it))
-                            }
+                        val records = ipAddressesOf(answer.map { it.hostAddress.orEmpty() })
                         // An NXDOMAIN arrives here, as an answer with no records and rcode 3, not as onError: the name does not
                         // exist, which is not "exists and has no address" (NOERROR with no records, NoAddress).
                         continuation.resume(

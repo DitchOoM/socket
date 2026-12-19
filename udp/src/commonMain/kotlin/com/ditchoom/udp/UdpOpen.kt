@@ -9,6 +9,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
@@ -18,7 +19,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -256,7 +256,7 @@ suspend fun <R> connectUdp(
  */
 suspend fun ConnectionScope.bindUdpMulticast(
     port: Int,
-    family: AddressFamily = AddressFamily.IPv4,
+    family: IpFamily = IpFamily.V4,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -274,7 +274,7 @@ suspend fun ConnectionScope.bindUdpMulticast(
 /** [bindUdpMulticast] on this owner, then [block] with the channel as its receiver; the channel ends when [block] ends. */
 suspend fun <R> ConnectionScope.bindUdpMulticast(
     port: Int,
-    family: AddressFamily = AddressFamily.IPv4,
+    family: IpFamily = IpFamily.V4,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -290,7 +290,7 @@ suspend fun <R> ConnectionScope.bindUdpMulticast(
 /** [bindUdpMulticast] with an owner of its own for [block]: the channel ends when [block] does. */
 suspend fun <R> bindUdpMulticast(
     port: Int,
-    family: AddressFamily = AddressFamily.IPv4,
+    family: IpFamily = IpFamily.V4,
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,

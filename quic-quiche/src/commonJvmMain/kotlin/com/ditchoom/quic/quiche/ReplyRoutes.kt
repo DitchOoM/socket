@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.transport.SocketAddress
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.udp.AddressedDatagramChannel
 import java.util.concurrent.ConcurrentHashMap
 

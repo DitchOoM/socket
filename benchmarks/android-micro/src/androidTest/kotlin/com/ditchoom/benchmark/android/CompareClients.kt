@@ -8,6 +8,7 @@
 package com.ditchoom.benchmark.android
 
 import android.content.Context
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -58,10 +59,8 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
@@ -143,7 +142,7 @@ internal fun CompareTarget.resolution(): NameResolution =
     NameResolution.Via(
         HostResolver { host ->
             if (host == CompareTarget.NAME) {
-                Resolution.Resolved(listOf(ResolvedAddress(address, if (':' in address) IpFamily.V6 else IpFamily.V4)))
+                Resolution.Resolved(listOf(IpAddress(address)))
             } else {
                 Resolution.NoAddress(host)
             }

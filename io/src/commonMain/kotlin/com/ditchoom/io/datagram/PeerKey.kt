@@ -1,5 +1,10 @@
 package com.ditchoom.io.datagram
 
+import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Zone
 import com.ditchoom.io.InternalIoApi
 
 /** Which address family a [PeerKey] holds. */
@@ -127,6 +132,22 @@ class PeerKey private constructor(
             return PeerKey(PeerFamily.V6, portOf(port), hi, lo, scope)
         }
 
+        /**
+         * The key of [address], made once where the address is made: the per-packet paths keep the key.
+         *
+         * @throws UnresolvedZone when [address] has a zone by name, which only a system call turns into the index a key holds.
+         */
+        fun of(address: SocketAddress): PeerKey =
+            when (val ip = address.ip) {
+                is IpAddress.V4 -> v4(address.port.number, ip.bits.toUInt())
+                is IpAddress.V6 ->
+                    when (val zone = ip.zone) {
+                        Zone.None -> v6(address.port.number, ip.hi, ip.lo)
+                        is Zone.Index -> v6(address.port.number, ip.hi, ip.lo, zone.index.value.toInt())
+                        is Zone.Named -> throw UnresolvedZone(zone.name.value)
+                    }
+            }
+
         private const val MAX_V4 = 0xFFFFFFFFL
 
         private fun portOf(port: Int): Int {
@@ -135,3 +156,40 @@ class PeerKey private constructor(
         }
     }
 }
+
+/** A key made of an address whose zone is an interface name: the key holds an interface index, and the name has none yet. */
+@InternalIoApi
+class UnresolvedZone(
+    val name: String,
+) : IllegalArgumentException("the zone '$name' is an interface name; a key holds its index")
+
+/** What a [PeerKey] names as an endpoint. */
+@InternalIoApi
+sealed interface PeerAddress {
+    /** The key names no endpoint: no address ([PeerFamily.Unknown]), or port 0 (a socket not yet bound). */
+    data object NoEndpoint : PeerAddress
+
+    /** The key names [address]. */
+    class Endpoint(
+        val address: SocketAddress,
+    ) : PeerAddress
+}
+
+/** This key as an endpoint, made once, off the per-packet paths. */
+@InternalIoApi
+fun PeerKey.endpoint(): PeerAddress =
+    if (port == 0) {
+        PeerAddress.NoEndpoint
+    } else {
+        when (family) {
+            PeerFamily.Unknown -> PeerAddress.NoEndpoint
+            PeerFamily.V4 -> PeerAddress.Endpoint(SocketAddress(IpAddress.V4(lo.toInt()), Port(port)))
+            PeerFamily.V6 ->
+                PeerAddress.Endpoint(
+                    SocketAddress(
+                        IpAddress.V6(hi, lo, if (scope == 0) Zone.None else Zone.Index(InterfaceIndex(scope.toLong()))),
+                        Port(port),
+                    ),
+                )
+        }
+    }

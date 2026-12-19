@@ -2,10 +2,11 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.MemScope
 import kotlinx.cinterop.UByteVar
@@ -55,13 +56,13 @@ internal class DarwinSourcePinning {
         to: SocketAddress,
     ): SourcePin {
         if (fromLocal == null) return SourcePin.OsRouting
-        val source = fromLocal.asAppleAddress().ip()
+        val source = fromLocal.asAppleAddress().kernelIp()
         // 0.0.0.0, ::, ::ffff:0.0.0.0 name no address: the caller left the choice to the kernel.
         if (source.isUnspecified()) return SourcePin.OsRouting
-        return when (to.asAppleAddress().ip()) {
-            is Ip.V4 -> (source as? Ip.V4)?.let { SourcePin.Ipv4(fromLocal.host, it.bits) }
-            is Ip.V6 -> (source as? Ip.V6)?.let { SourcePin.Ipv6(fromLocal.host, it.hi, it.lo) }
-        } ?: throw refusal(fromLocal.host, SourceAddressRejection.WrongFamily)
+        return when (to.asAppleAddress().kernelIp()) {
+            is Ip.V4 -> (source as? Ip.V4)?.let { SourcePin.Ipv4(fromLocal.ip.toString(), it.bits) }
+            is Ip.V6 -> (source as? Ip.V6)?.let { SourcePin.Ipv6(fromLocal.ip.toString(), it.hi, it.lo) }
+        } ?: throw refusal(fromLocal.ip.toString(), SourceAddressRejection.WrongFamily)
     }
 
     /**
@@ -126,12 +127,12 @@ internal class DarwinSourcePinning {
         memScoped {
             val address =
                 when (pin) {
-                    is SourcePin.Ipv4 -> AppleSocketAddress(pin.host, 0, AddressFamily.IPv4, 0L, pin.bits)
-                    is SourcePin.Ipv6 -> AppleSocketAddress(pin.host, 0, AddressFamily.IPv6, pin.hi, pin.lo)
+                    is SourcePin.Ipv4 -> AppleSocketAddress(IpAddress.V4(pin.bits.toInt()), 0)
+                    is SourcePin.Ipv6 -> AppleSocketAddress(IpAddress.V6(pin.hi, pin.lo), 0)
                 }
             val storage = alloc<sockaddr_storage>()
             val length = address.writeSockaddr(storage)
-            val probe = socket(if (address.family == AddressFamily.IPv6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+            val probe = socket(if (address.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
             if (probe < 0) return@memScoped AddressLocality.Unprobed(errno)
             try {
                 if (bind(probe, storage.ptr.reinterpret(), length) == 0) {
@@ -173,10 +174,10 @@ internal class DarwinSourcePinning {
         ) : Ip
     }
 
-    private fun AppleSocketAddress.ip(): Ip =
+    private fun AppleSocketAddress.kernelIp(): Ip =
         when (family) {
-            AddressFamily.IPv4 -> Ip.V4(lo and IPV4_MASK)
-            AddressFamily.IPv6 -> if (hi == 0L && (lo ushr 32) == V4_MAPPED_PREFIX) Ip.V4(lo and IPV4_MASK) else Ip.V6(hi, lo)
+            IpFamily.V4 -> Ip.V4(lo and IPV4_MASK)
+            IpFamily.V6 -> if (hi == 0L && (lo ushr 32) == V4_MAPPED_PREFIX) Ip.V4(lo and IPV4_MASK) else Ip.V6(hi, lo)
         }
 
     private fun Ip.isUnspecified(): Boolean =

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -29,7 +30,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NoLimitReason
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
@@ -633,11 +633,11 @@ private sealed interface NodeEndpoint {
 
     /** An address, which an observed connect tells as its own attempt. */
     class Address(
-        override val dialAddress: ResolvedAddress,
+        override val dialAddress: IpAddress,
         override val dialPort: Int,
     ) : NodeEndpoint,
         DialTarget {
-        override val host: String get() = dialAddress.ip
+        override val host: String get() = dialAddress.toString()
     }
 }
 

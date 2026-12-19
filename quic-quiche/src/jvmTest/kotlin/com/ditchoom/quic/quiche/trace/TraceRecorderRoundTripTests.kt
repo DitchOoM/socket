@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.trace
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.network.BlockReason
@@ -34,7 +35,7 @@ class TraceRecorderRoundTripTests {
         val events =
             listOf<TraceEvent>(
                 TraceEvent.DgramIn(0L.nanoseconds, 4.bytes, null, "c0ffee00"),
-                TraceEvent.DgramIn(1_000L.nanoseconds, 2.bytes, TracePath(4, 4433, 0L, 0x7f000001L), "beef"),
+                TraceEvent.DgramIn(1_000L.nanoseconds, 2.bytes, TracePath(IpFamily.V4, 4433, 0L, 0x7f000001L), "beef"),
                 TraceEvent.Error(2_000L.nanoseconds, "SimIoException", "ENETDOWN: network is down"),
                 TraceEvent.Error(3_000L.nanoseconds, "QuicCloseException", ""),
                 // Every rung of the ladder, and every InternetAccess verdict, through the line format.

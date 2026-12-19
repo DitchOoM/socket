@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -25,14 +26,12 @@ import com.ditchoom.transport.ConnectSummary
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.LinkTotals
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.PhaseEnded
 import com.ditchoom.transport.PhaseKind
 import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
@@ -86,7 +85,7 @@ class ObserverEventsTests {
     /** A name only the config's resolver knows, so the connect has a resolve phase on every platform. */
     private val named =
         TransportConfig.Default.leaked().withNameResolution(
-            NameResolution.Via { Resolution.Resolved(listOf(ResolvedAddress(LOOPBACK, IpFamily.V4))) },
+            NameResolution.Via { Resolution.Resolved(listOf(IpAddress(LOOPBACK))) },
         )
 
     @Test
@@ -119,11 +118,11 @@ class ObserverEventsTests {
             val (steps, summary) = seen.connectEvents()
             val connected = assertIs<Connected>(summary)
             val resolve = PhaseKind.Resolve("observed.test")
-            val attempt = PhaseKind.Attempt(ResolvedAddress(LOOPBACK, IpFamily.V4), port)
+            val attempt = PhaseKind.Attempt(IpAddress(LOOPBACK), port)
             assertEquals(listOf<PhaseKind>(resolve, attempt), steps.filterIsInstance<PhaseStarted>().map { it.phase })
             assertEquals(2, connected.timing.phases.size, "plaintext has no Tls phase")
             val (resolved, attempted) = connected.timing.phases
-            assertEquals(listOf(ResolvedAddress(LOOPBACK, IpFamily.V4)), assertIs<ConnectPhase.Resolve>(resolved).addresses)
+            assertEquals(listOf(IpAddress(LOOPBACK)), assertIs<ConnectPhase.Resolve>(resolved).addresses)
             assertSame(AttemptResult.Won, assertIs<ConnectPhase.Attempt>(attempted).result)
             assertSame(Tls.None, connected.tls)
             val ended = seen.expect<Ended>()

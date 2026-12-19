@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -21,8 +22,6 @@ import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
@@ -43,7 +42,7 @@ class CoreLentClaimTests {
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
             try {
                 val (listener, handlers) = echoingListener(shared.quic)
-                val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), 1)
+                val at = QuicCandidate(IpAddress(LENT_LOOPBACK), 1)
                 val connect = connectQuicOnCore(shared.quic, at, "localhost", coreTestOptions, LENT_WAIT, memory = leakedMemory())
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicConnect.Refused>(connect).refusal)
                 val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
@@ -53,7 +52,7 @@ class CoreLentClaimTests {
                 // Free again once the listener's io has let go of the channel.
                 assertTrue(eventually { claimable(shared.quic) }, "the closed listener gave the channel back")
                 val (again, serving) = echoingListener(shared.quic)
-                val client = connectCore(shared.localAddress.port)
+                val client = connectCore(shared.localAddress.port.number)
                 assertSharedPortEchoes(client.connection.public(), 0)
                 client.connection.closeNow(QuicError.NoError)
                 serving.cancel()

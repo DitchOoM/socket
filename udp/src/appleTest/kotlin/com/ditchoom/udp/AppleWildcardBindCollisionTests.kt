@@ -54,7 +54,7 @@ class AppleWildcardBindCollisionTests {
         val collided = mutableListOf<Int>()
         repeat(MAX_HOLDER_DRAWS) {
             val holder = UdpSocket.bind("::1", 0)
-            val port = holder.localAddress.port
+            val port = holder.localAddress.port.number
             try {
                 val probed = UdpSocket.wildcardPortOwnedForIpv4(port)
                 check(probed == port) { "the probe was asked for :$port and bound :$probed" }
@@ -101,7 +101,7 @@ class AppleWildcardBindCollisionTests {
 
             assertEquals(taken, probes.first(), "premise: the first draw was the port [::1] holds")
             assertTrue(probes.size >= 2, "the collision must have been retried with a fresh probe; probes=$probes")
-            assertNotEquals(taken, bound.localAddress.port, "the bind must land on a port nobody holds")
+            assertNotEquals(taken, bound.localAddress.port.number, "the bind must land on a port nobody holds")
         }
 
     @Test
@@ -129,7 +129,7 @@ class AppleWildcardBindCollisionTests {
     fun aBindOnAHeldPortReportsAddressInUseWithItsErrno() =
         runBlocking {
             val holder = UdpSocket.bind("127.0.0.1", 0).also { opened += it }
-            val port = holder.localAddress.port
+            val port = holder.localAddress.port.number
 
             val refused = runCatching { UdpSocket.bind("127.0.0.1", port).also { opened += it } }.exceptionOrNull()
 

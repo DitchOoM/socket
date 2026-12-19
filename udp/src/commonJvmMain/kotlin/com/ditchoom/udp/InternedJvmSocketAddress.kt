@@ -1,8 +1,11 @@
 package com.ditchoom.udp
 
-import com.ditchoom.transport.AddressFamily
+import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Zone
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -20,24 +23,16 @@ import java.net.InetSocketAddress
 internal class InternedJvmSocketAddress(
     val inet: InetSocketAddress,
 ) : SocketAddress,
-    PackedSocketAddress {
-    override val host: String get() = inet.address?.hostAddress ?: inet.hostString
-    override val port: Int get() = inet.port
-    override val family: AddressFamily
-        get() = if (inet.address is Inet6Address) AddressFamily.IPv6 else AddressFamily.IPv4
+    PortNumbered {
+    /**
+     * The address, made once from the interned [InetAddress] on the first read (connection setup or a new source, never
+     * per packet). [port] is the interned port; an address made for a bind on the ephemeral port has none to give, and
+     * reading [port] then throws [com.ditchoom.address.PortOutOfRange]: only the bind path makes one, and never hands it out.
+     */
+    override val ip: IpAddress by lazy { ipOf(inet.address ?: error("InternedJvmSocketAddress requires a resolved address")) }
+    override val port: Port get() = Port(inet.port)
 
-    // Packed address (big-endian; IPv4 in low 32 of packedLo) for SocketAddressCodec, computed once
-    // from the interned InetAddress bytes. Only read at the FFI wall (connection setup / per new
-    // source), never per packet.
-    private val packed: LongArray by lazy {
-        val addr = inet.address ?: error("InternedJvmSocketAddress requires a resolved address for sockaddr encoding")
-
-        @Suppress("NoByteArrayInProd") // java.net.InetAddress.getAddress() boundary
-        val b = addr.address
-        if (b.size == 4) longArrayOf(0L, bigEndian(b, 0, 4)) else longArrayOf(bigEndian(b, 0, 8), bigEndian(b, 8, 8))
-    }
-    override val packedHi: Long get() = packed[0]
-    override val packedLo: Long get() = packed[1]
+    override val portNumber: Int get() = inet.port
 
     // Value semantics: a demux routing table keys by peer. InetSocketAddress compares by resolved
     // address + port, so two InternedJvmSocketAddress over equal endpoints are equal.
@@ -46,6 +41,16 @@ internal class InternedJvmSocketAddress(
     override fun hashCode(): Int = inet.hashCode()
 
     override fun toString(): String = inet.toString()
+}
+
+/** The address of [address], read from its bytes: a platform boundary, so the one copy of them is allowed. */
+private fun ipOf(address: InetAddress): IpAddress {
+    @Suppress("NoByteArrayInProd") // java.net.InetAddress.getAddress() boundary
+    val b = address.address
+    if (address !is Inet6Address) return IpAddress.V4(bigEndian(b, 0, 4).toInt())
+    val scope = address.scopeId
+    val zone = if (scope > 0) Zone.Index(InterfaceIndex(scope.toLong())) else Zone.None
+    return IpAddress.V6(bigEndian(b, 0, 8), bigEndian(b, 8, 8), zone)
 }
 
 /** Pack [n] big-endian bytes of [b] starting at [offset] into a long. */
@@ -86,12 +91,12 @@ fun hostOsSockAddrLayout(): SockAddrLayout {
  *
  * Fast path — an [InternedJvmSocketAddress] yields its owned [InternedJvmSocketAddress.inet] with a
  * field read (the zero-alloc many-dest path). Otherwise (a literal, or another module's, reaching a real
- * socket) derive one from the resolved [SocketAddress.host]:[SocketAddress.port]. A resolved address
+ * socket) derive one from the resolved [SocketAddress.ip]:[SocketAddress.port]. A resolved address
  * always carries a numeric host, so [InetAddress.getByName] is a literal parse, not a DNS lookup.
  */
 @ExperimentalDatagramApi
 internal fun SocketAddress.toInetSocketAddress(): InetSocketAddress =
     when (this) {
         is InternedJvmSocketAddress -> inet
-        else -> InetSocketAddress(InetAddress.getByName(host), port)
+        else -> InetSocketAddress(InetAddress.getByName(ip.toString()), portNumber())
     }

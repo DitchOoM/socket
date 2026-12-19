@@ -1,5 +1,6 @@
 package com.ditchoom.transport.trace
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.trace.net.TracedBlockReason
 import com.ditchoom.transport.trace.net.TracedCapability
@@ -234,6 +235,12 @@ internal class TraceLineFieldCount(
     val line: String,
 ) : IllegalArgumentException()
 
+/** A trace path whose family is neither 4 nor 6; still an [IllegalArgumentException] for [TraceEvent.parse] callers. */
+internal class TracePathFamilyMalformed(
+    val family: String,
+    val path: String,
+) : IllegalArgumentException()
+
 internal fun decodeTraceLine(line: String): TraceEvent {
     val afterVersion =
         line.removePrefix("v1 ").also {
@@ -433,15 +440,27 @@ internal fun encodeTracePath(path: TracePath?): String =
     if (path == null) {
         "-"
     } else {
-        "${path.family}:${path.port}:${path.hi.toULong().toString(16)}:${path.lo.toULong().toString(16)}"
+        "${familyNumber(path.family)}:${path.port}:${path.hi.toULong().toString(16)}:${path.lo.toULong().toString(16)}"
     }
 
 internal fun decodeTracePath(s: String): TracePath? {
     if (s == "-") return null
     val p = s.split(':')
     require(p.size == 4) { "malformed TracePath '$s'" }
-    return TracePath(p[0].toInt(), p[1].toInt(), p[2].toULong(16).toLong(), p[3].toULong(16).toLong())
+    val family =
+        when (p[0]) {
+            "4" -> IpFamily.V4
+            "6" -> IpFamily.V6
+            else -> throw TracePathFamilyMalformed(p[0], s)
+        }
+    return TracePath(family, p[1].toInt(), p[2].toULong(16).toLong(), p[3].toULong(16).toLong())
 }
+
+private fun familyNumber(family: IpFamily): Int =
+    when (family) {
+        IpFamily.V4 -> 4
+        IpFamily.V6 -> 6
+    }
 
 // --- TracedNetworkState: Unknown | Offline | LinkLocal <id> | Routable <id> <internet> ---
 // <internet> := Confirmed | Pending | Limited | Unobserved | Blocked:CaptivePortal | Blocked:Suspended

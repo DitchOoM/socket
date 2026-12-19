@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp.sim
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
@@ -12,7 +13,6 @@ import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramReadResult
@@ -121,7 +121,7 @@ class MulticastFabric(
             val egress = outboundInterface
             for (member in endpoints) {
                 if (!member.isOpen) continue // a closed endpoint has no live receive link
-                if (!member.receives(to.host, egress)) continue // not joined on a matching interface
+                if (!member.receives(to.ip.toString(), egress)) continue // not joined on a matching interface
                 if (member === this && !loopback) continue // sender's own copy, loopback disabled
                 when (val decision = member.engine.decide()) {
                     UnitDecision.Dropped -> {} // this member's link dropped it
@@ -199,14 +199,14 @@ class MulticastFabric(
             if (!isOpen) {
                 throw MulticastException.JoinFailed(membership.group, membership.networkInterface, "channel closed")
             }
-            val key = GroupOnInterface(membership.group.host, membership.networkInterface)
+            val key = GroupOnInterface(membership.group.ip.toString(), membership.networkInterface)
             if (!joined.add(key)) {
                 throw MulticastException.JoinFailed(membership.group, membership.networkInterface, "already joined")
             }
         }
 
         override suspend fun leaveGroup(membership: MulticastMembership) {
-            val key = GroupOnInterface(membership.group.host, membership.networkInterface)
+            val key = GroupOnInterface(membership.group.ip.toString(), membership.networkInterface)
             if (!joined.remove(key)) {
                 throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, "not joined")
             }

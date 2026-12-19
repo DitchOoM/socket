@@ -5,7 +5,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
-import com.ditchoom.network.InterfaceIndex
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkInterfaceInfo

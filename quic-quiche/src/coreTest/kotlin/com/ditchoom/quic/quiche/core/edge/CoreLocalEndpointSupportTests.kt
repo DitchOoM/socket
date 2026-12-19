@@ -46,7 +46,13 @@ class CoreLocalEndpointSupportTests {
         recordedBlocking<Unit> {
             val channel = factoryFor(PEER_PORT).openPrimaryChannel()
             try {
-                assertEquals("127.0.0.1", channel.localAddress.orNull()?.host)
+                assertEquals(
+                    "127.0.0.1",
+                    channel.localAddress
+                        .orNull()
+                        ?.ip
+                        .toString(),
+                )
             } finally {
                 channel.close()
             }

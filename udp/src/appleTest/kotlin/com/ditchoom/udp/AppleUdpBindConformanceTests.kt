@@ -1,6 +1,6 @@
 package com.ditchoom.udp
 
-import com.ditchoom.transport.AddressFamily
+import com.ditchoom.address.IpFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -45,7 +45,7 @@ class AppleUdpBindConformanceTests {
             // same port on a specific address silently takes its traffic. This is the leg that fails with
             // SO_REUSEADDR on the unicast path.
             val server = bind(null)
-            val port = server.localAddress.port
+            val port = server.localAddress.port.number
             assertFails("a later specific v4 bind to :$port must be refused (SO_REUSEADDR must not be set)") {
                 runBlocking { bind("127.0.0.1", port) }
             }
@@ -59,7 +59,7 @@ class AppleUdpBindConformanceTests {
             // NWConnection client resolves "localhost" to ::1 by preference, so this is the address family
             // a stolen loopback port actually goes silent on.
             val server = bind(null)
-            val port = server.localAddress.port
+            val port = server.localAddress.port.number
             assertFails("a later specific v6 bind to :$port must be refused (SO_REUSEADDR must not be set)") {
                 runBlocking { bind("::1", port) }
             }
@@ -85,7 +85,7 @@ class AppleUdpBindConformanceTests {
             // the whole idle timeout and closes with `local: IdleTimeout` over an empty server trace
             // (DitchOoM/socket#450, #367).
             val thief = bind("0.0.0.0")
-            val port = thief.localAddress.port
+            val port = thief.localAddress.port.number
             assertFails(
                 "the wildcard bind on :$port must fail while an AF_INET socket holds 0.0.0.0:$port — " +
                     "succeeding returns a socket that never receives an IPv4 datagram",
@@ -102,7 +102,7 @@ class AppleUdpBindConformanceTests {
             // guards the neighbouring mistake instead: SO_REUSEPORT on a unicast socket *would* let a
             // second socket take the identical address:port, and the multicast path sets both options.
             val first = bind("127.0.0.1")
-            val port = first.localAddress.port
+            val port = first.localAddress.port.number
             assertFails("a second unicast bind to :$port must be refused") {
                 runBlocking { bind("127.0.0.1", port) }
             }
@@ -114,11 +114,11 @@ class AppleUdpBindConformanceTests {
         runBlocking {
             // The other side of the contract: several multicast receivers on one host DO share the group
             // port, so the fix must not have stripped SO_REUSEADDR from the multicast path.
-            val first = UdpSocket.bindMulticast(0, AddressFamily.IPv4)
+            val first = UdpSocket.bindMulticast(0, IpFamily.V4)
             opened.add(first)
-            val port = first.localAddress.port
-            val second = UdpSocket.bindMulticast(port, AddressFamily.IPv4)
+            val port = first.localAddress.port.number
+            val second = UdpSocket.bindMulticast(port, IpFamily.V4)
             opened.add(second)
-            assertEquals(port, second.localAddress.port, "multicast listeners must still be able to share a port")
+            assertEquals(port, second.localAddress.port.number, "multicast listeners must still be able to share a port")
         }
 }

@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Foreign
@@ -9,7 +11,7 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
 
-private fun ResolvedAddress.shown(): Shown = Shown(if (family == IpFamily.V6) "[$ip]" else ip)
+private fun IpAddress.shown(): Shown = Shown(if (family == IpFamily.V6) "[$this]" else toString())
 
 /** [kind] by its case; a host and an address we dial are shown. */
 @InternalSocketApi

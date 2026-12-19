@@ -59,7 +59,7 @@ class CoreLentServerPeersAllocationTests {
                     val loops = LoopSet(1, stack = testNetStack)
                     var echoes = emptyList<DatagramEchoes>()
                     try {
-                        val clients = List(PEERS) { connectCore(shared.localAddress.port, loops = loops, options = on) }
+                        val clients = List(PEERS) { connectCore(shared.localAddress.port.number, loops = loops, options = on) }
                         val channels = clients.map { it.connection.datagramChannel() }
                         echoes = channels.map { DatagramEchoes(it, PAYLOAD) }
                         repeat(WARM_UP) { for (e in echoes) e.echo() }

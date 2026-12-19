@@ -1,12 +1,12 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketAddress
 
 internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.Default
 
@@ -34,7 +34,7 @@ actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bindMulticast(
         port: Int,
-        family: AddressFamily,
+        family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel = unsupported()

@@ -721,42 +721,6 @@ sealed interface com.ditchoom.testkit.skip/SkipReason { // com.ditchoom.testkit.
     }
 }
 
-sealed interface com.ditchoom.testkit.walk/AddressFamily { // com.ditchoom.testkit.walk/AddressFamily|null[0]
-    abstract val label // com.ditchoom.testkit.walk/AddressFamily.label|{}label[0]
-        abstract fun <get-label>(): kotlin/String // com.ditchoom.testkit.walk/AddressFamily.label.<get-label>|<get-label>(){}[0]
-
-    final object Companion { // com.ditchoom.testkit.walk/AddressFamily.Companion|null[0]
-        final fun of(kotlin/String): com.ditchoom.testkit.walk/AddressFamily // com.ditchoom.testkit.walk/AddressFamily.Companion.of|of(kotlin.String){}[0]
-    }
-
-    final object ResolverChoice : com.ditchoom.testkit.walk/AddressFamily { // com.ditchoom.testkit.walk/AddressFamily.ResolverChoice|null[0]
-        final val label // com.ditchoom.testkit.walk/AddressFamily.ResolverChoice.label|{}label[0]
-            final fun <get-label>(): kotlin/String // com.ditchoom.testkit.walk/AddressFamily.ResolverChoice.label.<get-label>|<get-label>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.walk/AddressFamily.ResolverChoice.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.walk/AddressFamily.ResolverChoice.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.testkit.walk/AddressFamily.ResolverChoice.toString|toString(){}[0]
-    }
-
-    final object V4 : com.ditchoom.testkit.walk/AddressFamily { // com.ditchoom.testkit.walk/AddressFamily.V4|null[0]
-        final val label // com.ditchoom.testkit.walk/AddressFamily.V4.label|{}label[0]
-            final fun <get-label>(): kotlin/String // com.ditchoom.testkit.walk/AddressFamily.V4.label.<get-label>|<get-label>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.walk/AddressFamily.V4.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.walk/AddressFamily.V4.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.testkit.walk/AddressFamily.V4.toString|toString(){}[0]
-    }
-
-    final object V6 : com.ditchoom.testkit.walk/AddressFamily { // com.ditchoom.testkit.walk/AddressFamily.V6|null[0]
-        final val label // com.ditchoom.testkit.walk/AddressFamily.V6.label|{}label[0]
-            final fun <get-label>(): kotlin/String // com.ditchoom.testkit.walk/AddressFamily.V6.label.<get-label>|<get-label>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.walk/AddressFamily.V6.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.walk/AddressFamily.V6.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.testkit.walk/AddressFamily.V6.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.testkit.walk/AttemptOutcome { // com.ditchoom.testkit.walk/AttemptOutcome|null[0]
     final class Established : com.ditchoom.testkit.walk/AttemptOutcome { // com.ditchoom.testkit.walk/AttemptOutcome.Established|null[0]
         constructor <init>(com.ditchoom.io.testkit.echo/EchoSessionReport) // com.ditchoom.testkit.walk/AttemptOutcome.Established.<init>|<init>(com.ditchoom.io.testkit.echo.EchoSessionReport){}[0]
@@ -1115,6 +1079,39 @@ sealed interface com.ditchoom.testkit.walk/ReconnectWait { // com.ditchoom.testk
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.walk/ReconnectWait.NetworkChanged.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.walk/ReconnectWait.NetworkChanged.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testkit.walk/ReconnectWait.NetworkChanged.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.testkit.walk/TargetFamily { // com.ditchoom.testkit.walk/TargetFamily|null[0]
+    abstract val label // com.ditchoom.testkit.walk/TargetFamily.label|{}label[0]
+        abstract fun <get-label>(): kotlin/String // com.ditchoom.testkit.walk/TargetFamily.label.<get-label>|<get-label>(){}[0]
+
+    final class Literal : com.ditchoom.testkit.walk/TargetFamily { // com.ditchoom.testkit.walk/TargetFamily.Literal|null[0]
+        constructor <init>(com.ditchoom.address/IpFamily) // com.ditchoom.testkit.walk/TargetFamily.Literal.<init>|<init>(com.ditchoom.address.IpFamily){}[0]
+
+        final val family // com.ditchoom.testkit.walk/TargetFamily.Literal.family|{}family[0]
+            final fun <get-family>(): com.ditchoom.address/IpFamily // com.ditchoom.testkit.walk/TargetFamily.Literal.family.<get-family>|<get-family>(){}[0]
+        final val label // com.ditchoom.testkit.walk/TargetFamily.Literal.label|{}label[0]
+            final fun <get-label>(): kotlin/String // com.ditchoom.testkit.walk/TargetFamily.Literal.label.<get-label>|<get-label>(){}[0]
+
+        final fun component1(): com.ditchoom.address/IpFamily // com.ditchoom.testkit.walk/TargetFamily.Literal.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/IpFamily = ...): com.ditchoom.testkit.walk/TargetFamily.Literal // com.ditchoom.testkit.walk/TargetFamily.Literal.copy|copy(com.ditchoom.address.IpFamily){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.walk/TargetFamily.Literal.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.walk/TargetFamily.Literal.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.walk/TargetFamily.Literal.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.testkit.walk/TargetFamily.Companion|null[0]
+        final fun of(kotlin/String): com.ditchoom.testkit.walk/TargetFamily // com.ditchoom.testkit.walk/TargetFamily.Companion.of|of(kotlin.String){}[0]
+    }
+
+    final object ResolverChoice : com.ditchoom.testkit.walk/TargetFamily { // com.ditchoom.testkit.walk/TargetFamily.ResolverChoice|null[0]
+        final val label // com.ditchoom.testkit.walk/TargetFamily.ResolverChoice.label|{}label[0]
+            final fun <get-label>(): kotlin/String // com.ditchoom.testkit.walk/TargetFamily.ResolverChoice.label.<get-label>|<get-label>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.walk/TargetFamily.ResolverChoice.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.walk/TargetFamily.ResolverChoice.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.walk/TargetFamily.ResolverChoice.toString|toString(){}[0]
     }
 }
 
@@ -1807,7 +1804,7 @@ final class com.ditchoom.testkit.walk/WalkTarget { // com.ditchoom.testkit.walk/
     final val authority // com.ditchoom.testkit.walk/WalkTarget.authority|{}authority[0]
         final fun <get-authority>(): kotlin/String // com.ditchoom.testkit.walk/WalkTarget.authority.<get-authority>|<get-authority>(){}[0]
     final val family // com.ditchoom.testkit.walk/WalkTarget.family|{}family[0]
-        final fun <get-family>(): com.ditchoom.testkit.walk/AddressFamily // com.ditchoom.testkit.walk/WalkTarget.family.<get-family>|<get-family>(){}[0]
+        final fun <get-family>(): com.ditchoom.testkit.walk/TargetFamily // com.ditchoom.testkit.walk/WalkTarget.family.<get-family>|<get-family>(){}[0]
     final val host // com.ditchoom.testkit.walk/WalkTarget.host|{}host[0]
         final fun <get-host>(): kotlin/String // com.ditchoom.testkit.walk/WalkTarget.host.<get-host>|<get-host>(){}[0]
     final val line // com.ditchoom.testkit.walk/WalkTarget.line|{}line[0]

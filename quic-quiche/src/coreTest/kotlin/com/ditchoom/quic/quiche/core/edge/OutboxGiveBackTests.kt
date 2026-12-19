@@ -90,7 +90,7 @@ class OutboxGiveBackTests {
         withCoreServer(
             config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
             onConnection = { core ->
-                launch { if (clientPort.await() == core.remoteAddress.port) serverSide.complete(core) }
+                launch { if (clientPort.await() == core.remoteAddress.port.number) serverSide.complete(core) }
                 core.public().handleStreams { awaitCancellation() }
             },
         ) { server ->

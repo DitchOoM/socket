@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -18,7 +19,6 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.UdpSocket

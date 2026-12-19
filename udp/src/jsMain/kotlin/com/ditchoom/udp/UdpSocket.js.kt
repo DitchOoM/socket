@@ -1,12 +1,12 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -25,12 +25,6 @@ internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.
  */
 @ExperimentalDatagramApi
 actual object UdpSocket {
-    init {
-        // Wire SocketAddress.resolve() to real DNS process-wide (resolved-only model, RFC §10.1). Guard
-        // on Node so merely loading this module in a browser bundle doesn't touch `dns`.
-        if (isNode()) SocketAddress.installResolver(NodeSocketAddressResolver)
-    }
-
     @InternalSocketApi
     actual suspend fun bind(
         localHost: String?,
@@ -63,10 +57,10 @@ actual object UdpSocket {
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. The socket family follows the resolved remote, so a v6 peer opens a udp6 socket.
         val peer = resolve(remoteHost, remotePort)
-        return createDgramSocket(if (peer.family == AddressFamily.IPv6) UDP6 else UDP4).closedIfSetupFails {
+        return createDgramSocket(if (peer.ip.family == IpFamily.V6) UDP6 else UDP4).closedIfSetupFails {
             // A refusal at the bind step of a connect is a refused connect: typed the same way.
             awaitBind(this, localPort, localHost) { UdpConnectException(nodeConnectError(it)) }
-            awaitConnect(this, peer.port, peer.host)
+            awaitConnect(this, peer.port.number, peer.ip.toString())
             ConnectedNodeDatagramChannel(this, peer)
         }
     }
@@ -74,12 +68,12 @@ actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bindMulticast(
         port: Int,
-        family: AddressFamily,
+        family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         ensureNode()
-        val v6 = family == AddressFamily.IPv6
+        val v6 = family == IpFamily.V6
         // reuseAddr:true is the multicast-listener arrangement (several receivers share the group port).
         // Bind the wildcard of the family so joined groups on any interface are received.
         return createDgramMulticastSocket(if (v6) UDP6 else UDP4).closedIfSetupFails {
@@ -94,7 +88,7 @@ actual object UdpSocket {
         port: Int,
     ): SocketAddress {
         ensureNode()
-        return SocketAddress.resolve(host, port)
+        return NodeSocketAddressResolver.resolve(host, port)
     }
 
     private const val UDP4 = "udp4"

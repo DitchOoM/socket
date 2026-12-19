@@ -50,7 +50,7 @@ class PeerBookTests {
             // A forgotten peer's address is made again from its key: the same endpoint, not the same object.
             for (p in peers) {
                 val made = book.addressOf(p.toPathKey())
-                assertEquals(p.host to p.port, made.host to made.port)
+                assertEquals(p.ip.toString() to p.port, made.ip.toString() to made.port)
                 assertEquals(p.toPathKey(), book.keyOf(p))
             }
         }

@@ -1,10 +1,9 @@
 package com.ditchoom.quic
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.Job
@@ -79,7 +78,7 @@ class CancelledAsTheEngineAnswersTests {
 
     private companion object {
         val ALPN = Alpn("test")
-        val PEER = QuicCandidate(ResolvedAddress("192.0.2.1", IpFamily.V4), 443)
+        val PEER = QuicCandidate(IpAddress("192.0.2.1"), 443)
         val TLS = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")
     }
 }

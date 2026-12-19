@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -21,9 +22,7 @@ import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
@@ -235,7 +234,7 @@ abstract class ServerCertVerifierTestSuite {
                         val outcome =
                             withTimeoutOrNull(budget + 10.seconds.scaled) {
                                 connectOneCandidate(
-                                    QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port),
+                                    QuicCandidate(IpAddress("127.0.0.1"), listener.port),
                                     "127.0.0.1",
                                     silent,
                                     TransportConfig.Default,

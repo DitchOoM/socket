@@ -2,14 +2,13 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
@@ -43,7 +42,7 @@ class HappyEyeballsDualStackTests {
 
     private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
 
-    private fun family(host: String) = ResolvedAddress(host, if (':' in host) IpFamily.V6 else IpFamily.V4)
+    private fun family(host: String) = IpAddress(host)
 
     /** Serves echo on [servingHost] at an ephemeral port, then runs [body] with the port; nothing to race when the family is absent. */
     private suspend fun withServing(
@@ -69,7 +68,7 @@ class HappyEyeballsDualStackTests {
 
     private suspend fun connectAndEcho(
         port: Int,
-        order: List<ResolvedAddress>,
+        order: List<IpAddress>,
     ): kotlin.time.Duration {
         val config =
             TransportConfig.Default

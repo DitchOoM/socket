@@ -1,13 +1,12 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
@@ -185,7 +184,7 @@ internal suspend fun TcpClientConnection.handshakeAs(
 internal fun anyNameIsLoopback(tls: TlsConfig) =
     TransportConfig.Default.leaked().withConnectTimeout(10.seconds).withTls(tls).withNameResolution(
         NameResolution.Via {
-            Resolution.Resolved(listOf(ResolvedAddress("127.0.0.1", IpFamily.V4)))
+            Resolution.Resolved(listOf(IpAddress("127.0.0.1")))
         },
     )
 

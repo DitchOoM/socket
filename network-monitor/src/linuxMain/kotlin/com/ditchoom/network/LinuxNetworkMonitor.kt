@@ -2,6 +2,7 @@
 
 package com.ditchoom.network
 
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.networkmonitor.netlink.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CoroutineScope

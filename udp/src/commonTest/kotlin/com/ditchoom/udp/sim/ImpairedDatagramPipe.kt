@@ -2,6 +2,9 @@
 
 package com.ditchoom.udp.sim
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -15,7 +18,6 @@ import com.ditchoom.testkit.fault.Termination
 import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramCapabilities
@@ -95,8 +97,8 @@ class ImpairedDatagramPipe(
 
     // Synthetic, non-resolving peer identities so a received Datagram carries a stable, realistic peer
     // (the pipe is a fixed client↔server pair; ofLiteral does no DNS).
-    private val clientAddress: SocketAddress = SocketAddress.ofLiteral("127.0.0.1", 40001)
-    private val serverAddress: SocketAddress = SocketAddress.ofLiteral("127.0.0.1", 40002)
+    private val clientAddress: SocketAddress = SocketAddress(IpAddress("127.0.0.1"), Port(40001))
+    private val serverAddress: SocketAddress = SocketAddress(IpAddress("127.0.0.1"), Port(40002))
 
     // Unbounded so a send never suspends on a slow reader; virtual-time delivery ordering is what the
     // engine controls, not backpressure.

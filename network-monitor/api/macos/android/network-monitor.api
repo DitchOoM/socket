@@ -182,20 +182,6 @@ public final class com/ditchoom/network/CellularStandbyState$Requesting : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/network/InterfaceIndex {
-	public static final synthetic fun box-impl (J)Lcom/ditchoom/network/InterfaceIndex;
-	public static fun constructor-impl (J)J
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (JLjava/lang/Object;)Z
-	public static final fun equals-impl0 (JJ)Z
-	public final fun getValue ()J
-	public fun hashCode ()I
-	public static fun hashCode-impl (J)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (J)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()J
-}
-
 public abstract interface class com/ditchoom/network/InternetAccess {
 }
 
@@ -267,7 +253,8 @@ public final class com/ditchoom/network/LinkAddresses$Reported : com/ditchoom/ne
 }
 
 public final class com/ditchoom/network/LinkAddressesKt {
-	public static final fun ownerOf (Lcom/ditchoom/network/LinkAddresses;Lcom/ditchoom/network/NumericAddress;)Lcom/ditchoom/network/AddressOwner;
+	public static final fun asLinkAddress (Lcom/ditchoom/address/IpAddress;)Lcom/ditchoom/address/IpAddress;
+	public static final fun ownerOf (Lcom/ditchoom/network/LinkAddresses;Lcom/ditchoom/address/IpAddress;)Lcom/ditchoom/network/AddressOwner;
 }
 
 public abstract interface class com/ditchoom/network/LinkQuality {
@@ -396,16 +383,16 @@ public final class com/ditchoom/network/NetworkId$Unidentified : com/ditchoom/ne
 public final class com/ditchoom/network/NetworkInterfaceInfo {
 	public synthetic fun <init> (Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;ZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun component2-TAjAo1U ()J
+	public final fun component2-SyN4c30 ()J
 	public final fun component3 ()Lcom/ditchoom/network/NetworkKind;
 	public final fun component4 ()Ljava/util/List;
 	public final fun component5 ()Z
 	public final fun component6 ()Z
-	public final fun copy-UxZEl2g (Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;ZZ)Lcom/ditchoom/network/NetworkInterfaceInfo;
-	public static synthetic fun copy-UxZEl2g$default (Lcom/ditchoom/network/NetworkInterfaceInfo;Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;ZZILjava/lang/Object;)Lcom/ditchoom/network/NetworkInterfaceInfo;
+	public final fun copy-mBa5-9E (Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;ZZ)Lcom/ditchoom/network/NetworkInterfaceInfo;
+	public static synthetic fun copy-mBa5-9E$default (Lcom/ditchoom/network/NetworkInterfaceInfo;Ljava/lang/String;JLcom/ditchoom/network/NetworkKind;Ljava/util/List;ZZILjava/lang/Object;)Lcom/ditchoom/network/NetworkInterfaceInfo;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAddresses ()Ljava/util/List;
-	public final fun getIndex-TAjAo1U ()J
+	public final fun getIndex-SyN4c30 ()J
 	public final fun getKind ()Lcom/ditchoom/network/NetworkKind;
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -645,38 +632,6 @@ public final class com/ditchoom/network/NetworkStateKt {
 	public static final fun permits (Lcom/ditchoom/network/ReachResolution;Lcom/ditchoom/network/NetworkState;)Z
 }
 
-public abstract interface class com/ditchoom/network/NumericAddress {
-	public static final field Companion Lcom/ditchoom/network/NumericAddress$Companion;
-}
-
-public final class com/ditchoom/network/NumericAddress$Companion {
-	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/network/ParsedAddress;
-}
-
-public final class com/ditchoom/network/NumericAddress$V4 : com/ditchoom/network/NumericAddress {
-	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/network/NumericAddress$V4;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/NumericAddress$V4;IILjava/lang/Object;)Lcom/ditchoom/network/NumericAddress$V4;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBits ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/network/NumericAddress$V6 : com/ditchoom/network/NumericAddress {
-	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/network/NumericAddress$V6;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/NumericAddress$V6;JJILjava/lang/Object;)Lcom/ditchoom/network/NumericAddress$V6;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getHi ()J
-	public final fun getLo ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/network/ObservationRelay {
 	public static final field Companion Lcom/ditchoom/network/ObservationRelay$Companion;
 	public static final field OBSERVATION_BUFFER I
@@ -714,31 +669,6 @@ public final class com/ditchoom/network/ObservationSequence : java/lang/Comparab
 
 public final class com/ditchoom/network/ObservationSequence$Companion {
 	public final fun getNone-9xcghus ()J
-}
-
-public abstract interface class com/ditchoom/network/ParsedAddress {
-}
-
-public final class com/ditchoom/network/ParsedAddress$Address : com/ditchoom/network/ParsedAddress {
-	public fun <init> (Lcom/ditchoom/network/NumericAddress;)V
-	public final fun component1 ()Lcom/ditchoom/network/NumericAddress;
-	public final fun copy (Lcom/ditchoom/network/NumericAddress;)Lcom/ditchoom/network/ParsedAddress$Address;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/ParsedAddress$Address;Lcom/ditchoom/network/NumericAddress;ILjava/lang/Object;)Lcom/ditchoom/network/ParsedAddress$Address;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAddress ()Lcom/ditchoom/network/NumericAddress;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/network/ParsedAddress$NotNumeric : com/ditchoom/network/ParsedAddress {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/network/ParsedAddress$NotNumeric;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/ParsedAddress$NotNumeric;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/network/ParsedAddress$NotNumeric;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getLiteral ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/network/PollingNetworkMonitor : com/ditchoom/network/NetworkMonitor {

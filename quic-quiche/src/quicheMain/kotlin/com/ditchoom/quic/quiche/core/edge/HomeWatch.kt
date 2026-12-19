@@ -1,13 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpParse
 import com.ditchoom.io.loop.CallerSide
 import com.ditchoom.io.loop.Span
 import com.ditchoom.network.AddressOwner
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.network.NumericAddress
-import com.ditchoom.network.ParsedAddress
+import com.ditchoom.network.asLinkAddress
 import com.ditchoom.network.ownerOf
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
@@ -187,10 +188,10 @@ internal fun homeOf(
     links: LinkAddresses,
     named: NetworkId,
 ): NetworkId =
-    when (val parsed = NumericAddress.parse(host)) {
-        is ParsedAddress.NotNumeric -> named
-        is ParsedAddress.Address ->
-            when (val owner = links.ownerOf(parsed.address)) {
+    when (val parsed = IpAddress.parse(host)) {
+        is IpParse.Invalid -> named
+        is IpParse.Parsed ->
+            when (val owner = links.ownerOf(parsed.address.asLinkAddress())) {
                 is AddressOwner.Link -> owner.id
                 is AddressOwner.NotReported -> named
                 // The links are reported and none holds the address yet: which one will is not known.
@@ -203,8 +204,8 @@ private fun sameAddress(
     a: String,
     b: String,
 ): Boolean {
-    val left = NumericAddress.parse(a)
-    val right = NumericAddress.parse(b)
-    if (left is ParsedAddress.Address && right is ParsedAddress.Address) return left.address == right.address
+    val left = IpAddress.parse(a)
+    val right = IpAddress.parse(b)
+    if (left is IpParse.Parsed && right is IpParse.Parsed) return left.address.asLinkAddress() == right.address.asLinkAddress()
     return a == b
 }

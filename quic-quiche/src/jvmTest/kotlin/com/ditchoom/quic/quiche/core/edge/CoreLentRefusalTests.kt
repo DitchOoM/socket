@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
@@ -12,8 +13,6 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -34,7 +33,7 @@ class CoreLentRefusalTests {
             try {
                 // The desktop JVM pins no radio: the verdict refuses the pin.
                 val pinned = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))
-                val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), UNUSED_PORT)
+                val at = QuicCandidate(IpAddress(LENT_LOOPBACK), UNUSED_PORT)
                 withLaneHeld {
                     val connect =
                         withTimeout(HANG_GUARD) { connectQuicOnCore(channel, at, "localhost", pinned, TIMEOUT, memory = leakedMemory()) }

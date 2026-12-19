@@ -37,7 +37,7 @@ class CoreLentPeerTests {
             val (listener, handlers) = echoingListener(server.quic)
             val loops = LoopSet(1, stack = testNetStack)
             try {
-                val lent = lentClient(client.quic, server.localAddress.port, loops)
+                val lent = lentClient(client.quic, server.localAddress.port.number, loops)
                 assertSharedPortEchoes(lent.connection.public(), 0)
                 assertEquals(0L, lent.lentDrops(LentDrop.Foreign), "the server's datagrams were taken as its peer's")
                 lent.connection.closeNow(QuicError.NoError)

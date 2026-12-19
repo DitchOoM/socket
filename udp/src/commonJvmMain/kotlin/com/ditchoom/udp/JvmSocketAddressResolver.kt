@@ -1,8 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
-import com.ditchoom.transport.SocketAddressResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import java.net.InetAddress
@@ -16,8 +15,8 @@ import java.net.InetSocketAddress
  * [InetSocketAddress] for zero-alloc reuse as a send target.
  */
 @ExperimentalDatagramApi
-internal object JvmSocketAddressResolver : SocketAddressResolver {
-    override suspend fun resolve(
+internal object JvmSocketAddressResolver {
+    suspend fun resolve(
         host: String,
         port: Int,
     ): SocketAddress = resolveWith(host, port, InetAddress::getByName)

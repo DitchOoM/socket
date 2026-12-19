@@ -1,14 +1,14 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
@@ -28,12 +28,6 @@ internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io
  */
 @ExperimentalDatagramApi
 actual object UdpSocket {
-    init {
-        // Installing the platform resolver here means merely referencing UdpSocket wires
-        // SocketAddress.resolve() to real DNS for the whole process (resolved-only model, RFC §10.1).
-        SocketAddress.installResolver(JvmSocketAddressResolver)
-    }
-
     @InternalSocketApi
     actual suspend fun bind(
         localHost: String?,
@@ -177,13 +171,13 @@ actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bindMulticast(
         port: Int,
-        family: AddressFamily,
+        family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         // Multicast needs a protocol-family-typed channel: DatagramChannel.join() throws on a channel
         // opened with the no-arg open(). SO_REUSEADDR before bind lets multiple listeners share the port.
-        val v6 = family == AddressFamily.IPv6
+        val v6 = family == IpFamily.V6
         val host = if (v6) WILDCARD_V6 else WILDCARD
         return offTheAndroidMainThread(onAbandoned = { it.close() }) { openMulticast(v6, host, port, receiveBufferSize, bufferFactory) }
     }
@@ -209,7 +203,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: String,
         port: Int,
-    ): SocketAddress = SocketAddress.resolve(host, port)
+    ): SocketAddress = JvmSocketAddressResolver.resolve(host, port)
 
     /**
      * Turns a freshly opened channel into the [setup] result, and closes the channel if anything in

@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.IpAddress
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -68,7 +69,7 @@ private object PosixLookup {
             }
             val head = result.value ?: return@memScoped Resolution.NoAddress(host)
             try {
-                val records = ArrayList<ResolvedAddress>()
+                val records = ArrayList<IpAddress>()
                 var node: CPointer<addrinfo>? = head
                 while (node != null) {
                     val entry = node.pointed
@@ -85,17 +86,15 @@ private object PosixLookup {
     private fun MemScope.collect(
         address: CPointer<sockaddr>,
         length: socklen_t,
-        into: MutableList<ResolvedAddress>,
+        into: MutableList<IpAddress>,
     ) {
-        val family =
-            when (address.pointed.sa_family.toInt()) {
-                AF_INET -> IpFamily.V4
-                AF_INET6 -> IpFamily.V6
-                else -> return
-            }
+        when (address.pointed.sa_family.toInt()) {
+            AF_INET, AF_INET6 -> Unit
+            else -> return
+        }
         val text = allocArray<ByteVar>(NI_MAXHOST)
         if (getnameinfo(address, length, text, NI_MAXHOST.convert(), null, 0.convert(), NI_NUMERICHOST) == 0) {
-            into += ResolvedAddress(text.toKString(), family)
+            into += ipAddressesOf(listOf(text.toKString()))
         }
     }
 }

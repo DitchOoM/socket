@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.udptoxi
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -19,7 +20,6 @@ import com.ditchoom.testsuite.harness.HarnessJson
 import com.ditchoom.testsuite.harness.RelayDirection
 import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.writeString
 import com.ditchoom.udp.AddressedDatagramChannel

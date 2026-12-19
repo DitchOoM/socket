@@ -1,5 +1,8 @@
 package com.ditchoom.network
 
+import com.ditchoom.address.InterfaceIndex
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpParse
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -29,7 +32,7 @@ class AppleLinkAddressesTests {
             name == "lo0",
     )
 
-    private fun address(literal: String) = (NumericAddress.parse(literal) as ParsedAddress.Address).address
+    private fun address(literal: String) = (IpAddress.parse(literal) as IpParse.Parsed).address.asLinkAddress()
 
     /** Cellular kept up beside Wi-Fi: its address belongs to the cellular link the state would name. */
     @Test

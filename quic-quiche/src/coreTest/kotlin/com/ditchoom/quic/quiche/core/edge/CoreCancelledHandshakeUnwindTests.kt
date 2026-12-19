@@ -58,7 +58,7 @@ class CoreCancelledHandshakeUnwindTests {
                 val random = Random(7)
                 val hung =
                     (0 until ITERATIONS).count {
-                        !cancelledAfter(silent.localAddress.port, random.nextInt(0, 300), random.nextLong(0, 15_000))
+                        !cancelledAfter(silent.localAddress.port.number, random.nextInt(0, 300), random.nextLong(0, 15_000))
                     }
                 assertEquals(0, hung, "cancelled connects that did not unwind within $UNWIND, of $ITERATIONS")
             } finally {
