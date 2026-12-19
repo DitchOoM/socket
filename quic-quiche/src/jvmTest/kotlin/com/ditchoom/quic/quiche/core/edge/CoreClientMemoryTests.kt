@@ -15,6 +15,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -39,6 +40,11 @@ class CoreClientMemoryTests {
                 try {
                     repeat(LOOPS) { clients += connectedAndEchoed(server.port, factory) }
                     settle()
+                    assertEquals(
+                        LOOPS,
+                        loops.countsOfStarted().size,
+                        "every loop is started before the count, or the loop a later connection starts counts as its memory",
+                    )
                     val before = factory.heldBytes()
                     val beforeByPlace = factory.heldByPlace()
                     repeat(CONNECTIONS) { clients += connectedAndEchoed(server.port, factory) }
