@@ -64,6 +64,9 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -106,24 +109,23 @@ class MainActivity : Activity() {
 
     private suspend fun workload() =
         coroutineScope {
-            val tcpServer = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val tcpServer = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             val tcpEcho = launch { tcpServer.serve { echo(this) } }
-            val codecServer = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val codecServer = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             val codecEcho = launch { codecServer.serve { echoFrames(this) } }
-            val codecClient = tcpOwner.connectTcp("127.0.0.1", codecServer.port).orReturn { error("no connection: $it") }
-            val client = tcpOwner.connectTcp("127.0.0.1", tcpServer.port).orReturn { error("no connection: $it") }
+            val codecClient = tcpOwner.connectTcp(Dial("127.0.0.1", codecServer.port)).orReturn { error("no connection: $it") }
+            val client = tcpOwner.connectTcp(Dial("127.0.0.1", tcpServer.port)).orReturn { error("no connection: $it") }
             val tcpRequest = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, tcpRequest)
                 framesRoundTrip(codecClient)
-                bindQuic(Quiche, 0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), BENCH_ALPN, tlsConfig(), OPTIONS) {
                     val listener = this
                     val quicEcho = launch { listener.serve { handleStreams { echoQuic(this) } } }
                     try {
                         connectQuic(
                             Quiche,
-                            "127.0.0.1",
-                            listener.port,
+                            Dial("127.0.0.1", listener.port),
                             BENCH_ALPN,
                             OPTIONS,
                             TransportConfig.Default.withConnectTimeout(30.seconds),

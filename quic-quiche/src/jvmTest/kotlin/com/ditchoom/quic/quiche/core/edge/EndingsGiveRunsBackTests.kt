@@ -79,6 +79,10 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 
 /**
  * Every way a connection can end, driven through the public connect and bind over real loopback sockets, gives the process's
@@ -380,7 +384,7 @@ class EndingsGiveRunsBackTests {
             tls: QuicTlsConfig = platformTlsConfig(),
             block: suspend (QuicListener) -> R,
         ): R =
-            bindQuic(Quiche, 0, ALPN, tls, options, host, config("server")) {
+            bindQuic(Quiche, BindTo.at(IpAddress(host), LocalPort.Ephemeral), ALPN, tls, options, config = config("server")) {
                 val listener = this
                 coroutineScope {
                     val serving =
@@ -413,7 +417,7 @@ class EndingsGiveRunsBackTests {
         ): QuicConnection =
             dialOwner
                 .await()
-                .connectQuic(Quiche, LOOPBACK, port, ALPN, options, config("client"))
+                .connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options, config("client"))
                 .orReturn { fail("not connected: $it") }
                 .also {
                     if (PLANT == "client") planted += BufferPool.io.allocate(64.bytes)
@@ -579,8 +583,7 @@ class EndingsGiveRunsBackTests {
                     launch {
                         connectQuic(
                             Quiche,
-                            LOOPBACK,
-                            port,
+                            Dial(LOOPBACK, port),
                             ALPN,
                             env.options(),
                             env.config("client"),
@@ -593,7 +596,7 @@ class EndingsGiveRunsBackTests {
                 val inside = CompletableDeferred<Unit>()
                 val job =
                     launch {
-                        connectQuic(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
+                        connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             openStream {
                                 inside.complete(Unit)
@@ -608,7 +611,7 @@ class EndingsGiveRunsBackTests {
                 val inside = CompletableDeferred<Unit>()
                 val job =
                     launch {
-                        connectQuic(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
+                        connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             openStream {
                                 inside.complete(Unit)
@@ -629,7 +632,7 @@ class EndingsGiveRunsBackTests {
                 val held = CompletableDeferred<Unit>()
                 val job =
                     launch {
-                        connectQuic(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
+                        connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             val first = openStream().opened()
                             first.sayAnyway(1)
@@ -649,8 +652,7 @@ class EndingsGiveRunsBackTests {
                     connectionScope {
                         connectQuic(
                             Quiche,
-                            LOOPBACK,
-                            port,
+                            Dial(LOOPBACK, port),
                             ALPN,
                             env.options { it.copy(handshakePolicy = HandshakePolicy.Bounded(300.milliseconds)) },
                             env.config("client"),
@@ -662,8 +664,7 @@ class EndingsGiveRunsBackTests {
                 connectionScope {
                     connectQuic(
                         Quiche,
-                        LOOPBACK,
-                        port,
+                        Dial(LOOPBACK, port),
                         ALPN,
                         env.options { it.copy(peerVerification = PeerVerification.Required) },
                         env.config("client"),
@@ -672,7 +673,7 @@ class EndingsGiveRunsBackTests {
             },
             onServer("no common protocol") { port, _ ->
                 connectionScope {
-                    connectQuic(Quiche, LOOPBACK, port, Alpn("other"), env.options(), env.config("client"))
+                    connectQuic(Quiche, Dial(LOOPBACK, port), Alpn("other"), env.options(), env.config("client"))
                         .fold({ fail("connected with no common protocol") }, { })
                 }
             },
@@ -798,8 +799,7 @@ class EndingsGiveRunsBackTests {
                                 connectionScope {
                                     connectQuic(
                                         Quiche,
-                                        LOOPBACK,
-                                        server.port,
+                                        Dial(LOOPBACK, server.port),
                                         ALPN,
                                         env.options { o -> o.copy(handshakePolicy = HandshakePolicy.Bounded(2.seconds)) },
                                         env.config("client"),

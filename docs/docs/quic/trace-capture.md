@@ -61,8 +61,7 @@ val capture = QuicTraceCapture(
 
 connectQuic(
     Quiche,
-    "example.com",
-    443,
+    Dial("example.com", 443),
     Alpn("myproto"),
     QuicOptions.Default.withTrace(Tracing.Captured(capture)),
     TransportConfig.Default.withConnectTimeout(15.seconds),
@@ -110,7 +109,7 @@ val capture = QuicTraceCapture(
     },
 )
 
-bindQuic(Quiche, 4433, Alpn("myproto"), tlsConfig, quicOptions.withTrace(Tracing.Captured(capture))) {
+bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tlsConfig, quicOptions.withTrace(Tracing.Captured(capture))) {
     serve { /* this: QuicConnection */ }
 }.orReturn { return Outcome.failed(it) }
 ```

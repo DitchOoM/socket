@@ -25,6 +25,9 @@ import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.LongAdder
 import kotlin.concurrent.thread
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -49,7 +52,7 @@ object ManyConnectionEcho {
             }
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val server: TcpListener =
-            runBlocking { tcpOwner.bindTcp(0, host = "127.0.0.1", backlog = 4096).orReturn { error("not bound: $it") } }
+            runBlocking { tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), backlog = Backlog.AtMost(4096)).orReturn { error("not bound: $it") } }
         scope.launch {
             server.serve {
                 val peer = this

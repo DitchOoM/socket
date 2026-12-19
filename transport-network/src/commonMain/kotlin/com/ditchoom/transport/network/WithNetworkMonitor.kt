@@ -11,6 +11,7 @@ import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.RedialHints
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.address.Dial
 
 /**
  * This configuration, hearing the network while a session on it waits to dial again: the network worth trying or another
@@ -24,7 +25,7 @@ import com.ditchoom.transport.TransportConfig
  *
  * ```
  * val config = TransportConfig.Default.withNetworkMonitor()
- * Session(MqttMachines(), Limits.Default, Reconnect.Default).runOn(TcpConnection.transport("broker.example.com", 1883, config))
+ * Session(MqttMachines(), Limits.Default, Reconnect.Default).runOn(TcpConnection.transport(Dial("broker.example.com", 1883), config))
  * ```
  */
 @ExperimentalSansIoApi

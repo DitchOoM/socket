@@ -51,6 +51,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * A TLS server's behaviours that need a peer this library is not: JSSE's own client, with a key, a name, a protocol range of its
@@ -373,7 +374,7 @@ class ServerTlsJvmTests {
                         .withConnectTimeout(10.seconds)
                         .withTls(TlsConfig.Insecure)
                 repeat(2) {
-                    connectTcp("127.0.0.1", port, client) {
+                    connectTcp(Dial("127.0.0.1", port), client) {
                         writeString("r")
                         assertEquals("r", readString(deadline = 5.seconds))
                     }.orReturn { error("no connection: $it") }

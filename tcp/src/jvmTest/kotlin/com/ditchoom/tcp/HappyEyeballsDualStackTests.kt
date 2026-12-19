@@ -25,6 +25,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.address.Dial
 
 /**
  * RFC 8305 section 5 against real sockets, once, in both directions on one dual-stack loopback: the first family of the
@@ -77,7 +78,7 @@ class HappyEyeballsDualStackTests {
                 .withNameResolution(NameResolution.Via { Resolution.Resolved(order) })
         val started = TimeSource.Monotonic.markNow()
         var took = 0.seconds
-        connectTcp("dual.example", port, config) {
+        connectTcp(Dial("dual.example", port), config) {
             took = started.elapsedNow()
             writeString("dual")
             assertEquals("dual", readString(), "the answering family is the one serving")

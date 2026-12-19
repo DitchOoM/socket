@@ -5,12 +5,12 @@ title: TCP Listener
 
 # TCP Listener
 
-`bindTcp(port)` listens for inbound TCP connections and answers an `Outcome`: the `TcpListener`, or
+`bindTcp(BindTo.anyAddress(port))` listens for inbound TCP connections and answers an `Outcome`: the `TcpListener`, or
 `NotBound(port, why)`. Its block form unbinds when the block returns; `serve { }` runs a handler per accepted
 connection, with the connection as its receiver, and a handler that throws ends only its own connection.
 
 ```kotlin
-bindTcp(7000) {
+bindTcp(BindTo.anyAddress(Port(7000))) {
     serve {                                    // this: TcpConnection, one per accepted connection
         val line = read { readString() }.orReturn { return@serve }
         write { writeText("Echo: $line") }
@@ -27,7 +27,7 @@ connections and leaves the existing ones running; the owner's `shutdown(how)` en
 
 ```kotlin
 suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit> {
-    val server = bindTcp(8080, backlog = 128).orReturn { return Outcome.failed(it) }
+    val server = bindTcp(BindTo.anyAddress(Port(8080)), backlog = Backlog.AtMost(128)).orReturn { return Outcome.failed(it) }
     val serving = scope.launch { server.serve { readEach { write(this) } } }
     println("listening on ${server.port}")
     // ...
@@ -44,7 +44,7 @@ suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit> {
 An echo server that sends back every read as it arrives:
 
 ```kotlin
-bindTcp(9000) {
+bindTcp(BindTo.anyAddress(Port(9000))) {
     serve {
         readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }

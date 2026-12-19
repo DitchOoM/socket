@@ -21,7 +21,7 @@ The block form runs your block with the connection as its receiver and closes it
 is cancelled:
 
 ```kotlin
-val connected = connectQuic(Quiche, "example.com", 443, Alpn("myproto")) {  // this: QuicConnection
+val connected = connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {  // this: QuicConnection
     openStream {                                                                       // this: QuicStream
         // Write: the bytes are built in the stream's own memory, so there is nothing to free.
         write { writeText("hello quic!") }
@@ -56,7 +56,7 @@ with the owner), a block on an owner (the block's end closes it), and a block th
 
 ```kotlin
 connectionScope {
-    connectQuic(Quiche, "example.com", 443, Alpn("myproto")).fold(
+    connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")).fold(
         { connection ->
             // The connection ends with this scope, or earlier through close(how) or abort(error).
             val report: ShutdownReport = connection.close(Shutdown.Graceful(within = 5.seconds))
@@ -75,13 +75,13 @@ A listener's `stopAccepting()` refuses new clients and leaves the port and its c
 
 ## Server
 
-`bindQuic(port, alpn, tls)` binds a UDP socket and answers an `Outcome`: the `QuicListener`, or why nothing
+`bindQuic(port, BindTo.anyAddress(alpn), tls)` binds a UDP socket and answers an `Outcome`: the `QuicListener`, or why nothing
 is served, `QuicRejected` or `NotBound(port, why)`. Pass port 0 for an OS-assigned ephemeral port (read it
 back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 
 ```kotlin
 val tls = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")
-bindQuic(Quiche, 4433, Alpn("myproto"), tls) {
+bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tls) {
     // One handler per connection (this: QuicConnection), placed by the library; returns once the listener is closed.
     // A handler that throws ends only its own connection.
     serve {
@@ -167,7 +167,7 @@ refused.
 ```kotlin
 val opts = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())
 
-connectQuic(Quiche, "example.com", 443, Alpn("myproto"), opts) {
+connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), opts) {
     // Send: never suspends and never throws; the answer says whether it was queued.
     val sent: DatagramSend = datagrams.send(Ping(1), PingEncoder)
 

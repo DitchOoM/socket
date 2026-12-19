@@ -11,6 +11,7 @@ import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Toxiproxy control-API client for Phase-3 fault-injection tests.
@@ -79,8 +80,7 @@ internal object Toxiproxy {
     suspend fun isToxiproxyAvailable(): Boolean =
         try {
             connectTcp(
-                harnessHost(),
-                HarnessConfig.toxiproxyApiPort,
+                Dial(harnessHost(), HarnessConfig.toxiproxyApiPort),
                 TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds),
             ) {
                 // immediate close — we just needed to know the API is alive
@@ -276,7 +276,7 @@ internal object Toxiproxy {
                 if (requestBody != null) append(requestBody)
             }
         return try {
-            connectTcp(host, HarnessConfig.toxiproxyApiPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+            connectTcp(Dial(host, HarnessConfig.toxiproxyApiPort), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                 val socket = this
                 socket.writeString(request, Charset.UTF8, 5.seconds)
                 // Drain the response until the peer closes. `Connection: close`

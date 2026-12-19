@@ -140,6 +140,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.address.Dial
 
 /**
  * The iOS half of the real-handoff rig — the Apple counterpart of `DeviceHandoffProbe`.
@@ -627,8 +628,7 @@ object IosHandoffProbe {
                     val connected =
                         connectQuic(
                             Quiche,
-                            target.host,
-                            target.port,
+                            Dial(target.host, target.port),
                             Alpn("test"),
                             options,
                             TransportConfig.Default.withConnectTimeout(IDLE_TIMEOUT),

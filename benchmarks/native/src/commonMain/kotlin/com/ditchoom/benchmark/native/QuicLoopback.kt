@@ -48,6 +48,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /** `--udp-batching Newest|PublicCallsOnly|WithoutSegments|OneDatagramPerCall`: the setting both ends of a diagnosis run with; read when [QuicLoopback.OPTIONS] is first used. */
 internal var udpBatchingOverride: com.ditchoom.quic.tuning.UdpBatching = com.ditchoom.quic.tuning.UdpBatching.Newest
@@ -77,7 +80,7 @@ internal class QuicLoopback(
     private val runner =
         scope.launch {
             try {
-                bindQuic(Quiche, 0, ALPN, tls, options, "127.0.0.1") {
+                bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), ALPN, tls, options) {
                         val listener = this
                         val serving =
                             launch {
@@ -90,7 +93,7 @@ internal class QuicLoopback(
                                 }
                             }
                         coroutineScope {
-                            connectQuic(Quiche, "127.0.0.1", listener.port, ALPN, options, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
+                            connectQuic(Quiche, Dial("127.0.0.1", listener.port), ALPN, options, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
                                     ready.complete(this)
                                     stop.await()
                                 }.getOrElse {

@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import com.ditchoom.address.Dial
 
 private fun text(value: String): ReadBuffer {
     val out = BufferFactory.Default.allocate(8.bytes)
@@ -70,7 +71,7 @@ class ViolatingPeerTests {
             net.violatingServer("peer.test", 9100, config, Toy, Bad, replies = listOf(listOf(text("ok1"))))
             runCurrent()
             val said =
-                connectTcp("peer.test", 9100, config) {
+                connectTcp(Dial("peer.test", 9100), config) {
                     val heard = ArrayList<String>()
                     repeat(2) {
                         write(text("hi"))

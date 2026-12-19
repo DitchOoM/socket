@@ -40,6 +40,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
 
 // The suites' few steps on the 5.0 entry points (QuicConnection.connect / QuicListener.bind), kept in one place so every suite reads as the
 // behaviour it tests. Internal: :testsuite is published, and a test helper must not become its API.
@@ -69,7 +72,7 @@ internal suspend fun <R> withListener(
         val caller = this
         connectionScope {
             val listener =
-                bindQuic(Quiche, port, alpn, tls, options, host)
+                bindQuic(Quiche, BindTo.at(IpAddress(host), port), alpn, tls, options)
                     .getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
             caller.block(listener)
         }
@@ -87,7 +90,7 @@ internal suspend fun <R> withConnection(
     alpn: Alpn = TEST_ALPN,
     block: suspend (QuicConnection) -> R,
 ): R =
-    connectQuic(Quiche, host, port, alpn, options, within(timeout)) { block(this) }.getOrElse {
+    connectQuic(Quiche, Dial(host, port), alpn, options, within(timeout)) { block(this) }.getOrElse {
         throw AssertionError("not connected to $host:$port: $it")
     }
 

@@ -55,6 +55,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** SIGPIPEs this process received while [LinuxTlsPeerResetTests] counted them. */
 private val sigpipes = AtomicInt(0)
@@ -74,8 +75,7 @@ class LinuxTlsPeerResetTests {
                 try {
                     val reset = async(Dispatchers.IO) { server.acceptHandshakeAndReset() }
                     connectTcp(
-                        "127.0.0.1",
-                        server.port,
+                        Dial("127.0.0.1", server.port),
                         (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                     ) {
                         val it = this

@@ -22,6 +22,7 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.http.Origin
 
 /**
  * The jvm/android/native dial: an HTTP/3 connection on the owner, then one session on it, the session the connection's own. The
@@ -47,7 +48,7 @@ internal suspend fun ConnectionScope.dialOverHttp3(
         is ParsedUrl.Invalid -> Outcome.failed(WebTransportRejected(WebTransportFailure.InvalidUrl(url, parsed.problem)))
         is ParsedUrl.Valid -> {
             val target = parsed.target
-            connectHttp3(Quiche, target.host, target.port, quicOptions, config, onThrow, webTransport = WebTransportUse.On())
+            connectHttp3(Quiche, Origin.Https(target.host, target.port), quicOptions, config, onThrow, webTransport = WebTransportUse.On())
                 .fold({ connection -> connection.sessionTo(target) }, { Outcome.failed(it) })
         }
     }

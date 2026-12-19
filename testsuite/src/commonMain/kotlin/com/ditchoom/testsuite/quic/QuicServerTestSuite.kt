@@ -77,6 +77,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 
 /**
  * Shared QUIC server test suite, on the public `QuicListener.bind` / `QuicConnection.connect` entry points. Each platform extends this
@@ -309,7 +311,7 @@ abstract class QuicServerTestSuite {
                     launch {
                         connectionScope {
                             val listener =
-                                bindQuic(Quiche, mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
+                                bindQuic(Quiche, BindTo.anyAddress(mux.quic), Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
                                     throw AssertionError("not served: $it")
                                 }
                             val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
@@ -390,7 +392,7 @@ abstract class QuicServerTestSuite {
                         val reply =
                             connectionScope {
                                 val connection =
-                                    connectQuic(Quiche, mux.quic, peer, "localhost", Alpn("client-shared"), options, 10.seconds)
+                                    connectQuic(Quiche, Dial(mux.quic, peer), "localhost", Alpn("client-shared"), options, 10.seconds)
                                         .getOrElse { throw AssertionError("not connected over the shared branch: $it") }
                                 try {
                                     pingOn(connection)
@@ -483,8 +485,7 @@ abstract class QuicServerTestSuite {
                                         val connection =
                                             connectQuic(
                                                 Quiche,
-                                                socket,
-                                                peer,
+                                                Dial(socket, peer),
                                                 "localhost",
                                                 TEST_ALPN,
                                                 testQuicOptions,
@@ -833,7 +834,7 @@ abstract class QuicServerTestSuite {
                     try {
                         var blockRan = false
                         val connect =
-                            connectQuic(Quiche, "localhost", listener.port, TEST_ALPN, clientOptions, within(8.seconds)) {
+                            connectQuic(Quiche, Dial("localhost", listener.port), TEST_ALPN, clientOptions, within(8.seconds)) {
                                 blockRan =
                                     true
                             }

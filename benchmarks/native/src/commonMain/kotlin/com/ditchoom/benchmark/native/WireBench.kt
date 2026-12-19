@@ -51,6 +51,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -83,7 +86,7 @@ internal class RemoteQuic(
         val (host, port) = config.peer()
         scope.launch {
             try {
-                connectQuic(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
+                connectQuic(Quiche, Dial(host, port), QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
                         ready.complete(this)
                         stop.await()
                     }.getOrElse {
@@ -208,7 +211,7 @@ internal class WireQuicHandshake(
 
     private suspend fun handshake() {
         val (host, port) = config.peer()
-        connectQuic(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
+        connectQuic(Quiche, Dial(host, port), QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
                 if (++handshakes % 50 == 1) reportStats("handshake #$handshakes", this)
             }.getOrElse { error("the handshake failed: $it") }
     }
@@ -234,7 +237,7 @@ internal class WireQuicPeers(
         for (slot in opened) {
             scope.launch {
                 try {
-                    connectQuic(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
+                    connectQuic(Quiche, Dial(host, port), QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
                             slot.complete(openBenchStream())
                             stop.await()
                         }.getOrElse {
@@ -362,7 +365,7 @@ internal class WireTcpBulk : WireBench("wireTcpBulk", Kind.Throughput, unitsPerO
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = tcpOwner.connectTcp(host, port + 2).orReturn { error("no tcp connection: $it") }
+        client = tcpOwner.connectTcp(Dial(host, port + 2)).orReturn { error("no tcp connection: $it") }
         chunk = BufferFactory.Default.allocate(CHUNK.bytes)
         repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
     }
@@ -400,7 +403,7 @@ internal suspend fun serveWire(
     val host = bind ?: "::"
     coroutineScope {
         launch(Dispatchers.Default) {
-            val tcp = tcpOwner.bindTcp(port + 2, host = bind ?: "::").orReturn { error("tcp not bound: $it") }
+            val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), port + 2)).orReturn { error("tcp not bound: $it") }
             tcp.serve {
                 val peer = this
                 var seen = 0L
@@ -433,7 +436,7 @@ internal suspend fun serveWire(
                 d.payload.freeIfNeeded()
             }
         }
-        bindQuic(Quiche, port, QuicLoopback.ALPN, tls, QuicLoopback.OPTIONS, host) {
+        bindQuic(Quiche, BindTo.at(IpAddress(host), port), QuicLoopback.ALPN, tls, QuicLoopback.OPTIONS) {
                 val listener = this
                 launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
                 println("KNB-SERVING quic=${listener.port} udp=${port + 1}")

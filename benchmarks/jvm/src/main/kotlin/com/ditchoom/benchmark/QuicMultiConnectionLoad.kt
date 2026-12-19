@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.concurrent.thread
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /**
  * M QUIC connections to one in-process server, each driven by an application thread of its own, which is
@@ -67,7 +70,7 @@ private fun runLoad(
     val server =
         thread(name = "load-server", isDaemon = true) {
             runBlocking(Dispatchers.IO) {
-                bindQuic(Quiche, 0, QuicLoopback.ALPN, loopbackTls(), QuicLoopback.OPTIONS, "127.0.0.1") {
+                bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), QuicLoopback.ALPN, loopbackTls(), QuicLoopback.OPTIONS) {
                     val listener = this
                     val job = launch { listener.serve { handleStreams { sinkOrEchoForLoad(this) } } }
                     serverReady.complete(listener.port)
@@ -85,8 +88,7 @@ private fun runLoad(
                     runBlocking(Dispatchers.IO) {
                         connectQuic(
                             Quiche,
-                            "127.0.0.1",
-                            port,
+                            Dial("127.0.0.1", port),
                             QuicLoopback.ALPN,
                             QuicLoopback.OPTIONS,
                             TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),

@@ -28,6 +28,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
 
 /** How the native facade reports how a stream and a session ended, against a real http3 server. */
 class NativeWebTransportEndsTest {
@@ -55,6 +57,7 @@ class NativeWebTransportEndsTest {
             bindHttp3(
                 Quiche,
                 tls = tls,
+                at = BindTo.Ephemeral,
                 quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
                 webTransport = WebTransportUse.On(),
                 onWebTransport = { offer ->

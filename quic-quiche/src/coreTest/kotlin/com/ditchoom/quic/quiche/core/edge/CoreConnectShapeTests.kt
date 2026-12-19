@@ -39,6 +39,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 
 /**
  * The block forms of [connectQuic] and [bindQuic]: host before port, the ALPN a
@@ -46,8 +50,8 @@ import kotlin.time.Duration.Companion.seconds
  * every failure an Outcome. The marker on the receivers keeps an outer connection out of reach:
  *
  * ```
- * connectQuic(Quiche, "a", 443, alpn) {
- *     connectQuic(Quiche, "b", 443, alpn) {
+ * connectQuic(Quiche, Dial("a", 443), alpn) {
+ *     connectQuic(Quiche, Dial("b", 443), alpn) {
  *         openStream()          // b's
  *     }
  *     // in the inner block, `close()` of a would need `this@connect`: it does not compile unqualified
@@ -61,7 +65,7 @@ class CoreConnectShapeTests {
             bound { port ->
                 lateinit var inside: QuicConnection
                 val answer =
-                    connectQuic(Quiche, LOOPBACK, port, ALPN, options) {
+                    connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) {
                         inside = this
                         handshake.applicationProtocol
                     }.orReturn { fail("not connected: $it") }
@@ -76,7 +80,7 @@ class CoreConnectShapeTests {
             bound { port ->
                 lateinit var inside: QuicConnection
                 assertFailsWith<Boom> {
-                    connectQuic(Quiche, LOOPBACK, port, ALPN, options) {
+                    connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) {
                         inside = this
                         throw Boom()
                     }
@@ -92,7 +96,7 @@ class CoreConnectShapeTests {
                 val entered = CompletableDeferred<QuicConnection>()
                 val job =
                     launch {
-                        connectQuic(Quiche, LOOPBACK, port, ALPN, options) {
+                        connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) {
                             entered.complete(this)
                             awaitCancellation()
                         }
@@ -108,7 +112,7 @@ class CoreConnectShapeTests {
         recordedBlocking {
             bound { port ->
                 val own = Unreachable(ConnectionFailureReason.Refused)
-                val answer: Outcome<Unreachable> = connectQuic(Quiche, LOOPBACK, port, ALPN, options) { own }
+                val answer: Outcome<Unreachable> = connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) { own }
                 assertEquals(own, answer.orReturn { fail("the block's value was flattened into a failure: $it") })
             }
         }
@@ -118,7 +122,7 @@ class CoreConnectShapeTests {
         recordedBlocking {
             bound { port ->
                 connectionScope {
-                    val connection = connectQuic(Quiche, LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
+                    val connection = connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options).orReturn { fail("not connected: $it") }
                     assertEquals(ApplicationProtocol("test"), connection.handshake.applicationProtocol)
                     connection.close()
                 }
@@ -133,8 +137,7 @@ class CoreConnectShapeTests {
                 val why =
                     connectQuic(
                         Quiche,
-                        LOOPBACK,
-                        port,
+                        Dial(LOOPBACK, port),
                         Alpn("other"),
                         options,
                     ) { ran = true }
@@ -152,11 +155,10 @@ class CoreConnectShapeTests {
                 val why =
                     bindQuic(
                         Quiche,
-                        port,
+                        BindTo.at(IpAddress(LOOPBACK), port),
                         ALPN,
                         platformTlsConfig(),
                         options,
-                        LOOPBACK,
                     ) { ran = true }
                         .fold({ fail("bound twice") }, { it })
                 assertFalse(ran)
@@ -168,7 +170,7 @@ class CoreConnectShapeTests {
     fun aHandlerThatThrowsEndsOnlyItsOwnConnection() =
         recordedBlocking {
             var first = true
-            bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
                 val serving =
                     launch {
                         serve {
@@ -180,11 +182,11 @@ class CoreConnectShapeTests {
                         }
                     }
                 connectionScope {
-                    val thrownOn = connectQuic(Quiche, LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
+                    val thrownOn = connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options).orReturn { fail("not connected: $it") }
                     withTimeout(WAIT) { thrownOn.awaitEnd() }
                 }
                 val echoed =
-                    connectQuic(Quiche, LOOPBACK, port, ALPN, options) { handshake.applicationProtocol }
+                    connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) { handshake.applicationProtocol }
                         .orReturn { fail("the listener stopped after one handler threw: $it") }
                 assertEquals(ApplicationProtocol("test"), echoed)
                 assertTrue(serving.isActive, "serve goes on after a handler threw")
@@ -193,7 +195,7 @@ class CoreConnectShapeTests {
         }
 
     private suspend fun bound(test: suspend (port: Int) -> Unit) {
-        bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+        bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
             val listener = this
             coroutineScope {
                 val serving = launch { listener.serve { handleStreams(::echo) } }

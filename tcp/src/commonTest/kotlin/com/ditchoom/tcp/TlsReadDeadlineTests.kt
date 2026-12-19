@@ -14,6 +14,7 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * A read's deadline is its own, on a TLS link as on a plain one: the connect timeout bounds the handshake and nothing after it.
@@ -35,7 +36,7 @@ class TlsReadDeadlineTests {
     fun aReadOnASilentTlsPeerAnswersWithinItsOwnDeadlineNotTheConnectTimeout() =
         runTestNoTimeSkipping {
             withTlsServer(TlsReadDeadlineTests::class, handler = { delay(1.hours) }) { port ->
-                connectTcp(LOOPBACK, port, client) {
+                connectTcp(Dial(LOOPBACK, port), client) {
                     // The first read after the handshake, and a later one, each within less than the connect timeout.
                     repeat(2) {
                         val read = withTimeout(30.seconds) { read(Deadline.Within(300.milliseconds)) { skip() } }

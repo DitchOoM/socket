@@ -32,6 +32,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Pieces delivered on the connection's thread ([PieceDelivery.ConnectionThread]) over real sockets, on the pump
@@ -61,7 +62,7 @@ class PumpedDeliveryTest {
 
     private fun http(pumps: Pumps): Http =
         httpForTest(
-            TcpConnection.transport("127.0.0.1", origin.localPort, TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay())),
+            TcpConnection.transport(Dial("127.0.0.1", origin.localPort), TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay())),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pumps),

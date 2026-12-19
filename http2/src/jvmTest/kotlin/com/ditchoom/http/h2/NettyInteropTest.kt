@@ -69,6 +69,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * The client against a real HTTP/2 server: Netty's h2c with prior knowledge (RFC 9113 §3.3), over this library's own
@@ -315,7 +316,7 @@ class NettyInteropTest {
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val closed =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
-                session.runOn(TcpConnection.transport("127.0.0.1", port, TransportConfig.Default))
+                session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default))
             }
 
         fun exchange(

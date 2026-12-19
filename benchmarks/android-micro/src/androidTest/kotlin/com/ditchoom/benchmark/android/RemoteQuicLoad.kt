@@ -33,6 +33,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Load from this device to a remote `RemoteLoadServer` (quic jvmTest). Runs only when the
@@ -102,8 +103,7 @@ class RemoteQuicLoad {
                         runBlocking(Dispatchers.IO) {
                             connectQuic(
                                 Quiche,
-                                host,
-                                port,
+                                Dial(host, port),
                                 AndroidQuicLoopback.ALPN,
                                 AndroidQuicLoopback.OPTIONS,
                                 TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
@@ -152,8 +152,7 @@ class RemoteQuicLoad {
                         runBlocking(Dispatchers.IO) {
                             connectQuic(
                                 Quiche,
-                                host,
-                                port,
+                                Dial(host, port),
                                 AndroidQuicLoopback.ALPN,
                                 capture.options(AndroidQuicLoopback.OPTIONS),
                                 TransportConfig.Default.withConnectTimeout(timeoutS.seconds),

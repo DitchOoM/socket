@@ -19,6 +19,12 @@ import kotlinx.coroutines.withContext
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 
 // TCP (and TLS) opens on an owner (`ConnectionScope`): `connectTcp` and `bindTcp`, each in three forms. The plain form answers the
 // connection or the server, which ends with the owner (or at once through its own `close(how)` / `stopAccepting()`); the block
@@ -36,7 +42,7 @@ import kotlin.contracts.contract
  *
  * ```
  * connectionScope {
- *     val connection = connectTcp("example.com", 7000).orReturn { return it }
+ *     val connection = connectTcp(Dial("example.com", 7000)).orReturn { return it }
  * }
  * ```
  */
@@ -60,7 +66,7 @@ suspend fun ConnectionScope.connectTcp(
  *
  * ```
  * connectionScope {
- *     connectTcp("example.com", 7000) { write("HELLO\n", LineCodec) }.orReturn { return log(it) }
+ *     connectTcp(Dial("example.com", 7000)) { write("HELLO\n", LineCodec) }.orReturn { return log(it) }
  * }
  * ```
  */
@@ -72,7 +78,7 @@ suspend fun <R> ConnectionScope.connectTcp(
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectTcp(host, port, config, onThrow).fold({ connection -> Outcome.ok(connection.ran(block)) }, { Outcome.failed(it) })
+    return connectTcp(Dial(host, port), config, onThrow).fold({ connection -> Outcome.ok(connection.ran(block)) }, { Outcome.failed(it) })
 }
 
 /**
@@ -88,7 +94,7 @@ suspend fun <R> connectTcp(
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return standalone.connectTcp(host, port, config, onThrow, block)
+    return standalone.connectTcp(Dial(host, port), config, onThrow, block)
 }
 
 /** How a connection's block ended. */
@@ -138,7 +144,7 @@ private fun TcpConnection.throwEnded(thrown: Throwable) {
  *
  * ```
  * connectionScope {
- *     val server = bindTcp(0).orReturn { return it }
+ *     val server = bindTcp(BindTo.Ephemeral).orReturn { return it }
  *     server.serve { receiveEach(LineCodec) { line -> send(line.uppercase(), LineCodec) } }
  * }
  * ```
@@ -157,7 +163,7 @@ suspend fun ConnectionScope.bindTcp(
  *
  * ```
  * connectionScope {
- *     bindTcp(7000) { serve { receiveEach(LineCodec) { line -> send(line.uppercase(), LineCodec) } } }
+ *     bindTcp(BindTo.anyAddress(Port(7000))) { serve { receiveEach(LineCodec) { line -> send(line.uppercase(), LineCodec) } } }
  * }
  * ```
  */
@@ -170,7 +176,7 @@ suspend fun <R> ConnectionScope.bindTcp(
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return bindTcp(port, config, host, backlog, onThrow).fold(
+    return bindTcp(BindTo.at(IpAddress(host), port), config, backlog = Backlog.AtMost(backlog), onThrow = onThrow).fold(
         { server ->
             try {
                 Outcome.ok(server.block())
@@ -192,5 +198,5 @@ suspend fun <R> bindTcp(
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { bindTcp(port, config, host, backlog, onThrow, block) }
+    return connectionScope(config, onThrow) { bindTcp(BindTo.at(IpAddress(host), port), config, backlog = Backlog.AtMost(backlog), onThrow = onThrow, block) }
 }

@@ -9,6 +9,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.fail
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 
 /**
  * A port a live listener holds is never bound again, however each bind names its address: [firstHost] binds an ephemeral
@@ -22,7 +24,7 @@ internal suspend fun assertSecondBindRefused(
     val first = TcpListener.bind(0, host = firstHost).orReturn { fail("not bound: $it") }
     try {
         var ran = false
-        val why = bindTcp(first.port, host = secondHost) { ran = true }.fold({ fail("bound twice") }, { it })
+        val why = bindTcp(BindTo.at(IpAddress(secondHost), first.port)) { ran = true }.fold({ fail("bound twice") }, { it })
         assertFalse(ran)
         assertEquals(first.port, assertIs<NotBound>(why).port)
     } finally {

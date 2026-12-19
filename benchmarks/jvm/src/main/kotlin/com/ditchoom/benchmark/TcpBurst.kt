@@ -38,6 +38,9 @@ import org.openjdk.jmh.annotations.TearDown
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -62,9 +65,9 @@ open class TcpBurst {
     @Setup(Level.Trial)
     fun setUp() {
         runBlocking {
-            server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { drain(this) } }
-            client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
         }
         messages =
             Array(WRITERS * PER_WRITER) {

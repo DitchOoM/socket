@@ -16,6 +16,8 @@ import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.awaitCancellation
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 
 /**
  * A standalone HTTP/3 server that boots the PRODUCTION [bindHttp3] for the external **h3spec**
@@ -50,13 +52,12 @@ fun main() {
     recordedBlocking {
         bindHttp3(
             Quiche,
-            port = requestedPort,
-            tls = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath),
+            tls = // h3spec exercises framing / control-stream / error-path behaviour,
+            at = BindTo.at(IpAddress(so a
+            // minimal always-legal 200 (HEADERS + FIN) is the right baseline for its valid-request cases.
+            onRequest = { response.send(200) }), not body content),
             quicOptions = if (traceDir.isEmpty()) QuicOptions.Default else tracedTo(File(traceDir).apply { mkdirs() }),
             qpackCapacity = qpackCapacity.bytes,
-            // h3spec exercises framing / control-stream / error-path behaviour, not body content, so a
-            // minimal always-legal 200 (HEADERS + FIN) is the right baseline for its valid-request cases.
-            onRequest = { response.send(200) },
         ) {
             // Readiness marker the runner greps for before launching h3spec (port resolves an ephemeral bind).
             println("h3spec server ready on udp/$port")

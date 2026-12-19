@@ -32,6 +32,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -110,9 +114,9 @@ internal class TcpUdpMixed(
     private val udp = UdpPair(size, host)
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(0, host = host).orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(BindTo.at(IpAddress(host), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = tcpOwner.connectTcp(host, server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(Dial(host, server.port)).orReturn { error("no connection: $it") }
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()

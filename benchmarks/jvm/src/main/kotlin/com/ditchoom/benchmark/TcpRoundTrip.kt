@@ -36,6 +36,9 @@ import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -68,9 +71,9 @@ open class TcpRoundTrip {
     fun setUp() {
         ioDeadline = if (deadline == "infinite") Duration.INFINITE else IO_TIMEOUT
         runBlocking {
-            server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
         }
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }

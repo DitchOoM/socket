@@ -44,6 +44,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.address.Dial
 
 /**
  * A QUIC loopback benchmark: one in-process server, one client, four workloads.
@@ -173,7 +174,7 @@ private suspend fun <R> connected(
     options: QuicOptions,
     block: suspend (QuicConnection) -> R,
 ): R =
-    connectQuic("127.0.0.1", port, options, timeout = CONNECT_TIMEOUT) { block(observed(it)) }.getOrElse {
+    connectQuic("127.0.0.1", Dial(port, options), timeout = CONNECT_TIMEOUT) { block(observed(it)) }.getOrElse {
         error("the benchmark client did not connect: $it")
     }
 

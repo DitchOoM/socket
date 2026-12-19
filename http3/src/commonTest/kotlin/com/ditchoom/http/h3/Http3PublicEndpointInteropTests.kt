@@ -20,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.http.Origin
 
 /**
  * Real-world **HTTP/3 interop** smoke test: can our client issue a `GET /` to production `h3`
@@ -64,8 +65,7 @@ class Http3PublicEndpointInteropTests {
                             enter("handshake")
                             connectHttp3(
                                 Quiche,
-                                host,
-                                port,
+                                Origin.Https(host, port),
                                 observing(QuicOptions.Default),
                                 config = connectionOptions.withConnectTimeout(8.seconds),
                             ) {

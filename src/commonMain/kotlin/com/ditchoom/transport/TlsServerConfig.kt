@@ -1,6 +1,8 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 
 /**
  * How a TCP server speaks TLS: the [identity] it proves, the [applicationProtocols] it will pick from (RFC 7301),
@@ -11,11 +13,11 @@ import com.ditchoom.buffer.ReadBuffer
  *
  * ```
  * // Sensible defaults in one line:
- * bindTcp(8443, TransportConfig.Default.withServerTls(TlsIdentity.pem(chainPem, keyPem))) { serve { echo() } }
+ * bindTcp(BindTo.anyAddress(Port(8443)), TransportConfig.Default.withServerTls(TlsIdentity.pem(chainPem, keyPem))) { serve { echo() } }
  *
  * // Overrides, each `with...` returning a copy:
  * val tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem)).withApplicationProtocols(Http2, Http1)
- * bindTcp(8443, TransportConfig.Default.withServerTls(tls)) { serve { echo() } }
+ * bindTcp(BindTo.anyAddress(Port(8443)), TransportConfig.Default.withServerTls(tls)) { serve { echo() } }
  * ```
  *
  * Defaults: TLS 1.2 and 1.3 with the platform's own safe suites, no client authentication, no ALPN.

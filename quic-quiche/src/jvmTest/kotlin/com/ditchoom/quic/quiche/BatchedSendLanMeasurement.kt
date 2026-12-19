@@ -36,6 +36,7 @@ import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * MEASUREMENT, not a gate: bulk between two processes, on two machines, with the sending end's datagrams batched
@@ -167,7 +168,7 @@ class BatchedSendLanMeasurement {
                 serverPort: Int,
             ): QuicConnection =
                 connections.getOrPut(clientMode to serverPort) {
-                    when (val connect = connectQuic(host, serverPort, options.copy(udpBatching = clientMode), timeout = 30.seconds)) {
+                    when (val connect = connectQuic(host, Dial(serverPort, options.copy(udpBatching = clientMode)), timeout = 30.seconds)) {
                         is QuicConnect.Connected -> connect.value
                         is QuicConnect.NotConnected -> fail("no connection to $host:$serverPort: $connect")
                     }

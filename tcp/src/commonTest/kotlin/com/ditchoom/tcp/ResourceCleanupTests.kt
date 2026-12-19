@@ -25,6 +25,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Tests for resource cleanup and proper socket lifecycle management.
@@ -53,7 +54,7 @@ class ResourceCleanupTests {
 
             var socketRef: TcpConnection? = null
 
-            connectTcp("127.0.0.1", server.port(), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+            connectTcp(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                 val socket = this
                 socketRef = socket
                 assertTrue(socket.isOpen, "Socket should be open inside use block")
@@ -89,7 +90,7 @@ class ResourceCleanupTests {
             var socketWasOpen = false
 
             try {
-                connectTcp("127.0.0.1", server.port(), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                connectTcp(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                     val socket = this
                     socketWasOpen = socket.isOpen
                     throw RuntimeException("Test exception")
@@ -237,7 +238,7 @@ class ResourceCleanupTests {
 
             // Connect once
             // Not a timing test: a 1 s read deadline failed once locally on a loaded host.
-            connectTcp("127.0.0.1", server.port(), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+            connectTcp(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                 val socket = this
                 socket.readString(deadline = 10.seconds)
             }.orReturn { error("no connection: $it") }

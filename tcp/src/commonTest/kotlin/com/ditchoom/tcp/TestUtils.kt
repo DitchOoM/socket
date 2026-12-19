@@ -26,6 +26,7 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Returns true if running in an iOS/tvOS/watchOS Simulator environment.
@@ -201,7 +202,7 @@ internal expect fun harnessHost(): String
 internal suspend fun isHarnessAvailable(): Boolean {
     if (!networkCapabilities().transports.contains(TransportKind.TCP)) return false
     return try {
-        connectTcp(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds)) {
+        connectTcp(Dial(harnessHost(), HarnessConfig.echoPort), TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds)) {
             // immediate close — we just needed to know the listener is alive
         }.orReturn { error("no connection: $it") }
         true
@@ -248,8 +249,7 @@ private val BLACKHOLE_PROBE_BUDGET = 5.seconds
  */
 internal suspend fun probeNetemBlackhole(): BlackholeProbe =
     connectTcp(
-        HarnessConfig.netemBlackholeHost,
-        HarnessConfig.netemBlackholePort,
+        Dial(HarnessConfig.netemBlackholeHost, HarnessConfig.netemBlackholePort),
         TransportConfig.Default.leaked().withConnectTimeout(BLACKHOLE_PROBE_BUDGET),
     ) { }
         .fold(

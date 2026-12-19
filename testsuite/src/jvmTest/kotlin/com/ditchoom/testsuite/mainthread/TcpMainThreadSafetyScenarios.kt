@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.address.Dial
 
 /**
  * Plain TCP, every public step on the main-like thread: the server's bind and accept; the
@@ -32,7 +33,7 @@ abstract class TcpMainThreadSafetyScenarios {
                         served.complete(Unit)
                     }
                 }
-            connectTcp("localhost", server.port) {
+            connectTcp(Dial("localhost", server.port)) {
                 val socket = this
                 assertOnMainLike("TcpConnection.connect")
                 socket.writeString("hello")

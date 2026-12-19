@@ -14,6 +14,8 @@ import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
 
 /** A connect or bind cancelled as the engine answers closes what it was given: the caller never gets it, so nobody else could. */
 class CancelledAsTheEngineAnswersTests {
@@ -74,7 +76,7 @@ class CancelledAsTheEngineAnswersTests {
         }
 
     @Test
-    fun aBindClosesItsListener() = cancelled { engine -> connectionScope { bindQuic(engine, 0, ALPN, TLS, config = observed) } }
+    fun aBindClosesItsListener() = cancelled { engine -> connectionScope { bindQuic(engine, BindTo.Ephemeral, ALPN, TLS, config = observed) } }
 
     private companion object {
         val ALPN = Alpn("test")

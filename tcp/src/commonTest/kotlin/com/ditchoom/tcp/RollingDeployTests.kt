@@ -40,6 +40,9 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 
 /**
  * A rolling deploy, as a sample: a server stops accepting, then drains its connections over a window. Each connection's
@@ -72,7 +75,7 @@ class RollingDeployTests {
             lateinit var server: TcpListener
             net.host("deploy.test") {
                 launch {
-                    server = owner.bindTcp(7000, serverConfig).orReturn { fail("not bound: $it") }
+                    server = owner.bindTcp(BindTo.anyAddress(Port(7000)), serverConfig).orReturn { fail("not bound: $it") }
                     server.serve(onDrain = {
                         // Our own "please move", written before the connection's graceful end.
                         writeString("please move")
@@ -86,7 +89,7 @@ class RollingDeployTests {
                 }
             }
             net.host("backend.test") {
-                launch { standalone.bindTcp(7001, clientConfig).orReturn { fail("not bound: $it") }.serve { awaitCancellation() } }
+                launch { standalone.bindTcp(BindTo.anyAddress(Port(7001)), clientConfig).orReturn { fail("not bound: $it") }.serve { awaitCancellation() } }
             }
             advanceUntilIdle()
             val clients = ArrayList<TcpConnection>()
@@ -115,7 +118,7 @@ class RollingDeployTests {
             assertTrue(moved.tryReceive().isFailure, "the others wait for their slice of the window")
             leaves(clients[0])
             ended.receive()
-            assertIs<ScopeEnded>(owner.connectTcp("deploy.test", 7000, serverConfig).fold({ fail("opened on a draining owner") }, { it }))
+            assertIs<ScopeEnded>(owner.connectTcp(Dial("deploy.test", 7000), serverConfig).fold({ fail("opened on a draining owner") }, { it }))
             assertSame(ScopeEnd.Drained, assertIs<ScopeEnded>(owner.refusal()).by)
 
             for (slice in 1..3) {

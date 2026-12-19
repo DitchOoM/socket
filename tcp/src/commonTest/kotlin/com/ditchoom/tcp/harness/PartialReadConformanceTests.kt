@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Phase 3 — deterministic decode robustness coverage that the harness equivalent
@@ -65,8 +66,7 @@ class PartialReadConformanceTests {
                 val sentBytes = sent.encodeToByteArray() // tests may use ByteArray freely
                 val accumulated = ByteArray(sentBytes.size)
                 connectTcp(
-                    harnessHost(),
-                    HarnessConfig.toxiproxyEchoPort,
+                    Dial(harnessHost(), HarnessConfig.toxiproxyEchoPort),
                     TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                 ) {
                     val socket = this

@@ -30,6 +30,9 @@ import kotlinx.coroutines.yield
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -44,9 +47,9 @@ internal class TcpRoundTrip(
     private lateinit var request: PlatformBuffer
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -100,9 +103,9 @@ internal class TcpGatheredRoundTrip(
     private lateinit var request: PlatformBuffer
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }
         header.resetForRead()
@@ -169,9 +172,9 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
     override val allocationOps: Int = 50
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { drain(this) } }
-        client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
         messages =
             Array(WRITERS * PER_WRITER) {
                 BufferFactory.Default.allocate(size.bytes).also { b ->

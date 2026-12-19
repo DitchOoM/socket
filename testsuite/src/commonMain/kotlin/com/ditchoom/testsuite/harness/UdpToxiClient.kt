@@ -6,6 +6,7 @@ import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.FaultScheduleCodec
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.address.Dial
 
 /**
  * Control-plane client for the `udp-toxi` relay sidecar (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §5, §11.1)
@@ -29,7 +30,7 @@ class UdpToxiClient(
     /** TCP probe of the control-API port (500 ms budget). `false` on any failure so callers skip, not fail. */
     suspend fun isAvailable(): Boolean =
         try {
-            connectTcp(host, apiPort, TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
+            connectTcp(Dial(host, apiPort), TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
                 // immediate close — liveness probe only
             }.orReturn { error("no connection: $it") }
             true

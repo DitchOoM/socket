@@ -29,6 +29,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.ditchoom.address.Dial
 
 /**
  * [TransportConfig.heldBytes] over a real TCP socket: a streaming handler that stops holds the server back at the bound
@@ -85,7 +86,7 @@ class HeldBytesBoundTest {
         val http =
             ConnectionScope(
                 CoroutineScope(SupervisorJob()),
-            ).http(TcpConnection.transport("127.0.0.1", server.localPort, config), Authority("127.0.0.1"), BufferFactory.managed())
+            ).http(TcpConnection.transport(Dial("127.0.0.1", server.localPort), config), Authority("127.0.0.1"), BufferFactory.managed())
         try {
             val gate = CompletableDeferred<Unit>()
             var read = 0L

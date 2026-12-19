@@ -34,6 +34,7 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * The TLS server's cost, one cell of the 2x2 per run: `server(ours|jsse) client(ours|jsse) rounds`. Not a test: a `main`
@@ -258,7 +259,7 @@ private class TlsServerBench(
         samples: LongArray? = null,
     ) {
         if (oursClient) {
-            connectTcp("127.0.0.1", port, clientConfig) {
+            connectTcp(Dial("127.0.0.1", port), clientConfig) {
                 val socket = this
                 val message = BufferFactory.managed().allocate(size.bytes)
                 repeat(trips) { i ->

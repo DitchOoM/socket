@@ -20,6 +20,7 @@ import java.lang.management.ManagementFactory
 import java.security.Provider
 import java.security.Security
 import kotlin.time.Duration
+import com.ditchoom.address.Dial
 
 /**
  * A bulk download over TLS: CPU per MiB and throughput of the client's read path.
@@ -94,7 +95,7 @@ private suspend fun download(
             socket.close()
         }
     } else {
-        connectTcp(host, port, config.withTls(TlsConfig.Insecure)) {
+        connectTcp(Dial(host, port), config.withTls(TlsConfig.Insecure)) {
             val socket = this
             fetch(socket, path, total)
         }.orReturn { error("no connection: $it") }

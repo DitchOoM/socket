@@ -25,6 +25,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
+import com.ditchoom.http.Origin
 
 /**
  * Behavioural smoke against the PUBLISHED artifacts: a real bindHttp3 and connectHttp3
@@ -48,8 +51,8 @@ class LoopbackSmokeTest {
             withContext(Dispatchers.Default) {
                 bindHttp3(
                     Quiche,
-                    port = 0,
                     tls = tls,
+                    at = BindTo.Ephemeral,
                     quicOptions = serverOpts,
                     config = connOpts,
                     onRequest = {
@@ -60,7 +63,7 @@ class LoopbackSmokeTest {
                     phase("server bound on port $port")
                     delay(100)
                     val status =
-                        connectHttp3(Quiche, "localhost", port, clientOpts, connOpts.withConnectTimeout(15.seconds)) {
+                        connectHttp3(Quiche, Origin.Https("localhost", port), clientOpts, connOpts.withConnectTimeout(15.seconds)) {
                             phase("client connected")
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                             phase("response headers read")

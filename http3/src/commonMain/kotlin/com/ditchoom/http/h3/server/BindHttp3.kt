@@ -36,6 +36,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
 
 /**
  * A bound HTTP/3 server, from [bindHttp3]. It answers every request on every connection with the `onRequest` it was bound with,
@@ -87,7 +90,7 @@ suspend fun ConnectionScope.bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Unit,
 ): Outcome<Http3Server> =
-    bindQuic(engine, port, H3, tls, quicOptions.forHttp3Server(webTransport.transport()), host, config)
+    bindQuic(engine, BindTo.at(IpAddress(host), port), H3, tls, quicOptions.forHttp3Server(webTransport.transport()), config = config)
         .fold({ listener ->
             Outcome.ok(
                 serving(listener, config, qpackCapacity, replaySafety, Http3WebTransport(webTransport, onWebTransport), onRequest),
@@ -111,7 +114,7 @@ suspend fun ConnectionScope.bindHttp3(
     onRequest: suspend Http3ServerExchange.() -> Unit,
 ): Outcome<Http3Server> =
     certificate.withPemFiles { tls ->
-        bindHttp3(engine, tls, port, host, quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest)
+        bindHttp3(engine, tls, at = BindTo.at(IpAddress(host), port), quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest)
     }
 
 /** [bindHttp3] on this owner, then [block] with the server as its receiver; the server stops accepting ([Http3Server.stopAccepting]) when [block] ends. */
@@ -132,8 +135,7 @@ suspend fun <R> ConnectionScope.bindHttp3(
     bindHttp3(
         engine,
         tls,
-        port,
-        host,
+        at = BindTo.at(IpAddress(host), port),
         quicOptions,
         config,
         qpackCapacity,
@@ -172,7 +174,7 @@ suspend fun <R> ConnectionScope.bindHttp3(
     block: @IoDsl suspend Http3Server.() -> R,
 ): Outcome<R> =
     // Bound inside the key's files, run outside them: the private key touches disk only while the server binds.
-    bindHttp3(engine, certificate, port, host, quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest)
+    bindHttp3(engine, certificate, at = BindTo.at(IpAddress(host), port), quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest)
         .running(block)
 
 /** [bindHttp3] with an owner of its own for [block]: the server, its connections and its socket end when [block] does. */
@@ -191,7 +193,7 @@ suspend fun <R> bindHttp3(
     block: @IoDsl suspend Http3Server.() -> R,
 ): Outcome<R> =
     connectionScope(config) {
-        bindHttp3(engine, tls, port, host, quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest, block)
+        bindHttp3(engine, tls, at = BindTo.at(IpAddress(host), port), quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest, block)
     }
 
 /** [bindHttp3] with an owner of its own, presenting a generated [certificate]. */
@@ -213,8 +215,7 @@ suspend fun <R> bindHttp3(
         bindHttp3(
             engine,
             certificate,
-            port,
-            host,
+            at = BindTo.at(IpAddress(host), port),
             quicOptions,
             config,
             qpackCapacity,
@@ -294,7 +295,7 @@ internal class LiveHttp3Connections {
  * ALPN, say, and share one UDP port between HTTP/3 and other QUIC protocols:
  *
  * ```kotlin
- * bindQuic(engine, 443, Alpn(ApplicationProtocol.Http3, listOf(ApplicationProtocol("my-proto"))), tls) {
+ * bindQuic(engine, BindTo.anyAddress(Port(443)), Alpn(ApplicationProtocol.Http3, listOf(ApplicationProtocol("my-proto"))), tls) {
  *     serve {
  *         when (handshake.applicationProtocol) {
  *             ApplicationProtocol.Http3 -> serveHttp3(onRequest = { /* … */ })

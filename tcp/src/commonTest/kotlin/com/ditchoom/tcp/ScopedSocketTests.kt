@@ -31,6 +31,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** The scoped verbs on real loopback connections, plain and TLS. Every platform with sockets (Node, not the browser). */
 class ScopedSocketTests {
@@ -134,8 +135,7 @@ class ScopedSocketTests {
             try {
                 // It echoes, so the client reads its own messages back.
                 connectTcp(
-                    LOOPBACK,
-                    server.port,
+                    Dial(LOOPBACK, server.port),
                     (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                 ) {
                     val it = this

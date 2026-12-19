@@ -46,6 +46,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * What the Apple TLS server and client identity add to the common [ServerTlsTests]: identities built in memory from PKCS#12
@@ -86,7 +87,7 @@ class AppleServerTlsTests {
         identity: TlsIdentity?,
         port: Int,
     ) {
-        connectTcp(LOOPBACK, port, client(identity)) {
+        connectTcp(Dial(LOOPBACK, port), client(identity)) {
             writeString("mtls")
             assertEquals("mtls", readString(deadline = 5.seconds))
         }.orReturn { error("no connection: $it") }

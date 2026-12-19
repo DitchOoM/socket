@@ -28,7 +28,7 @@ import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 
-connectHttp3(Quiche, "example.com", port = 443, webTransport = WebTransportUse.On()) {
+connectHttp3(Quiche, Origin.Https("example.com", 443), webTransport = WebTransportUse.On()) {
     val connected =
         connectWebTransport(WebTransportRequest(authority = "example.com", path = "/wt")) {
             // this: WebTransportSession
@@ -52,9 +52,9 @@ import com.ditchoom.webtransport.connectWebTransport
 suspend fun hello() =
     connectionScope {
         // The session, and the HTTP/3 connection under it, belong to this owner and end with it.
-        val session = connectWebTransport("https://example.com/wt")
+        val session = connectWebTransport(Url.Https("https://example.com/wt"))
         // The block form ends the session, and its connection, when the block ends.
-        connectWebTransport("https://example.com/wt") { close(7u, "done") }
+        connectWebTransport(Url.Https("https://example.com/wt")) { close(7u, "done") }
     }
 ```
 
@@ -67,8 +67,8 @@ import com.ditchoom.http.h3.webtransport.WebTransportUse
 
 bindHttp3(
     Quiche,
-    port = 0,
-    tls = QuicTlsConfig("cert.pem", "key.pem"),
+    tls = // non-WebTransport requests,
+    at = BindTo.Ephemeral,
     webTransport = WebTransportUse.On(),
     onWebTransport = { offer ->
         if (offer.path == "/wt") {
@@ -80,7 +80,7 @@ bindHttp3(
             offer.reject(404)
         }
     },
-    onRequest = { response.send(404) }, // non-WebTransport requests
+    onRequest = { response.send(404) }
 ) {
     awaitCancellation()
 }
@@ -104,6 +104,7 @@ when (val certificates = Quiche.peerCertificates) {
         bindHttp3(
             Quiche,
             certificate = certificate,
+            at = BindTo.Ephemeral,
             webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u)),
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
             onRequest = { response.send(404) },

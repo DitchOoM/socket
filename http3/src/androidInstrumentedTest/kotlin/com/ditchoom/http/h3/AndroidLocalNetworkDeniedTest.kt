@@ -30,6 +30,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
+import com.ditchoom.address.Dial
 
 /**
  * This module's test app targets the compile SDK and does not declare `ACCESS_LOCAL_NETWORK`, so on
@@ -50,8 +51,7 @@ class AndroidLocalNetworkDeniedTest {
                     connectionScope {
                         connectQuic(
                             Quiche,
-                            neighbours.first(),
-                            4433,
+                            Dial(neighbours.first(), 4433),
                             Alpn("test"),
                             QuicOptions.Default,
                             TransportConfig.Default.leaked().withConnectTimeout(10.seconds),

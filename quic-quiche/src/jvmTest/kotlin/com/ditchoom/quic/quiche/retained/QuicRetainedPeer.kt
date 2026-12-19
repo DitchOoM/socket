@@ -25,6 +25,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** The QUIC clients of a server-side retained-memory case, in a JVM of its own: `<port>` as the argument, then a connection count per stdin line; prints `DONE <total>`. Dies with its parent. */
 internal object QuicRetainedPeer {
@@ -116,7 +117,7 @@ internal suspend fun connectEchoedWith(
 ): QuicConnection {
     val connection: QuicConnection =
         if (factory == null) {
-            connectQuic("127.0.0.1", port, retainedClientOptions, transport, timeout = 60.seconds).getOrElse { error("no connection: $it") }
+            connectQuic("127.0.0.1", Dial(port, retainedClientOptions), transport, timeout = 60.seconds).getOrElse { error("no connection: $it") }
         } else {
             com.ditchoom.quic.quiche.core.edge
                 .connectOnTheCore(

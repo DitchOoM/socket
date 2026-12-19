@@ -16,6 +16,9 @@ import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /**
  * The WebTransport peer role from the main-like thread: bind a QUIC server that presents a generated
@@ -34,7 +37,7 @@ class PeerCertificateMainThreadSafetyTest {
                 certificate.withPemFiles { tls ->
                     assertOnMainLike("PeerCertificate.withPemFiles")
                     val served =
-                        bindQuic(Quiche, 0, QuicFixtures.alpn, tls, QuicFixtures.options) {
+                        bindQuic(Quiche, BindTo.Ephemeral, QuicFixtures.alpn, tls, QuicFixtures.options) {
                             val listener = this
                             assertOnMainLike("QuicListener.bind(Quiche, certificate's PEM files)")
                             coroutineScope {
@@ -44,8 +47,7 @@ class PeerCertificateMainThreadSafetyTest {
                                         val connect =
                                             connectQuic(
                                                 Quiche,
-                                                "localhost",
-                                                listener.port,
+                                                Dial("localhost", listener.port),
                                                 QuicFixtures.alpn,
                                                 QuicFixtures.options,
                                                 TransportConfig.Default.withConnectTimeout(10.seconds),

@@ -34,7 +34,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.request
 import com.ditchoom.http.h3.client.connectHttp3
 
-val (status, text) = connectHttp3(Quiche, "example.com", port = 443) {
+val (status, text) = connectHttp3(Quiche, Origin.Https("example.com", 443)) {
     request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
         // `this` is the response, released when the block ends: nothing to close
         val text = StringBuilder()

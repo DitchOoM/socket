@@ -25,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.incrementAndFetch
+import com.ditchoom.address.Dial
 
 /**
  * Marks what only generated code calls: the staged exchange a generated method drives. An application calls the
@@ -42,7 +43,7 @@ public annotation class HttpBindingApi
  *
  * ```
  * connectionScope {
- *     val http = http(TcpConnection.transport("users.example.com", 443, TransportConfig.Default.withTls(true)), Authority("users.example.com"))
+ *     val http = http(TcpConnection.transport(Dial("users.example.com", 443), TransportConfig.Default.withTls(true)), Authority("users.example.com"))
  *     val api = UserApi(http.intercept(retry(RetryPolicy.Default, http.clock)), json = Json)
  * }
  * ```

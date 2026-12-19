@@ -40,6 +40,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.http.Origin
 
 /**
  * What the HTTP/3 loopback suites share: a platform's cert and skip hook, the failure diagnostics, the QUIC and
@@ -145,8 +147,7 @@ abstract class Http3LoopbackHarness {
         com.ditchoom.http.h3.client
             .connectHttp3(
                 Quiche,
-                hostname,
-                port,
+                Origin.Https(hostname, port),
                 quicOptions,
                 connectionOptions.withConnectTimeout(timeout),
                 maxPushId = maxPushId,
@@ -170,7 +171,7 @@ abstract class Http3LoopbackHarness {
             .bindHttp3(
                 Quiche,
                 tls = tlsConfig,
-                port = port,
+                at = BindTo.anyAddress(port),
                 quicOptions = quicOptions,
                 config = connectionOptions,
                 qpackCapacity = qpackCapacity.bytes,
@@ -191,7 +192,7 @@ abstract class Http3LoopbackHarness {
         alpn: Alpn = H3,
         block: suspend LoopbackQuicServer.() -> R,
     ): R =
-        bindQuic(Quiche, port, alpn, tlsConfig, quicOptions) {
+        bindQuic(Quiche, BindTo.anyAddress(port), alpn, tlsConfig, quicOptions) {
             val listener = this
             coroutineScope { LoopbackQuicServer(listener, this).block() }
         }.getOrElse { fail("QUIC server not serving: $it") }

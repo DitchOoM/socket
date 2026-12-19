@@ -40,6 +40,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
+import com.ditchoom.address.Dial
+import com.ditchoom.http.Origin
 
 /**
  * A client's options for HTTP/3: the server may open its control, QPACK and push streams, which are
@@ -116,7 +118,7 @@ suspend fun ConnectionScope.connectHttp3(
     maxPushId: Long = -1,
     webTransport: WebTransportUse = WebTransportUse.Off,
 ): Outcome<Http3Connection> =
-    connectQuic(engine, host, port, H3, quicOptions.forHttp3Client(webTransport.transport()), config, onThrow)
+    connectQuic(engine, Dial(host, port), H3, quicOptions.forHttp3Client(webTransport.transport()), config, onThrow)
         .fold({ connection -> bootstrapped(connection, config, maxPushId, webTransport) }, { Outcome.failed(it) })
 
 /**
@@ -136,7 +138,7 @@ suspend fun <R> ConnectionScope.connectHttp3(
     webTransport: WebTransportUse = WebTransportUse.Off,
     block: @IoDsl suspend Http3Connection.() -> R,
 ): Outcome<R> =
-    connectHttp3(engine, host, port, quicOptions, config, onThrow, maxPushId, webTransport)
+    connectHttp3(engine, Origin.Https(host, port), quicOptions, config, onThrow, maxPushId, webTransport)
         .fold({ connection -> Outcome.ok(connection.ran(onThrow, block)) }, { Outcome.failed(it) })
 
 /** [connectHttp3] with an owner of its own for [block]: the connection ends when [block] does. The owner's [config] and [onThrow] are the connect's. */
@@ -152,7 +154,7 @@ suspend fun <R> connectHttp3(
     block: @IoDsl suspend Http3Connection.() -> R,
 ): Outcome<R> =
     connectionScope(config, onThrow) {
-        connectHttp3(engine, host, port, quicOptions, config, onThrow, maxPushId, webTransport, block)
+        connectHttp3(engine, Origin.Https(host, port), quicOptions, config, onThrow, maxPushId, webTransport, block)
     }
 
 /** How a connection's block ended. */

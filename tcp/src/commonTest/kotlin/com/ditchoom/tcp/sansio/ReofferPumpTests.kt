@@ -50,6 +50,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * The pump over a real loopback socket: a machine that left bytes unread while user code decided reads them once the
@@ -84,7 +85,7 @@ class ReofferPumpTests {
             val closed =
                 async(
                     Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
+                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
             assertEquals("asked", withTimeout(10.seconds) { gates.events.receive() })
             val op = Decide(gates)
             session.reserve(op, { error("full") }, { error("ended $it") }) { op.seq = it }
@@ -167,7 +168,7 @@ class ReofferPumpTests {
             val closed =
                 async(
                     Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
+                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
             // The second Reoffer with nothing read breaks the Spin rule: the lane ends loudly, it does not spin.
             val last = withTimeout(10.seconds) { closed.await() }.last
             sessionEnded?.complete(Unit)

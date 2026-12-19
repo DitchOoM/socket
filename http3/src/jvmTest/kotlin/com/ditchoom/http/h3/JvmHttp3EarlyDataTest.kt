@@ -59,6 +59,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 
 /**
  * HTTP/3 requests that arrive as 0-RTT (RFC 8470, RFC 9114 §10.9): a replay-safe request is answered
@@ -159,7 +161,7 @@ class JvmHttp3EarlyDataTest {
             val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted).forHttp3Server()
             try {
                 connectionScope {
-                    val listener = bindQuic(Quiche, channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
+                    val listener = bindQuic(Quiche, BindTo.anyAddress(channel), H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
                     val serving =
                         launch {
                             listener.serve {
@@ -197,7 +199,7 @@ class JvmHttp3EarlyDataTest {
         val kept = KeptTicket()
         val options = clientOptions.forHttp3Client().withSessionStore(QuicSessionStore.Supplied(kept))
         val status =
-            connectQuic(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
+            connectQuic(Quiche, Dial("127.0.0.1", port), H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
                 val connection = this
                 connection
                     .openStream {
@@ -236,7 +238,7 @@ class JvmHttp3EarlyDataTest {
                     )
                 },
             )
-        return connectQuic(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
+        return connectQuic(Quiche, Dial("127.0.0.1", port), H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
             val connection = this
             assertEquals(
                 QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
