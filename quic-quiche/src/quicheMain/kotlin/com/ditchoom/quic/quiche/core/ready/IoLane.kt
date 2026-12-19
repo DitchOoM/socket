@@ -12,13 +12,12 @@ internal enum class IoLane { Link, Direct }
 
 /**
  * This process's choice for a client's sockets. On a JVM the system property `socket.quic.client.io` (`link` or `direct`) picks it, and
- * `direct` is the default until the release's comparison decides; on Kotlin/Native the environment variable
- * `SOCKET_QUIC_CLIENT_IO` does, as it does on Apple's targets.
+ * `link` is the default; on Kotlin/Native (Linux and Apple) the environment variable `SOCKET_QUIC_CLIENT_IO` does.
  */
 internal expect fun clientIoOfThisProcess(): IoLane
 
 /**
  * This process's choice for a server's socket, the same shape: the system property `socket.quic.server.io` on a JVM, the environment
- * variable `SOCKET_QUIC_SERVER_IO` on Kotlin/Native (Linux and Apple). The default is [IoLane.Direct].
+ * variable `SOCKET_QUIC_SERVER_IO` on Kotlin/Native (Linux and Apple). The default is [IoLane.Link].
  */
 internal expect fun serverIoOfThisProcess(): IoLane

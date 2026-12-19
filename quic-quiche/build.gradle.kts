@@ -10711,9 +10711,9 @@ afterEvaluate {
         // reality. Selection is pure classpath ordering, which leaves no trace; without this a lane
         // could silently run the other backend and still report green.
         systemProperty("quiche.expectedJvmBackend", backend.id)
-        // How the client's sockets reach the network: `-PquicheClientIo=link` runs them as DatagramLinks of the JDK engine,
-        // `direct` is the core's own io. Unset, the library's default runs.
-        // `-PquicheServerIo=link` does the same for the server's one socket; `-PquicheIo=link` sets both (the specific one wins).
+        // How the client's sockets reach the network: `-PquicheClientIo=direct` runs them on the core's own io
+        // (until it is deleted); unset, the library's default runs, which is DatagramLinks of the platform's engine.
+        // `-PquicheServerIo=direct` does the same for the server's one socket; `-PquicheIo=direct` sets both (the specific one wins).
         val bothIo = providers.gradleProperty("quicheIo").orNull
         (providers.gradleProperty("quicheClientIo").orNull ?: bothIo)?.let { systemProperty("socket.quic.client.io", it) }
         (providers.gradleProperty("quicheServerIo").orNull ?: bothIo)?.let { systemProperty("socket.quic.server.io", it) }
@@ -13177,9 +13177,10 @@ tasks.register("verifyGeneratedTestCerts") {
 
 // --- The io lane of Kotlin/Native test binaries ---
 //
-// `-PquicheClientIo=link` runs a client's sockets as DatagramLinks of the platform's engine, `-PquicheServerIo=link` a server's,
-// `-PquicheIo=link` both (the specific one wins), as the JVM tests' system properties do. A native binary reads them from its environment
-// (SOCKET_QUIC_CLIENT_IO, SOCKET_QUIC_SERVER_IO); a simulator binary only receives a variable named SIMCTL_CHILD_<NAME>.
+// `-PquicheClientIo=direct` runs a client's sockets on the core's own io, `-PquicheServerIo=direct` a server's,
+// `-PquicheIo=direct` both (the specific one wins); unset, the default runs (links of the platform's engine), as with the JVM tests'
+// system properties. A native binary reads them from its environment (SOCKET_QUIC_CLIENT_IO, SOCKET_QUIC_SERVER_IO); a simulator
+// binary only receives a variable named SIMCTL_CHILD_<NAME>.
 run {
     val both = providers.gradleProperty("quicheIo").orNull
     val client = providers.gradleProperty("quicheClientIo").orNull ?: both

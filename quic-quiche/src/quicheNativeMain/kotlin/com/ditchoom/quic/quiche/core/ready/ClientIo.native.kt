@@ -5,15 +5,15 @@ import kotlinx.cinterop.toKString
 import platform.posix.getenv
 
 /**
- * `SOCKET_QUIC_CLIENT_IO=link` runs a client's sockets as links of the platform's engine (epoll on Linux; Network.framework and POSIX
- * sockets on Apple), `SOCKET_QUIC_SERVER_IO=link` a server's; anything else is [IoLane.Direct], until the release's comparison decides.
- * The test lanes set both with `-PquicheIo=link`.
+ * A client's sockets are links of the platform's engine (epoll on Linux; Network.framework and POSIX sockets on Apple) unless
+ * `SOCKET_QUIC_CLIENT_IO=direct` says otherwise, and a server's unless `SOCKET_QUIC_SERVER_IO=direct` does. `direct` is the core's own
+ * io, kept selectable only until it is deleted. The test lanes set both with `-PquicheIo=direct|link`.
  */
 @OptIn(ExperimentalForeignApi::class)
 private fun laneOf(variable: String): IoLane =
     when (getenv(variable)?.toKString()) {
-        "link" -> IoLane.Link
-        else -> IoLane.Direct
+        "direct" -> IoLane.Direct
+        else -> IoLane.Link
     }
 
 private val client: IoLane = laneOf("SOCKET_QUIC_CLIENT_IO")
