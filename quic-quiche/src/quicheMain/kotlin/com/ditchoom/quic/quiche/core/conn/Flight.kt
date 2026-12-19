@@ -29,13 +29,13 @@ import com.ditchoom.quic.quiche.core.observe.leveled
 import com.ditchoom.quic.quiche.core.observe.pathLabel
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import com.ditchoom.quic.quiche.toTracePath
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
 import com.ditchoom.transport.trace.TraceDirection
 import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.transport.trace.TraceSink
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -86,7 +86,7 @@ internal class ConnFlight(
 
     /** Where the parts that hand quiche the application's writes, a close and our ids record them. */
     val actions = DriverActions(ring)
-    private val path = TracePath(peer.family, peer.port, peer.hi, peer.lo)
+    private val path = peer.toTracePath()
     private val peerId = ring.bindAddress(peer.family, peer.port, peer.hi, peer.lo)
     private val toTrace: TraceSink =
         when (capture) {

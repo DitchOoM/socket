@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -17,7 +18,6 @@ import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull

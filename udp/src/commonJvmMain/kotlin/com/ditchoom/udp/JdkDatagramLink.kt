@@ -59,15 +59,7 @@ internal class JdkDatagramLink(
     private val connected: Boolean,
     private val factory: BufferFactory,
     private val maxCachedPeers: Int,
-) : DatagramLink,
-    StatesEarlyRefusal {
-    // Windows reports a connected socket's ICMP port-unreachable only on a read; Linux, macOS and Android raise it on the next send.
-    override val earlyRefusal: EarlyRefusal =
-        when (HostErrnos.current) {
-            HostErrnos.Windows -> EarlyRefusal.OnARead
-            HostErrnos.Linux, HostErrnos.Darwin, HostErrnos.Unknown -> EarlyRefusal.OnALaterSend
-        }
-
+) : DatagramLink {
     @Volatile private var channel: DatagramChannel = initial
 
     @Volatile private var closed = false

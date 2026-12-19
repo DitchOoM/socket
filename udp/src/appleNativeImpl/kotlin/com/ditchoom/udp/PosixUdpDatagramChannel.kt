@@ -9,16 +9,16 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.nw.udp_recv_with_destination
 import com.ditchoom.udp.nw.udp_report_destination
 import com.ditchoom.udp.nw.udp_send_from
@@ -153,7 +153,7 @@ internal class PosixUdpDatagramChannel(
      */
     override val capabilities: DatagramCapabilities =
         DatagramCapabilities(
-            localAddressReceive = udp_report_destination(fd, if (localAddress.family == AddressFamily.IPv6) 1 else 0) == 0,
+            localAddressReceive = udp_report_destination(fd, if (localAddress.ip.family == IpFamily.V6) 1 else 0) == 0,
             sourceAddressSelect = true,
         )
 
@@ -255,7 +255,7 @@ internal class PosixUdpDatagramChannel(
      */
     private fun arrivalAddressOf(destination: sockaddr_storage): LocalAddress {
         val address = sockaddrToAppleSocketAddress(destination.ptr.reinterpret()) ?: return LocalAddress.Unknown
-        return LocalAddress.of(AppleSocketAddress(address.host, localAddress.port, address.family, address.hi, address.lo))
+        return LocalAddress.of(AppleSocketAddress(address.ip, localAddress.port.number))
     }
 
     /**

@@ -66,7 +66,7 @@ internal class TraceRing(
          * Header-only: a DGRAM line's payload hex is ~2400 characters for a full datagram and would bury
          * the report, and what a stall needs is that the datagram moved, its size and its path.
          */
-        private fun pathOf(path: TracePath?): String = if (path == null) "path=-" else "path=v${path.family}:${path.port}"
+        private fun pathOf(path: TracePath?): String = if (path == null) "path=-" else "path=${path.family.name.lowercase()}:${path.port}"
 
         fun render(event: TraceEvent): String =
             when (event) {

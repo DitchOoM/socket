@@ -2,14 +2,14 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.udp.nw.nw_udp_copy_remote_sockaddr
@@ -61,10 +61,6 @@ internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io
  */
 @ExperimentalDatagramApi
 actual object UdpSocket {
-    init {
-        SocketAddress.installResolver(AppleSocketAddressResolver)
-    }
-
     @InternalSocketApi
     actual suspend fun bind(
         localHost: String?,
@@ -210,11 +206,11 @@ actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bindMulticast(
         port: Int,
-        family: AddressFamily,
+        family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
-        val v6 = family == AddressFamily.IPv6
+        val v6 = family == IpFamily.V6
         val wildcard = if (v6) WILDCARD_V6 else WILDCARD_V4
         val local = AppleSocketAddressResolver.resolve(wildcard, port) as AppleSocketAddress
         val fd = openSocket(local)
@@ -236,7 +232,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: String,
         port: Int,
-    ): SocketAddress = SocketAddress.resolve(host, port)
+    ): SocketAddress = AppleSocketAddressResolver.resolve(host, port)
 
     /**
      * `SO_REUSEADDR` is for [bindMulticast] **only** — never a unicast [bind] or [connect].
@@ -343,13 +339,13 @@ actual object UdpSocket {
         bindTo(probeFd, probeLocal) // closes probeFd and fails typed if the IPv4 half is taken
         val bound = boundAddressOf(probeFd, probeLocal)
         close(probeFd)
-        return bound.port
+        return bound.port.number
     }
 
     /** A datagram socket of [local]'s family, or a typed refusal carrying `socket(2)`'s errno. */
     private fun openSocket(local: AppleSocketAddress): Int {
-        val fd = socket(if (local.family == AddressFamily.IPv6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-        if (fd < 0) throw UdpBindException(local.host, local.port, bindErrnoToError())
+        val fd = socket(if (local.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        if (fd < 0) throw UdpBindException(local.ip.toString(), local.portNumber, bindErrnoToError())
         return fd
     }
 
@@ -364,7 +360,7 @@ actual object UdpSocket {
             if (bind(fd, addr.ptr.reinterpret(), len) != 0) {
                 val error = bindErrnoToError() // before close(), which may overwrite errno
                 close(fd)
-                throw UdpBindException(local.host, local.port, error)
+                throw UdpBindException(local.ip.toString(), local.portNumber, error)
             }
         }
     }
@@ -377,7 +373,7 @@ actual object UdpSocket {
         localAddressOf(fd) ?: run {
             val error = UdpBindError.SocketUnavailable(errno)
             close(fd)
-            throw UdpBindException(local.host, local.port, error)
+            throw UdpBindException(local.ip.toString(), local.portNumber, error)
         }
 
     private fun localAddressOf(fd: Int): SocketAddress? =
@@ -413,6 +409,6 @@ actual object UdpSocket {
     private const val MAX_WILDCARD_BIND_ATTEMPTS = 8
 }
 
-/** Apple: a connected socket is a Network.framework connection and an any-peer socket a POSIX socket, both behind [DarwinDatagramEngine], over the config's factory. */
+/** Apple, the browser and Node open `UdpSocket` over the platform's own API: there is no datagram engine, so `openDatagramLink` answers `NoDatagramEngine`. */
 @OptIn(InternalDatagramLoopApi::class)
-internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = DarwinDatagramEngine(factory)
+internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = null

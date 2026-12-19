@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
@@ -17,8 +18,6 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.UdpSocket
@@ -65,7 +64,7 @@ class CoreLentReleaseTests {
                     val served = serveQuicOnCore(faulty, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
                     val listener = assertIs<QuicServe.Serving<QuicListener>>(served, "round $round").value
                     val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
-                    val client = connectCore(shared.localAddress.port)
+                    val client = connectCore(shared.localAddress.port.number)
                     assertSharedPortEchoes(client.connection.public(), round)
                     hanging.store(1)
                     handlers.cancel()
@@ -82,7 +81,7 @@ class CoreLentReleaseTests {
         channel: AddressedDatagramChannel,
         port: Int,
     ): QuicConnection {
-        val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), port)
+        val at = QuicCandidate(IpAddress(LENT_LOOPBACK), port)
         return assertIs<QuicConnect.Connected<QuicConnection>>(
             connectQuicOnCore(channel, at, "localhost", coreTestOptions, LENT_WAIT, memory = leakedMemory()),
         ).value

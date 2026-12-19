@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.io.loop.Span
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
@@ -7,7 +8,6 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.network.NumericAddress
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.RouteSource
@@ -68,7 +68,7 @@ class RebindFeedTests {
                 rig.settle()
                 assertTrue("RebindForbidden" in rig.marks(), "precondition: the rebind was asked and forbidden: ${rig.marks()}")
                 // The same Wi-Fi, read again: its links' addresses changed.
-                rig.monitor.linkAddresses.value = LinkAddresses.Reported(mapOf(WIFI to setOf(NumericAddress.V4(1))))
+                rig.monitor.linkAddresses.value = LinkAddresses.Reported(mapOf(WIFI to setOf(IpAddress.V4(1))))
                 rig.settle()
                 assertEquals(listOf(CELLULAR_KEY), rig.target.migrates, "the handoff was swallowed after the forbidden rebind")
                 assertEquals(0, rig.target.rehomes, "the Wi-Fi socket was reopened")

@@ -2,6 +2,7 @@
 
 package com.ditchoom.network
 
+import com.ditchoom.address.InterfaceIndex
 import kotlinx.cinterop.*
 import platform.linux.freeifaddrs
 import platform.linux.getifaddrs

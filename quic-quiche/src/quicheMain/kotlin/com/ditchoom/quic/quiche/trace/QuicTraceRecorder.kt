@@ -10,9 +10,9 @@ import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
+import com.ditchoom.quic.quiche.toTracePath
 import com.ditchoom.transport.network.toTraced
 import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.transport.trace.TracePathStats
 import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CoroutineName
@@ -217,8 +217,6 @@ internal class QuicTraceRecorder(
 
     // Project the quiche-side path/stats types onto the neutral trace model in `:quic` at the
     // two choke points that carry them — so `PathKey`/`QuicPathStats` stay in this module untouched.
-    private fun PathKey.toTracePath(): TracePath = TracePath(family, port, hi, lo)
-
     private fun QuicPathStats.toTracePathStats(): TracePathStats =
         TracePathStats(
             validationState = validationState,

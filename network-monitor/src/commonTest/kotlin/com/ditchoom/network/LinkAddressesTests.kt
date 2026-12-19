@@ -1,12 +1,14 @@
 package com.ditchoom.network
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpParse
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/** [NumericAddress.parse] and [LinkAddresses.ownerOf]. */
+/** [asLinkAddress], [linkAddressesOf] and [LinkAddresses.ownerOf]. */
 class LinkAddressesTests {
-    private fun address(literal: String): NumericAddress = assertIs<ParsedAddress.Address>(NumericAddress.parse(literal)).address
+    private fun address(literal: String): IpAddress = assertIs<IpParse.Parsed>(IpAddress.parse(literal)).address.asLinkAddress()
 
     @Test
     fun everySpellingOfOneAddressIsOneAddress() {
@@ -24,8 +26,16 @@ class LinkAddressesTests {
     }
 
     @Test
+    fun aLinkKeepsOnlyTheNumericAddressesAmongItsLiterals() {
+        assertEquals(
+            setOf(address("198.51.100.20"), address("2001:db8::1")),
+            linkAddressesOf(listOf("198.51.100.20", "::ffff:198.51.100.20", "example.com", "2001:db8::1%en0")),
+        )
+    }
+
+    @Test
     fun distinctAddressesDiffer() {
-        assertIs<NumericAddress.V6>(address("::"))
+        assertIs<IpAddress.V6>(address("::"))
         assertEquals(false, address("192.0.2.7") == address("192.0.2.8"))
         assertEquals(false, address("::ffff:0:1") == address("::fffe:0:1"))
     }
@@ -45,7 +55,7 @@ class LinkAddressesTests {
             "1:2:3:4:5:6:7:8:9",
             "1:2:3:4:5:6:7",
         )) {
-            assertEquals(ParsedAddress.NotNumeric(literal), NumericAddress.parse(literal), literal)
+            assertIs<IpParse.Invalid>(IpAddress.parse(literal), literal)
         }
     }
 

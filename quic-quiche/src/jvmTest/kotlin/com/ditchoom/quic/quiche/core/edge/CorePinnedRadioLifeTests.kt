@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -45,8 +46,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.UdpSocket
@@ -118,8 +117,8 @@ class CorePinnedRadioLifeTests {
                 val peer =
                     QuicPeer.Candidates(
                         listOf(
-                            QuicCandidate(ResolvedAddress("127.0.0.2", IpFamily.V4), server.port),
-                            QuicCandidate(ResolvedAddress(RIG_LOOPBACK, IpFamily.V4), server.port),
+                            QuicCandidate(IpAddress("127.0.0.2"), server.port),
+                            QuicCandidate(IpAddress(RIG_LOOPBACK), server.port),
                         ),
                         "localhost",
                     )

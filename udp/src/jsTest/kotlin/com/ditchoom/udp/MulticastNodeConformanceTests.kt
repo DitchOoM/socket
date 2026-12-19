@@ -1,10 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -37,7 +37,7 @@ class MulticastNodeConformanceTests {
 
     private suspend fun bindMc(
         port: Int,
-        family: AddressFamily = AddressFamily.IPv4,
+        family: IpFamily = IpFamily.V4,
     ): MulticastDatagramChannel = UdpSocket.bindMulticast(port, family).also { opened.add(it) }
 
     private fun payload(text: String): PlatformBuffer {
@@ -80,7 +80,7 @@ class MulticastNodeConformanceTests {
     fun interfaceByIndexIsTypedUnsupported() =
         mcTest {
             val ch = bindMc(0)
-            val group = UdpSocket.resolve("239.61.61.61", 0)
+            val group = UdpSocket.resolve("239.61.61.61", 9)
             // Node names interfaces by address, never by index → the precise UnsupportedInterface subtype.
             assertFailsWith<MulticastException.UnsupportedInterface> {
                 ch.joinGroup(MulticastMembership(group, MulticastInterface.ByIndex(1)))
@@ -97,7 +97,7 @@ class MulticastNodeConformanceTests {
             // that did not ask for address reuse may already own it, and the multicast bind is refused:
             // "bind to 0.0.0.0:42344 failed: the address and port are already in use" (CI, 2026-11-11).
             val receiver = bindMc(0)
-            val port = receiver.localAddress.port
+            val port = receiver.localAddress.port.number
             val sender = bindMc(0)
             val got =
                 try {
@@ -129,9 +129,9 @@ class MulticastNodeConformanceTests {
     fun senderReachesJoinedReceiverOnSameHostIpv6() =
         mcTest {
             // Port 0, for the reason given on the IPv4 test above.
-            val receiver = bindMc(0, AddressFamily.IPv6)
-            val port = receiver.localAddress.port
-            val sender = bindMc(0, AddressFamily.IPv6)
+            val receiver = bindMc(0, IpFamily.V6)
+            val port = receiver.localAddress.port.number
+            val sender = bindMc(0, IpFamily.V6)
             val got =
                 try {
                     val group = UdpSocket.resolve("ff02::114", port) // unassigned link-local group

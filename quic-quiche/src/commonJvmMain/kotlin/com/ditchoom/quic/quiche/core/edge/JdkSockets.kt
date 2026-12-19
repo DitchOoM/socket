@@ -7,10 +7,9 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.loop.LoopIo
-import com.ditchoom.quic.quiche.core.ready.IoLane
+import com.ditchoom.quic.quiche.core.ready.ClientIo
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.ready.clientIoOfThisProcess
-import com.ditchoom.quic.quiche.core.ready.serverIoOfThisProcess
 import com.ditchoom.quic.quiche.core.udp.ChannelConnect
 import com.ditchoom.quic.quiche.core.udp.DontFragment
 import com.ditchoom.quic.quiche.core.udp.JdkBacked
@@ -97,38 +96,32 @@ internal actual fun jdkSocketIo(
     sends: List<NativeBytes>,
     maxPeersCached: Int,
     role: SocketRole,
-): SocketIo =
-    jdkSocketIo(
-        socket,
-        sends,
-        maxPeersCached,
-        role,
-        when (role) {
-            is SocketRole.Client -> clientIoOfThisProcess()
-            is SocketRole.Server -> serverIoOfThisProcess()
-        },
-    )
+): SocketIo = jdkSocketIo(socket, sends, maxPeersCached, role, clientIoOfThisProcess())
 
-/** The io of [socket] for [role] when its lane is [lane]: a link of the JDK engine over the channel QUIC opened, or the core's own io. */
+/** The io of [socket] for [role] when the process runs its clients as [clientIo]: only a client's is ever a link. */
 internal fun jdkSocketIo(
     socket: StackSocket.Jdk,
     sends: List<NativeBytes>,
     maxPeersCached: Int,
     role: SocketRole,
-    lane: IoLane,
+    clientIo: ClientIo,
 ): SocketIo {
-    when (lane) {
-        IoLane.Link -> {
-            val link = linkOver(socket.socket.channel, role.slab(), maxPeersCached)
-            return SocketIo(
-                link,
-                SocketRefs(
-                    SocketRef(Supplier { channelOf(link.carryingWaits()) }),
-                    SocketRef(Supplier { channelOf(link.secondWaits()) }),
-                ),
-            )
-        }
-        IoLane.Direct -> Unit
+    when (role) {
+        is SocketRole.Client ->
+            when (clientIo) {
+                ClientIo.Link -> {
+                    val link = linkOver(socket.socket.channel, maxPeersCached)
+                    return SocketIo(
+                        link,
+                        SocketRefs(
+                            SocketRef(Supplier { channelOf(link.carryingWaits()) }),
+                            SocketRef(Supplier { channelOf(link.secondWaits()) }),
+                        ),
+                    )
+                }
+                ClientIo.Direct -> Unit
+            }
+        is SocketRole.Server -> Unit
     }
     val nio = NioOneByOne(socket.socket.channel, sends.map { SendView(it, jdkView(it)) }, socket.loop.receiveViews.views, maxPeersCached)
     return SocketIo(nio, SocketRefs(SocketRef(Supplier { nio.channel }), SocketRef(Supplier { nio.secondChannel })))

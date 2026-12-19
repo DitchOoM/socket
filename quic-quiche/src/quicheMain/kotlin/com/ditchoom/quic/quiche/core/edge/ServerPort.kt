@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.LoopIo
-import com.ditchoom.quic.quiche.core.ready.serverIoOfThisProcess
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.callerLanesOf
@@ -41,17 +40,7 @@ internal fun ServerPort.open(
     factory: BufferFactory,
 ): StackSocket =
     when (this) {
-        is ServerPort.Bound ->
-            openStackSocket(
-                io,
-                memory,
-                bind,
-                SocketPeer.Unconnected,
-                buffers,
-                ceiling,
-                maxDatagrams,
-                serverIoOfThisProcess(),
-            )
+        is ServerPort.Bound -> openStackSocket(io, memory, bind, SocketPeer.Unconnected, buffers, ceiling, maxDatagrams)
         is ServerPort.Lent -> StackSocket.Lent(channel, LentPeers.Every, channel.local.toPathKey(), factory)
     }
 

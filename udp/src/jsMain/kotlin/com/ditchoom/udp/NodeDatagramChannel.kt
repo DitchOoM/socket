@@ -1,5 +1,8 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -8,7 +11,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -80,7 +82,7 @@ internal abstract class NodeDatagramChannelCore(
                         // bridge and boxes the value class (see LocalAddress's KDoc).
                         Datagram(
                             payload = payload,
-                            peer = SocketAddress.ofLiteral(rinfo.address, rinfo.port),
+                            peer = SocketAddress(IpAddress(rinfo.address), Port(rinfo.port)),
                             ecn = Ecn.Unknown,
                             localAddress = LocalAddress.Unknown,
                             hopLimit = HopLimit.Unknown,
@@ -147,7 +149,7 @@ internal abstract class NodeDatagramChannelCore(
         val completion = CompletableDeferred<Any?>()
         val callback: (Any?) -> Unit = { error -> completion.complete(error) }
         if (target != null) {
-            socket.send(msg, 0, length, target.port, target.host, callback)
+            socket.send(msg, 0, length, target.port.number, target.ip.toString(), callback)
         } else {
             // Connected wrapper only, by construction — the base type cannot reach this path.
             socket.send(msg, 0, length, callback)
@@ -184,7 +186,7 @@ internal class ConnectedNodeDatagramChannel(
     ConnectedDatagramChannel {
     // socket.address() throws if the socket is unbound — failing here IS the construct-time contract.
     override val localAddress: LocalAddress =
-        LocalAddress.of(socket.address().let { SocketAddress.ofLiteral(it.address, it.port) })
+        LocalAddress.of(socket.address().let { SocketAddress(IpAddress(it.address), Port(it.port)) })
 
     override suspend fun send(
         payload: ReadBuffer,
@@ -203,7 +205,7 @@ internal class AddressedNodeDatagramChannel(
     AddressedDatagramChannel {
     // socket.address() throws if the socket is unbound — failing here IS the construct-time contract.
     override val localAddress: SocketAddress =
-        socket.address().let { SocketAddress.ofLiteral(it.address, it.port) }
+        socket.address().let { SocketAddress(IpAddress(it.address), Port(it.port)) }
 
     override suspend fun send(
         payload: ReadBuffer,

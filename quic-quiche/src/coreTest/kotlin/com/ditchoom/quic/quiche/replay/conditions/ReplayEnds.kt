@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.use
@@ -58,12 +61,10 @@ import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.LoopSend
 import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
-import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SpareMade
 import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.ready.clientIoOfThisProcess
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
@@ -93,7 +94,6 @@ import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
@@ -234,7 +234,6 @@ internal fun replayClient(
             SocketBuffers.Default,
             UdpBatching.PublicCallsOnly,
             BATCH_DATAGRAMS,
-            clientIoOfThisProcess(),
         )
     val local = socket.local()
     val config = api.configNew(QUIC_V1)
@@ -279,8 +278,6 @@ internal fun replayClient(
     val planned = offerPlanned(QuicheConnRef(api, handle), plan, factory)
     val offer = planned.offer
     val scope = CoroutineScope(SupervisorJob())
-    // The replay frees its loop's memory with the client's, not through the hold: the slab a link-lane client made goes with it.
-    val slabs = SlabSource(BatchLimits(1, datagram), factory).also { memory.alsoReleases(it::free) }
     val wiring =
         ClientWiring(
             api,
@@ -307,7 +304,6 @@ internal fun replayClient(
                 ),
                 FixedPool(1) { SessionScratch(it, memory.native(ClientSession.TICKET_BYTES)) },
                 PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND),
-                slabs,
             ),
             socket,
             { opened -> io.closingAlso(opened) },
@@ -336,7 +332,7 @@ internal fun replayClient(
     val connection =
         parts.connection(
             factory,
-            SocketAddress.ofLiteral(LOCALHOST, serverPort),
+            SocketAddress(IpAddress(LOCALHOST), Port(serverPort)),
             QuicConnectionIdentity(QuicSessionId(hex), QuicWireConnectionId.Known(hex)),
         )
     return ReplayClient(connection, parts, loop, scope, local, offer)

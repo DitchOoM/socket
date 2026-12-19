@@ -1,24 +1,14 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpParse
 import kotlinx.coroutines.currentCoroutineContext
-
-/** The IP family of a [ResolvedAddress]. */
-enum class IpFamily {
-    V4,
-    V6,
-}
-
-/** One address a name resolved to: an IP literal, never a name. */
-data class ResolvedAddress(
-    val ip: String,
-    val family: IpFamily,
-)
 
 /** What a [HostResolver] answered for a name. */
 sealed interface Resolution {
     /** The addresses, in the order to try. Never empty: an empty answer is [NoAddress]. */
     data class Resolved(
-        val candidates: List<ResolvedAddress>,
+        val candidates: List<IpAddress>,
     ) : Resolution {
         init {
             require(candidates.isNotEmpty()) { "a resolved answer carries at least one address" }
@@ -71,7 +61,7 @@ fun interface HostResolver {
 }
 
 private object LoopbackForLocalhost : HostResolver {
-    private val loopback = Resolution.Resolved(listOf(ResolvedAddress("127.0.0.1", IpFamily.V4), ResolvedAddress("::1", IpFamily.V6)))
+    private val loopback = Resolution.Resolved(listOf(IpAddress.LoopbackV4, IpAddress.LoopbackV6))
 
     override suspend fun resolve(host: String): Resolution {
         val name = host.lowercase().removeSuffix(".")
@@ -86,12 +76,12 @@ internal expect fun platformHostResolver(): HostResolver
  * the families are interleaved starting with the family of the first address, so a family whose
  * every address is unreachable costs one attempt rather than all of them.
  */
-fun happyEyeballsOrder(candidates: List<ResolvedAddress>): List<ResolvedAddress> {
+fun happyEyeballsOrder(candidates: List<IpAddress>): List<IpAddress> {
     if (candidates.size < 2) return candidates
     val first = candidates.first().family
     val preferred = candidates.filter { it.family == first }
     val other = candidates.filter { it.family != first }
-    val ordered = ArrayList<ResolvedAddress>(candidates.size)
+    val ordered = ArrayList<IpAddress>(candidates.size)
     for (i in 0 until maxOf(preferred.size, other.size)) {
         if (i < preferred.size) ordered += preferred[i]
         if (i < other.size) ordered += other[i]
@@ -99,10 +89,21 @@ fun happyEyeballsOrder(candidates: List<ResolvedAddress>): List<ResolvedAddress>
     return ordered
 }
 
+/** The addresses among the platform's printed [literals], in order; a record this parser does not know is dropped. */
+internal fun ipAddressesOf(literals: Iterable<String>): List<IpAddress> =
+    buildList {
+        for (literal in literals) {
+            when (val parsed = IpAddress.parse(literal)) {
+                is IpParse.Parsed -> add(parsed.address)
+                is IpParse.Invalid -> Unit
+            }
+        }
+    }
+
 /** A platform resolver's raw records as an answer: interleaved, or [Resolution.NoAddress] when there are none. */
 @InternalSocketApi
 fun resolvedInOrder(
-    records: List<ResolvedAddress>,
+    records: List<IpAddress>,
     host: String,
 ): Resolution = if (records.isEmpty()) Resolution.NoAddress(host) else Resolution.Resolved(happyEyeballsOrder(records))
 
@@ -132,14 +133,14 @@ sealed interface NameResolution {
  * become addresses one level above the backend.
  */
 @OptIn(InternalSocketApi::class)
-suspend fun NameResolution.candidatesFor(host: String): List<ResolvedAddress> {
+suspend fun NameResolution.candidatesFor(host: String): List<IpAddress> {
     val recorder = currentCoroutineContext()[ConnectRecorder]
     if (recorder == null || isIpLiteral(host)) return resolve(host)
     val since = recorder.resolving(host)
     return resolve(host).also { recorder.resolved(host, it, since) }
 }
 
-private suspend fun NameResolution.resolve(host: String): List<ResolvedAddress> {
+private suspend fun NameResolution.resolve(host: String): List<IpAddress> {
     val resolver =
         when (this) {
             NameResolution.Platform -> HostResolver.platform()

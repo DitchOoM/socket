@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
@@ -25,6 +26,7 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.toTracePath
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
@@ -36,14 +38,11 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.HostResolver
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -146,7 +145,7 @@ class CoreCandidateRaceTests {
      * whatever another test's connection hands it on ending while this one runs.
      */
     private fun endedSendingTo(peer: PathKey): Boolean {
-        val path = TracePath(peer.family, peer.port, peer.hi, peer.lo)
+        val path = peer.toTracePath()
         return FlightEvidence.kept().any { kept ->
             kept is EndedFlight &&
                 kept.side == FlightSide.Client &&
@@ -259,7 +258,7 @@ class CoreCandidateRaceTests {
         assertIs<QuicServe.Serving<Unit>>(served)
     }
 
-    private fun v4(ip: String) = ResolvedAddress(ip, IpFamily.V4)
+    private fun v4(ip: String) = IpAddress(ip)
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

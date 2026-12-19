@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
@@ -10,7 +11,6 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.LentDrop
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
@@ -41,9 +41,9 @@ class CoreLentSendFaultTests {
                 }
             val (listener, handlers) = echoingListener(faulty)
             try {
-                val first = connectCore(shared.localAddress.port)
+                val first = connectCore(shared.localAddress.port.number)
                 assertSharedPortEchoes(first.connection.public(), 0)
-                val unreachable = async { runCatching { connectCore(shared.localAddress.port, timeout = 2.seconds) } }
+                val unreachable = async { runCatching { connectCore(shared.localAddress.port.number, timeout = 2.seconds) } }
                 assertSharedPortEchoes(first.connection.public(), 1)
                 assertTrue(unreachable.await().isFailure, "the unreachable peer never got an answer")
                 assertSharedPortEchoes(first.connection.public(), 2)

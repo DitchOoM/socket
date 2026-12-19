@@ -2,6 +2,9 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
@@ -9,7 +12,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
@@ -32,9 +34,9 @@ import kotlin.test.assertTrue
  * its half of a shared port the same way, driving datagrams in by hand.
  */
 class MultiplexedUdpSocketTests {
-    private val local = SocketAddress.ofLiteral("192.0.2.1", 443)
-    private val peer = SocketAddress.ofLiteral("192.0.2.20", 51234)
-    private val relay = SocketAddress.ofLiteral("192.0.2.10", 3478)
+    private val local = SocketAddress(IpAddress("192.0.2.1"), Port(443))
+    private val peer = SocketAddress(IpAddress("192.0.2.20"), Port(51234))
+    private val relay = SocketAddress(IpAddress("192.0.2.10"), Port(3478))
 
     /** A recorded send, so a test can assert which branch reached the wire and where it went. */
     private class SentDatagram(

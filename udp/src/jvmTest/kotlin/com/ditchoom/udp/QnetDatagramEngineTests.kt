@@ -107,8 +107,3 @@ internal class QnetPublicCallsOnlyEngineTests : SocketLinkContract() {
             assertIs<ReceiveBatching.OneByOne>(a.link.capability.receive)
         }
 }
-
-/** qnet's socket reports a peer's answer, and a later send is refused. */
-internal class QnetEarlyRefusalTests : EarlyRefusalGivenContract() {
-    override val engine = nativeEngine()
-}

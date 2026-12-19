@@ -1,5 +1,6 @@
 package com.ditchoom.network
 
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.network.internal.flagOrGone
 import java.net.NetworkInterface
 

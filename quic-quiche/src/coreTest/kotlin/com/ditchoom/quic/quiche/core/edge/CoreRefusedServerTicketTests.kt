@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
@@ -19,8 +20,6 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import kotlinx.coroutines.CoroutineScope
@@ -82,7 +81,7 @@ class CoreRefusedServerTicketTests {
                             },
                         ),
                 )
-            val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
+            val peer = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), listener.port)), "localhost")
             return connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT) { }
         } finally {
             serving.cancel()

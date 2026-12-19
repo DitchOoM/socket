@@ -11,4 +11,4 @@ internal suspend fun peerHostFor(host: String): String =
     NameResolution.Platform
         .candidatesFor(host)
         .first()
-        .ip
+        .toString()

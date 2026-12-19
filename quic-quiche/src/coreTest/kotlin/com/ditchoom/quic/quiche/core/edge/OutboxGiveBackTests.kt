@@ -6,7 +6,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
-import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
@@ -36,7 +35,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -76,13 +74,11 @@ class OutboxGiveBackTests {
     /** A client whose factory counts, on a server that never reads: [queued] queues bytes first; [end] ends it; then every chunk is back. */
     private fun rig(
         queued: suspend (QuicStream) -> Unit,
-        within: Duration = 10.seconds,
+        within: kotlin.time.Duration = 10.seconds,
         stays: Stays = Stays.Empty,
-        idle: Duration? = null,
         end: suspend Ending.() -> Unit,
     ) = recordedBlocking {
         val tracked = TrackedFactory()
-        val options = if (idle == null) coreTestOptions else coreTestOptions.copy(idleTimeout = IdleTimeout.After(idle))
         val serverSide = CompletableDeferred<CoreConnection>()
         // The port the counted client's socket is bound to: connections are offered to the server from lanes of their own, so
         // which of two is accepted first is not known, and the counted client's peer is the one whose remote port is this.
@@ -90,14 +86,14 @@ class OutboxGiveBackTests {
         withCoreServer(
             config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
             onConnection = { core ->
-                launch { if (clientPort.await() == core.remoteAddress.port) serverSide.complete(core) }
+                launch { if (clientPort.await() == core.remoteAddress.port.number) serverSide.complete(core) }
                 core.public().handleStreams { awaitCancellation() }
             },
         ) { server ->
             withTimeout(60.seconds) {
                 // The loop takes its own memory from the factory of the first connection placed on it: not the counted one.
                 connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
-                val client = connectCore(server.port, loops = loops, factory = tracked, options = options)
+                val client = connectCore(server.port, loops = loops, factory = tracked)
                 clientPort.complete(client.socket.localPort)
                 val connection = client.connection.public()
                 val stream = connection.openStream().getOrElse { fail("$it") }
@@ -233,7 +229,7 @@ class OutboxGiveBackTests {
     fun pastTheRoomCancelledThenLoopStopped() = rig(pastTheRoom) { loops.close() }
 
     @Test
-    fun pastTheRoomCancelledThenIdleTimeout() = rig(pastTheRoom, within = 40.seconds, idle = 1.seconds) { }
+    fun pastTheRoomCancelledThenIdleTimeout() = rig(pastTheRoom, within = 40.seconds) { }
 
     private companion object {
         val WRITE = Deadline.Within(20.seconds)

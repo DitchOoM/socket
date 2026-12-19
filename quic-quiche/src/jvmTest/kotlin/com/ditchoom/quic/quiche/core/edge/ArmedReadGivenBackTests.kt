@@ -27,8 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  * A read takes its buffer on its caller's thread, before its connection runs the op. Between the take and the run the loop is
  * held by a scripted work (a latch, no timing), so each order below is forced: the buffer the read took goes back to the factory
  * that made it when, meanwhile, the caller is cancelled, the connection is closed, the loop's pass throws and drops what is
- * posted, or the connection has already ended when the read is armed. The connection ends last in each: a connection of a counted
- * factory keeps one idle read buffer for its life, so the buffer is back at the factory once the connection has ended.
+ * posted, or the connection has already ended when the read is armed.
  */
 class ArmedReadGivenBackTests {
     private val loops = LoopSet(1, stack = testNetStack)
@@ -97,9 +96,6 @@ class ArmedReadGivenBackTests {
                     hold.release()
                     reader.join()
                     closing?.join()
-                    // A connection of a factory of its own keeps the one idle read buffer a withdrawn read gave back for its
-                    // next read, and frees it when it ends: a live connection is not where it goes back to the factory.
-                    client.connection.close(QuicError.NoError)
                     assertTrue(
                         eventually(within = 10.seconds) { tracked.live() == 0 },
                         "${tracked.live()} buffer(s) of the armed read never went back ($meanwhile)",

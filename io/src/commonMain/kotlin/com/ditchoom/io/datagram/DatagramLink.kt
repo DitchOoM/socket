@@ -4,8 +4,6 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline
 
 /**
@@ -16,11 +14,6 @@ import kotlin.jvm.JvmInline
  * One thread uses a link at a time (the loop's, or the caller that holds its lane). A link's [capability] only steps
  * down: a kernel that refuses a batched call is answered by the next simpler one, and never the other way. So does
  * [maxPayload], within one [pathEpoch]: it rises only across an epoch.
- *
- * A peer that is gone is noticed by a timeout, which is the guarantee: the timer of the layer above the link, on every engine alike.
- * What the link hears of it earlier is a hint. A socket whose peer's host answered "port unreachable" may refuse a later send as
- * [DatagramRefusal.PortUnreachable], and a platform may keep that answer to itself until its connection ends, so a layer that acts on
- * the hint only gives up sooner; it never relies on getting one.
  */
 @InternalIoApi
 interface DatagramLink {
@@ -157,36 +150,8 @@ sealed interface LinkWaits {
     /** The link's completion ring wakes the loop. */
     data object Completions : LinkWaits
 
-    /** The platform calls back, and the link wakes the loop itself, through [wake]: the loop installs what waking it means. */
-    class Callbacks(
-        val wake: LoopWake,
-    ) : LinkWaits
-}
-
-/**
- * The loop's side of a [LinkWaits.Callbacks] link. The link [fire]s it from whatever thread the platform calls back on, whenever the
- * callback has news for the loop (a datagram arrived, a send completed, the socket ended); the loop [install]s what waking it is,
- * once, before it first passes over the link. A fire before an install is lost, which costs nothing: a loop passes over a link when
- * it installs.
- */
-@InternalIoApi
-@OptIn(ExperimentalAtomicApi::class)
-class LoopWake {
-    private val target = AtomicReference<() -> Unit>(NOBODY)
-
-    /** The loop: what firing does from now on. */
-    fun install(wake: () -> Unit) {
-        target.store(wake)
-    }
-
-    /** The link, on any thread: the loop has news to read. */
-    fun fire() {
-        target.load().invoke()
-    }
-
-    private companion object {
-        val NOBODY: () -> Unit = {}
-    }
+    /** The platform calls back, and the link wakes the loop itself. */
+    data object Callbacks : LinkWaits
 }
 
 /**

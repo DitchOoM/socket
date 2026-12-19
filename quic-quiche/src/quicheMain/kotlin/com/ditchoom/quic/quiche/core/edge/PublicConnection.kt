@@ -126,7 +126,7 @@ internal class CoreQuicConnection(
     ObservableQuicLink {
     private val streams = PublicStreams(core, codes)
 
-    override val remotePort: Int get() = core.remoteAddress.port
+    override val remotePort: Int get() = core.remoteAddress.port.number
 
     override val name: QuicName get() = core.counts.facts.name()
 

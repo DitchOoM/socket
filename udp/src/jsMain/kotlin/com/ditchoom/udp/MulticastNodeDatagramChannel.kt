@@ -26,7 +26,7 @@ internal class MulticastNodeDatagramChannel(
     override suspend fun joinGroup(membership: MulticastMembership) {
         val iface = interfaceAddress(membership.networkInterface)
         try {
-            socket.addMembership(membership.group.host, iface)
+            socket.addMembership(membership.group.ip.toString(), iface)
         } catch (t: Throwable) {
             throw MulticastException.JoinFailed(membership.group, membership.networkInterface, t.message ?: "$t", t)
         }
@@ -35,7 +35,7 @@ internal class MulticastNodeDatagramChannel(
     override suspend fun leaveGroup(membership: MulticastMembership) {
         val iface = interfaceAddress(membership.networkInterface)
         try {
-            socket.dropMembership(membership.group.host, iface)
+            socket.dropMembership(membership.group.ip.toString(), iface)
         } catch (t: Throwable) {
             throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, t.message ?: "$t", t)
         }

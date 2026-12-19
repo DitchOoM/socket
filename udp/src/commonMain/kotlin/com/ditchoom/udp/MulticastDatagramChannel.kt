@@ -1,7 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 
 /**
  * A UDP [AddressedDatagramChannel] that additionally exposes IP **multicast** group control (RFC 1112 /
@@ -134,7 +134,7 @@ sealed class MulticastException(
         val networkInterface: MulticastInterface,
         detail: String,
         cause: Throwable? = null,
-    ) : MulticastException("joinGroup ${group.host} on $networkInterface failed: $detail", cause)
+    ) : MulticastException("joinGroup ${group.ip} on $networkInterface failed: $detail", cause)
 
     /** Leaving [group] on [networkInterface] failed — including leaving a group that was never joined. */
     class LeaveFailed(
@@ -142,7 +142,7 @@ sealed class MulticastException(
         val networkInterface: MulticastInterface,
         detail: String,
         cause: Throwable? = null,
-    ) : MulticastException("leaveGroup ${group.host} on $networkInterface failed: $detail", cause)
+    ) : MulticastException("leaveGroup ${group.ip} on $networkInterface failed: $detail", cause)
 
     /** Setting a multicast socket [option] (TTL / loopback / outbound interface) failed at the OS layer. */
     class OptionFailed(

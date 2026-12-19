@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.End
@@ -86,10 +87,10 @@ interface AttemptLog {
     }
 }
 
-/** A candidate of a race that is not a [ResolvedAddress] dialled on the connect's port: the address and port it dials. */
+/** A candidate of a race that is not an [IpAddress] dialled on the connect's port: the address and port it dials. */
 @InternalSocketApi
 interface DialTarget {
-    val dialAddress: ResolvedAddress
+    val dialAddress: IpAddress
     val dialPort: Int
 }
 
@@ -102,7 +103,7 @@ class ConnectRecorder(
     private val watch: Watch.On,
     /** The link the connect's events name. */
     val at: Where.Link,
-    /** The port a [ResolvedAddress] candidate is dialled on. */
+    /** The port an [IpAddress] candidate is dialled on. */
     private val port: Int,
     /** Whether a TLS handshake follows the race's winner. */
     private val tlsFollows: Boolean,
@@ -124,9 +125,9 @@ class ConnectRecorder(
         val since: Duration,
     )
 
-    /** An attempt's address and port, from a race candidate: a [ResolvedAddress] on the connect's port, or a [DialTarget]. */
+    /** An attempt's address and port, from a race candidate: an [IpAddress] on the connect's port, or a [DialTarget]. */
     private data class Dialled(
-        val address: ResolvedAddress,
+        val address: IpAddress,
         val port: Int,
     ) {
         companion object {
@@ -136,7 +137,7 @@ class ConnectRecorder(
             ): Dialled? =
                 when (candidate) {
                     is DialTarget -> Dialled(candidate.dialAddress, candidate.dialPort)
-                    is ResolvedAddress -> Dialled(candidate, port)
+                    is IpAddress -> Dialled(candidate, port)
                     else -> null
                 }
         }
@@ -180,7 +181,7 @@ class ConnectRecorder(
 
     fun resolved(
         host: String,
-        addresses: List<ResolvedAddress>,
+        addresses: List<IpAddress>,
         since: Duration,
     ) = add(ConnectPhase.Resolve(host, addresses, instant(since), now() - since))
 
@@ -293,10 +294,7 @@ internal class LinkEnd(
     }
 }
 
-/**
- * Whether [host] is an IP literal, which needs no resolving: an IPv6 address (it holds a colon), or an inet_aton decimal
- * form: ASCII digits and dots with at least one digit (`.` and `...` name nothing, and a non-ASCII digit is no part of an address).
- */
+/** Whether [host] is an IP literal, which needs no resolving: an IPv6 address (it holds a colon), or an inet_aton decimal form: ASCII digits and dots with at least one digit. */
 internal fun isIpLiteral(host: String): Boolean = ':' in host || (host.any { it in '0'..'9' } && host.all { it in '0'..'9' || it == '.' })
 
 /** For modules above: the one value an event's constructor makes that is this module's. */

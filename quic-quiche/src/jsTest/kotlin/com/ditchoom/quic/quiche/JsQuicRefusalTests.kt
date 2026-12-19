@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicPeer
@@ -13,8 +14,6 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.fold
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.connectionScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +24,7 @@ import kotlin.test.fail
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class JsQuicRefusalTests {
     private val tls = QuicTlsConfig(certChainPath = "unused", privKeyPath = "unused")
-    private val local = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), 4433)), "localhost")
+    private val local = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress("127.0.0.1"), 4433)), "localhost")
 
     @Test
     fun aConnectIsRefusedAsAValue() =

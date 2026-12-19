@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
@@ -25,7 +28,6 @@ import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -127,7 +129,12 @@ internal class ServerEdge(
 
     /** The peer as a caller reads it; a key that decoded to no family reads as the IPv4 wildcard. */
     private fun remoteOf(key: PathKey): SocketAddress =
-        if (key.family == IPV4 || key.family == IPV6) key.toSocketAddress() else SocketAddress.ofLiteral("0.0.0.0", key.port)
+        if (key.family == IPV4 || key.family == IPV6) {
+            key.toSocketAddress()
+        } else {
+            // A sockaddr of no family this library carries has port 0, which is no Port: the wildcard on the lowest one.
+            SocketAddress(IpAddress.V4(0), Port(Port.MIN))
+        }
 }
 
 /**

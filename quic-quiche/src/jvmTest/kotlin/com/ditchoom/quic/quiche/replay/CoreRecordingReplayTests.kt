@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -933,7 +934,7 @@ class CoreRecordingReplayTests {
         replayTest("aRunWhoseClientChangedFourTupleMidConnectionIsFollowedWholeByItsReplayTwice") {
             val recorded = recordAnEcho()
             val changedAt = recorded.client.first { it is TraceEvent.StreamWrite }.at
-            val moved = TracePath(family = 4, port = MOVED_PORT, hi = 0, lo = MOVED_ADDRESS)
+            val moved = TracePath(family = IpFamily.V4, port = MOVED_PORT, hi = 0, lo = MOVED_ADDRESS)
 
             fun List<TraceEvent>.movedAfter(at: Duration): List<TraceEvent> =
                 map {

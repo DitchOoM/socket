@@ -7,17 +7,20 @@
  */
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.EncodeException
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
+
+private const val IPV4_MASK = 0xFFFFFFFFL
 
 /** `sizeof(sockaddr_in)` — IPv4 wire length. */
 internal const val SOCKADDR_IN_SIZE: Int = SockAddrWire.V4_SIZE
@@ -45,17 +48,6 @@ data class SockAddrLayout(
 )
 
 /**
- * Internal seam: `:udp`'s [SocketAddress] actuals expose their resolved address as two longs
- * (big-endian; IPv4 in the low 32 bits of [packedLo], [packedHi]=0) so [SocketAddressCodec] can emit
- * the address bytes without re-parsing [SocketAddress.host]. Mirrors the `LiteralSocketAddress`
- * (family, hi, lo) / quiche `PathKey` encoding. Module-internal — not part of the public surface.
- */
-internal interface PackedSocketAddress {
-    val packedHi: Long
-    val packedLo: Long
-}
-
-/**
  * Encodes/decodes a [SocketAddress] as native C `sockaddr` bytes for handoff to a native transport
  * engine's FFI (quiche `recv_info`/`send_info`). Construct with the running target's [SockAddrLayout]
  * (from `linuxSockAddrLayout` / `appleSockAddrLayout` / `hostOsSockAddrLayout()`), write into a
@@ -67,8 +59,7 @@ internal interface PackedSocketAddress {
  * IPv6 (28 B): family-field(2) · port(2) · flowinfo(4=0) · addr(16) · scope_id(4=0).
  * The family-field is `[len][family]` on BSD, `[family_lo][family_hi]` (host order) elsewhere.
  *
- * [encode] requires a `:udp` resolved [SocketAddress] (an in-repo actual); a foreign
- * common literal throws [EncodeException] — resolve it through `UdpSocket` first.
+ * [encode] takes any [SocketAddress]: it reads [SocketAddress.ip] and [SocketAddress.port]. Scope ids are not written (always 0).
  */
 @ExperimentalDatagramApi
 class SocketAddressCodec(
@@ -79,46 +70,40 @@ class SocketAddressCodec(
     override fun wireSize(
         value: SocketAddress,
         context: EncodeContext,
-    ): WireSize = WireSize.exact((if (value.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE).bytes)
+    ): WireSize = WireSize.exact((if (value.ip.family == IpFamily.V6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE).bytes)
 
     override fun encode(
         buffer: WriteBuffer,
         value: SocketAddress,
         context: EncodeContext,
     ) {
-        val packed =
-            value as? PackedSocketAddress
-                ?: throw EncodeException(
-                    fieldPath = "sockaddr",
-                    reason =
-                        "SocketAddressCodec encodes only :udp resolved addresses; got " +
-                            "${value::class.simpleName}. Resolve via UdpSocket.resolve/connect first.",
-                )
-        SockAddrWire.write(buffer, layout, value.family == AddressFamily.IPv6, value.port, packed.packedHi, packed.packedLo)
+        when (val ip = value.ip) {
+            is IpAddress.V4 -> SockAddrWire.write(buffer, layout, false, value.portNumber(), 0L, ip.bits.toLong() and IPV4_MASK)
+            is IpAddress.V6 -> SockAddrWire.write(buffer, layout, true, value.portNumber(), ip.hi, ip.lo)
+        }
     }
 
     /**
      * Decode C `sockaddr` bytes into a [SocketAddress]. Provided for symmetry, testing, and generic
      * codec use; the QUIC datapath does not use it (received sources arrive already decoded as
      * `Datagram.peer`, and quiche's own `send_info` decode stays internal to the driver). Produces a
-     * common literal via [SocketAddress.ofLiteral]; the numeric host is reconstructed from the bytes.
+     * common [SocketAddress] of the address in the bytes; a port of 0 is no [Port] and throws [com.ditchoom.address.PortOutOfRange].
      */
     override fun decode(
         buffer: ReadBuffer,
         context: DecodeContext,
     ): SocketAddress {
         val start = buffer.position()
-        val port = SockAddrWire.port { buffer[start + it].toInt() }
+        val port = Port(SockAddrWire.port { buffer[start + it].toInt() })
         return if (SockAddrWire.familyOf(layout) { buffer[start + it].toInt() } == 6) {
             val hi = SockAddrWire.v6Hi { buffer[start + it].toInt() }
             val lo = SockAddrWire.v6Lo { buffer[start + it].toInt() }
             buffer.position(start + SOCKADDR_IN6_SIZE)
-            val host = (0 until 8).joinToString(":") { (((if (it < 4) hi else lo) ushr (48 - 16 * (it % 4))) and 0xFFFF).toString(16) }
-            SocketAddress.ofLiteral(host, port)
+            SocketAddress(IpAddress.V6(hi, lo), port)
         } else {
             val v4 = SockAddrWire.v4 { buffer[start + it].toInt() }
             buffer.position(start + SOCKADDR_IN_SIZE)
-            SocketAddress.ofLiteral("${(v4 ushr 24) and 0xFF}.${(v4 ushr 16) and 0xFF}.${(v4 ushr 8) and 0xFF}.${v4 and 0xFF}", port)
+            SocketAddress(IpAddress.V4(v4.toInt()), port)
         }
     }
 }

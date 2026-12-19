@@ -2,16 +2,16 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.uring.IoUringManager
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_connect
 import com.ditchoom.udp.linux.socket_getsockname
@@ -59,11 +59,6 @@ private val datagramClocks: Clocks = Clocks.System
  */
 @ExperimentalDatagramApi
 actual object UdpSocket {
-    init {
-        // Referencing UdpSocket wires SocketAddress.resolve() to real DNS process-wide (RFC §10.1).
-        SocketAddress.installResolver(LinuxSocketAddressResolver)
-    }
-
     @InternalSocketApi
     actual suspend fun bind(
         localHost: String?,
@@ -86,7 +81,7 @@ actual object UdpSocket {
         return AddressedIoUringDatagramChannel(
             fd = fd,
             localAddress = boundLocal,
-            ipv6 = local.family == AddressFamily.IPv6,
+            ipv6 = local.family == IpFamily.V6,
             clocks = datagramClocks,
             receiveBufferSize = receiveBufferSize,
             bufferFactory = bufferFactory,
@@ -105,12 +100,12 @@ actual object UdpSocket {
         val peer = resolve(remoteHost, remotePort) as LinuxSocketAddress
         // Every refusal on the way to a connected socket is reported typed, with the errno read at the
         // failing call, so a sealed reason is constructible on Linux.
-        val fd = socket(if (peer.family == AddressFamily.IPv6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        val fd = socket(if (peer.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
         if (fd < 0) throw UdpConnectException(connectErrnoToError())
         // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly].
         // Bind the local endpoint only when one was named (else the kernel auto-binds on connect).
         if (localHost != null || localPort != 0) {
-            val wildcard = if (peer.family == AddressFamily.IPv6) WILDCARD_V6 else WILDCARD_V4
+            val wildcard = if (peer.family == IpFamily.V6) WILDCARD_V6 else WILDCARD_V4
             val local = LinuxSocketAddressResolver.resolve(localHost ?: wildcard, localPort) as LinuxSocketAddress
             memScoped {
                 val addr = alloc<sockaddr_storage>()
@@ -138,7 +133,7 @@ actual object UdpSocket {
             fd = fd,
             peer = peer,
             localAddress = local,
-            ipv6 = peer.family == AddressFamily.IPv6,
+            ipv6 = peer.family == IpFamily.V6,
             clocks = datagramClocks,
             receiveBufferSize = receiveBufferSize,
             bufferFactory = bufferFactory,
@@ -148,11 +143,11 @@ actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bindMulticast(
         port: Int,
-        family: AddressFamily,
+        family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
-        val v6 = family == AddressFamily.IPv6
+        val v6 = family == IpFamily.V6
         val wildcard = if (v6) WILDCARD_V6 else WILDCARD_V4
         val local = LinuxSocketAddressResolver.resolve(wildcard, port) as LinuxSocketAddress
         val fd = openDatagramSocket(local.family)
@@ -182,10 +177,10 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: String,
         port: Int,
-    ): SocketAddress = SocketAddress.resolve(host, port)
+    ): SocketAddress = LinuxSocketAddressResolver.resolve(host, port)
 
-    private fun openDatagramSocket(family: AddressFamily): Int {
-        val af = if (family == AddressFamily.IPv6) AF_INET6 else AF_INET
+    private fun openDatagramSocket(family: IpFamily): Int {
+        val af = if (family == IpFamily.V6) AF_INET6 else AF_INET
         val fd = socket(af, SOCK_DGRAM, IPPROTO_UDP)
         check(fd >= 0) { "socket(AF=$af, SOCK_DGRAM) failed" }
         return fd
@@ -235,7 +230,7 @@ actual object UdpSocket {
             if (socket_bind(fd, addr.ptr.reinterpret(), len) != 0) {
                 val error = bindErrnoToError() // before close(), which may overwrite errno
                 close(fd)
-                throw UdpBindException(local.host, local.port, error)
+                throw UdpBindException(local.ip.toString(), local.portNumber, error)
             }
         }
     }
@@ -257,4 +252,4 @@ actual object UdpSocket {
 
 /** Linux native: the epoll engine, over the config's factory (which must give native memory: the engine refuses one that does not). */
 @OptIn(InternalDatagramLoopApi::class)
-internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = PosixDatagramEngine(factory)
+internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = EpollDatagramEngine(factory)

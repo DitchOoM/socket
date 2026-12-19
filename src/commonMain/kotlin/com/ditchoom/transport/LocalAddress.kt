@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.SocketAddress
 import kotlin.jvm.JvmInline
 
 /**

@@ -19,7 +19,7 @@ import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
+import com.ditchoom.quic.quiche.core.testing.assumeCoreOwnsClientSocket
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -118,22 +118,21 @@ class CoreConnectSetupFailureTests {
                 setOf(FreeCountingFactory.Site.EdgeMemory, FreeCountingFactory.Site.SockAddr, FreeCountingFactory.Site.ConnectArgs),
             )
         private val shim: NetShim
-        private val fdCloses = AtomicInteger()
-        private val links = CountingLinks()
+        private val socketCloses = AtomicInteger()
         val loops: LoopSet
 
         init {
-            assumeNativeStack()
+            assumeCoreOwnsClientSocket()
             val native = testNetStack as NetStack.Native
             shim = native.shim
             val counting =
                 object : NetShim by shim {
                     override fun close(fd: Int): Int {
-                        fdCloses.incrementAndGet()
+                        socketCloses.incrementAndGet()
                         return shim.close(fd)
                     }
                 }
-            loops = LoopSet(LOOPS, stack = NetStack.Native(counting, native.waits), links = links.links)
+            loops = LoopSet(LOOPS, stack = NetStack.Native(counting, native.waits))
             rigs.add(this)
         }
 
@@ -189,13 +188,10 @@ class CoreConnectSetupFailureTests {
         }
 
         fun assertReleasedOnce(vararg expected: FreeCountingFactory.Site) {
-            // A socket is closed once, as a descriptor of the shim (direct io) or as a link of the engine (link io).
-            assertEquals(ATTEMPTS, fdCloses.get() + links.closes, "each connect's socket is closed once")
+            assertEquals(ATTEMPTS, socketCloses.get(), "each connect's socket is closed once")
             assertEquals(1, loops.countsOfStarted().size, "loops started: a failed connect kept its seat on the first")
             val buffers = factory.edgeBuffers()
-            // The memory a socket of the direct io takes per connect is counted too (below); a link takes its receive memory from
-            // the loop, not the connect.
-            for (site in expected) {
+            for (site in listOf(*expected, FreeCountingFactory.Site.EdgeMemory)) {
                 assertTrue(buffers.any { it.site == site }, "the connect allocated a $site buffer through the counting factory")
             }
             val notOnce = buffers.filter { it.frees.get() != 1 }.map { it.toString() }

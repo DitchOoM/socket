@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -36,8 +37,6 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.trace.TraceSink
@@ -111,7 +110,7 @@ class CoreApplicationCodeTests {
                             }
                         val peer =
                             QuicPeer.Candidates(
-                                listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)),
+                                listOf(QuicCandidate(IpAddress(LOOPBACK), listener.port)),
                                 "localhost",
                             )
                         val connected = connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT)

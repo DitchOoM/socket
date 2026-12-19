@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -28,9 +30,6 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
@@ -135,7 +134,7 @@ class ListenerGivesBuffersBackTests {
         timeout: Duration,
     ) = Quiche.connectOver(
         socket,
-        QuicCandidate(ResolvedAddress(dialled, if (':' in dialled) IpFamily.V6 else IpFamily.V4), port),
+        QuicCandidate(IpAddress(dialled), port),
         "localhost",
         options(),
         timeout,
@@ -172,7 +171,7 @@ class ListenerGivesBuffersBackTests {
         val server = UdpSocket.bind(localHost = dialled)
         val sender = UdpSocket.bind(localHost = client)
         try {
-            if (!sender.reaches(UdpSocket.resolve(dialled, server.localAddress.port))) return null
+            if (!sender.reaches(UdpSocket.resolve(dialled, server.localAddress.port.number))) return null
             val got = withTimeoutOrNull(2.seconds) { server.receive() } as? DatagramReadResult.Received ?: return null
             got.datagram.payload.freeIfNeeded()
             server.send(probe(), got.datagram.peer)
@@ -221,7 +220,7 @@ class ListenerGivesBuffersBackTests {
             val server = UdpSocket.bind(localHost = host)
             val sender = UdpSocket.bind(localHost = "127.0.0.1")
             try {
-                val reached = sender.reaches(UdpSocket.resolve(host, server.localAddress.port))
+                val reached = sender.reaches(UdpSocket.resolve(host, server.localAddress.port.number))
                 val got = if (reached) withTimeoutOrNull(5.seconds) { server.receive() } else null
                 (got as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded()
                 step("received")
@@ -239,7 +238,7 @@ class ListenerGivesBuffersBackTests {
             val silent = UdpSocket.bind(localHost = "127.0.0.1")
             val socket = UdpSocket.bind(localHost = "127.0.0.1")
             try {
-                val answer = dialOver(socket, "127.0.0.1", silent.localAddress.port, 1.seconds)
+                val answer = dialOver(socket, "127.0.0.1", silent.localAddress.port.number, 1.seconds)
                 step("timedOut=${answer.toString().take(60)}")
             } finally {
                 socket.close()
@@ -254,7 +253,7 @@ class ListenerGivesBuffersBackTests {
             val silent = UdpSocket.bind(localHost = "127.0.0.1")
             val socket = UdpSocket.bind(localHost = "127.0.0.1")
             try {
-                val dialling = launch { dialOver(socket, "127.0.0.1", silent.localAddress.port, 30.seconds) }
+                val dialling = launch { dialOver(socket, "127.0.0.1", silent.localAddress.port.number, 30.seconds) }
                 delay(300.milliseconds)
                 dialling.cancel()
                 dialling.join()
@@ -311,7 +310,7 @@ class ListenerGivesBuffersBackTests {
                     launch(Dispatchers.IO) {
                         connectOverLent(
                             socket,
-                            QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), silent.localAddress.port),
+                            QuicCandidate(IpAddress("127.0.0.1"), silent.localAddress.port.number),
                             "localhost",
                             options(),
                             ConnectDeadline.after(30.seconds),

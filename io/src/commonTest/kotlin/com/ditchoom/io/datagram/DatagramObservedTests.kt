@@ -310,7 +310,7 @@ class DatagramObservedTests {
         private val why: DatagramRefusal,
     ) : DatagramLink {
         override val capability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
-        override val waits: LinkWaits = LinkWaits.Callbacks(LoopWake())
+        override val waits: LinkWaits = LinkWaits.Callbacks
 
         override fun maxPayload(peer: PeerKey) = PayloadLimit.Unknown
 

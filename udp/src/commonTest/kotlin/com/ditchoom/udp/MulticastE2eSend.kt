@@ -1,8 +1,8 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 
 /**
  * Put [datagram] on the wire for a multicast end-to-end leg, telling "this host will not carry it"

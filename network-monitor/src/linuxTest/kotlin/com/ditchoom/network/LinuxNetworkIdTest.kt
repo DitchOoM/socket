@@ -2,6 +2,7 @@
 
 package com.ditchoom.network
 
+import com.ditchoom.address.InterfaceIndex
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlin.test.Test

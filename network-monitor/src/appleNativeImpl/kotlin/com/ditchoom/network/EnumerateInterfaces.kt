@@ -2,6 +2,7 @@
 
 package com.ditchoom.network
 
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.networkmonitor.nw.nm_enumerate_interfaces
 
 /**

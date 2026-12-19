@@ -1,49 +1,49 @@
 package com.ditchoom.testkit.walk
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.IpParse
 import com.ditchoom.network.NetworkKind
 import kotlin.time.Duration
 
 /**
- * The address family a walk target's host names, decided by the literal the operator gave.
+ * The family a walk target's host names, decided by the literal the operator gave: an IP literal has its [IpFamily], a name
+ * has none the probe can state.
  *
  * It is decided here rather than asked of the transport because there is nothing to ask: every
  * platform's QUIC builder resolves the hostname inside itself, so `TransportConfig.nameResolution`
  * and the connect racer reach TCP only (#615). A name therefore has no family the probe can name,
- * and that third case is modelled instead of guessed — filing a name's walk under `v4` would
+ * and that second case is modelled instead of guessed — filing a name's walk under `v4` would
  * attribute its migrations to a family it may never have been on.
  */
-public sealed interface AddressFamily {
+public sealed interface TargetFamily {
     /** How every log line names it; the analyzer groups on exactly this token. */
     public val label: String
 
-    public data object V4 : AddressFamily {
-        override val label: String = "v4"
-    }
-
-    public data object V6 : AddressFamily {
-        override val label: String = "v6"
+    /** An IP literal of [family]. */
+    public data class Literal(
+        val family: IpFamily,
+    ) : TargetFamily {
+        override val label: String =
+            when (family) {
+                IpFamily.V4 -> "v4"
+                IpFamily.V6 -> "v6"
+            }
     }
 
     /** A name, not a literal: whichever family the platform resolver picks at connect time. */
-    public data object ResolverChoice : AddressFamily {
+    public data object ResolverChoice : TargetFamily {
         override val label: String = "resolver"
     }
 
     public companion object {
-        /** A host holding ':' is an IPv6 literal, four decimal octets are an IPv4 one, anything else is a name. */
-        public fun of(host: String): AddressFamily =
-            when {
-                host.contains(':') -> V6
-                host.isDottedQuad() -> V4
-                else -> ResolverChoice
+        /** An IP literal (IPv4 or IPv6, as [IpAddress.parse] reads one) has its family; anything else is a name. */
+        public fun of(host: String): TargetFamily =
+            when (val parsed = IpAddress.parse(host)) {
+                is IpParse.Parsed -> Literal(parsed.address.family)
+                is IpParse.Invalid -> ResolverChoice
             }
     }
-}
-
-private fun String.isDottedQuad(): Boolean {
-    val octets = split('.')
-    return octets.size == 4 &&
-        octets.all { it.isNotEmpty() && it.length <= 3 && it.all(Char::isDigit) && it.toInt() <= 255 }
 }
 
 /** One server a walk connects to, and the family its host names. */
@@ -51,14 +51,14 @@ public data class WalkTarget(
     val host: String,
     val port: Int,
 ) {
-    public val family: AddressFamily = AddressFamily.of(host)
+    public val family: TargetFamily = TargetFamily.of(host)
 
     /** `host:port`, an IPv6 literal bracketed so its own colons cannot be read as the port separator. */
     public val authority: String
         get() =
             when (family) {
-                AddressFamily.V6 -> "[$host]:$port"
-                AddressFamily.V4, AddressFamily.ResolverChoice -> "$host:$port"
+                is TargetFamily.Literal -> if (family.family == IpFamily.V6) "[$host]:$port" else "$host:$port"
+                TargetFamily.ResolverChoice -> "$host:$port"
             }
 
     /** The pair every line naming a target carries. */

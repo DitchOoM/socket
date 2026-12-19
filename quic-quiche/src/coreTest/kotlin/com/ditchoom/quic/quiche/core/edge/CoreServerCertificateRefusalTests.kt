@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -20,9 +21,7 @@ import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
-import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import kotlinx.coroutines.launch
@@ -64,7 +63,7 @@ class CoreServerCertificateRefusalTests {
             ).value
         val serving = launch { listener.serve { awaitEnd() } }
         try {
-            val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
+            val peer = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), listener.port)), "localhost")
             val connect = connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT) { }
             val failed = assertIs<QuicConnect.Failed>(connect, "a refused server does not connect")
             return assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "a refused server is answered with why").refusal

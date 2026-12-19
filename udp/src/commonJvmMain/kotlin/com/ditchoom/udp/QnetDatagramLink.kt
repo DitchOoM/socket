@@ -75,10 +75,7 @@ internal class QnetDatagramLink(
     private val spec: LinkSpec,
     private val factory: BufferFactory,
     maxCachedPeers: Int,
-) : DatagramLink,
-    StatesEarlyRefusal {
-    override val earlyRefusal: EarlyRefusal = EarlyRefusal.OnALaterSend
-
+) : DatagramLink {
     private var socket: MadeSocket.Ready = first
 
     // False between a re-open closing the old descriptor and the new one being made, and after the last party released it: so a
