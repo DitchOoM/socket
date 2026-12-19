@@ -19,6 +19,7 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.QnetDatagramEngine
+import java.lang.invoke.MethodHandle
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
 import kotlin.test.Test
@@ -26,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import org.junit.Assume.assumeTrue
 
 /**
  * What the JVM's native stack opens a client's links with: the qnet engine, whose links the loop's own poller watches by descriptor
@@ -89,53 +91,114 @@ class NativeLinksJvmTests {
     }
 
     /**
-     * A closed link's descriptor number is the next socket's: the kernel hands out the lowest free one. The closed link must still
-     * probe as closed, never as the socket that took its number.
+     * A closed link's descriptor number may be another socket's by the time the link is asked about. The closed link must still
+     * probe as closed, never as the socket that holds its number.
      *
-     * The process runs other tests' sockets on other threads, so the number can be taken between the close and the next open.
-     * Each round therefore opens sockets until one holds the closed number (the kernel's lowest-free order reaches it, or passes
-     * it when another thread holds it, which starts a fresh round). The assertion is only made while one of ours holds it.
+     * The reuse is forced, not waited for: after the close, `dup2` puts one of our own sockets onto exactly the closed number.
+     * Where `dup2` cannot be called the test is skipped by name ([Dup2.Unavailable]), never passed.
      */
     @Test
     fun aClosedLinkProbesClosedWhileAnotherSocketHoldsItsDescriptorNumber() {
+        val dup2 =
+            when (val reach = Dup2.reach()) {
+                is Dup2.Available -> reach
+                is Dup2.Unavailable -> {
+                    assumeTrue("dup2 is not reachable on this lane: ${reach.reason}", false)
+                    return
+                }
+            }
         val links = assertIs<NativeLinks>(nativeLinks())
         val server = peer()
         try {
             val peerPath = SocketPeer.Connected(pathOf(server))
-            var provedOnce = false
-            var round = 0
-            while (!provedOnce && round < ROUNDS) {
-                round++
-                val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
-                val firstFd = assertIs<LinkWaits.Readiness>(first.link.waits).fd
+            val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+            val firstFd = assertIs<LinkWaits.Readiness>(first.link.waits).fd
+            val ours = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+            try {
+                val oursFd = assertIs<LinkWaits.Readiness>(ours.link.waits).fd
                 first.link.close()
-                val held = ArrayList<Opened.Link>()
+                assertEquals(firstFd, dup2.dup2(oursFd, firstFd), "dup2 did not put our socket on the closed link's number")
                 try {
-                    while (true) {
-                        val next = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
-                        held += next
-                        val fd = assertIs<LinkWaits.Readiness>(next.link.waits).fd
-                        if (fd == firstFd) {
-                            assertEquals(SocketProbe.Closed, links.probe(first.link))
-                            assertEquals(SocketProbe.Open, links.probe(next.link))
-                            provedOnce = true
-                            break
-                        }
-                        if (fd > firstFd) break
-                    }
+                    assertEquals(SocketProbe.Closed, links.probe(first.link))
+                    assertEquals(SocketProbe.Open, links.probe(ours.link))
                 } finally {
-                    held.forEach { it.link.close() }
+                    // The copy of our socket on the closed number: ours to close, the original closes with its link.
+                    dup2.close(firstFd)
                 }
+            } finally {
+                ours.link.close()
             }
-            assertTrue(provedOnce, "no round of $ROUNDS got a socket of ours onto the closed link's descriptor number")
         } finally {
             server.close()
         }
     }
 
+    /** Whether libc's `dup2` can be called from this test JVM, and the calls if so. */
+    private sealed interface Dup2 {
+        class Available(
+            private val dup2: MethodHandle,
+            private val close: MethodHandle,
+        ) : Dup2 {
+            fun dup2(
+                from: Int,
+                to: Int,
+            ): Int = dup2.invokeWithArguments(from, to) as Int
+
+            fun close(fd: Int): Int = close.invokeWithArguments(fd) as Int
+        }
+
+        class Unavailable(
+            val reason: String,
+        ) : Dup2
+
+        companion object {
+            /**
+             * libc through the JDK's foreign linker, reached by reflection because the test classes target JDK 17: the JNI lanes on
+             * JDK 21 and newer reach it the same way as the FFM lanes. A launcher older than 21 has no such linker.
+             */
+            fun reach(): Dup2 {
+                val linker =
+                    try {
+                        Class.forName("java.lang.foreign.Linker")
+                    } catch (_: ClassNotFoundException) {
+                        return Unavailable("the launcher (JDK ${Runtime.version().feature()}) has no java.lang.foreign (JDK 21+)")
+                    }
+                val symbolLookup = Class.forName("java.lang.foreign.SymbolLookup")
+                val descriptor = Class.forName("java.lang.foreign.FunctionDescriptor")
+                val layout = Class.forName("java.lang.foreign.MemoryLayout")
+                val memorySegment = Class.forName("java.lang.foreign.MemorySegment")
+                val int = Class.forName("java.lang.foreign.ValueLayout").getField("JAVA_INT").get(null)
+                val nativeLinker = linker.getMethod("nativeLinker").invoke(null)
+                val lookup = linker.getMethod("defaultLookup").invoke(nativeLinker)
+                val find = symbolLookup.getMethod("find", String::class.java)
+                val handle = linker.getMethod("downcallHandle", memorySegment, descriptor, Array<Any>::class.java.let { Class.forName("[Ljava.lang.foreign.Linker\$Option;") })
+                val optionNone = java.lang.reflect.Array.newInstance(Class.forName("java.lang.foreign.Linker\$Option"), 0)
+                val of = descriptor.getMethod("of", layout, java.lang.reflect.Array.newInstance(layout, 0).javaClass)
+
+                fun bind(
+                    name: String,
+                    arguments: Int,
+                ): MethodHandle {
+                    val symbol =
+                        (find.invoke(lookup, name) as java.util.Optional<*>).orElse(null)
+                            ?: error("libc has no $name")
+                    val layouts = java.lang.reflect.Array.newInstance(layout, arguments)
+                    for (i in 0 until arguments) java.lang.reflect.Array.set(layouts, i, int)
+                    return handle.invoke(nativeLinker, symbol, of.invoke(null, int, layouts), optionNone) as MethodHandle
+                }
+                return try {
+                    Available(bind("dup2", 2), bind("close", 1))
+                } catch (refused: ReflectiveOperationException) {
+                    Unavailable("the foreign linker is there but refused: $refused")
+                } catch (refused: IllegalStateException) {
+                    Unavailable("libc's dup2 is not found: ${refused.message}")
+                }
+            }
+        }
+    }
+
     private companion object {
         const val SLOTS = 8
-        const val ROUNDS = 64
         const val DATAGRAM = 1500
     }
 }
