@@ -293,9 +293,9 @@ sealed interface TimeoutContext {
      * quarantines the unavoidable platform-string leak in one named place.
      */
     data class Platform(
-        val detail: String,
+        val detail: PlatformDetail,
     ) : TimeoutContext {
-        override fun describe(): String = detail
+        override fun describe(): String = detail.textOr("Operation timed out")
     }
 }
 

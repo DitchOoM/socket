@@ -22,47 +22,47 @@ internal sealed interface WhileDialing {
 /** [make] over the connect [context] names; an exception that answers no connect is a plain I/O error, there being nothing dialed to name. */
 internal inline fun connectFailure(
     context: WhileDialing,
-    message: String,
+    detail: PlatformDetail,
     make: (Dialed) -> SocketException,
 ): SocketException =
     when (context) {
         is WhileDialing.To -> make(context.dialed)
-        WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
+        WhileDialing.Not -> SocketIOException(IoFault.Platform(detail))
     }
 
 /** [connectFailure] for a failure that has a [cause]: a plain I/O error keeps it. */
 internal inline fun connectFailure(
     context: WhileDialing,
-    message: String,
+    detail: PlatformDetail,
     cause: Throwable,
     make: (Dialed) -> SocketException,
 ): SocketException =
     when (context) {
         is WhileDialing.To -> make(context.dialed)
-        WhileDialing.Not -> SocketIOException(message, cause)
+        WhileDialing.Not -> SocketIOException(IoFault.Platform(detail), cause)
     }
 
 /** [make] over the connect [context] names, or the [SocketResourceException] of [reason] where nothing was dialed: the reason stands either way. */
 internal inline fun reasonFailure(
     context: WhileDialing,
     reason: ConnectionFailureReason,
-    message: String,
+    detail: PlatformDetail,
     make: (Dialed) -> SocketException,
 ): SocketException =
     when (context) {
         is WhileDialing.To -> make(context.dialed)
-        WhileDialing.Not -> SocketResourceException(reason, message)
+        WhileDialing.Not -> SocketResourceException(reason, detail)
     }
 
 /** [reasonFailure] for a failure that has a [cause]. */
 internal inline fun reasonFailure(
     context: WhileDialing,
     reason: ConnectionFailureReason,
-    message: String,
+    detail: PlatformDetail,
     cause: Throwable,
     make: (Dialed) -> SocketException,
 ): SocketException =
     when (context) {
         is WhileDialing.To -> make(context.dialed)
-        WhileDialing.Not -> SocketResourceException(reason, message, cause)
+        WhileDialing.Not -> SocketResourceException(reason, detail, cause)
     }

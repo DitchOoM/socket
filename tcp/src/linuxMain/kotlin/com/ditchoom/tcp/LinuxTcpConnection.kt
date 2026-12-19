@@ -263,17 +263,17 @@ class LinuxTcpConnection internal constructor(
             val ret = getaddrinfo(candidate.ip.toString(), candidate.port.number.toString(), hints.ptr, result.ptr)
             if (ret != 0) {
                 // A numeric literal that getaddrinfo refuses names no host to look up: it is a bad address for this socket family.
-                throw connectFailure(context, "getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString()}") {
+                throw connectFailure(context, PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString()}")) {
                     SocketConnectionException.Other(
                         ConnectionFailureReason.UnknownHost,
                         it,
-                        "getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}",
+                        PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}"),
                     )
                 }
             }
             val entry =
-                result.value?.pointed ?: throw connectFailure(context, "No address found for ${candidate.ip}") {
-                    SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, it, "No address found for ${candidate.ip}")
+                result.value?.pointed ?: throw connectFailure(context, PlatformDetail.Text("No address found for ${candidate.ip}")) {
+                    SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, it, PlatformDetail.Text("No address found for ${candidate.ip}"))
                 }
             try {
                 val fd = socket(entry.ai_family, SOCK_STREAM, 0)
@@ -341,9 +341,7 @@ class LinuxTcpConnection internal constructor(
             // The host as a certificate names it (certificateHost): an address without its brackets and zone, a name in A-labels
             // without its root dot. The C wrapper tells an address from a name by inet_pton, which parses neither "[::1]" nor "fe80::1%en0".
             if (ssl_set_verify_host(ssl, identity.certificateHost) != 1) {
-                throw SSLProtocolException(
-                    "Failed to configure hostname verification for '${identity.certificateHost}'",
-                )
+                throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.HostnameVerification))
             }
         }
 
@@ -415,7 +413,7 @@ class LinuxTcpConnection internal constructor(
         remaining: Duration,
     ) {
         if (remaining.isNegative() || handshakeWait(witness, fd, events.toShort(), remaining)) {
-            throw SSLHandshakeFailedException(Exception(witness.report(ssl, fd)))
+            throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(witness.report(ssl, fd))))
         }
     }
 
@@ -451,7 +449,7 @@ class LinuxTcpConnection internal constructor(
                     PeerCertificateRejection.ChainNotVerified("the client", verdictOf(verify), tls.trustStore, presentedChain()),
                     Exception(detail),
                 )
-            else -> SSLHandshakeFailedException(Exception("SSL handshake failed: $detail"))
+            else -> SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("SSL handshake failed: $detail")))
         }
     }
 
@@ -602,7 +600,7 @@ class LinuxTcpConnection internal constructor(
                     val events = if (error == SSL_ERROR_WANT_READ) POLLIN else POLLOUT
                     val remaining = timeout - mark.elapsedNow()
                     if (remaining.isNegative() || handshakeWait(witness, fd, events.toShort(), remaining)) {
-                        throw SSLHandshakeFailedException(Exception(witness.report(ssl, fd)))
+                        throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(witness.report(ssl, fd))))
                     }
                 }
                 else -> {
@@ -626,7 +624,7 @@ class LinuxTcpConnection internal constructor(
                         throw ServerCertificateRejectedException(rejection)
                     }
                     val errorStr = getOpenSSLError()
-                    throw SSLHandshakeFailedException(Exception("SSL handshake failed: $errorStr (error=$error)"))
+                    throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("SSL handshake failed: $errorStr (error=$error)")))
                 }
             }
         }
@@ -655,7 +653,7 @@ class LinuxTcpConnection internal constructor(
         if (errorCode == ETIME || errorCode == ETIMEDOUT) return Waited.TimedOut
         // A close cancels a parked poll: the socket is closed, not its handshake failed.
         if (errorCode == ECANCELED || errorCode == EBADF) throw SocketClosedException.General()
-        throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
+        throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("Poll failed: ${strerror(errorCode)?.toKString()}")))
     }
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true) { readBufferSource.giveBack(it) }

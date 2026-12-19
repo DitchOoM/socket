@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
 import com.ditchoom.io.DescriptorTable
@@ -109,8 +110,8 @@ internal fun mapErrnoToException(
         EBADF, ECANCELED -> SocketClosedException.General(ClosedFault.Platform(PlatformDetail.Text(message)))
         ENETUNREACH -> connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
         EHOSTUNREACH -> connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(message)) }
-        ETIMEDOUT, ETIME -> SocketTimeoutException("$operation timed out", LocalStall.Unsupported)
-        EAGAIN, EWOULDBLOCK -> SocketTimeoutException("$operation timed out", LocalStall.Unsupported)
+        ETIMEDOUT, ETIME -> SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("$operation timed out")), LocalStall.Unsupported)
+        EAGAIN, EWOULDBLOCK -> SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("$operation timed out")), LocalStall.Unsupported)
         // The kernel could not allocate memory for the operation — a typed connect failure
         // rather than an opaque I/O error, so callers can branch on ConnectionFailureReason.OutOfMemory.
         ENOMEM ->
@@ -131,8 +132,8 @@ private fun descriptorsExhausted(
 ): SocketException {
     val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
     val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
-    return reasonFailure(context, reason, "$message: ${exhaustion.description}") {
-        SocketConnectionException.Other(reason, it, "$message: ${exhaustion.description}")
+    return reasonFailure(context, reason, PlatformDetail.Text(message)) {
+        SocketConnectionException.Other(reason, it, PlatformDetail.Text(message))
     }
 }
 

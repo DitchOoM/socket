@@ -51,7 +51,7 @@ internal fun wrapJvmException(
         if (read is DescriptorErrno.Exhausted) {
             val reason = ConnectionFailureReason.DescriptorsExhausted(read.exhaustion)
             val text = "${ex.message}: ${read.exhaustion.description}"
-            return reasonFailure(context, reason, text, ex) { SocketConnectionException.Other(reason, it, text, ex) }
+            return reasonFailure(context, reason, PlatformDetail.Text(text), ex) { SocketConnectionException.Other(reason, it, PlatformDetail.Text(text), ex) }
         }
     }
 
@@ -62,13 +62,13 @@ internal fun wrapJvmException(
                 msg.contains("refused") ->
                     connectFailure(
                         context,
-                        ex.message ?: "Connection failed",
+                        PlatformDetail.of(ex.message),
                         ex,
                     ) { SocketConnectionException.Refused(it, PlatformDetail.of(ex.message), ex) }
                 msg.contains("timed out") || msg.contains("timeout") ->
-                    connectFailure(context, ex.message ?: "Connection failed", ex) {
+                    connectFailure(context, PlatformDetail.of(ex.message), ex) {
                         com.ditchoom.transport.SocketTimeoutException(
-                            TimeoutContext.Platform("Connection timed out: $it"),
+                            TimeoutContext.Platform(PlatformDetail.Text("Connection timed out: $it")),
                             LocalStall.Unsupported,
                             ex,
                         )
@@ -80,7 +80,7 @@ internal fun wrapJvmException(
         is UnknownHostException -> unknownHostOf(context, ex)
         is SocketTimeoutException ->
             com.ditchoom.transport.SocketTimeoutException(
-                ex.message ?: "Socket operation timed out",
+                TimeoutContext.Platform(PlatformDetail.of(ex.message)),
                 LocalStall.Unsupported,
                 ex,
             )
@@ -92,13 +92,13 @@ internal fun wrapJvmException(
             reasonFailure(
                 context,
                 ConnectionFailureReason.OutOfMemory,
-                ex.message ?: "Out of memory establishing connection",
+                PlatformDetail.of(ex.message),
                 ex,
             ) {
                 SocketConnectionException.Other(
                     ConnectionFailureReason.OutOfMemory,
                     it,
-                    ex.message ?: "Out of memory establishing connection",
+                    PlatformDetail.of(ex.message),
                     ex,
                 )
             }
@@ -107,7 +107,7 @@ internal fun wrapJvmException(
             // surfaces cert problems as an SSLHandshakeException whose cause chain holds a
             // CertificateException / CertPathValidatorException, or whose message names the cert path.
             SSLHandshakeFailedException(
-                ex.message ?: "TLS handshake failed",
+                TlsFault.Platform(PlatformDetail.of(ex.message)),
                 ex,
                 reason = if (isCertificateFailure(ex)) ConnectionFailureReason.TlsBadCertificate else ConnectionFailureReason.TlsHandshake,
             )
@@ -131,7 +131,7 @@ internal fun wrapJvmException(
                 msg.contains("refused the network connection") ->
                     connectFailure(
                         context,
-                        ex.message ?: "Connection failed",
+                        PlatformDetail.of(ex.message),
                         ex,
                     ) { SocketConnectionException.Refused(it, PlatformDetail.of(ex.message), ex) }
                 msg.contains("closed") ->
@@ -159,7 +159,7 @@ private fun unknownHostOf(
                     SocketConnectionException.Other(
                         ConnectionFailureReason.UnknownHost,
                         context.dialed,
-                        ex.message ?: "Unknown host",
+                        PlatformDetail.of(ex.message),
                         ex,
                     )
             }
@@ -174,18 +174,18 @@ private fun unreachableOf(
 ): SocketException? =
     when {
         msg.contains("network is unreachable") || msg.contains("enetunreach") ->
-            connectFailure(context, ex.message ?: "Connection failed", ex) {
+            connectFailure(context, PlatformDetail.of(ex.message), ex) {
                 SocketConnectionException.NetworkUnreachable(
                     it,
-                    ex.message ?: "Network unreachable",
+                    PlatformDetail.of(ex.message),
                     ex,
                 )
             }
         ex is java.net.NoRouteToHostException || msg.contains("no route to host") || msg.contains("ehostunreach") ->
-            connectFailure(context, ex.message ?: "Connection failed", ex) {
+            connectFailure(context, PlatformDetail.of(ex.message), ex) {
                 SocketConnectionException.HostUnreachable(
                     it,
-                    ex.message ?: "Host unreachable",
+                    PlatformDetail.of(ex.message),
                     ex,
                 )
             }

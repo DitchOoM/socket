@@ -210,7 +210,7 @@ internal class AppleServerHandshakes(
                 delay(config.connectTimeout)
                 if (settle()) {
                     release.abort()
-                    refused(remote, SSLHandshakeFailedException("The TLS handshake did not finish within ${config.connectTimeout}"))
+                    refused(remote, SSLHandshakeFailedException(TlsFault.HandshakeTimedOut(config.connectTimeout)))
                 }
             }
         nw_helper_start(conn)

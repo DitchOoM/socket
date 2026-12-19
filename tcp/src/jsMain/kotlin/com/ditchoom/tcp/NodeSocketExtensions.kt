@@ -170,11 +170,11 @@ internal fun wrapNodeError(
         code == "ECONNREFUSED" ->
             connectFailure(context, PlatformDetail.Text(errorStr)) { SocketConnectionException.Refused(it, PlatformDetail.of(errorStr)) }
         code == "ETIMEDOUT" ->
-            SocketTimeoutException("Connection timed out: $errorStr", LocalStall.Unsupported)
+            SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("Connection timed out: $errorStr")), LocalStall.Unsupported)
         code == "ECONNRESET" ->
-            SocketClosedException.ConnectionReset("Connection reset: $errorStr")
+            SocketClosedException.ConnectionReset(PlatformDetail.Text(errorStr))
         code == "EPIPE" ->
-            SocketClosedException.BrokenPipe("Broken pipe: $errorStr")
+            SocketClosedException.BrokenPipe(PlatformDetail.Text(errorStr))
         code == "ENETUNREACH" ->
             connectFailure(context, PlatformDetail.Text(errorStr)) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(errorStr)) }
         code == "EHOSTUNREACH" ->
@@ -195,7 +195,7 @@ internal fun wrapNodeError(
                 SocketConnectionException.Other(
                     ConnectionFailureReason.DescriptorsExhausted(exhaustion),
                     it,
-                    "$errorStr: ${exhaustion.description}",
+                    PlatformDetail.Text(errorStr),
                 )
             }
         }
@@ -218,18 +218,18 @@ internal fun wrapNodeError(
         // cross-platform contract holds on jsNode.
         code in tlsCertErrorCodes ->
             SSLHandshakeFailedException(
-                "Certificate validation failed: $errorStr",
+                TlsFault.Platform(PlatformDetail.Text(errorStr)),
                 reason = ConnectionFailureReason.TlsBadCertificate,
             )
         code == "ERR_TLS_CERT_ALTNAME_INVALID" ->
             SSLHandshakeFailedException(
-                "Hostname mismatch: $errorStr",
+                TlsFault.Platform(PlatformDetail.Text(errorStr)),
                 reason = ConnectionFailureReason.TlsBadCertificate,
             )
         errorStr.contains("ERR_TLS") || errorStr.contains("SSL") ->
             SSLProtocolException(TlsFault.Platform(PlatformDetail.Text(errorStr)))
         else ->
-            SocketIOException("Failed to connect: $errorStr")
+            SocketIOException(IoFault.Platform(PlatformDetail.Text(errorStr)))
     }
 }
 

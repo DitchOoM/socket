@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -106,6 +107,14 @@ sealed interface IoFault {
         override fun describe() = "Buffer has no accessible memory for io_uring"
     }
 
+    /** [port] could not be listened on: its IPv4 half is unavailable, as [platform] says. */
+    data class PortUnavailable(
+        val port: Port,
+        val platform: PlatformDetail,
+    ) : IoFault {
+        override fun describe() = "Cannot listen on port $port: its IPv4 half is unavailable" + platform.suffix()
+    }
+
     /** [host] is not an address literal of the family asked for. */
     data class InvalidAddress(
         val host: String,
@@ -142,6 +151,7 @@ enum class TlsSetupStep(
     AlpnOffer("configure the ALPN offer"),
     ClientTrustStore("load the CA certificates that verify clients"),
     SocketAttach("attach the socket to TLS"),
+    HostnameVerification("configure hostname verification"),
 }
 
 /** The operation a TLS I/O failure interrupted. */

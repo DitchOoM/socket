@@ -532,5 +532,5 @@ private fun jsseVersion(protocol: String): TlsVersion =
         "TLSv1.1" -> TlsVersion.Tls11
         "TLSv1.2" -> TlsVersion.Tls12
         "TLSv1.3" -> TlsVersion.Tls13
-        else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol))
+        else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol.toString()))
     }

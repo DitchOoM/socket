@@ -20,7 +20,7 @@ class ConnectionFailureReasonTest {
         assertEquals(ConnectionFailureReason.NetworkUnreachable, SocketConnectionException.NetworkUnreachable(DIALED, "x").reason)
         assertEquals(ConnectionFailureReason.HostUnreachable, SocketConnectionException.HostUnreachable(DIALED, "x").reason)
         assertEquals(ConnectionFailureReason.UnknownHost, SocketUnknownHostException(Host("h") as Host.Name, Unresolved.NoAddress).reason)
-        assertEquals(ConnectionFailureReason.Timeout, SocketTimeoutException("x", LocalStall.Unsupported).reason)
+        assertEquals(ConnectionFailureReason.Timeout, SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("x")), LocalStall.Unsupported).reason)
     }
 
     @Test

@@ -159,7 +159,7 @@ class FactPrivacyTests {
                 TimeoutContext.Connect(5.seconds, Dialed.Target(Dial("api.example.com", 443))),
                 LocalStall.Unsupported,
             )
-        val platform = SocketTimeoutException("ETIMEDOUT $marker", LocalStall.Unsupported)
+        val platform = SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("ETIMEDOUT $marker")), LocalStall.Unsupported)
         assertEquals(
             "Problem tcp#1 Defect(cause=SocketTimeoutException(reason=Timeout, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
             Disclosure.Default.print(Defect(connect, at)),

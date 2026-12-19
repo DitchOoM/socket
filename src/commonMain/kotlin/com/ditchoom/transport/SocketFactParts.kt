@@ -149,7 +149,7 @@ internal fun SocketException.describeTo(out: FactWriter) {
                 is TimeoutContext.Read -> out.put("readDeadline", timeout.deadline)
                 is TimeoutContext.Write -> out.put("writeDeadline", timeout.deadline)
                 is TimeoutContext.StreamOpen -> out.put("streamOpenDeadline", timeout.deadline)
-                is TimeoutContext.Platform -> out.put("platform", Foreign(timeout.detail))
+                is TimeoutContext.Platform -> if (timeout.detail is PlatformDetail.Text) out.put("platform", Foreign(timeout.detail.text))
             }
         }
         is NoApplicationProtocolException -> out.put("offered", Shown(offered.toString()))

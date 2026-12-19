@@ -236,10 +236,7 @@ internal open class NodeSocket(
                 try {
                     incomingMessageChannel.receive()
                 } catch (e: ClosedReceiveChannelException) {
-                    throw SocketClosedException.General(
-                        "Socket is already closed. transmissionError=$hadTransmissionError",
-                        e,
-                    )
+                    throw SocketClosedException.General(nodeClosure(hadTransmissionError), e)
                 }
             }
         val message =
@@ -254,9 +251,7 @@ internal open class NodeSocket(
 
     private fun bytesOf(message: SocketDataRead<ReadBuffer>): ReadBuffer {
         if (message.bytesRead < 0) {
-            throw SocketClosedException.General(
-                "Received ${message.bytesRead} from server indicating a socket close. transmissionError=$hadTransmissionError",
-            )
+            throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         }
         return message.result
     }
@@ -619,7 +614,7 @@ private fun nodeHandshake(
             "TLSv1.1" -> TlsVersion.Tls11
             "TLSv1.2" -> TlsVersion.Tls12
             "TLSv1.3" -> TlsVersion.Tls13
-            else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol))
+            else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol.toString()))
         }
     val resumption =
         when {

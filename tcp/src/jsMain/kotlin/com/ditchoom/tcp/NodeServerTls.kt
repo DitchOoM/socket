@@ -115,13 +115,13 @@ internal object NodeServerTls {
         val said = "$code $message".lowercase()
         return when {
             code == "ERR_TLS_HANDSHAKE_TIMEOUT" ->
-                SSLHandshakeFailedException("The TLS handshake did not finish within $handshakeTimeout")
+                SSLHandshakeFailedException(TlsFault.HandshakeTimedOut(handshakeTimeout))
             "no_application_protocol" in said || "no application protocol" in said ->
                 NoApplicationProtocolException(config.applicationProtocols)
             // A client certificate Node refused (`rejectUnauthorized`) ends the connection with no error of its own: the reason is the socket's.
             socket?.authorizationError != null ->
                 rejection(socket.authorizationError, null, config.clientAuth) ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
-            else -> rejection(error, config, config.clientAuth) ?: SSLHandshakeFailedException(message.ifEmpty { "TLS handshake failed" })
+            else -> rejection(error, config, config.clientAuth) ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(message.ifEmpty { null })))
         }
     }
 
@@ -192,7 +192,7 @@ internal object NodeServerTls {
             when (val protocol = socket.getProtocol() as? String) {
                 "TLSv1.2" -> TlsVersion.Tls12
                 "TLSv1.3" -> TlsVersion.Tls13
-                else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol))
+                else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol.toString()))
             }
         val resumption =
             when {

@@ -511,8 +511,8 @@ internal open class NWSocketWrapper(
                     EMFILE, ENFILE -> {
                         val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
                         val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
-                        return reasonFailure(context, reason, "$message: ${exhaustion.description}") {
-                            SocketConnectionException.Other(reason, it, "$message: ${exhaustion.description}")
+                        return reasonFailure(context, reason, PlatformDetail.Text(message)) {
+                            SocketConnectionException.Other(reason, it, PlatformDetail.Text(message))
                         }
                     }
                 }
@@ -555,12 +555,12 @@ internal open class NWSocketWrapper(
                             reasonFailure(
                                 context,
                                 ConnectionFailureReason.OutOfMemory,
-                                message,
+                                PlatformDetail.Text(message),
                             ) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, PlatformDetail.Text(message)) }
                         msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->
                             connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
                         msgLower.contains("timed out") || msgLower.contains("timeout") ->
-                            SocketTimeoutException(message, LocalStall.Unsupported)
+                            SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text(message)), LocalStall.Unsupported)
                         msgLower.contains("reset") || msgLower.contains("connection abort") ->
                             SocketClosedException.ConnectionReset(PlatformDetail.Text(message))
                         msgLower.contains("broken pipe") ->

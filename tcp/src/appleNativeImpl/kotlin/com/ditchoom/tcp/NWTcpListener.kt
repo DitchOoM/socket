@@ -134,7 +134,7 @@ internal class NWTcpListener(
         requestedPort: Int,
         errno: Int,
     ) = SocketIOException(
-        "Cannot listen on port $requestedPort: its IPv4 half is unavailable (${strerror(errno)?.toKString() ?: "errno $errno"})",
+        IoFault.PortUnavailable(Port(requestedPort), PlatformDetail.of(strerror(errno)?.toKString())),
     )
 
     /** How one listener start ended. A failed listener has already been cancelled. */

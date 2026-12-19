@@ -289,8 +289,7 @@ internal suspend fun Server.listenSuspend(
         // Handle errors (e.g., port already in use)
         on<Any>("error") { error ->
             if (!cont.isCompleted) {
-                val message = error.asDynamic().message as? String ?: "Server error"
-                cont.resumeWithException(SocketIOException(IoFault.Platform(PlatformDetail.Text(message))))
+                cont.resumeWithException(SocketIOException(IoFault.Platform(PlatformDetail.of(error.asDynamic().message as? String))))
             }
         }
 

@@ -44,7 +44,7 @@ internal class NodeGatherSink(
         if (error == null) {
             writer.gatherDone(inFlight)
         } else {
-            writer.gatherFailed(SocketClosedException.General("Write failed: $error"))
+            writer.gatherFailed(SocketClosedException.General(ClosedFault.Platform(PlatformDetail.Text(error.toString()))))
         }
     }
 
