@@ -7,6 +7,7 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.loop.LoopPlacing
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
@@ -26,7 +27,8 @@ import kotlin.time.Duration.Companion.seconds
  * Android a direct buffer lives on the Java heap, so this decides how many connections a process holds.
  */
 class CoreClientMemoryTests {
-    private val loops = LoopSet(LOOPS, stack = testNetStack)
+    /** Spread: each of the first connections starts a loop of its own. Darwin's dense placement fills one loop until it is busy. */
+    private val loops = LoopSet(LOOPS, stack = testNetStack, placing = LoopPlacing.Spread)
 
     @AfterTest
     fun closeLoops() = loops.close()
