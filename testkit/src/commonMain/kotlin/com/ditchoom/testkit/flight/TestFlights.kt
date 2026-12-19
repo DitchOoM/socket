@@ -180,6 +180,13 @@ internal sealed interface WrittenFile {
         override val holds: String get() = "write → hand-off gaps"
     }
 
+    /** What the layers told while the test ran (TCP, UDP, scopes, network), the latest facts of a ring, oldest first. */
+    class Layers(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "layer facts of the failure ring"
+    }
+
     /** The failure the test body threw: its full text and stack, each line cut at a readable length. */
     class Failure(
         override val path: String,
@@ -470,6 +477,69 @@ object TestFlights {
         LateLoopCapture.end()
         return failedFiles(test)
     }
+
+    /**
+     * [failed], for a runner that has the failure itself and the [layers] text of the test's failure ring: a failed test always
+     * leaves its failure with its stack, every thread's stack and the layer facts, whether or not a connection ended during it, so
+     * no failure is without a trace. A test whose recorded body failed already wrote its own files: this adds the layer facts
+     * to them, as a line of their own in the manifest.
+     */
+    fun failed(
+        test: TestName,
+        failure: Throwable,
+        layers: String,
+    ): EvidenceWritten {
+        LateLoopCapture.end()
+        val ring = writeLayers(test, layers)
+        if (FlightEvidence.current() is Evidence.Off) {
+            if (ring.isNotEmpty()) manifest(test, EvidenceWritten.Files(ring))
+            return if (ring.isEmpty()) EvidenceWritten.NoConnections else EvidenceWritten.Files(ring)
+        }
+        val first = writeFailure(test, failure) + writeThreadsNow(test) + ring
+        return failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"), first)
+    }
+
+    /**
+     * The bundle of a test that keeps nothing of its own: its failure with the stack, every thread's stack and [layers], in the manifest.
+     * For a runner whose tests drive this machinery themselves (testkit's own), where [begin] would change what they assert.
+     */
+    fun bundled(
+        test: TestName,
+        failure: Throwable,
+        layers: String,
+    ): EvidenceWritten {
+        val files = writeFailure(test, failure) + writeThreadsNow(test) + writeLayers(test, layers)
+        val evidence = if (files.isEmpty()) EvidenceWritten.NoConnections else EvidenceWritten.Files(files)
+        manifest(test, evidence)
+        return evidence
+    }
+
+    /** Writes [text], the failure ring's facts, as `<method>.layers.txt` in [test]'s directory under [flightDirectory]. */
+    private fun writeLayers(
+        test: TestName,
+        text: String,
+    ): List<WrittenFile> {
+        val directory = flightDirectory() + "/" + test.testClass
+        val path = "$directory/${test.method}.layers.txt"
+        return if (makeDirectories(directory) && writeTextFile(path, text)) listOf(WrittenFile.Layers(path)) else emptyList()
+    }
+
+    /** Writes every thread's stack now as `<method>.threads.txt`, where the platform lists them. */
+    private fun writeThreadsNow(test: TestName): List<WrittenFile> =
+        when (val threads = dumpThreads()) {
+            is ThreadsDump.Unavailable -> emptyList()
+            is ThreadsDump.Taken -> {
+                val directory = flightDirectory() + "/" + test.testClass
+                val path = "$directory/${test.method}.threads.txt"
+                if (makeDirectories(directory) &&
+                    writeTextFile(path, "the test failed; every thread's stack at that moment\n" + threads.text)
+                ) {
+                    listOf(WrittenFile.Threads(path))
+                } else {
+                    emptyList()
+                }
+            }
+        }
 
     private fun failedFiles(test: TestName): EvidenceWritten =
         failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"), emptyList())

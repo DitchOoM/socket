@@ -78,6 +78,139 @@ public final class com/ditchoom/tcp/HalfClosed : com/ditchoom/sansio/Fact, com/d
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public abstract interface class com/ditchoom/tcp/HandoffAsk {
+}
+
+public final class com/ditchoom/tcp/HandoffAsk$NotWanted : com/ditchoom/tcp/HandoffAsk {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffAsk$NotWanted;
+}
+
+public final class com/ditchoom/tcp/HandoffAsk$Wanted : com/ditchoom/tcp/HandoffAsk {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffAsk$Wanted;
+}
+
+public final class com/ditchoom/tcp/HandoffJob : java/lang/Enum {
+	public static final field Abort Lcom/ditchoom/tcp/HandoffJob;
+	public static final field ArmConnect Lcom/ditchoom/tcp/HandoffJob;
+	public static final field ArmRead Lcom/ditchoom/tcp/HandoffJob;
+	public static final field ArmWrite Lcom/ditchoom/tcp/HandoffJob;
+	public static final field Detach Lcom/ditchoom/tcp/HandoffJob;
+	public static final field Drain Lcom/ditchoom/tcp/HandoffJob;
+	public static final field EndDrain Lcom/ditchoom/tcp/HandoffJob;
+	public static final field Gather Lcom/ditchoom/tcp/HandoffJob;
+	public static final field ReturnKept Lcom/ditchoom/tcp/HandoffJob;
+	public static final field StartPush Lcom/ditchoom/tcp/HandoffJob;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/tcp/HandoffJob;
+	public static fun values ()[Lcom/ditchoom/tcp/HandoffJob;
+}
+
+public abstract interface class com/ditchoom/tcp/HandoffKind {
+}
+
+public final class com/ditchoom/tcp/HandoffKind$AbortClaimLost : com/ditchoom/tcp/HandoffKind {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffKind$AbortClaimLost;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$AbortClaimWon : com/ditchoom/tcp/HandoffKind {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffKind$AbortClaimWon;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$CancelArrived : com/ditchoom/tcp/HandoffKind {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffKind$CancelArrived;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$CloseClaimLost : com/ditchoom/tcp/HandoffKind {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffKind$CloseClaimLost;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$CloseClaimWon : com/ditchoom/tcp/HandoffKind {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffKind$CloseClaimWon;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$FinishClaimLost : com/ditchoom/tcp/HandoffKind {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffKind$FinishClaimLost;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$FinishClaimWon : com/ditchoom/tcp/HandoffKind {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffKind$FinishClaimWon;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$LoopEnded : com/ditchoom/tcp/HandoffKind {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffKind$LoopEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$OsReady : com/ditchoom/tcp/HandoffKind {
+	public static final field Companion Lcom/ditchoom/tcp/HandoffKind$OsReady$Companion;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$OsReady$Companion {
+	public final fun of (I)Lcom/ditchoom/tcp/HandoffKind$OsReady;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$Posted : com/ditchoom/tcp/HandoffKind {
+	public static final field Companion Lcom/ditchoom/tcp/HandoffKind$Posted$Companion;
+	public final fun getJob ()Lcom/ditchoom/tcp/HandoffJob;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$Posted$Companion {
+	public final fun of (Lcom/ditchoom/tcp/HandoffJob;)Lcom/ditchoom/tcp/HandoffKind$Posted;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$ReadTimerFired : com/ditchoom/tcp/HandoffKind {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffKind$ReadTimerFired;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$Taken : com/ditchoom/tcp/HandoffKind {
+	public static final field Companion Lcom/ditchoom/tcp/HandoffKind$Taken$Companion;
+	public final fun getJob ()Lcom/ditchoom/tcp/HandoffJob;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/HandoffKind$Taken$Companion {
+	public final fun of (Lcom/ditchoom/tcp/HandoffJob;)Lcom/ditchoom/tcp/HandoffKind$Taken;
+}
+
+public abstract interface class com/ditchoom/tcp/HandoffSink {
+	public abstract fun getAsk ()Lcom/ditchoom/tcp/HandoffAsk;
+	public abstract fun told (Lcom/ditchoom/tcp/HandoffKind;JLjava/lang/String;)V
+}
+
+public final class com/ditchoom/tcp/HandoffSink$None : com/ditchoom/tcp/HandoffSink {
+	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffSink$None;
+	public fun getAsk ()Lcom/ditchoom/tcp/HandoffAsk;
+	public fun told (Lcom/ditchoom/tcp/HandoffKind;JLjava/lang/String;)V
+}
+
 public abstract interface class com/ditchoom/tcp/KeptChunks {
 	public abstract fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
 }
@@ -144,6 +277,22 @@ public final class com/ditchoom/tcp/LinkStats$NotCounted : com/ditchoom/tcp/Link
 
 public final class com/ditchoom/tcp/ListenerNotBound : java/lang/IllegalStateException {
 	public fun <init> ()V
+}
+
+public final class com/ditchoom/tcp/LoopHandoff : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
+	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun component2 ()Lcom/ditchoom/tcp/HandoffKind;
+	public final fun component3-eDyw9hg ()J
+	public final fun component4-Nlr9PEE ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getKind ()Lcom/ditchoom/tcp/HandoffKind;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getLoopPass-eDyw9hg ()J
+	public final fun getThread-Nlr9PEE ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public abstract interface class com/ditchoom/tcp/LoopReceivable {
@@ -636,14 +785,16 @@ public final class com/ditchoom/tcp/TcpOwnershipKt {
 	public static final fun inBackground (Lkotlin/jvm/functions/Function1;)V
 }
 
-public class com/ditchoom/tcp/TcpReads : com/ditchoom/transport/SocketReads {
+public class com/ditchoom/tcp/TcpReads : com/ditchoom/transport/SocketReads, com/ditchoom/tcp/HandoffSink {
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	protected fun attached ()V
+	public fun getAsk ()Lcom/ditchoom/tcp/HandoffAsk;
 	public final fun getOwnership ()Lcom/ditchoom/tcp/TcpOwnership;
 	public final fun heldBy (Lcom/ditchoom/tcp/TcpOwnership;)V
 	public final fun limitUnavailable (Lcom/ditchoom/tcp/NoLimitReason;)V
 	public final fun stats ()Lcom/ditchoom/tcp/LinkStats;
+	public fun told (Lcom/ditchoom/tcp/HandoffKind;JLjava/lang/String;)V
 	public final fun unsentLimitMoved-SxA4cEA (JJJ)V
 	public final fun unsentWait (JJ)V
 }

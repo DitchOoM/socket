@@ -682,11 +682,11 @@ jobs:
     # Windows has ONE JVM lane, so tracing it outright would leave no untraced Windows run, and the
     # recorder must never be the only configuration (instrumentation has hidden the race it was built
     # to catch on this project). Gradle, the toolchain and the plain legs run on JDK 25; `launcher: 21`
-    # runs the suite on a JDK 21 test launcher, the JDK consumers are still on; it is untraced, like the
-    # plain leg. JNI on all three (`-PquicheJvmBackend=jni`, since a 21+ launcher defaults to FFM): there
+    # runs the suite on a JDK 21 test launcher, the JDK consumers are still on; it carries the ring too (owner,
+    # alpha09: every JVM lane has one). The first leg stays the one untraced Windows run, the control. JNI on all three (`-PquicheJvmBackend=jni`, since a 21+ launcher defaults to FFM): there
     # is no Windows FFM lane. `args` is what a leg adds to the Gradle call, spelled out per leg so the
     # pair of properties a 21 launcher needs cannot be given half.
-    name: "Windows JVM Tests${{ matrix.jfr == 'true' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
+    name: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
     strategy:
       fail-fast: false
       matrix:
@@ -702,7 +702,7 @@ jobs:
           - jfr: "true"
             launcher: ""
             args: '-PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
-          - jfr: "false"
+          - jfr: "true"
             launcher: "21"
             # The last argument is quoted for PowerShell, this job's shell: unquoted, it splits a
             # `-P` argument at its first dot and Gradle is handed `.gradle.java...` as a task name.
@@ -893,20 +893,24 @@ jobs:
           path: quic-quiche/build/perf-gates/
           retention-days: 30
           if-no-files-found: ignore
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
       - name: Flight recorder ring (on failure)
         if: ${{ (failure() || cancelled()) && matrix.jfr == 'true' }}
         continue-on-error: true
         uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: collect
-          artifact-name: jfr-ring-windows-jvm
+          artifact-name: jfr-ring-windows-jvm${{ matrix.launcher == '21' && '-jdk21' || '' }}
 
       # Last step, after the artifact uploads, so the summary can link what they stored.
       - name: Test summary
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Windows JVM Tests${{ matrix.jfr == 'true' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
+          title: "Windows JVM Tests${{ matrix.jfr == 'true' && matrix.launcher == '' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
           artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
           status: ${{ job.status }}
           gradle-args: ${{ matrix.args }}

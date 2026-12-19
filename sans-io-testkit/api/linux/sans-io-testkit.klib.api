@@ -543,6 +543,17 @@ sealed interface com.ditchoom.sansio.testkit/ReplayResult { // com.ditchoom.sans
     }
 }
 
+sealed interface com.ditchoom.sansio.testkit/Ring { // com.ditchoom.sansio.testkit/Ring|null[0]
+    final class On : com.ditchoom.sansio.testkit/Ring { // com.ditchoom.sansio.testkit/Ring.On|null[0]
+        final val layers // com.ditchoom.sansio.testkit/Ring.On.layers|{}layers[0]
+            final fun <get-layers>(): com.ditchoom.sansio/Selection // com.ditchoom.sansio.testkit/Ring.On.layers.<get-layers>|<get-layers>(){}[0]
+        final val recorder // com.ditchoom.sansio.testkit/Ring.On.recorder|{}recorder[0]
+            final fun <get-recorder>(): com.ditchoom.sansio/Recorder<com.ditchoom.sansio/Latest> // com.ditchoom.sansio.testkit/Ring.On.recorder.<get-recorder>|<get-recorder>(){}[0]
+    }
+
+    final object Off : com.ditchoom.sansio.testkit/Ring // com.ditchoom.sansio.testkit/Ring.Off|null[0]
+}
+
 sealed interface com.ditchoom.sansio.testkit/Stopped { // com.ditchoom.sansio.testkit/Stopped|null[0]
     final class AtLimit : com.ditchoom.sansio.testkit/Stopped { // com.ditchoom.sansio.testkit/Stopped.AtLimit|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.sansio.testkit/Stopped.AtLimit.<init>|<init>(kotlin.Int){}[0]
@@ -1142,6 +1153,14 @@ final object com.ditchoom.sansio.testkit.conformance/WorkMeter { // com.ditchoom
 final object com.ditchoom.sansio.testkit/CountLaws { // com.ditchoom.sansio.testkit/CountLaws|null[0]
     final fun atMost(kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long = ...): com.ditchoom.sansio.testkit/CountLaw // com.ditchoom.sansio.testkit/CountLaws.atMost|atMost(kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
     final fun perUnit(kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long = ..., kotlin/String = ...): com.ditchoom.sansio.testkit/CountLaw // com.ditchoom.sansio.testkit/CountLaws.perUnit|perUnit(kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.String){}[0]
+}
+
+final object com.ditchoom.sansio.testkit/FailureRing { // com.ditchoom.sansio.testkit/FailureRing|null[0]
+    final fun begin() // com.ditchoom.sansio.testkit/FailureRing.begin|begin(){}[0]
+    final fun end() // com.ditchoom.sansio.testkit/FailureRing.end|end(){}[0]
+    final fun keeping(com.ditchoom.sansio/Selection) // com.ditchoom.sansio.testkit/FailureRing.keeping|keeping(com.ditchoom.sansio.Selection){}[0]
+    final fun now(): com.ditchoom.sansio.testkit/Ring // com.ditchoom.sansio.testkit/FailureRing.now|now(){}[0]
+    final fun text(kotlin/String = ...): kotlin/String // com.ditchoom.sansio.testkit/FailureRing.text|text(kotlin.String){}[0]
 }
 
 final fun (com.ditchoom.buffer.pool/ByteSegments).com.ditchoom.sansio.testkit/view(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio.testkit/view|view@com.ditchoom.buffer.pool.ByteSegments(){}[0]

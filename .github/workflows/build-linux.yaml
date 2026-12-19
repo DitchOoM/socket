@@ -1023,7 +1023,7 @@ jobs:
 
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
       # only if a test fails or a worker hangs, uploaded only on failure. Traced lanes on Linux:
-      # this one and the quiche-jvm FFM leg; the quiche-jvm JDK 21 and JDK 17 legs stay UNTRACED.
+      # this one and every quiche-jvm leg (owner, alpha09: every JVM lane has a ring).
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
@@ -1369,6 +1369,10 @@ jobs:
           path: /tmp/hang-threaddump.txt
           if-no-files-found: ignore
 
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
       - name: Flight recorder ring (on failure)
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
@@ -1711,6 +1715,7 @@ jobs:
           # here, where the native is built fresh and 127.0.0.2 is bindable, so a broken native can't pass
           # as green.
           - name: "FFM"
+            slug: "ffm"
             args: ""
             test-launcher-jdk: ""
             core-dump: "true"
@@ -1724,12 +1729,13 @@ jobs:
           # `core-dump: true` on this leg only: this is the lane where the intermittent JNI SIGSEGV
           # (recv_info UAF) was first caught, so it arms core capture + --no-daemon.
           - name: "JDK 21 / JNI"
+            slug: "jdk21-jni"
             args: "-PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
             test-launcher-jdk: "21"
             core-dump: "true"
             audit: "false"
             ring: "1"
-            jfr: "false"
+            jfr: "true"
           # FFM backend on a JDK 21 launcher: the multi-release jar's META-INF/versions/21 tier is compiled
           # against the JDK 21 API (-Xjdk-release=21) and selected by every JDK >= 21, so a consumer on 21
           # runs it on a JDK the default leg does not. No ring, recorder or audit here, as on the JDK 17
@@ -1739,12 +1745,13 @@ jobs:
           # factory, which takes another path than an app's (the idle read bank is not used: `isProcessNetworkFactory` does not
           # see through the tracked factory). This leg is the one QUIC lane of this OS that runs the memory an app gets.
           - name: "JDK 21 / FFM"
+            slug: "jdk21-ffm"
             args: "-PleakKit=false -PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
             test-launcher-jdk: "21"
             core-dump: "false"
             audit: "false"
             ring: "0"
-            jfr: "false"
+            jfr: "true"
           # JNI backend on a JDK 17 launcher (the runtime Android / legacy-JVM consumers actually use),
           # the backend a launcher below 21 defaults to. Only this Test task runs on 17, found via the
           # JAVA_HOME_17_X64 install from setup-java. The java21/FFM classes aren't on the JNI classpath,
@@ -1756,12 +1763,13 @@ jobs:
           # one leg also keeps the `quic-audit-linux-jvm` artifact name unique across the
           # matrix — review.yaml / merged.yaml collect `quic-audit-*` with merge-multiple.
           - name: "JDK 17 / JNI"
+            slug: "jdk17-jni"
             args: "-PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64"
             test-launcher-jdk: "17"
             core-dump: "false"
             audit: "true"
             ring: "0"
-            jfr: "false"
+            jfr: "true"
     steps:
       - uses: actions/checkout@v7
       # Samples the runner's I/O and CPU stalls and records the job's start, so a job that spends half its
@@ -1932,13 +1940,17 @@ jobs:
       - uses: ./.github/actions/skip-inventory
         if: ${{ !cancelled() }}
 
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
       - name: Flight recorder ring (on failure)
-        if: ${{ (failure() || cancelled()) && matrix.leg.jfr == 'true' }}
+        if: ${{ failure() || cancelled() }}
         continue-on-error: true
         uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: collect
-          artifact-name: jfr-ring-linux-quiche-jvm-${{ matrix.leg.name == 'FFM' && 'ffm' || 'other' }}
+          artifact-name: jfr-ring-linux-quiche-jvm-${{ matrix.leg.slug }}
 
       # Snapshot the JVM QuicHarnessIntegrationTests OK/SKIP markers into a jvmTest-scoped
       # log the audit step reads. Snapshot the jvmTest dir ONLY, so the Node/JS "platform
@@ -2404,6 +2416,11 @@ jobs:
       - name: Start QPACK differential oracle (ls-qpack)
         run: http3/qpack-diff/run-qpack-diff.sh start
 
+      # Flight Recorder ring on the test worker, kept in a bounded on-disk ring and written only when a test fails or a worker hangs.
+      - uses: ./.github/actions/jvm-flight-recorder
+        with:
+          mode: start
+
       # The runner's cores, memory, load and VM type at both ends of the test step, beside the JVM logs
       # (see .github/scripts/runner-facts.sh), so a stall in between can be weighed against the host.
       - name: Runner facts (start)
@@ -2462,6 +2479,18 @@ jobs:
 
       - uses: ./.github/actions/skip-inventory
         if: ${{ !cancelled() }}
+
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
+      - name: Flight recorder ring (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/jvm-flight-recorder
+        with:
+          mode: collect
+          artifact-name: jfr-ring-linux-jvm-jdk21
 
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
@@ -3330,6 +3359,11 @@ jobs:
 
       # The runner's cores, memory, load and VM type at both ends of the test step, beside the JVM logs
       # (see .github/scripts/runner-facts.sh), so a stall in between can be weighed against the host.
+      # Flight Recorder ring on the test worker, kept in a bounded on-disk ring and written only when a test fails or a worker hangs.
+      - uses: ./.github/actions/jvm-flight-recorder
+        with:
+          mode: start
+
       - name: Runner facts (start)
         continue-on-error: true
         shell: bash
@@ -3412,6 +3446,18 @@ jobs:
       # Full assertion/stack + any JVM fatal-error log (hs_err) + core/gdb backtrace from a
       # malloc-check native abort. Distinct artifact name so it never collides with
       # checks-tests' `test-reports-linux` or the fuzz jobs' crash uploads.
+      - name: Evidence gap check (a failed test must leave a bundle)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/evidence-gap
+
+      - name: Flight recorder ring (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/jvm-flight-recorder
+        with:
+          mode: collect
+          artifact-name: jfr-ring-linux-malloc-check
+
       - name: Upload malloc-check reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing

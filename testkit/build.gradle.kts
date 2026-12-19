@@ -128,6 +128,8 @@ kotlin {
             // compileOnly: published module. CoroutineDump reads DebugProbes only when a test's classpath carries the
             // library, so a consumer's runtime never does unless its tests add it.
             compileOnly(libs.kotlinx.coroutines.debug)
+            // FailureEvidenceListener: a test runner's listener, found by ServiceLoader in the module whose tests list it.
+            compileOnly("org.junit.platform:junit-platform-launcher:1.11.4")
         }
         jvmTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)

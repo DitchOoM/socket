@@ -1,9 +1,13 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.quic.quiche.core.testing
 
 import com.ditchoom.leakkit.LeakVerdicts
+import com.ditchoom.quic.Quic
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.flight.EvidenceWritten
+import com.ditchoom.testkit.flight.FailureBundles
 import com.ditchoom.testkit.flight.LeakFlights
-import com.ditchoom.testkit.flight.TestFlights
 import com.ditchoom.testkit.flight.TestName
 import org.junit.platform.engine.TestExecutionResult
 import org.junit.platform.engine.support.descriptor.MethodSource
@@ -27,6 +31,7 @@ class FlightEvidenceListener : TestExecutionListener {
     private val names = HashMap<String, TestName>()
 
     override fun testPlanExecutionStarted(testPlan: TestPlan) {
+        FailureBundles.keeping(FailureBundles.everyModulesLayers + Quic.Debug)
         val keeping = leaks ?: return
         LeakVerdicts.named = { id, finding -> names[id]?.let { keeping.named(it, finding) } }
     }
@@ -42,7 +47,7 @@ class FlightEvidenceListener : TestExecutionListener {
         val name = nameOf(testIdentifier)
         leaks?.begin()
         leaks?.let { names[testIdentifier.uniqueId] = name }
-        TestFlights.begin(name)
+        FailureBundles.begin(name)
     }
 
     override fun executionFinished(
@@ -53,19 +58,23 @@ class FlightEvidenceListener : TestExecutionListener {
         when (testExecutionResult.status) {
             TestExecutionResult.Status.SUCCESSFUL, TestExecutionResult.Status.ABORTED ->
                 if (leaks == null) {
-                    TestFlights.passed()
+                    FailureBundles.passed()
                 } else {
-                    leaks.passed(nameOf(testIdentifier), TestFlights.passedKeeping())
+                    leaks.passed(nameOf(testIdentifier), FailureBundles.passedKeeping())
                     // The kit has settled this test when the next one starts; its name is not needed after that.
                     names.keys.removeAll { it != testIdentifier.uniqueId }
                 }
             TestExecutionResult.Status.FAILED -> {
                 leaks?.begin()
-                val written = TestFlights.failed(nameOf(testIdentifier))
+                val failure = testExecutionResult.throwable.orElseGet { NoFailureReported() }
+                val written = FailureBundles.failed(nameOf(testIdentifier), failure)
                 if (written !is EvidenceWritten.NoConnections) System.err.println("test failed\n" + written.note)
             }
         }
     }
+
+    /** JUnit reported a failed test and no exception for it. */
+    private class NoFailureReported : AssertionError("JUnit reported the test as failed and gave no exception")
 
     private fun nameOf(test: TestIdentifier): TestName =
         when (val source = test.source.orElse(null)) {

@@ -161,6 +161,16 @@ public final class com/ditchoom/sansio/testkit/EventLog {
 	public final fun transcript ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/FailureRing {
+	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/FailureRing;
+	public final fun begin ()V
+	public final fun end ()V
+	public final fun keeping (Lcom/ditchoom/sansio/Selection;)V
+	public final fun now ()Lcom/ditchoom/sansio/testkit/Ring;
+	public final fun text (Ljava/lang/String;)Ljava/lang/String;
+	public static synthetic fun text$default (Lcom/ditchoom/sansio/testkit/FailureRing;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/testkit/Failures {
 	public static final field Companion Lcom/ditchoom/sansio/testkit/Failures$Companion;
 	public fun toString ()Ljava/lang/String;
@@ -333,6 +343,18 @@ public final class com/ditchoom/sansio/testkit/ReplayTestKt {
 	public static final fun recordingOf (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/sansio/testkit/RecordingSource;
 	public static final fun replayTest-zkXUZaI (Lcom/ditchoom/sansio/testkit/RecordingSource;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;JLkotlin/jvm/functions/Function1;)V
 	public static synthetic fun replayTest-zkXUZaI$default (Lcom/ditchoom/sansio/testkit/RecordingSource;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public abstract interface class com/ditchoom/sansio/testkit/Ring {
+}
+
+public final class com/ditchoom/sansio/testkit/Ring$Off : com/ditchoom/sansio/testkit/Ring {
+	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/Ring$Off;
+}
+
+public final class com/ditchoom/sansio/testkit/Ring$On : com/ditchoom/sansio/testkit/Ring {
+	public final fun getLayers ()Lcom/ditchoom/sansio/Selection;
+	public final fun getRecorder ()Lcom/ditchoom/sansio/Recorder;
 }
 
 public abstract interface class com/ditchoom/sansio/testkit/Scrubbed {

@@ -718,6 +718,70 @@ allprojects {
     }
 }
 
+// Failure evidence (testkit's FailureEvidenceListener, FailureBundles): every JVM test of these modules runs on the JUnit Platform, whose
+// listener writes a bundle under `<module>/build/core-flight` for each failed test: the failure and its stack, every thread's stack, the
+// coroutines alive, and the facts of the test's failure ring (the layers of every config it opened through `leaked()`), named in
+// `manifest.jsonl`. quic-quiche lists a listener of its own (it adds the QUIC layer and the leak kit's naming). A task that measures the
+// production path (the allocation and timing gates, Lincheck) keeps no ring (`core.flight.ring=off`, below), and still writes the failure
+// and thread files. CI fails a lane whose failed test has no bundle (.github/scripts/evidence-gap.sh).
+val evidenceModules =
+    setOf(
+        "tcp",
+        "udp",
+        "io",
+        "io-loop",
+        "tcp-natives",
+        "udp-natives",
+        "http",
+        "http1",
+        "http2",
+        "http3",
+        "http-core",
+        "network-monitor",
+        "transport-network",
+        "webtransport",
+        "file",
+        "testsuite",
+        "testkit",
+        "address",
+        "http-json",
+        "io-loop-testkit",
+        "outcome",
+        "quic",
+        "sans-io-call",
+        "sans-io",
+        "trace",
+    )
+allprojects {
+    if (this != rootProject && name !in evidenceModules) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "jvmTest" }.configureEach {
+                dependencies {
+                    // testkit's own tests list the listener from the module they test.
+                    if (project.name != "testkit") implementation(project(":testkit"))
+                    implementation("org.junit.platform:junit-platform-launcher:1.11.4")
+                    // JUnit 4 tests run on the Platform through the vintage engine; kotlin.test keeps its JUnit 4 flavour for them.
+                    runtimeOnly("org.junit.vintage:junit-vintage-engine:5.11.4")
+                    implementation(kotlin("test-junit"))
+                }
+                // Every JVM configuration: a benchmark source set beside the tests resolves the same kotlin-test.
+                project.configurations.matching { it.name.startsWith("jvm") }.configureEach {
+                    resolutionStrategy.capabilitiesResolution.withCapability("org.jetbrains.kotlin:kotlin-test-framework-impl") {
+                        candidates
+                            .firstOrNull {
+                                (it.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier)?.module == "kotlin-test-junit"
+                            }?.let { select(it) }
+                    }
+                }
+            }
+        }
+    }
+    tasks.withType<Test>().configureEach {
+        if (name.startsWith("jvm") || name == "lincheckTest" || name == "retainedMemoryTest") useJUnitPlatform()
+    }
+}
+
 // The leak kit (test-shared/leak-kit): every config a test opens connections with gets its own tracked buffer factory, and at the
 // end of each test what a factory still holds is named by where it was taken. JVM test tasks named `jvmTest` only; every other
 // target and task (allocation, speed, soak, malloc-check, simulation) runs the common stub, whose `leaked()` is the identity.
@@ -2212,7 +2276,11 @@ allprojects {
         for ((key, value) in flightSettings(this)) systemProperty("core.flight.$key", value)
         // The recordings of ended connections go to files on a writer thread as they end, except where a timing or allocation
         // gate (or a Lincheck model) must see the production path: there they stay in memory, within the same limit.
-        if (name in probeFreeTasks || name == "lincheckTest" || name == "mainThreadSafetyTest") systemProperty("core.flight.spill", "off")
+        if (name in probeFreeTasks || name == "lincheckTest" || name == "mainThreadSafetyTest") {
+            systemProperty("core.flight.spill", "off")
+            // No failure ring either (testkit's FailureBundles): the facts it keeps are allocation on the path being measured.
+            systemProperty("core.flight.ring", "off")
+        }
         // A failed recorded test dumps every coroutine (DebugProbes, which allocates per coroutine) and the JVM names
         // threads after their coroutine. The allocation and timing gates stay off both: they measure the production path.
         // A loop's thread found blocked (a sleep, a latch, runBlocking, a contended monitor) fails the recorded test that ran it, with

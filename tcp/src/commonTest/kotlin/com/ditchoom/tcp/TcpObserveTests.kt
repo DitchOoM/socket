@@ -195,6 +195,7 @@ class TcpObserveTests {
                                 is Received -> "received ${own.bytes.inWholeBytes}"
                                 is Sent -> "sent ${own.bytes.inWholeBytes}"
                                 is HalfClosed -> "half closed"
+                                is LoopHandoff -> "handoff"
                                 is UnsentLimitMoved, is UnsentLimitUnavailable, is UnsentWait -> "unsent"
                             }
                     }

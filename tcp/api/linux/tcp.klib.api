@@ -19,6 +19,25 @@ final enum class com.ditchoom.tcp/ChunkUse : kotlin/Enum<com.ditchoom.tcp/ChunkU
     final fun values(): kotlin/Array<com.ditchoom.tcp/ChunkUse> // com.ditchoom.tcp/ChunkUse.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.tcp/HandoffJob : kotlin/Enum<com.ditchoom.tcp/HandoffJob> { // com.ditchoom.tcp/HandoffJob|null[0]
+    enum entry Abort // com.ditchoom.tcp/HandoffJob.Abort|null[0]
+    enum entry ArmConnect // com.ditchoom.tcp/HandoffJob.ArmConnect|null[0]
+    enum entry ArmRead // com.ditchoom.tcp/HandoffJob.ArmRead|null[0]
+    enum entry ArmWrite // com.ditchoom.tcp/HandoffJob.ArmWrite|null[0]
+    enum entry Detach // com.ditchoom.tcp/HandoffJob.Detach|null[0]
+    enum entry Drain // com.ditchoom.tcp/HandoffJob.Drain|null[0]
+    enum entry EndDrain // com.ditchoom.tcp/HandoffJob.EndDrain|null[0]
+    enum entry Gather // com.ditchoom.tcp/HandoffJob.Gather|null[0]
+    enum entry ReturnKept // com.ditchoom.tcp/HandoffJob.ReturnKept|null[0]
+    enum entry StartPush // com.ditchoom.tcp/HandoffJob.StartPush|null[0]
+
+    final val entries // com.ditchoom.tcp/HandoffJob.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.tcp/HandoffJob> // com.ditchoom.tcp/HandoffJob.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.tcp/HandoffJob // com.ditchoom.tcp/HandoffJob.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.tcp/HandoffJob> // com.ditchoom.tcp/HandoffJob.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.tcp/TcpOption : kotlin/Enum<com.ditchoom.tcp/TcpOption> { // com.ditchoom.tcp/TcpOption|null[0]
     enum entry KeepAlive // com.ditchoom.tcp/TcpOption.KeepAlive|null[0]
     enum entry NoDelay // com.ditchoom.tcp/TcpOption.NoDelay|null[0]
@@ -59,6 +78,20 @@ abstract interface com.ditchoom.tcp/FeedPort : com.ditchoom.tcp/ReplyNow { // co
     abstract fun resumeReading() // com.ditchoom.tcp/FeedPort.resumeReading|resumeReading(){}[0]
     abstract fun runOnLoop(kotlinx.coroutines/Runnable) // com.ditchoom.tcp/FeedPort.runOnLoop|runOnLoop(kotlinx.coroutines.Runnable){}[0]
     abstract suspend fun write(com.ditchoom.buffer/PlatformBuffer?, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.tcp/FeedPort.write|write(com.ditchoom.buffer.PlatformBuffer?;com.ditchoom.buffer.ReadBuffer){}[0]
+}
+
+abstract interface com.ditchoom.tcp/HandoffSink { // com.ditchoom.tcp/HandoffSink|null[0]
+    abstract val ask // com.ditchoom.tcp/HandoffSink.ask|{}ask[0]
+        abstract fun <get-ask>(): com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/HandoffSink.ask.<get-ask>|<get-ask>(){}[0]
+
+    abstract fun told(com.ditchoom.tcp/HandoffKind, kotlin/Long, kotlin/String) // com.ditchoom.tcp/HandoffSink.told|told(com.ditchoom.tcp.HandoffKind;kotlin.Long;kotlin.String){}[0]
+
+    final object None : com.ditchoom.tcp/HandoffSink { // com.ditchoom.tcp/HandoffSink.None|null[0]
+        final val ask // com.ditchoom.tcp/HandoffSink.None.ask|{}ask[0]
+            final fun <get-ask>(): com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/HandoffSink.None.ask.<get-ask>|<get-ask>(){}[0]
+
+        final fun told(com.ditchoom.tcp/HandoffKind, kotlin/Long, kotlin/String) // com.ditchoom.tcp/HandoffSink.None.told|told(com.ditchoom.tcp.HandoffKind;kotlin.Long;kotlin.String){}[0]
+    }
 }
 
 abstract interface com.ditchoom.tcp/KernelAcks { // com.ditchoom.tcp/KernelAcks|null[0]
@@ -152,6 +185,98 @@ sealed interface com.ditchoom.tcp/ClientTls { // com.ditchoom.tcp/ClientTls|null
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/ClientTls.Plaintext.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/ClientTls.Plaintext.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.tcp/ClientTls.Plaintext.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.tcp/HandoffAsk { // com.ditchoom.tcp/HandoffAsk|null[0]
+    final object NotWanted : com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/HandoffAsk.NotWanted|null[0]
+
+    final object Wanted : com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/HandoffAsk.Wanted|null[0]
+}
+
+sealed interface com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind|null[0]
+    final class OsReady : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.OsReady|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.OsReady.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.tcp/HandoffKind.OsReady.Companion|null[0]
+            final fun of(kotlin/Int): com.ditchoom.tcp/HandoffKind.OsReady // com.ditchoom.tcp/HandoffKind.OsReady.Companion.of|of(kotlin.Int){}[0]
+        }
+    }
+
+    final class Posted : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.Posted|null[0]
+        final val job // com.ditchoom.tcp/HandoffKind.Posted.job|{}job[0]
+            final fun <get-job>(): com.ditchoom.tcp/HandoffJob // com.ditchoom.tcp/HandoffKind.Posted.job.<get-job>|<get-job>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.Posted.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.tcp/HandoffKind.Posted.Companion|null[0]
+            final fun of(com.ditchoom.tcp/HandoffJob): com.ditchoom.tcp/HandoffKind.Posted // com.ditchoom.tcp/HandoffKind.Posted.Companion.of|of(com.ditchoom.tcp.HandoffJob){}[0]
+        }
+    }
+
+    final class Taken : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.Taken|null[0]
+        final val job // com.ditchoom.tcp/HandoffKind.Taken.job|{}job[0]
+            final fun <get-job>(): com.ditchoom.tcp/HandoffJob // com.ditchoom.tcp/HandoffKind.Taken.job.<get-job>|<get-job>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.Taken.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.tcp/HandoffKind.Taken.Companion|null[0]
+            final fun of(com.ditchoom.tcp/HandoffJob): com.ditchoom.tcp/HandoffKind.Taken // com.ditchoom.tcp/HandoffKind.Taken.Companion.of|of(com.ditchoom.tcp.HandoffJob){}[0]
+        }
+    }
+
+    final object AbortClaimLost : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.AbortClaimLost|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HandoffKind.AbortClaimLost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HandoffKind.AbortClaimLost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.AbortClaimLost.toString|toString(){}[0]
+    }
+
+    final object AbortClaimWon : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.AbortClaimWon|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HandoffKind.AbortClaimWon.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HandoffKind.AbortClaimWon.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.AbortClaimWon.toString|toString(){}[0]
+    }
+
+    final object CancelArrived : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.CancelArrived|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HandoffKind.CancelArrived.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HandoffKind.CancelArrived.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.CancelArrived.toString|toString(){}[0]
+    }
+
+    final object CloseClaimLost : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.CloseClaimLost|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HandoffKind.CloseClaimLost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HandoffKind.CloseClaimLost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.CloseClaimLost.toString|toString(){}[0]
+    }
+
+    final object CloseClaimWon : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.CloseClaimWon|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HandoffKind.CloseClaimWon.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HandoffKind.CloseClaimWon.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.CloseClaimWon.toString|toString(){}[0]
+    }
+
+    final object FinishClaimLost : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.FinishClaimLost|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HandoffKind.FinishClaimLost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HandoffKind.FinishClaimLost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.FinishClaimLost.toString|toString(){}[0]
+    }
+
+    final object FinishClaimWon : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.FinishClaimWon|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HandoffKind.FinishClaimWon.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HandoffKind.FinishClaimWon.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.FinishClaimWon.toString|toString(){}[0]
+    }
+
+    final object LoopEnded : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.LoopEnded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HandoffKind.LoopEnded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HandoffKind.LoopEnded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.LoopEnded.toString|toString(){}[0]
+    }
+
+    final object ReadTimerFired : com.ditchoom.tcp/HandoffKind { // com.ditchoom.tcp/HandoffKind.ReadTimerFired|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HandoffKind.ReadTimerFired.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HandoffKind.ReadTimerFired.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/HandoffKind.ReadTimerFired.toString|toString(){}[0]
     }
 }
 
@@ -429,6 +554,27 @@ final class com.ditchoom.tcp/HalfClosed : com.ditchoom.sansio/Fact, com.ditchoom
 
 final class com.ditchoom.tcp/ListenerNotBound : kotlin/IllegalStateException { // com.ditchoom.tcp/ListenerNotBound|null[0]
     constructor <init>() // com.ditchoom.tcp/ListenerNotBound.<init>|<init>(){}[0]
+}
+
+final class com.ditchoom.tcp/LoopHandoff : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/LoopHandoff|null[0]
+    final val at // com.ditchoom.tcp/LoopHandoff.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/LoopHandoff.at.<get-at>|<get-at>(){}[0]
+    final val kind // com.ditchoom.tcp/LoopHandoff.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.tcp/HandoffKind // com.ditchoom.tcp/LoopHandoff.kind.<get-kind>|<get-kind>(){}[0]
+    final val level // com.ditchoom.tcp/LoopHandoff.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.tcp/LoopHandoff.level.<get-level>|<get-level>(){}[0]
+    final val loopPass // com.ditchoom.tcp/LoopHandoff.loopPass|{}loopPass[0]
+        final fun <get-loopPass>(): com.ditchoom.sansio/PassNumber // com.ditchoom.tcp/LoopHandoff.loopPass.<get-loopPass>|<get-loopPass>(){}[0]
+    final val thread // com.ditchoom.tcp/LoopHandoff.thread|{}thread[0]
+        final fun <get-thread>(): com.ditchoom.sansio/Shown // com.ditchoom.tcp/LoopHandoff.thread.<get-thread>|<get-thread>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/LoopHandoff.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.tcp/HandoffKind // com.ditchoom.tcp/LoopHandoff.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/PassNumber // com.ditchoom.tcp/LoopHandoff.component3|component3(){}[0]
+    final fun component4(): com.ditchoom.sansio/Shown // com.ditchoom.tcp/LoopHandoff.component4|component4(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/LoopHandoff.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.tcp/LoopHandoff.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/LoopHandoff.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.tcp/MemoryLink { // com.ditchoom.tcp/MemoryLink|null[0]
@@ -766,11 +912,13 @@ final class com.ditchoom.tcp/UnsentWait : com.ditchoom.sansio/Fact, com.ditchoom
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/UnsentWait.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-open class com.ditchoom.tcp/TcpReads : com.ditchoom.transport/SocketReads { // com.ditchoom.tcp/TcpReads|null[0]
+open class com.ditchoom.tcp/TcpReads : com.ditchoom.tcp/HandoffSink, com.ditchoom.transport/SocketReads { // com.ditchoom.tcp/TcpReads|null[0]
     constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.sansio/Clock = ..., com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.tcp/TcpReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory){}[0]
 
     final val ownership // com.ditchoom.tcp/TcpReads.ownership|{}ownership[0]
         final fun <get-ownership>(): com.ditchoom.tcp/TcpOwnership? // com.ditchoom.tcp/TcpReads.ownership.<get-ownership>|<get-ownership>(){}[0]
+    open val ask // com.ditchoom.tcp/TcpReads.ask|{}ask[0]
+        open fun <get-ask>(): com.ditchoom.tcp/HandoffAsk // com.ditchoom.tcp/TcpReads.ask.<get-ask>|<get-ask>(){}[0]
 
     final fun heldBy(com.ditchoom.tcp/TcpOwnership) // com.ditchoom.tcp/TcpReads.heldBy|heldBy(com.ditchoom.tcp.TcpOwnership){}[0]
     final fun limitUnavailable(com.ditchoom.tcp/NoLimitReason) // com.ditchoom.tcp/TcpReads.limitUnavailable|limitUnavailable(com.ditchoom.tcp.NoLimitReason){}[0]
@@ -778,6 +926,7 @@ open class com.ditchoom.tcp/TcpReads : com.ditchoom.transport/SocketReads { // c
     final fun unsentLimitMoved(kotlin/Long, kotlin/Long, kotlin.time/Duration) // com.ditchoom.tcp/TcpReads.unsentLimitMoved|unsentLimitMoved(kotlin.Long;kotlin.Long;kotlin.time.Duration){}[0]
     final fun unsentWait(kotlin/Long, kotlin/Long) // com.ditchoom.tcp/TcpReads.unsentWait|unsentWait(kotlin.Long;kotlin.Long){}[0]
     open fun attached() // com.ditchoom.tcp/TcpReads.attached|attached(){}[0]
+    open fun told(com.ditchoom.tcp/HandoffKind, kotlin/Long, kotlin/String) // com.ditchoom.tcp/TcpReads.told|told(com.ditchoom.tcp.HandoffKind;kotlin.Long;kotlin.String){}[0]
 }
 
 final object com.ditchoom.tcp/Tcp : com.ditchoom.sansio/Layer<com.ditchoom.transport/SocketObserved> // com.ditchoom.tcp/Tcp|null[0]

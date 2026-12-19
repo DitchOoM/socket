@@ -1,0 +1,16 @@
+name: "Evidence gap check"
+description: >-
+  Fail the job when a failed JVM test left no evidence. Every failed test of a JVM test task writes a bundle under
+  <module>/build/core-flight (testkit's FailureEvidenceListener); this reads the JUnit XML of every module and reports each
+  failed test that has none, as an annotation, and fails the step. Run it after the test step, before the artifact uploads,
+  with `if: ${{ !cancelled() }}` so that a red test step is checked too. See TESTING_STRATEGY.md section 12.
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check that every failed test left a bundle
+      shell: bash
+      run: |
+        py=python3
+        command -v python3 >/dev/null 2>&1 || py=python
+        "$py" -I "${{ github.action_path }}/../../scripts/evidence-gap.py" --root "${GITHUB_WORKSPACE:-.}"

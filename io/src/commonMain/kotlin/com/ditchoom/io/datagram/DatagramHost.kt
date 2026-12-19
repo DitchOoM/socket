@@ -19,6 +19,7 @@ import com.ditchoom.sansio.after
 import com.ditchoom.sansio.tell
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** How much memory each link of a [DatagramHost] gets, in each direction: [count] slots of [bytes] bytes. */
 @InternalIoApi
@@ -169,6 +170,7 @@ class DatagramHost(
         if (firstAt == null) firstAt = at
         hosted.add(entry)
         byLocal[local] = entry
+        watch.tell(Udp, Level.Debug, passes) { HostMembership(Membership.Added, at) }
         return LinkAdded.Added
     }
 
@@ -178,6 +180,7 @@ class DatagramHost(
         now: Nanos,
     ) {
         val entry = byLocal[local] ?: return
+        watch.tell(Udp, Level.Debug, passes) { HostMembership(Membership.Removed, entry.told.at) }
         lose(entry, DatagramRefusal.Closed, Closing.ByHost, now)
         byLocal.remove(local)
         hosted.remove(entry)
@@ -198,6 +201,7 @@ class DatagramHost(
         if (closed) return DatagramWake.Idle
         passes.began()
         turns++
+        if (observing) tellTurn(now)
         if (wakeDue != NO_WAKE) judgeLate(now)
         var wake = DatagramWake.Idle
         var round = 0
@@ -214,6 +218,23 @@ class DatagramHost(
         if (observing) look(now)
         wakeDue = wake.fold({ NO_WAKE }, { it.raw })
         return wake
+    }
+
+    /** Tells why this turn ran, when a link is hosted to say it about: the timer, or something that woke the loop before it. */
+    private fun tellTurn(now: Nanos) {
+        val at = firstAt ?: return
+        val due = wakeDue
+        watch.tell(Udp, Level.Debug, passes) {
+            HostTurned(
+                turns,
+                when {
+                    due == NO_WAKE -> TurnCause.Woken
+                    now.raw >= due -> TurnCause.TimerFired((now.raw - due).nanoseconds)
+                    else -> TurnCause.WokenBeforeTimer((due - now.raw).nanoseconds)
+                },
+                at,
+            )
+        }
     }
 
     /** The turn at [now] came after the time the last one asked for: reported when over the bound, to every live link when observed. */
@@ -241,6 +262,7 @@ class DatagramHost(
     fun close(now: Nanos) {
         if (closed) return
         closed = true
+        firstAt?.let { at -> watch.tell(Udp, Level.Debug, passes) { HostMembership(Membership.HostClosed, at) } }
         for (i in hosted.indices) {
             val entry = hosted[i]
             lose(entry, DatagramRefusal.Closed, Closing.ByHost, now)
