@@ -256,6 +256,4 @@ private class DeafenableChannel(
             read.datagram.payload.freeIfNeeded()
         }
     }
-
-    override suspend fun receiveBatch(max: Int): List<DatagramReadResult> = listOf(receive())
 }

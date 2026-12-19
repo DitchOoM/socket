@@ -12,6 +12,7 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.read
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import kotlin.time.Duration
 
@@ -69,3 +70,8 @@ suspend fun ByteIn.readCopyOrNull(policy: Deadline = Deadline.UntilClosed): Plat
 
 /** Reads and drops what the block was lent, answering how many bytes that was; bytes a block leaves are the next read's. */
 fun Lent.consume(): Int = remaining.also { skip() }
+
+/** A failed send thrown as the exception the tests catch for it (a closed connection, a deadline); nothing when it was sent. */
+fun Outcome<Unit>.orThrow(deadline: Duration = Duration.INFINITE) {
+    fold({ }, { throw it.asWriteException(deadline) })
+}

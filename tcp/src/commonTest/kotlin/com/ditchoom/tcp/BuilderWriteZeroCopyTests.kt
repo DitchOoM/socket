@@ -16,10 +16,10 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.BoundaryCopies
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -127,7 +127,7 @@ class BuilderWriteZeroCopyTests {
                                 }
                                 repeat(left) { writeByte(0) }
                                 built.complete(Unit)
-                            }.getOrElse { error("not written: $it") }
+                            }.orThrow()
                     }
                 // Nothing is sent before the block ends, and a debug native binary takes seconds to fill 16 MiB int by int: the
                 // peer's read deadline measures the link only from here. A write that fails first ends the test as itself.

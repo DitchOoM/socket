@@ -2,7 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.leakkit.leaked
@@ -28,7 +31,6 @@ import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import kotlin.io.encoding.Base64
@@ -80,7 +82,7 @@ class LinuxServerTlsTests {
     }
 
     private suspend fun TcpConnection.roundTrip(text: String) {
-        writeString(text)
+        write { writeText(text) }.orThrow()
         assertEquals(text, readString(deadline = 5.seconds))
     }
 

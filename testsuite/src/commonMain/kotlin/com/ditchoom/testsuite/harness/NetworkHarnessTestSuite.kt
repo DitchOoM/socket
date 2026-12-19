@@ -3,13 +3,13 @@
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.address.Dial
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
@@ -37,8 +37,8 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.asWriteException
 import com.ditchoom.transport.tls.Tls
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -78,7 +78,7 @@ abstract class NetworkHarnessTestSuite {
     ): String =
         connectTcp(Dial(endpoint.host, endpoint.port), TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
             val socket = this
-            socket.writeString(payload, Charset.UTF8, 5.seconds.scaled)
+            socket.write(Deadline.Within(5.seconds.scaled)) { writeText(payload) }.orReturn { throw it.asWriteException(5.seconds.scaled) }
             socket.readText(5.seconds.scaled)
         }.orReturn { error("no connection: $it") }
 
@@ -293,7 +293,9 @@ abstract class NetworkHarnessTestSuite {
                             // RSTs after the first byte), or our own write hits the closed peer first.
                             while (!readResult.isCompleted) {
                                 try {
-                                    writeString("x", Charset.UTF8, 1.seconds.scaled)
+                                    write(
+                                        Deadline.Within(1.seconds.scaled),
+                                    ) { writeText("x") }.orReturn { throw it.asWriteException(1.seconds.scaled) }
                                 } catch (_: SocketClosedException) {
                                     break
                                 }

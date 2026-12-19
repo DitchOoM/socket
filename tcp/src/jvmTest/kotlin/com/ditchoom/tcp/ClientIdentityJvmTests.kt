@@ -3,6 +3,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
@@ -14,11 +16,11 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -50,7 +52,7 @@ class ClientIdentityJvmTests {
                 echoUntilEnd()
             }) { port ->
                 connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure.withClientIdentity(clientKeys.pemIdentity()))) {
-                    writeString("mtls")
+                    write { writeText("mtls") }.orThrow()
                     assertEquals("mtls", readString(deadline = 5.seconds))
                 }.orReturn { error("no connection: $it") }
                 val peer = assertIs<PeerCertificates.Presented>(withTimeout(10.seconds) { seen.await() })
@@ -64,7 +66,7 @@ class ClientIdentityJvmTests {
         runBlocking {
             withTlsServer(ClientIdentityJvmTests::class, tls()) { port ->
                 connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure.withClientIdentity(clientKeys.pkcs12Identity()))) {
-                    writeString("p12")
+                    write { writeText("p12") }.orThrow()
                     assertEquals("p12", readString(deadline = 5.seconds))
                 }.orReturn { error("no connection: $it") }
             }
@@ -83,7 +85,7 @@ class ClientIdentityJvmTests {
                 // its first read, and the server's observer hears it whatever the client saw.
                 assertFails {
                     connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure)) {
-                        writeString("x")
+                        write { writeText("x") }.orThrow()
                         readString(deadline = 5.seconds)
                     }.orReturn { error("no connection: $it") }
                 }

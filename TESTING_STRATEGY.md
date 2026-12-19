@@ -420,7 +420,7 @@ The conformance tests iterate scenarios and assert identical behavior. Each test
 class TlsConformanceTests {
     @Test fun validCert_handshakeSucceeds() = harnessTest(Scenario.TlsValid) { socket ->
         assertTrue(socket.isOpen())
-        socket.writeString(getRequest("/"))
+        socket.write { writeText(getRequest("/")) }
         assertHttpResponse(socket)          // shared helper, lenient UTF-8 (see §5)
     }
     @Test fun selfSigned_rejectedByDefault()  = harnessExpectFailure(Scenario.TlsSelfSigned)

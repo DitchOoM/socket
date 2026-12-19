@@ -13,9 +13,9 @@ import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.read
-import com.ditchoom.io.testkit.buffer
-import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -101,8 +101,8 @@ class Http3WebTransportFacadeTest {
                     val out = text("hello")
                     stream.writeFully(out, stream.writePolicy.toDuration())
                     out.freeIfNeeded()
-                    val reply = withTimeout(10.seconds) { stream.read() }
-                    assertEquals("echo:hello", reply.buffer().string())
+                    val reply = withTimeout(10.seconds) { stream.read { readString() } }
+                    assertEquals("echo:hello", reply.value())
                 } finally {
                     session.close()
                 }
@@ -152,7 +152,7 @@ class Http3WebTransportFacadeTest {
         val out = text(word)
         stream.writeFully(out, stream.writePolicy.toDuration())
         out.freeIfNeeded()
-        return withTimeout(10.seconds) { stream.read() }.buffer().string()
+        return withTimeout(10.seconds) { stream.read { readString() } }.value()
     }
 
     @Test
@@ -198,8 +198,8 @@ class Http3WebTransportFacadeTest {
                 val session = sessions.connect("https://localhost:$port/wt", client)
                 try {
                     val incoming = withTimeout(10.seconds) { session.incomingUniStreams.first() }
-                    assertEquals("from-server", withTimeout(10.seconds) { incoming.read() }.buffer().string())
-                    assertTrue(withTimeout(10.seconds) { incoming.read() }.isPeerFinished())
+                    assertEquals("from-server", withTimeout(10.seconds) { incoming.read { readString() } }.value())
+                    assertEquals(End.PeerFinished, withTimeout(10.seconds) { incoming.read { } }.fold({ error("more bytes") }, { it }))
                 } finally {
                     session.close()
                 }
@@ -233,7 +233,7 @@ class Http3WebTransportFacadeTest {
                 ) { port ->
                     val session = sessions.connect("https://localhost:$port/wt", client)
                     try {
-                        assertEquals("dgram", withTimeout(10.seconds) { session.datagrams.first() }.string())
+                        assertEquals("dgram", withTimeout(10.seconds) { session.receiveDatagram { readString() } }.value())
                     } finally {
                         session.close()
                     }
@@ -241,3 +241,5 @@ class Http3WebTransportFacadeTest {
             }
         }
 }
+
+private fun <T> Outcome<T>.value(): T = fold({ it }, { error("failed: $it") })

@@ -1,9 +1,11 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.address.Dial
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
@@ -11,8 +13,8 @@ import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
-import com.ditchoom.transport.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -42,7 +44,7 @@ class HarnessConformanceTests {
             val echoed =
                 connectTcp(Dial(harnessHost(), HarnessConfig.echoPort), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                     val socket = this
-                    socket.writeString(payload, Charset.UTF8, 2.seconds)
+                    socket.write(Deadline.Within(2.seconds)) { writeText(payload) }.orThrow()
                     val buf = socket.readBuffer(2.seconds)
                     buf.readText(buf.remaining())
                 }.orReturn { error("no connection: $it") }

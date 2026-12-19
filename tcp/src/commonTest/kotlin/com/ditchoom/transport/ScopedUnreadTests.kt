@@ -1,6 +1,5 @@
 package com.ditchoom.transport
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.Deadline
@@ -8,8 +7,6 @@ import com.ditchoom.io.Lent
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.testkit.bufferOrNull
-import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -143,10 +140,8 @@ internal abstract class ScopedUnreadTests(
             assertEquals(End.PeerFinished, loop.await())
             assertEquals(listOf("ab", "ab"), seen)
             assertEquals(End.PeerFinished, link.read { error("run a third time") }.failure())
-            // Not lost: the other verbs still have them.
-            val owned = assertIs<ReadBuffer>(rig.reads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
-            assertEquals("ab", owned.readText(2))
-            assertTrue(rig.reads.owned { Outcome.failed(End.PeerFinished) }.isPeerFinished())
+            // The last run was their one run: a later read answers the end again.
+            assertEquals(End.PeerFinished, link.read { error("none left") }.failure())
         }
 
     @Test
@@ -188,17 +183,6 @@ internal abstract class ScopedUnreadTests(
             assertEquals("one", link.read(TextCodec) { text: String -> text }.value())
             link.read { assertEquals(5, remaining) }.value()
             assertEquals("two", link.read(TextCodec) { text: String -> text }.value())
-        }
-
-    @Test
-    fun theOwnedReadTakesWhatABlockLeftAtOnce() =
-        runTest {
-            rig.send("ab")
-            link.read { }.value()
-            val owned = assertIs<ReadBuffer>(rig.reads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
-            assertEquals("ab", owned.readText(2))
-            rig.send("c")
-            assertEquals("c", link.read { readString() }.value())
         }
 
     @Test

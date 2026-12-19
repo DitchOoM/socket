@@ -5,16 +5,18 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.wroteBytes
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -186,7 +188,7 @@ class DataIntegrityTests {
                             serverReceivedCorrect = (received == clientToServerData)
 
                             // Send to client
-                            client.writeString(serverToClientData)
+                            client.write { writeText(serverToClientData) }.orThrow()
                         }
                         testComplete.unlock()
                     }
@@ -196,7 +198,7 @@ class DataIntegrityTests {
             client.open(Dial("127.0.0.1", server.port()))
 
             // Send to server
-            client.writeString(clientToServerData)
+            client.write { writeText(clientToServerData) }.orThrow()
 
             // Read from server
             val received = client.readString(deadline = 5.seconds)
@@ -258,7 +260,7 @@ class DataIntegrityTests {
             // Send many small messages
             repeat(messageCount) { i ->
                 val msg = "msg$i;"
-                client.writeString(msg)
+                client.write { writeText(msg) }.orThrow()
             }
             accepts.note("client wrote $messageCount messages")
             client.close()
@@ -306,7 +308,7 @@ class DataIntegrityTests {
                         clientConnected.unlock()
                         PACED_PARTS.forEachIndexed { index, part ->
                             if (index > 0) delay(pause)
-                            client.writeString(part)
+                            client.write { writeText(part) }.orThrow()
                         }
                     } finally {
                         client.close()

@@ -3,7 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -13,9 +15,9 @@ import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -68,13 +70,16 @@ class EarlyClientsTests {
         val open = open(tls = false) ?: return
         try {
             coroutineScope {
-                val clients = (0 until 3).map { i -> open.dial().also { it.writeString("early $i") } }
+                val clients =
+                    (0 until 3).map { i ->
+                        open.dial().also { it.write { writeText("early $i") }.orThrow() }
+                    }
                 val taken = Channel<TcpConnection>(Channel.UNLIMITED)
                 val collecting = launch { open.accepted.collect { taken.send(it) } }
                 val first = (0 until 3).map { withTimeout(20.seconds) { taken.receive() } }
                 assertEquals(listOf("early 0", "early 1", "early 2"), first.map { it.readString(deadline = 10.seconds) })
                 // A client after the collect started is served too: the collect goes on beyond what waited.
-                val late = open.dial().also { it.writeString("late") }
+                val late = open.dial().also { it.write { writeText("late") }.orThrow() }
                 val lateConnection = withTimeout(20.seconds) { taken.receive() }
                 assertEquals("late", lateConnection.readString(deadline = 10.seconds))
                 lateConnection.close()
@@ -97,7 +102,7 @@ class EarlyClientsTests {
                 val dialled =
                     async {
                         open.dial().also {
-                            it.writeString("bye")
+                            it.write { writeText("bye") }.orThrow()
                             it.shutdownWrite()
                         }
                     }
@@ -108,7 +113,7 @@ class EarlyClientsTests {
                 assertEquals("bye", connection.readString(deadline = 10.seconds))
                 assertNull(connection.readCopyOrNull(Deadline.Within(10.seconds)), "the peer's end follows what it sent")
                 // Its end ended its direction only: this side still writes.
-                connection.writeString("ack")
+                connection.write { writeText("ack") }.orThrow()
                 assertEquals("ack", client.readString(deadline = 10.seconds))
                 connection.close()
                 client.close()
@@ -125,7 +130,7 @@ class EarlyClientsTests {
             val doomed = open.dial()
             doomed.abort()
             val keeper = open.dial()
-            keeper.writeString("keeper")
+            keeper.write { writeText("keeper") }.orThrow()
             // Where a platform hands out the reset connection it fails; the one that is read is the keeper's.
             val seen =
                 coroutineScope {

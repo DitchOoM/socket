@@ -1,6 +1,9 @@
 package consumer.smoke
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.Charset
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
@@ -10,7 +13,6 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testsuite.harness.withNetworkHarness
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -49,7 +51,7 @@ class HarnessConsumerSmokeTest {
                         val endpoint = echo()
                         val echoed =
                             connectTcp(Dial(endpoint.host, endpoint.port), TransportConfig.Default.withConnectTimeout(5.seconds)) { val socket = this
-                                socket.writeString(payload, Charset.UTF8, 5.seconds)
+                                socket.write(Deadline.Within(5.seconds)) { writeText(payload) }.getOrElse { error("not written: $it") }
                                 socket.read(Deadline.Within(5.seconds)) { readString() }.orReturn { error("no echo: $it") }
                             }.orReturn { error("no connection: $it") }
                         assertTrue(

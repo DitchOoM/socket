@@ -38,9 +38,9 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.sansio.Frames
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -159,7 +159,7 @@ class DialInterceptorTests {
                             .withInterceptor(probe),
                         tls = TlsConfig.Insecure,
                     ) {
-                        writeString("hello")
+                        write { writeText("hello") }.orThrow()
                     }.orReturn { fail("not connected: $it") }
                     serving.cancelAndJoin()
                 }

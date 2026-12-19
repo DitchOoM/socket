@@ -6,8 +6,10 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
@@ -24,6 +26,7 @@ import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
@@ -33,7 +36,6 @@ import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -77,7 +79,7 @@ class NodeServerTlsTests {
         )
 
     private suspend fun TcpConnection.echoOnce(text: String) {
-        writeString(text)
+        write { writeText(text) }.orThrow()
         assertEquals(text, readString(deadline = 5.seconds))
     }
 

@@ -1,7 +1,9 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.address.Dial
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
@@ -9,8 +11,8 @@ import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -70,7 +72,7 @@ class PartialReadConformanceTests {
                     TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                 ) {
                     val socket = this
-                    socket.writeString(sent, Charset.UTF8, 2.seconds)
+                    socket.write(Deadline.Within(2.seconds)) { writeText(sent) }.orThrow()
                     // Drain until we have at least `sentBytes.size` bytes back. The
                     // slicer hands them out one at a time; accumulate raw bytes —
                     // DO NOT decode mid-stream, that's the whole point of the test.

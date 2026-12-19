@@ -14,6 +14,7 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
@@ -44,8 +45,8 @@ import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -238,12 +239,12 @@ class TcpOwnerTests {
             val pair =
                 pairOn(owner, handler = {
                     val line = readString(deadline = 10.seconds)
-                    writeString(line)
+                    write { writeText(line) }.orThrow()
                     awaitCancellation()
                 })
             pair.server.stopAccepting()
             // The connection the server had goes on, after the server stopped.
-            pair.peer.writeString("still here")
+            pair.peer.write { writeText("still here") }.orThrow()
             assertEquals("still here", pair.peer.readString(deadline = 10.seconds))
             // A new one is refused: nothing listens.
             TcpConnection

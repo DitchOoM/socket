@@ -7,6 +7,8 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ConnectionFailureReason
@@ -18,9 +20,9 @@ import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.happyEyeballsOrder
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.resolvedInOrder
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -102,7 +104,7 @@ class HostResolverTests {
             val serverJob =
                 launch(Dispatchers.Default) {
                     accepted.serveEach { client ->
-                        client.writeString(client.readString())
+                        client.readString().let { text -> client.write { writeText(text) } }.orThrow()
                     }
                 }
             // The connect's own timeout is far past this test's 60 s guard, and so is the OS's for an address that never answers:
@@ -116,7 +118,7 @@ class HostResolverTests {
                 )
             try {
                 connectTcp(Dial("echo.example", server.port()), config) {
-                    writeString("fallback")
+                    write { writeText("fallback") }.orThrow()
                     assertEquals("fallback", readString())
                 }.orReturn { error("no connection: $it") }
             } finally {

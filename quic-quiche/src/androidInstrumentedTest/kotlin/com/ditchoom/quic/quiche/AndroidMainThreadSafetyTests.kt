@@ -25,6 +25,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.CellularStandby
 import com.ditchoom.network.NetworkMonitor
@@ -52,9 +53,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.writeString
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
@@ -131,14 +130,13 @@ class AndroidMainThreadSafetyTests {
             val echo =
                 launch {
                     server.serve {
-                        writeString(
-                            "echo:" + read { readString() }.orReturn { error("no request: $it") },
-                        ).also { served.complete(Unit) }
+                        val request = read { readString() }.orReturn { error("no request: $it") }
+                        write { writeText("echo:$request") }.getOrElse { error("not written: $it") }.also { served.complete(Unit) }
                     }
                 }
             connectTcp(Dial("localhost", server.port)) {
                 val socket = this
-                socket.writeString("hello")
+                socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
                 assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
             }.orReturn { error("no connection: $it") }
             served.await()
@@ -159,7 +157,7 @@ class AndroidMainThreadSafetyTests {
                     options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
-                    socket.writeString("hello")
+                    socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
                     assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
                 }.orReturn { error("no connection: $it") }
                 // The default config verifies, so it must reject the self-signed peer — after loading the
@@ -173,7 +171,7 @@ class AndroidMainThreadSafetyTests {
                         options = TcpOptions.Default.withNoDelay(),
                     ) {
                         val socket = this
-                        socket.writeString("hello")
+                        socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
                         socket.read { readString() }.orReturn { error("no reply: $it") }
                     }.orReturn { error("no connection: $it") }
                 }

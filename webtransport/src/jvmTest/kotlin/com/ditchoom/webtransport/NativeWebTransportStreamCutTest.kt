@@ -6,7 +6,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportClose
@@ -14,7 +13,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportCloseOf
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.read
-import com.ditchoom.io.ByteStream
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
@@ -102,20 +100,18 @@ class NativeWebTransportStreamCutTest {
             onRequest = { },
         ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
-    private suspend fun ByteStream.sendHi() {
+    private suspend fun WebTransportBidi.sendHi() {
         val out = text("hi")
         writeFully(out, writePolicy.toDuration())
         out.freeIfNeeded()
     }
 
     /** Reads to the stream's end: the text before it, and the end. */
-    private suspend fun ByteStream.readToEnd(): Pair<String, End> {
+    private suspend fun WebTransportBidi.readToEnd(): Pair<String, End> {
         val got = StringBuilder()
         while (true) {
-            val read = withTimeout(10.seconds) { read() }
-            val bytes = read.fold({ it }, { return got.toString() to (it as End) })
-            got.append(bytes.readText(bytes.remaining()))
-            bytes.freeIfNeeded()
+            val read = withTimeout(10.seconds) { read { readString() } }
+            got.append(read.fold({ it }, { return got.toString() to (it as End) }))
         }
     }
 
@@ -141,8 +137,8 @@ class NativeWebTransportStreamCutTest {
                 val session = sessions.connect("https://localhost:$port/wt", client)
                 val stream = session.openBidiStream()
                 stream.sendHi()
-                val first = withTimeout(10.seconds) { stream.read() }.fold({ it }, { fail("expected bytes, got $it") })
-                assertEquals("part", first.readText(first.remaining()))
+                val first = withTimeout(10.seconds) { stream.read { readString() } }.fold({ it }, { fail("expected bytes, got $it") })
+                assertEquals("part", first)
                 session.close(3u, "ours")
                 // Only now may the server's handler return: until then the stream has no FIN, so it is cut by our close.
                 held.complete(Unit)

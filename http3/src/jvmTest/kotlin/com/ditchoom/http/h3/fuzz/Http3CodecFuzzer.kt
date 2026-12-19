@@ -12,6 +12,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3StreamReader
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderDriver
 import com.ditchoom.http.h3.QpackInstructionReader
@@ -19,7 +20,6 @@ import com.ditchoom.http.h3.RecordingQpackDecoderStream
 import com.ditchoom.http.h3.decoderInstructionsOver
 import com.ditchoom.http.h3.encoderInstructionsOver
 import com.ditchoom.http.h3.frameReaderOver
-import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
@@ -68,10 +68,10 @@ object Http3CodecFuzzer {
             factory = factory,
         )
 
-    /** A read-only [ByteStream] yielding [source]'s bytes in one chunk, then End. */
+    /** A read-only [OwnedStream] yielding [source]'s bytes in one chunk, then End. */
     private class OneShotByteStream(
         private val source: ReadBuffer,
-    ) : ByteStream {
+    ) : OwnedStream {
         private var delivered = false
         override val isOpen: Boolean get() = !delivered
         override val readPolicy: Deadline = Deadline.Within(5.seconds)

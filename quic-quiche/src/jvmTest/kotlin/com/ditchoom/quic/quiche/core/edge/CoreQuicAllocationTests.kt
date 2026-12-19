@@ -4,10 +4,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.PerfGates
@@ -102,7 +102,7 @@ class CoreQuicAllocationTests {
         ) {
             val stream = connection.openStream()
             roundTrip(stream, payload)
-            (stream as HalfCloseable).finishWriting()
+            (stream as OwnedHalfCloseable).finishWriting()
             val end = stream.read(10.seconds)
             if (!end.isPeerFinished()) fail("the server must finish its side once ours is finished: $end")
         }

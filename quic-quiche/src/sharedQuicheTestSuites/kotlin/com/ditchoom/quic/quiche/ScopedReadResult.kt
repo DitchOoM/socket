@@ -2,10 +2,10 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.io.ByteStream
+import com.ditchoom.quic.quiche.OwnedStream
 import kotlin.time.Duration
 
-/** What a scoped [read] of a [ByteStream] saw, with the buffer already released: the block's value, the FIN, or a reset. */
+/** What a scoped [read] of a [OwnedStream] saw, with the buffer already released: the block's value, the FIN, or a reset. */
 internal sealed interface ScopedReadResult<out R> {
     /** Bytes arrived; [value] is what the block returned. The buffer is already released. */
     data class Data<out R>(
@@ -20,7 +20,7 @@ internal sealed interface ScopedReadResult<out R> {
 }
 
 /** Reads the next chunk and hands it to [block], releasing the buffer on every exit path. */
-internal suspend fun <R> ByteStream.read(
+internal suspend fun <R> OwnedStream.read(
     deadline: Duration,
     block: suspend (ReadBuffer) -> R,
 ): ScopedReadResult<R> =
@@ -40,8 +40,8 @@ internal suspend fun <R> ByteStream.read(
     )
 
 /**
- * [read] with the stream's own [ByteStream.readPolicy] deciding the deadline — the scoped counterpart of
- * the no-argument [ByteStream.read], and identical to it in every way except that the buffer cannot
+ * [read] with the stream's own [OwnedStream.readPolicy] deciding the deadline — the scoped counterpart of
+ * the no-argument [OwnedStream.read], and identical to it in every way except that the buffer cannot
  * escape and cannot be forgotten.
  */
-internal suspend fun <R> ByteStream.read(block: suspend (ReadBuffer) -> R): ScopedReadResult<R> = read(readPolicy.toDuration(), block)
+internal suspend fun <R> OwnedStream.read(block: suspend (ReadBuffer) -> R): ScopedReadResult<R> = read(readPolicy.toDuration(), block)

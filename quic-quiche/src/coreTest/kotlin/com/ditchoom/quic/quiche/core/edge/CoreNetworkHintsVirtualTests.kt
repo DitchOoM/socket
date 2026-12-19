@@ -5,12 +5,12 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -188,7 +188,7 @@ class CoreNetworkHintsVirtualTests {
     private suspend fun echo(pair: VirtualPair): Int {
         val stream = pair.client.connection.openStream()
         stream.writeAvailableAndFree(payload(), 1.seconds)
-        (stream as HalfCloseable).finishWriting()
+        (stream as OwnedHalfCloseable).finishWriting()
         var got = 0
         while (true) {
             when (val read = stream.read(2.seconds).bufferOrNull()) {
@@ -210,7 +210,7 @@ class CoreNetworkHintsVirtualTests {
                     else -> break
                 }
             }
-            (stream as HalfCloseable).finishWriting()
+            (stream as OwnedHalfCloseable).finishWriting()
         }
     }
 

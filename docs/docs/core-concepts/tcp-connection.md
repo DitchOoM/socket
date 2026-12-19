@@ -43,6 +43,31 @@ try {
 val end = socket.readEach { readInto(file) }
 ```
 
+### Reading it as a stream of bytes
+
+Code written against a stream (a binary protocol that reads an int, then that many bytes, however the chunks arrived) uses the
+buffer module's `SuspendingStreamProcessor`. `byteStream` refills it from the connection: each refill is one scoped read whose
+bytes are kept with `retain()` and handed to the processor, so the connection's own memory moves across and is not copied (a
+TLS connection's plaintext is copied once, as `retain()` says). The processor frees what it consumes; `release()` frees the rest.
+
+```kotlin given="socket: TcpConnection, pool: BufferPool"
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.builder
+import com.ditchoom.transport.byteStream
+
+val stream = socket.byteStream(StreamProcessor.builder(pool).buildSuspending())
+try {
+    val length = stream.readInt() // waits for 4 bytes, whichever chunks they come in
+    val text = stream.readBufferScoped(length) { readText(length) }
+    println(text)
+} finally {
+    stream.release()
+}
+```
+
+A refill that finds the connection ended throws `EndOfStreamException` for a clean end, and `SocketClosedException` or
+`SocketTimeoutException` otherwise. A processor has one reader: do not mix its reads with the connection's own `read { }`.
+
 ## One frame handler, on the connection's thread until it waits
 
 `receiveFrames` gives your code each frame of a codec, with the connection's `reply`. The handler is a `suspend` function that

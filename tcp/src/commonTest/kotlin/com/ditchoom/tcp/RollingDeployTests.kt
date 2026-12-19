@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
@@ -26,8 +27,8 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -78,7 +79,7 @@ class RollingDeployTests {
                     server = net.bindTcp(owner, BindTo.anyAddress(Port(7000)), serverConfig).orReturn { fail("not bound: $it") }
                     server.serve(onDrain = {
                         // Our own "please move", written before the connection's graceful end.
-                        writeString("please move")
+                        write { writeText("please move") }.orThrow()
                         moved.send(numbers.getValue(this))
                     }) {
                         val number = accepted++

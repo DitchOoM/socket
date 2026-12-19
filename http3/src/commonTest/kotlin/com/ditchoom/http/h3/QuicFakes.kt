@@ -11,9 +11,9 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.webtransport.read
-import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.leakkit.leaked
@@ -129,7 +129,7 @@ internal class PeerStreamReset(
  */
 internal class FakeReceive(
     id: Long,
-    private val double: ByteStream,
+    private val double: OwnedStream,
     override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
     /** What a frame a receive refuses stops the stream with: the code HTTP/3 gives the connection. */
     private val brokenFrame: QuicAppErrorCode = QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR),
@@ -346,7 +346,7 @@ internal class FakeReceive(
 /** The sending direction of [double] as a 5.0 [QuicSendStream]: every write is taken whole. */
 internal class FakeSend(
     id: Long,
-    private val double: ByteStream,
+    private val double: OwnedStream,
 ) : SeamSendStream() {
     override val id: QuicStreamId = QuicStreamId(id)
     override val writePolicy: Deadline = Deadline.Within(15.seconds)
@@ -443,7 +443,7 @@ internal class FakeSend(
 /** Both directions of [double] as a 5.0 bidirectional [QuicStream]. */
 internal class FakeStream(
     id: Long,
-    double: ByteStream,
+    double: OwnedStream,
     origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
 ) : QuicStream {
     override val id: QuicStreamId = QuicStreamId(id)
@@ -454,7 +454,7 @@ internal class FakeStream(
 /** A stream the peer opened, shaped by its id as the core shapes it: both directions, or the receiving one alone. */
 internal fun peerStream(
     id: Long,
-    double: ByteStream,
+    double: OwnedStream,
     origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
 ): QuicIncomingStream = if (QuicStreamId(id).isUnidirectional) FakeReceive(id, double, origin) else FakeStream(id, double, origin)
 

@@ -25,9 +25,10 @@ The change in one line: **every connect and bind takes one typed value that says
 5. [Packages and modules that moved](#packages-and-modules-that-moved)
 6. [TCP and TLS settings are arguments](#tcp-and-tls-settings-are-arguments)
 7. [QUIC on datagram links](#quic-on-datagram-links)
-8. [Removed and internal declarations](#removed-and-internal-declarations)
-9. [Find and replace](#find-and-replace)
-10. [Known limits](#known-limits)
+8. [Reads that copy are gone](#reads-that-copy-are-gone)
+9. [Removed and internal declarations](#removed-and-internal-declarations)
+10. [Find and replace](#find-and-replace)
+11. [Known limits](#known-limits)
 
 ## Artifacts and the BOM
 
@@ -491,6 +492,68 @@ What you may notice:
   socket.
 - `openDatagramLink` (the link, as an owner-held handle) now exists on Apple as well as JVM, Android and Linux. It is an internal-IO
   API (`@InternalIoApi`); UDP users stay on `bindUdp` and `connectUdp`.
+
+## Reads that copy are gone
+
+TCP, QUIC and HTTP/3 already lent every read to a block. alpha09 removes the verbs that were left over from before, the ones that
+copied a read into a buffer you owned and had to free. Nothing here changes the bytes on the wire; each removed form has one that
+already existed.
+
+| removed | use |
+|---|---|
+| `ByteSource` (`read()`, `read(deadline)`), `ByteStream`, `HalfCloseable` | `ByteIn` and `ByteOut`: `read { }`, `readEach { }`, `receive`. `ByteSink` stays, and so does `Resettable`. |
+| `ByteStreamMux`, `WebTransportByteStreamMux` | `WebTransportSession.openBidiStream()`, `openUniStream()`, `incomingBidiStreams` and `incomingUniStreams` |
+| `ByteSource.readBuffer`, `readString`, `readInto`, `readFlow`, `readFlowString`, `readFlowLines`, `Outcome<ReadBuffer>.freeIfData` | `read { readString() }`, `read { readInto(buffer) }`, `read { copy() }` (a buffer you free), `readEach { }` |
+| `ByteSink.writeString(text, charset, deadline)` | `write(Deadline.Within(deadline)) { writeText(text) }`; `write { writeText(text) }` for the connection's own deadline |
+| `SuspendingSocketInputStream` | `connection.byteStream(StreamProcessor.builder(pool).buildSuspending())`, below |
+| `MemoryLink.read(deadline)` and `write(bytes, deadline)` (the testkit's fake connection) | `read { }` and `write(bytes)` |
+| `DatagramSource.receiveBatch(max)` | `receive()` in a loop; QUIC's `datagrams.receiveBatch { }` is unchanged |
+
+**WebTransport.** The neutral session no longer hands out a buffer. Its streams are `WebTransportBidi`, `WebTransportIn` and
+`WebTransportOut`, and a datagram is received in a block:
+
+```kotlin skip="alpha08 code: the types it uses are gone"
+val stream = session.openBidiStream()
+val reply: ReadBuffer = stream.readBuffer() // a buffer you owned
+reply.freeIfNeeded()
+val datagram: ReadBuffer = session.datagrams.first()
+```
+
+```kotlin given="session: com.ditchoom.webtransport.WebTransportSession"
+import com.ditchoom.webtransport.receiveEachDatagram
+
+val stream = session.openBidiStream()
+val reply: String = stream.read { readString() }.orReturn { return Outcome.failed(it) }
+val datagram = session.receiveDatagram { readString() }.orReturn { return Outcome.failed(it) }
+session.receiveEachDatagram { println(readString()) } // until the session ends
+```
+
+The bytes are lent to the block: `copy()` keeps them, `retain()` keeps them without a copy where the stream can let them go. A browser
+session lends the `Uint8Array` the page received, which is the one copy of that boundary. `stream.finishWriting()` finishes the send
+side; `reset(code)` and `close()` are as before.
+
+**Reading a connection as a stream of bytes.** `SuspendingSocketInputStream` copied every read twice. Its replacement is the buffer
+module's `SuspendingStreamProcessor`, refilled from the connection without a copy (see
+[TCP Connection](../core-concepts/tcp-connection#reading-it-as-a-stream-of-bytes)):
+
+```kotlin skip="alpha08 code: the types it uses are gone"
+val input = SuspendingSocketInputStream(5.seconds, socket)
+val length = input.readByte().toInt()
+val body = input.readBuffer(length) // a copy
+```
+
+```kotlin given="socket: TcpConnection, pool: BufferPool"
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.builder
+
+val stream = socket.byteStream(StreamProcessor.builder(pool).buildSuspending(), Deadline.Within(5.seconds))
+val length = stream.readByte().toInt()
+val text = stream.readBufferScoped(length) { readText(length) } // read where the connection left it
+stream.release()
+```
+
+**Kept.** `copy()` and `readInto` on a lent read, `Bodies.Bytes` and `Evidence.body`, and `readFullBody()` on an HTTP/3 response and
+request stay: they are the explicit "give me a copy" verbs. `readFullBody()` is unchanged in this release (a later one replaces it with a zero-copy `readAll { }`); `Evidence.body` copies the evidence in one write. UDP `receive()` and `DatagramReadResult` are unchanged in this release.
 
 ## Removed and internal declarations
 

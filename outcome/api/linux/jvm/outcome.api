@@ -183,6 +183,7 @@ public final class com/ditchoom/outcome/Evidence {
 	public final fun getTruncated ()Z
 	public final fun release ()V
 	public fun toString ()Ljava/lang/String;
+	public final fun writeTo (Lcom/ditchoom/outcome/EvidenceSink;)V
 }
 
 public final class com/ditchoom/outcome/Evidence$Companion {
@@ -237,6 +238,10 @@ public final class com/ditchoom/outcome/EvidenceLimits$Companion {
 public final class com/ditchoom/outcome/EvidenceReleased : java/lang/IllegalStateException {
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getSize ()I
+}
+
+public abstract interface class com/ditchoom/outcome/EvidenceSink {
+	public abstract fun accept ([BI)V
 }
 
 public abstract interface class com/ditchoom/outcome/Evidenced {

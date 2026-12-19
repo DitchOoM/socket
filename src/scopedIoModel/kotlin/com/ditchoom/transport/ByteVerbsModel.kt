@@ -1,7 +1,5 @@
 package com.ditchoom.transport
 
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
@@ -19,7 +17,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /** A way to take bytes from a link. */
-internal enum class Take { Read, ReadNone, ReadAtLeast, Skip, Copy, Receive, Owned, Throw, Deadline, Cancel, CancelReceive }
+internal enum class Take { Read, ReadNone, ReadAtLeast, Skip, Copy, Receive, Throw, Deadline, Cancel, CancelReceive }
 
 /** The link a [ByteVerbsModel] takes from, and its far end. */
 internal interface ModelLink {
@@ -32,16 +30,13 @@ internal interface ModelLink {
     /** The far end sends no more. */
     suspend fun end()
 
-    /** The next chunk by the deprecated owned read, empty at the end. */
-    suspend fun owned(): ReadBuffer
-
     /** The test is done with the link: what its reads still hold goes back. */
     fun close() = Unit
 }
 
 /**
  * Random messages, cut into random chunks that arrive at random times, taken by a random mix of every way to take them:
- * reads that use all, some or none of what they get, skips, copies, receives, the deprecated read, blocks that throw, waits
+ * reads that use all, some or none of what they get, skips, copies, receives, blocks that throw, waits
  * cut short by a deadline or a cancel. Every byte is seen exactly once, in order, and no block that used nothing runs again
  * on the same bytes.
  */
@@ -62,7 +57,7 @@ internal class ByteVerbsModel(
     private var ignored = 0
     private var ended = false
 
-    /** A read answered the end over bytes that blocks left twice: only the owned read takes them, and this link has none. */
+    /** A read answered the end over bytes that blocks left twice: no verb takes them, and this link has none. */
     private var refused = false
 
     /** Runs it, the sender in its caller's thread, and counts each way that took bytes in [taken]. */
@@ -148,7 +143,6 @@ internal class ByteVerbsModel(
                     it.copy().freeNativeMemory()
                 }
             Take.Receive -> receive()
-            Take.Owned -> owned()
             Take.Throw -> throwing()
             Take.Deadline -> bounded(Deadline.Within(random.nextInt(0, 3).milliseconds)) { use(it, it.remaining) }
             Take.Cancel -> withTimeoutOrNull(random.nextLong(1, 4)) { read { use(it, 1) } } == null
@@ -177,7 +171,7 @@ internal class ByteVerbsModel(
         policy: Deadline,
     ): Boolean {
         if (why is DeadlinePassed) check(policy != Deadline.UntilClosed) else assertEquals(End.PeerFinished, why)
-        if (why is End && ignored > 0 && Take.Owned !in link.takes) refused = true
+        if (why is End && ignored > 0) refused = true
         return why is DeadlinePassed
     }
 
@@ -187,19 +181,6 @@ internal class ByteVerbsModel(
         val text = input.read(TextCodec) { text: String -> text.also { used(frames[frame].length, 0) } }
         assertEquals(frames[frame].drop(2), text.fold({ it }, { error("failed: $it") }))
         return true
-    }
-
-    private suspend fun owned(): Boolean {
-        val bytes = link.owned()
-        try {
-            val size = bytes.remaining()
-            repeat(size) { assertEquals(wire[at + it].code, bytes.readByte().toInt() and 0xFF, "byte ${at + it}") }
-            if (size > 0) used(size, size)
-            return size > 0
-        } finally {
-            // An owned read's buffer is the caller's to give back.
-            bytes.freeIfNeeded()
-        }
     }
 
     private suspend fun throwing(): Boolean =

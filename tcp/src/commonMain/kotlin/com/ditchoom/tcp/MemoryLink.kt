@@ -22,8 +22,6 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
-import com.ditchoom.io.chunk.outcomeOf
-import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
@@ -43,7 +41,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
 /**
@@ -210,24 +207,6 @@ class MemoryLink(
         while (true) (holds.tryReceive().getOrNull() ?: break).gate.complete(Unit)
         resumeSends()
     }
-
-    /** The deprecated owned read, over the same bytes. */
-    suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
-        linkReads.owned {
-            try {
-                outcomeOf(reads.next(deadline)).also { read -> read.fold({ linkReads.counted(it) }, {}) }
-            } catch (cancelled: CancellationException) {
-                val late = reads.late()
-                if (late.hasRemaining()) linkReads.keep(late)
-                throw cancelled
-            }
-        }
-
-    /** The deprecated owned write, over the same sink. */
-    suspend fun write(
-        bytes: ReadBuffer,
-        deadline: Duration,
-    ): WriteResult = writes.take(bytes, deadline)
 
     private fun ends(
         end: Outcome<ReadBuffer>,

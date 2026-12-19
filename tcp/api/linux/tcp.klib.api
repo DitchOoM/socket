@@ -601,8 +601,6 @@ final class com.ditchoom.tcp/MemoryLink { // com.ditchoom.tcp/MemoryLink|null[0]
     final fun resumeSends() // com.ditchoom.tcp/MemoryLink.resumeSends|resumeSends(){}[0]
     final fun stallReads() // com.ditchoom.tcp/MemoryLink.stallReads|stallReads(){}[0]
     final fun stallSends(com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.tcp/MemoryLink.stallSends|stallSends(com.ditchoom.buffer.ByteCount){}[0]
-    final suspend fun read(kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.tcp/MemoryLink.read|read(kotlin.time.Duration){}[0]
-    final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.tcp/MemoryLink.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
 final class com.ditchoom.tcp/NetworkCapabilities { // com.ditchoom.tcp/NetworkCapabilities|null[0]
@@ -688,14 +686,6 @@ final class com.ditchoom.tcp/SocketLinkTurn : com.ditchoom.sansio/LinkTurn, com.
     final object Companion { // com.ditchoom.tcp/SocketLinkTurn.Companion|null[0]
         final fun of(com.ditchoom.sansio/Transport, com.ditchoom.sansio/Watch, com.ditchoom.io/Clocks, kotlin/String, com.ditchoom.sansio/Driven): com.ditchoom.sansio/LinkTurn // com.ditchoom.tcp/SocketLinkTurn.Companion.of|of(com.ditchoom.sansio.Transport;com.ditchoom.sansio.Watch;com.ditchoom.io.Clocks;kotlin.String;com.ditchoom.sansio.Driven){}[0]
     }
-}
-
-final class com.ditchoom.tcp/SuspendingSocketInputStream { // com.ditchoom.tcp/SuspendingSocketInputStream|null[0]
-    constructor <init>(kotlin.time/Duration, com.ditchoom.io/ByteIn) // com.ditchoom.tcp/SuspendingSocketInputStream.<init>|<init>(kotlin.time.Duration;com.ditchoom.io.ByteIn){}[0]
-
-    final suspend fun readBuffer(kotlin/Int? = ...): com.ditchoom.buffer/ReadBuffer // com.ditchoom.tcp/SuspendingSocketInputStream.readBuffer|readBuffer(kotlin.Int?){}[0]
-    final suspend fun readByte(): kotlin/Byte // com.ditchoom.tcp/SuspendingSocketInputStream.readByte|readByte(){}[0]
-    final suspend fun readUnsignedByte(): kotlin/UByte // com.ditchoom.tcp/SuspendingSocketInputStream.readUnsignedByte|readUnsignedByte(){}[0]
 }
 
 final class com.ditchoom.tcp/TcpConfig { // com.ditchoom.tcp/TcpConfig|null[0]

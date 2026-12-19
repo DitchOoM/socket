@@ -4,6 +4,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
@@ -18,6 +20,7 @@ import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -25,7 +28,6 @@ import com.ditchoom.transport.tls.MinimumTlsVersion
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -287,7 +289,7 @@ class ServerTlsJvmTests {
     fun aServerCloseReachesAJsseClientAsACleanEnd() =
         runUnit {
             serving(tls(), handler = {
-                writeString("bye")
+                write { writeText("bye") }.orThrow()
                 shutdownWrite()
             }) { port, _ ->
                 jsse(server).dial(port).use { socket ->
@@ -305,7 +307,7 @@ class ServerTlsJvmTests {
         runUnit {
             val ended = CompletableDeferred<Boolean>()
             serving(tls(), handler = {
-                writeString(readString(deadline = 10.seconds))
+                readString(deadline = 10.seconds).let { text -> write { writeText(text) } }.orThrow()
                 // The next read is the client's close_notify.
                 ended.complete(
                     readCopyOrNull(
@@ -374,7 +376,7 @@ class ServerTlsJvmTests {
                     )
                 repeat(2) {
                     connectTcp(Dial("127.0.0.1", port), client) {
-                        writeString("r")
+                        write { writeText("r") }.orThrow()
                         assertEquals("r", readString(deadline = 5.seconds))
                     }.orReturn { error("no connection: $it") }
                 }

@@ -13,12 +13,14 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
+import com.ditchoom.io.write
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
+import com.ditchoom.transport.asWriteException
 import com.ditchoom.transport.tls.Tls
 import kotlin.time.Duration
 
@@ -103,7 +105,11 @@ open class FakeTcpConnection internal constructor(
     override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult = link.write(buffer, deadline)
+    ): WriteResult {
+        val count = buffer.remaining()
+        val policy = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
+        return write(buffer, policy).fold<WriteResult>({ WriteResult.Wrote.of(count, 0) }, { why -> throw why.asWriteException(deadline) })
+    }
 
     override suspend fun close() {
         open = false

@@ -76,7 +76,6 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope

@@ -5,13 +5,15 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.wroteBytes
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
@@ -175,7 +177,7 @@ class ErrorHandlingTests {
                     serverFlow.serveEach { client ->
                         clientConnected.unlock()
                         // Send some data then close
-                        client.writeString("hello")
+                        client.write { writeText("hello") }.orThrow()
                     }
                 }
 
@@ -308,7 +310,7 @@ class ErrorHandlingTests {
             assertEquals(0, bytesWritten)
 
             // Write actual data to complete the test
-            client.writeString("actual data")
+            client.write { writeText("actual data") }.orThrow()
             client.close()
 
             dataReceived.lockWithTimeout()

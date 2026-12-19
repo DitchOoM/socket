@@ -1,14 +1,16 @@
 package com.ditchoom.tcp.harness
 
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +70,7 @@ class SilentPeer private constructor(
         text: String,
         deadline: Duration = 5.seconds,
     ) {
-        awaitAccepted().writeString(text, Charset.UTF8, deadline)
+        awaitAccepted().write(Deadline.Within(deadline)) { writeText(text) }.orThrow()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

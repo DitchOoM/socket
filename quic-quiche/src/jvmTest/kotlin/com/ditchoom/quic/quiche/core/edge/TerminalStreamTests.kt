@@ -4,13 +4,13 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -18,11 +18,11 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.freeIfData
 import kotlinx.coroutines.CoroutineScope
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -46,7 +46,7 @@ class TerminalStreamTests {
             repeat(STREAMS) {
                 val stream = client.connection.openStream()
                 stream.writeAvailableAndFree(payload(), 10.seconds)
-                (stream as HalfCloseable).finishWriting()
+                (stream as OwnedHalfCloseable).finishWriting()
                 val got = stream.read(10.seconds)
                 got.release()
                 assertTrue(got.isPeerReset(), "the peer's reset reached the reader: $got")
@@ -88,7 +88,7 @@ class TerminalStreamTests {
             repeat(STREAMS) {
                 val stream = client.connection.openStream()
                 stream.writeAvailableAndFree(payload(), 10.seconds)
-                (stream as HalfCloseable).finishWriting()
+                (stream as OwnedHalfCloseable).finishWriting()
                 // Closed with the peer's answer unread, while the peer is still writing it.
                 stream.close()
             }

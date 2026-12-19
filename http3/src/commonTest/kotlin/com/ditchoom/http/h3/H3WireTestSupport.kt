@@ -8,7 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
@@ -115,7 +115,7 @@ internal class ScriptedPeer(
     private val end: PeerEnd = PeerEnd.Fin,
     /** Where the chunks the peer delivers come from: the stream owns each one it is handed. */
     private val chunks: BufferFactory = FixtureBuffers,
-) : ByteStream,
+) : OwnedStream,
     PeerSees {
     private val script = ArrayDeque(pieces.filter { it.isNotEmpty() })
     var resetCode: Long? = null

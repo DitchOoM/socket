@@ -1,11 +1,13 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -71,7 +73,7 @@ class LinuxCancelledReadKeepsBytesTests {
         val stepped = SteppedDispatcher()
         val cancelled = CoroutineScope(stepped).async { reader.readBuffer(10.seconds) }
         stepped.next().run() // the read starts and parks in its recv
-        writer.writeString("kept-bytes")
+        writer.write { writeText("kept-bytes") }.orThrow()
         val resumption = stepped.next() // the recv completed with the bytes; the reader has not resumed
         cancelled.cancel()
         resumption.run()

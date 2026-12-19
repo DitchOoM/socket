@@ -7,14 +7,16 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,7 +63,11 @@ class HappyEyeballsDualStackTests {
             }
         val scope = CoroutineScope(Dispatchers.Default + Job())
         try {
-            scope.launch { accepted.serveEach { client -> client.writeString(client.readString()) } }
+            scope.launch {
+                accepted.serveEach { client ->
+                    client.readString().let { text -> client.write { writeText(text) } }.orThrow()
+                }
+            }
             body(serving.port().number)
         } finally {
             scope.cancel()
@@ -82,7 +88,7 @@ class HappyEyeballsDualStackTests {
         var took = 0.seconds
         connectTcp(Dial("dual.example", port), config) {
             took = started.elapsedNow()
-            writeString("dual")
+            write { writeText("dual") }.orThrow()
             assertEquals("dual", readString(), "the answering family is the one serving")
         }.orReturn { error("no connection: $it") }
         return took
@@ -139,7 +145,11 @@ class HappyEyeballsDualStackTests {
                     }
                 val scope = CoroutineScope(Dispatchers.Default + Job())
                 try {
-                    scope.launch { accepted.serveEach { client -> client.writeString(client.readString()) } }
+                    scope.launch {
+                        accepted.serveEach { client ->
+                            client.readString().let { text -> client.write { writeText(text) } }.orThrow()
+                        }
+                    }
                     val took = connectAndEcho(stalled.localPort, listOf(family(v6), family(v4)))
                     println("dual-stack race, $v6 SYN dropped first: took=$took")
                     assertTrue(took >= 200.milliseconds, "a stalled first family costs the Connection Attempt Delay (250 ms): $took")

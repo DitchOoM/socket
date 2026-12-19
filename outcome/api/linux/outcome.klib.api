@@ -10,6 +10,10 @@ abstract fun interface com.ditchoom.outcome/CodeDecoder { // com.ditchoom.outcom
     abstract fun decode(kotlin/Long): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/CodeDecoder.decode|decode(kotlin.Long){}[0]
 }
 
+abstract fun interface com.ditchoom.outcome/EvidenceSink { // com.ditchoom.outcome/EvidenceSink|null[0]
+    abstract fun accept(kotlin/ByteArray, kotlin/Int) // com.ditchoom.outcome/EvidenceSink.accept|accept(kotlin.ByteArray;kotlin.Int){}[0]
+}
+
 abstract interface com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery|null[0]
     abstract interface Delivered : com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery.Delivered|null[0]
         abstract interface Acked : com.ditchoom.outcome/Delivery.Delivered // com.ditchoom.outcome/Delivery.Delivered.Acked|null[0]
@@ -228,6 +232,7 @@ final class com.ditchoom.outcome/Evidence { // com.ditchoom.outcome/Evidence|nul
     final fun get(kotlin/Int): kotlin/Byte // com.ditchoom.outcome/Evidence.get|get(kotlin.Int){}[0]
     final fun release() // com.ditchoom.outcome/Evidence.release|release(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.outcome/Evidence.toString|toString(){}[0]
+    final fun writeTo(com.ditchoom.outcome/EvidenceSink) // com.ditchoom.outcome/Evidence.writeTo|writeTo(com.ditchoom.outcome.EvidenceSink){}[0]
 
     final class Fill { // com.ditchoom.outcome/Evidence.Fill|null[0]
         constructor <init>(kotlin/Int, kotlin/Long, com.ditchoom.outcome/EvidenceBudget) // com.ditchoom.outcome/Evidence.Fill.<init>|<init>(kotlin.Int;kotlin.Long;com.ditchoom.outcome.EvidenceBudget){}[0]

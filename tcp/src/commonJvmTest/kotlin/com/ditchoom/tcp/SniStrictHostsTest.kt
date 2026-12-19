@@ -1,11 +1,13 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
-import com.ditchoom.transport.writeString
 import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -45,7 +47,12 @@ class SniStrictHostsTest {
                 ) {
                     val socket = this
                     assertTrue(socket.isOpen, "TLS handshake should succeed against $host")
-                    socket.writeString("GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n")
+                    socket
+                        .write {
+                            writeText(
+                                "GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n",
+                            )
+                        }.orThrow()
                     // Check the status line from raw bytes. The HTTP status line is
                     // ASCII, but decoding the full (UTF-8) body as a string is fragile
                     // when a multi-byte char straddles a TCP read boundary.

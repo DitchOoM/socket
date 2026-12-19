@@ -9,11 +9,13 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
@@ -26,7 +28,7 @@ import com.ditchoom.testsuite.harness.HarnessJson
 import com.ditchoom.testsuite.harness.RelayDirection
 import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.writeString
+import com.ditchoom.transport.asWriteException
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramChannel
@@ -115,7 +117,7 @@ object UdpToxiServer {
                     handleClearSchedule(request.path)
                 else -> status("404 Not Found", "not found")
             }
-        socket.writeString(response, Charset.UTF8, 5.seconds)
+        socket.write(Deadline.Within(5.seconds)) { writeText(response) }.orReturn { throw it.asWriteException(5.seconds) }
     }
 
     private suspend fun handleStats(path: String): String {

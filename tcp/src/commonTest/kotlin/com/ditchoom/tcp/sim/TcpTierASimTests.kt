@@ -5,9 +5,9 @@ package com.ditchoom.tcp.sim
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.ByteStream
 import com.ditchoom.io.testkit.buffer
 import com.ditchoom.io.testkit.isPeerReset
+import com.ditchoom.tcp.sim.OwnedStream
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,12 +30,12 @@ import kotlin.time.Duration.Companion.milliseconds
 class TcpTierASimTests {
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
-    private suspend fun ByteStream.readBytes(): ByteArray {
+    private suspend fun OwnedStream.readBytes(): ByteArray {
         val buffer = read(Duration.INFINITE).buffer()
         return buffer.readByteArray(buffer.remaining())
     }
 
-    private suspend fun ByteStream.readText(): String = readBytes().decodeToString()
+    private suspend fun OwnedStream.readText(): String = readBytes().decodeToString()
 
     @Test
     fun clean_roundTripsEveryByteRunInOrderVerbatim() =

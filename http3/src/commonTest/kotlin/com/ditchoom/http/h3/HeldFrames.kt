@@ -13,7 +13,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.testshared.FixtureBuffers
@@ -160,19 +160,19 @@ private val readerPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded,
 
 /** The peer side of a stream, scripted by [double], as the seam's receive-only [H3Stream] a reader reads. */
 internal fun h3StreamOver(
-    double: ByteStream,
+    double: OwnedStream,
     id: Long = 3,
 ): H3Stream = H3Stream.incoming(FakeReceive(id, double), readerPool, TransportConfig.Default.leaked())
 
 /** A frame reader over [double]'s bytes, through the seam. */
-internal fun frameReaderOver(double: ByteStream): Http3StreamReader = Http3StreamReader(h3StreamOver(double))
+internal fun frameReaderOver(double: OwnedStream): Http3StreamReader = Http3StreamReader(h3StreamOver(double))
 
 /** A reader of the peer's QPACK encoder stream over [double]'s bytes, through the seam. */
 internal fun encoderInstructionsOver(
-    double: ByteStream,
+    double: OwnedStream,
     pool: BufferPool = readerPool,
 ): QpackInstructionReader<QpackEncoderInstruction> = QpackInstructionReader.encoder(h3StreamOver(double), pool)
 
 /** A reader of the peer's QPACK decoder stream over [double]'s bytes, through the seam. */
-internal fun decoderInstructionsOver(double: ByteStream): QpackInstructionReader<QpackDecoderInstruction> =
+internal fun decoderInstructionsOver(double: OwnedStream): QpackInstructionReader<QpackDecoderInstruction> =
     QpackInstructionReader.decoder(h3StreamOver(double))

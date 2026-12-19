@@ -26,7 +26,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
@@ -266,57 +265,6 @@ open class ChunkedReads(
 
     /** Which side closed the link, as the reads saw it. */
     protected val ourSide: OurSide get() = turn.ourSide
-
-    /**
-     * The link's owned read: bytes a scoped read kept come first, copied, then what [read] answers. A link whose bytes
-     * cannot be read on answers [End.PeerReset].
-     *
-     * @throws ReadInProgress while a scoped read, its block included, has the turn.
-     */
-    @InternalIoApi
-    suspend inline fun owned(read: () -> Outcome<ReadBuffer>): Outcome<ReadBuffer> =
-        when (val kept = kept()) {
-            is Kept.Answer -> kept.read
-            Kept.None -> read()
-        }
-
-    @InternalIoApi
-    sealed interface Kept {
-        data object None : Kept
-
-        class Answer(
-            val read: Outcome<ReadBuffer>,
-        ) : Kept
-    }
-
-    @PublishedApi
-    internal fun kept(): Kept =
-        when (turn.now) {
-            ReadTurn.State.Reading -> throw ReadInProgress()
-            ReadTurn.State.Keeping -> if (turn.start()) Kept.Answer(copyKept()) else Kept.None
-            ReadTurn.State.Free -> if (ending is Ending.OfBytes) Kept.Answer(Outcome.failed(LinkFailures.peerReset)) else Kept.None
-            ReadTurn.State.Ending, ReadTurn.State.Closed -> Kept.None
-        }
-
-    private fun copyKept(): Outcome<ReadBuffer> =
-        try {
-            val own = memory.allocate(held.remaining.bytes)
-            own.write(held.bytes)
-            own.resetForRead()
-            Outcome.ok(own)
-        } finally {
-            held.drop()
-            unused.used()
-            turn.finish()
-        }
-
-    /** An owned read got [bytes] just as it was cancelled: they are the next read's, or go back once the link closed. */
-    @InternalIoApi
-    fun keep(bytes: ReadBuffer) {
-        if (!turn.start()) return source.giveBack(bytes)
-        held.add(bytes)
-        turn.finish()
-    }
 
     private fun look(atLeast: Int): Any {
         while (true) {

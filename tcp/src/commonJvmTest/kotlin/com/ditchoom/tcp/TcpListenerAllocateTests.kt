@@ -6,11 +6,13 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.nio.SelectorTcpListener
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -45,14 +47,14 @@ class TcpListenerAllocateTests {
                     launch {
                         val client = accepted.first()
                         try {
-                            client.writeString(client.readString())
+                            client.readString().let { text -> client.write { writeText(text) } }.orThrow()
                         } finally {
                             client.close()
                         }
                     }
                 val client = TcpConnection.connect(Dial("127.0.0.1", server.port())).orReturn { error("no connection: $it") }
                 try {
-                    client.writeString("hello")
+                    client.write { writeText("hello") }.orThrow()
                     assertEquals("hello", client.readString())
                 } finally {
                     client.close()

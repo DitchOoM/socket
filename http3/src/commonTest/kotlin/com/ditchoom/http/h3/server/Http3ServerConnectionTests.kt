@@ -22,6 +22,7 @@ import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.OpenCriticalStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.PeerSees
 import com.ditchoom.http.h3.QpackDecoderDriver
 import com.ditchoom.http.h3.QpackDecoderInstruction
@@ -39,7 +40,6 @@ import com.ditchoom.http.h3.client.Http3ConnectionTests
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.resetCode
-import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.testkit.buffer
@@ -198,11 +198,11 @@ class Http3ServerConnectionTests {
 
     // --- test doubles -------------------------------------------------------
 
-    /** A [ByteStream] that records everything written and replays a scripted read sequence. */
+    /** A [OwnedStream] that records everything written and replays a scripted read sequence. */
     private class RecordingByteStream(
         readScript: List<Outcome<ReadBuffer>> = emptyList(),
         private val endsWith: StreamEnding = StreamEnding.PeerFin,
-    ) : ByteStream,
+    ) : OwnedStream,
         PeerSees {
         val written = mutableListOf<Int>()
         private val reads = ArrayDeque(readScript)
@@ -695,7 +695,7 @@ class Http3ServerConnectionTests {
     private class ResetThrows(
         inner: RecordingByteStream,
         private val bug: Throwable,
-    ) : ByteStream by inner,
+    ) : OwnedStream by inner,
         PeerSees {
         var resetAsked: Long? = null
             private set

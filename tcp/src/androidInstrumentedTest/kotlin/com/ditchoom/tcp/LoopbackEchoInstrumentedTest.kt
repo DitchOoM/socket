@@ -5,13 +5,15 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -42,7 +44,11 @@ class LoopbackEchoInstrumentedTest {
                                             Deadline.Within(5.seconds),
                                         ) { readString() }
                                         .orReturn { error("no data: $it") }
-                                serverToClient.writeString(received, deadline = 5.seconds)
+                                serverToClient
+                                    .write(
+                                        Deadline.Within(5.seconds),
+                                    ) { writeText(received) }
+                                    .orThrow()
                             }
                             serverDone.unlock()
                             return@collect
@@ -55,7 +61,7 @@ class LoopbackEchoInstrumentedTest {
                 val text = "loopback-echo-android-instrumented"
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(Dial("127.0.0.1", port))
-                client.writeString(text, deadline = 5.seconds)
+                client.write(Deadline.Within(5.seconds)) { writeText(text) }.orThrow()
                 val echoed = client.read(Deadline.Within(5.seconds)) { readString() }.orReturn { error("no echo: $it") }
                 assertEquals(text, echoed)
 

@@ -36,7 +36,7 @@ class Http3ObservedTests {
     private fun streamOn(
         id: Long,
         watch: H3Watch,
-        peer: com.ditchoom.io.ByteStream = StalledStream(prefix = listOf(1, 2)),
+        peer: com.ditchoom.http.h3.OwnedStream = StalledStream(prefix = listOf(1, 2)),
     ) = H3Stream.both(FakeStream(id, peer), FixtureBuffers, TransportConfig.Default, watch)
 
     @Test

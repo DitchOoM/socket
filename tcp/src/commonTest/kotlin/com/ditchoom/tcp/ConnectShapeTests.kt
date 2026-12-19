@@ -4,8 +4,10 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -16,10 +18,10 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -55,7 +57,12 @@ class ConnectShapeTests {
         val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
         try {
             kotlinx.coroutines.coroutineScope {
-                val serving = launch { server.serve { writeString(readString(deadline = 5.seconds)) } }
+                val serving =
+                    launch {
+                        server.serve {
+                            readString(deadline = 5.seconds).let { text -> write { writeText(text) } }.orThrow()
+                        }
+                    }
                 try {
                     block(server.port.number)
                 } finally {
@@ -76,7 +83,7 @@ class ConnectShapeTests {
                 val answer =
                     connectTcp(Dial(LOOPBACK, port)) {
                         inside = this
-                        writeString("ping")
+                        write { writeText("ping") }.orThrow()
                         readString(deadline = 5.seconds)
                     }.orReturn { fail("no connection: $it") }
                 assertEquals("ping", answer)
@@ -140,7 +147,7 @@ class ConnectShapeTests {
                 try {
                     assertTrue(socket.isOpen)
                     assertSame(Tls.None, socket.tls, "plaintext")
-                    socket.writeString("long")
+                    socket.write { writeText("long") }.orThrow()
                     assertEquals("long", socket.readString(deadline = 5.seconds))
                 } finally {
                     socket.close()
@@ -278,18 +285,18 @@ class ConnectShapeTests {
                             serve {
                                 val line = readString(deadline = 5.seconds)
                                 if (line == "throw") throw IllegalStateException("this handler's own")
-                                writeString(line)
+                                write { writeText(line) }.orThrow()
                             }
                         }
                     // The thrower's connection closes: its client reads the end.
                     connectTcp(Dial(LOOPBACK, port)) {
-                        writeString("throw")
+                        write { writeText("throw") }.orThrow()
                         assertIs<End>(read { fail("the server answered") }.fold({ it }, { it }))
                     }.orReturn { fail("no connection: $it") }
                     // The server goes on serving.
                     val echoed =
                         connectTcp(Dial(LOOPBACK, port)) {
-                            writeString("still here")
+                            write { writeText("still here") }.orThrow()
                             readString(deadline = 5.seconds)
                         }
                     assertEquals("still here", echoed.orReturn { fail("no connection: $it") })

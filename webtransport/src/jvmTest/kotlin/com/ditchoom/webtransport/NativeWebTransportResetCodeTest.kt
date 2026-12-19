@@ -84,7 +84,7 @@ class NativeWebTransportResetCodeTest {
         val out = text("hi")
         stream.writeFully(out, stream.writePolicy.toDuration())
         out.freeIfNeeded()
-        val read: Outcome<ReadBuffer> = withTimeout(10.seconds) { stream.read() }
+        val read: Outcome<Int> = withTimeout(10.seconds) { stream.read { remaining } }
         return read.fold({ fail("expected the reset to end the read, got bytes for code $resetCode") }, { it as End })
     }
 

@@ -3,8 +3,10 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.address.Dial
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
@@ -15,8 +17,8 @@ import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -96,7 +98,7 @@ class ExceptionConformanceTests {
                         }
                 try {
                     // Prime the connection so we know traffic flows before the toxic.
-                    socket.writeString("hello", Charset.UTF8, 2.seconds)
+                    socket.write(Deadline.Within(2.seconds)) { writeText("hello") }.orThrow()
                     val echo = socket.readBuffer(2.seconds)
                     echo.readText(echo.remaining())
 
@@ -107,7 +109,7 @@ class ExceptionConformanceTests {
                         // subsequent writes hit the dropped pipe. 20 × 50ms = ~1s,
                         // which is plenty for the JVM to surface EPIPE.
                         repeat(20) {
-                            socket.writeString("post-down", Charset.UTF8, 2.seconds)
+                            socket.write(Deadline.Within(2.seconds)) { writeText("post-down") }.orThrow()
                             delay(50.milliseconds)
                         }
                     }
@@ -160,7 +162,7 @@ class ExceptionConformanceTests {
                             error("no connection: $it")
                         }
                 try {
-                    socket.writeString("hello", Charset.UTF8, 2.seconds)
+                    socket.write(Deadline.Within(2.seconds)) { writeText("hello") }.orThrow()
                     val echo = socket.readBuffer(2.seconds)
                     echo.readText(echo.remaining())
 
@@ -170,7 +172,7 @@ class ExceptionConformanceTests {
                     // EPIPE→BrokenPipe on the write-after pattern, not ECONNRESET.
                     assertFailsWith<SocketClosedException> {
                         repeat(20) {
-                            socket.writeString("post-reset", Charset.UTF8, 2.seconds)
+                            socket.write(Deadline.Within(2.seconds)) { writeText("post-reset") }.orThrow()
                             delay(50.milliseconds)
                         }
                     }
@@ -258,7 +260,7 @@ class ExceptionConformanceTests {
                             }
                         }
                     // Trigger the close in a retry loop instead of a fixed delay.
-                    // The previous shape `delay(100ms); writeString("x")` worked
+                    // The previous shape `delay(100ms); write { writeText("x") }.orThrow()` worked
                     // on idle dev boxes but was a tax on busy CI runners where
                     // 100ms doesn't always cover the syscall round-trip
                     // (kernel ack → server recv → server close → RST → client).
@@ -269,7 +271,7 @@ class ExceptionConformanceTests {
                     // the read coroutine gets to consume the RST when it arrives.
                     while (!readResult.isCompleted) {
                         try {
-                            socket.writeString("x", Charset.UTF8, 1.seconds)
+                            socket.write(Deadline.Within(1.seconds)) { writeText("x") }.orThrow()
                         } catch (_: SocketClosedException) {
                             // RST already in our send buffer's face. The parked
                             // read will see the same close; just wait for it.

@@ -1,12 +1,14 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
+import com.ditchoom.io.write
+import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -32,7 +34,7 @@ class LinuxTlsTests {
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "TLS socket should be open")
-                socket.writeString("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n")
+                socket.write { writeText("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n") }.orThrow()
                 val response = socket.readString(deadline = 5.seconds)
                 assertTrue(response.startsWith("HTTP/"), "Should receive HTTP response over TLS")
             }.orReturn { error("no connection: $it") }

@@ -5,12 +5,17 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.builder
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.HarnessConfig
@@ -21,10 +26,11 @@ import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.byteStream
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readInto
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -130,7 +136,7 @@ class SimpleSocketTests {
                             serverToClient.closeAfter {
                                 val s = serverToClient.readString()
                                 val indexReceived = s.toInt()
-                                serverToClient.writeString("ack $indexReceived")
+                                serverToClient.write { writeText("ack $indexReceived") }.orThrow()
                             }
                             countMutex.withLock {
                                 clientsHandled++
@@ -144,7 +150,7 @@ class SimpleSocketTests {
             repeat(clientCount) { index ->
                 connectTcp(Dial(LOOPBACK_V4, server.port())) {
                     val clientToServer = this
-                    clientToServer.writeString(index.toString())
+                    clientToServer.write { writeText(index.toString()) }.orThrow()
                     val read = clientToServer.readString()
                     assertEquals("ack $index", read)
                     clientToServer.close()
@@ -220,7 +226,7 @@ class SimpleSocketTests {
                             acceptedSocket = serverToClient
                             serverToClientPort = serverToClient.localPort()
                             assertTrue { serverToClientPort > 0 }
-                            serverToClient.writeString(text, Charset.UTF8, 5.seconds)
+                            serverToClient.write(Deadline.Within(5.seconds)) { writeText(text) }.orThrow()
                         }
                     }
                     serverToClientMutex.unlock()
@@ -268,9 +274,9 @@ class SimpleSocketTests {
                     acceptedSocket = serverToClient
                     serverToClientPort = serverToClient.localPort()
                     assertTrue(serverToClientPort > 0, "No port number: serverToClientPort")
-                    serverToClient.writeString(text, Charset.UTF8, 1.seconds)
+                    serverToClient.write(Deadline.Within(1.seconds)) { writeText(text) }.orThrow()
                     delay(5)
-                    serverToClient.writeString(text2, Charset.UTF8, 1.seconds)
+                    serverToClient.write(Deadline.Within(1.seconds)) { writeText(text2) }.orThrow()
                 }
                 serverToClientMutex.unlock()
                 return@collect
@@ -282,14 +288,11 @@ class SimpleSocketTests {
         clientToServer.open(Dial("localhost", serverPort))
         val clientToServerPort = clientToServer.localPort()
         assertTrue(clientToServerPort > 0, "No port number from clientToServerPort")
-        val inputStream = SuspendingSocketInputStream(1.seconds, clientToServer)
-        var buffer = inputStream.ensureBufferSize(text.length)
+        val stream = clientToServer.byteStream(StreamProcessor.builder(BufferPool()).buildSuspending(), Deadline.Within(1.seconds))
         serverToClientMutex.lockWithTimeout()
-        val utf8 = buffer.readText(text.length)
-        assertEquals(utf8, text)
-        buffer = inputStream.ensureBufferSize(text2.length)
-        val utf8v2 = buffer.readText(text2.length)
-        assertEquals(utf8v2, text2)
+        assertEquals(text, stream.readBufferScoped(text.length) { readText(text.length) })
+        assertEquals(text2, stream.readBufferScoped(text2.length) { readText(text2.length) })
+        stream.release()
         clientToServer.close()
         server.close()
         assertSocketsClosed(clientToServer, acceptedSocket, server)
@@ -354,7 +357,7 @@ class IPv6SocketTests {
             // macOS another process's 127.0.0.1-only listener can hold the same port and take the connect.
             val client = TcpConnection.allocate()
             client.open(Dial("::1", server.port()))
-            client.writeString(text)
+            client.write { writeText(text) }.orThrow()
             client.close()
 
             assertEquals(text, serverReceived.awaitOrFail("the '::'-bound server to read the client's message"))
@@ -399,7 +402,7 @@ class IPv6SocketTests {
                 val client1 = TcpConnection.allocate()
                 runCatching {
                     client1.open(Dial("127.0.0.1", server.port()))
-                    client1.writeString("ipv4")
+                    client1.write { writeText("ipv4") }.orThrow()
                     client1.close()
                 }
                 if (withTimeoutOrNull(5.seconds.scaled) { handled[0].await() } != null || attempt == 3) break
@@ -418,7 +421,7 @@ class IPv6SocketTests {
             // silently IPv4-only would have passed it.
             val client2 = TcpConnection.allocate()
             client2.open(Dial("::1", server.port()))
-            client2.writeString("ipv6")
+            client2.write { writeText("ipv6") }.orThrow()
             client2.close()
 
             assertEquals(

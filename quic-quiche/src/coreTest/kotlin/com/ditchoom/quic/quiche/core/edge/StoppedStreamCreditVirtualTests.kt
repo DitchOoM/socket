@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.quic.IdleTimeout
@@ -12,9 +11,10 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
+import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
-import com.ditchoom.transport.freeIfData
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -92,7 +92,7 @@ class StoppedStreamCreditVirtualTests {
                         launch {
                             stream.read(1.seconds) { }
                             stream.writeAvailableAndFree(payload(), 1.seconds)
-                            (stream as HalfCloseable).finishWriting()
+                            (stream as OwnedHalfCloseable).finishWriting()
                             // Reset once our answer, FIN included, is acknowledged: our side is over before the peer's.
                             gate.await()
                             (stream as Resettable).reset(PEER_CODE)

@@ -516,7 +516,7 @@ report	.readString(	read { it.readString() } on a TcpConnection; ByteSource.read
 report	.readFlow(	readEach { } on a TcpConnection, copying inside the block what the flow's collector keeps
 report	.readFlowString(	readEach { it.readString() } on a TcpConnection
 report	.readFlowLines(	receiveEach(LineCodec) { } on a TcpConnection
-report	SuspendingSocketInputStream(	SuspendingSocketInputStream(timeout, byteIn): its source is a ByteIn (a TcpConnection) now, built on read { }
+report	SuspendingSocketInputStream(	(deleted in alpha09) com.ditchoom.transport.byteStream(processor) on a ByteIn (a TcpConnection), a buffer SuspendingStreamProcessor refilled with read { retain() }
 type	com.ditchoom.socket.BoundServer	(deleted: bindTcp answers the TcpListener itself)
 type	com.ditchoom.socket.IpAddress	com.ditchoom.address.IpAddress
 type	com.ditchoom.socket.LinuxClientSocket	com.ditchoom.tcp.LinuxTcpConnection
@@ -535,7 +535,7 @@ type	com.ditchoom.socket.Options	internal
 type	com.ditchoom.socket.Server	internal
 type	com.ditchoom.socket.Socket	internal
 type	com.ditchoom.socket.SocketDataRead	com.ditchoom.tcp.SocketDataRead
-type	com.ditchoom.socket.SuspendingSocketInputStream	com.ditchoom.tcp.SuspendingSocketInputStream
+type	com.ditchoom.socket.SuspendingSocketInputStream	(deleted in alpha09: read a connection as a stream with com.ditchoom.transport.byteStream(processor), over a buffer SuspendingStreamProcessor that each read refills with retain(), so no byte is copied)
 type	com.ditchoom.socket.TransportKind	com.ditchoom.tcp.TransportKind
 member	com.ditchoom.socket.allocate	com.ditchoom.tcp.allocate
 member	com.ditchoom.socket.bind	com.ditchoom.tcp.bind
@@ -1019,7 +1019,7 @@ type	com.ditchoom.socket.tcp.Options	internal
 type	com.ditchoom.socket.tcp.Server	internal
 type	com.ditchoom.socket.tcp.Socket	internal
 type	com.ditchoom.socket.tcp.SocketDataRead	com.ditchoom.tcp.SocketDataRead
-type	com.ditchoom.socket.tcp.SuspendingSocketInputStream	com.ditchoom.tcp.SuspendingSocketInputStream
+type	com.ditchoom.socket.tcp.SuspendingSocketInputStream	(deleted in alpha09: read a connection as a stream with com.ditchoom.transport.byteStream(processor), over a buffer SuspendingStreamProcessor that each read refills with retain(), so no byte is copied)
 type	com.ditchoom.socket.tcp.TransportKind	com.ditchoom.tcp.TransportKind
 type	com.ditchoom.socket.testkit.FakeClientSocket	com.ditchoom.testkit.FakeTcpConnection
 type	com.ditchoom.socket.testkit.NetworkMonitorRecorder	com.ditchoom.testkit.NetworkMonitorRecorder
@@ -1258,7 +1258,7 @@ type	com.ditchoom.socket.webtransport.ReadableStreamJs	com.ditchoom.webtransport
 type	com.ditchoom.socket.webtransport.TransportKind	com.ditchoom.webtransport.TransportKind
 type	com.ditchoom.socket.webtransport.WebTransport	com.ditchoom.webtransport.WebTransport
 type	com.ditchoom.socket.webtransport.WebTransportBidirectionalStreamJs	com.ditchoom.webtransport.WebTransportBidirectionalStreamJs
-type	com.ditchoom.socket.webtransport.WebTransportByteStreamMux	com.ditchoom.webtransport.WebTransportByteStreamMux
+type	com.ditchoom.socket.webtransport.WebTransportByteStreamMux	(deleted in alpha09 with ByteStreamMux: WebTransportSession.openBidiStream, openUniStream, incomingBidiStreams and incomingUniStreams, read in place)
 type	com.ditchoom.socket.webtransport.WebTransportCertificateHash	com.ditchoom.webtransport.WebTransportCertificateHash
 type	com.ditchoom.socket.webtransport.WebTransportCloseInfo	com.ditchoom.webtransport.WebTransportCloseInfo
 type	com.ditchoom.socket.webtransport.WebTransportCloseInfoJs	com.ditchoom.webtransport.WebTransportCloseInfoJs
@@ -1274,14 +1274,14 @@ type	com.ditchoom.socket.webtransport.WebTransportSupport	(deleted: connectWebTr
 type	com.ditchoom.socket.webtransport.WebTransportSurfaceSmokeTest	com.ditchoom.webtransport.WebTransportSurfaceSmokeTest
 type	com.ditchoom.socket.webtransport.WritableStreamDefaultWriterJs	com.ditchoom.webtransport.WritableStreamDefaultWriterJs
 type	com.ditchoom.socket.webtransport.WritableStreamJs	com.ditchoom.webtransport.WritableStreamJs
-member	com.ditchoom.data.freeIfData	com.ditchoom.transport.freeIfData
+member	com.ditchoom.data.freeIfData	(deleted in alpha09: a scoped read frees its own bytes; copy() inside the block what must outlive it)
 member	com.ditchoom.data.readBuffer	com.ditchoom.transport.readBuffer
 member	com.ditchoom.data.readFlow	com.ditchoom.transport.readFlow
 member	com.ditchoom.data.readFlowLines	com.ditchoom.transport.readFlowLines
 member	com.ditchoom.data.readFlowString	com.ditchoom.transport.readFlowString
 member	com.ditchoom.data.readInto	com.ditchoom.transport.readInto
 member	com.ditchoom.data.readString	com.ditchoom.transport.readString
-member	com.ditchoom.data.writeString	com.ditchoom.transport.writeString
+member	com.ditchoom.data.writeString	com.ditchoom.io.write { writeText(text) } (ByteOut.write with a block; writeText is the buffer module's); the string-writing ByteSink.writeString is deleted
 member	com.ditchoom.socket.ScopedReads	com.ditchoom.io.ScopedReads
 member	com.ditchoom.socket.ScopedSends	com.ditchoom.io.ScopedSends
 member	com.ditchoom.socket.agreedOn	com.ditchoom.transport.agreedOn
@@ -1411,7 +1411,7 @@ member	com.ditchoom.socket.webtransport.connect	com.ditchoom.webtransport.connec
 member	com.ditchoom.socket.webtransport.connectMultiplexed	com.ditchoom.webtransport.connectMultiplexed
 member	com.ditchoom.socket.webtransport.networkCapabilities	com.ditchoom.webtransport.networkCapabilities
 member	com.ditchoom.socket.webtransport.webTransportSupport	com.ditchoom.webtransport.webTransportSupport
-facade	com.ditchoom.data.ByteStreamSugarKt	com.ditchoom.transport.ByteStreamSugarKt
+facade	com.ditchoom.data.ByteStreamSugarKt	(deleted in alpha09: the ByteSource and ByteSink sugar; see its members writeString, readString, readBuffer, readInto, readFlow, readFlowString, readFlowLines and freeIfData)
 facade	com.ditchoom.socket.ByteInVerbsKt	com.ditchoom.io.ByteInVerbsKt
 facade	com.ditchoom.socket.ByteOutVerbsKt	com.ditchoom.io.ByteOutVerbsKt
 facade	com.ditchoom.socket.ConnectRaceKt	com.ditchoom.transport.ConnectRaceKt
@@ -1585,9 +1585,9 @@ type	com.ditchoom.trace.osnet.OsNetworkKt	com.ditchoom.transport.network.TracedN
 type	com.ditchoom.transport.ByteIn	com.ditchoom.io.ByteIn
 type	com.ditchoom.transport.ByteOut	com.ditchoom.io.ByteOut
 type	com.ditchoom.transport.ByteSink	com.ditchoom.io.ByteSink
-type	com.ditchoom.transport.ByteSource	com.ditchoom.io.ByteSource
-type	com.ditchoom.transport.ByteStream	com.ditchoom.io.ByteStream
-type	com.ditchoom.transport.ByteStreamMux	com.ditchoom.io.ByteStreamMux
+type	com.ditchoom.transport.ByteSource	com.ditchoom.io.ByteIn (read { }, readEach { }, receive; the owned read(deadline) is deleted in alpha09, and WebTransport reads through com.ditchoom.webtransport.WebTransportIn)
+type	com.ditchoom.transport.ByteStream	com.ditchoom.io.ByteIn and com.ditchoom.io.ByteOut (a TcpConnection and a QuicStream are both); WebTransport streams are com.ditchoom.webtransport.WebTransportBidi, WebTransportIn and WebTransportOut
+type	com.ditchoom.transport.ByteStreamMux	(deleted in alpha09: WebTransportSession.openBidiStream, openUniStream, incomingBidiStreams and incomingUniStreams)
 type	com.ditchoom.transport.BytesWritten	com.ditchoom.io.BytesWritten
 type	com.ditchoom.transport.Deadline	com.ditchoom.io.Deadline
 type	com.ditchoom.transport.DecodeRejected	com.ditchoom.io.DecodeRejected
@@ -1596,7 +1596,7 @@ type	com.ditchoom.transport.DescriptorErrno	com.ditchoom.io.DescriptorErrno
 type	com.ditchoom.transport.DescriptorExhaustion	com.ditchoom.io.DescriptorExhaustion
 type	com.ditchoom.transport.DescriptorLimit	com.ditchoom.io.DescriptorLimit
 type	com.ditchoom.transport.DescriptorTable	com.ditchoom.io.DescriptorTable
-type	com.ditchoom.transport.HalfCloseable	com.ditchoom.io.HalfCloseable
+type	com.ditchoom.transport.HalfCloseable	(deleted in alpha09: finish the send side with the stream's send half, finish(), or com.ditchoom.webtransport.WebTransportOut.finishWriting())
 type	com.ditchoom.transport.InPlaceReads	com.ditchoom.io.InPlaceReads
 type	com.ditchoom.transport.InternalIoApi	com.ditchoom.io.InternalIoApi
 type	com.ditchoom.transport.Lent	com.ditchoom.io.Lent
@@ -1915,7 +1915,7 @@ report	QuicError.SendRejected	(deleted: nothing produced it)
 report	WebTransportRefusal.NotInThisRelease	(deleted: WebTransport over HTTP/3 is public; a refusal is one of WebTransportRefusal's other leaves)
 type	com.ditchoom.socket.webtransport.WebTransportSessionTransport	(deleted with the 4.x Transport adapters: connect with WebTransportSupport.connect(url) and use its WebTransportSession)
 type	com.ditchoom.socket.webtransport.WebTransportTransport	(deleted with the 4.x Transport adapters: connect with WebTransportSupport.connect(url) and use its WebTransportSession)
-type	com.ditchoom.socket.webtransport.WebTransportStreamMux	(deleted with the 4.x adapters: use com.ditchoom.webtransport.WebTransportByteStreamMux and encode and decode yourself)
+type	com.ditchoom.socket.webtransport.WebTransportStreamMux	(deleted with the 4.x adapters: use the WebTransportSession open and incoming streams in com.ditchoom.webtransport and encode and decode yourself)
 type	com.ditchoom.data.BitKt	(deleted: the Bit helpers, last4Bits, toBooleanArray and toByte, have no replacement)
 member	com.ditchoom.socket.transport.defaultTransportChain	internal
 type	com.ditchoom.socket.nio.BaseClientSocket	(deleted: the JVM TCP transport is the owned selector loops; there is no NIO client class)

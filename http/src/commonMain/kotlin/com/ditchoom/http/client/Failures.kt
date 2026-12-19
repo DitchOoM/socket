@@ -32,7 +32,8 @@ public fun <E : Any> Evidence.body(
     buffers: BufferFactory,
 ): Outcome<E> {
     val content = buffers.allocate(size.bytes)
-    for (i in 0 until size) content.writeByte(this[i])
+    @Suppress("NoByteArrayInProd") // the evidence is held as an array: one bulk copy into the buffer
+    writeTo { bytes, length -> content.writeBytes(bytes, 0, length) }
     content.resetForRead()
     return try {
         Outcome.ok(decoder.decode(content, buffers))

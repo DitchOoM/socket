@@ -6,7 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
@@ -27,10 +27,10 @@ class QpackInstructionReaderTests {
     @AfterTest
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
 
-    /** A ByteStream that replays [bytes] one byte per read() — the worst case for instruction splitting. */
+    /** A OwnedStream that replays [bytes] one byte per read() — the worst case for instruction splitting. */
     private class DripStream(
         private val bytes: List<Int>,
-    ) : ByteStream {
+    ) : OwnedStream {
         private var i = 0
         override val isOpen get() = i < bytes.size
         override val readPolicy: Deadline = Deadline.Within(15.seconds)

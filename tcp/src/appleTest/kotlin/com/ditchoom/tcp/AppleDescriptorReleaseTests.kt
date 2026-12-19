@@ -7,8 +7,10 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.HostResolver
@@ -16,7 +18,7 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.writeString
+import com.ditchoom.transport.orThrow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -238,7 +240,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             val farewell =
                 Handler { peer ->
-                    peer.writeString("bye")
+                    peer.write { writeText("bye") }.orThrow()
                     peer.close()
                 }
             withServer(farewell) { port ->

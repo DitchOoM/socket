@@ -314,14 +314,12 @@ public final class com/ditchoom/tcp/MemoryLink {
 	public final fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
 	public final fun getSent ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun lose-CiyOTC4 (I)V
-	public final fun read-gZ3qkiY (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun reset ()V
 	public final fun resumeReads ()V
 	public final fun resumeSends ()V
 	public final fun stallReads ()V
 	public final fun stallSends-LRkh7Os (J)V
 	public static synthetic fun stallSends-LRkh7Os$default (Lcom/ditchoom/tcp/MemoryLink;JILjava/lang/Object;)V
-	public final fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/NetworkCapabilities {
@@ -560,14 +558,6 @@ public final class com/ditchoom/tcp/SocketTransportKt {
 	public static final fun transport (Lcom/ditchoom/tcp/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;)Lcom/ditchoom/sansio/Transport;
 	public static final fun transport (Lcom/ditchoom/tcp/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/tcp/Reach;)Lcom/ditchoom/sansio/Transport;
 	public static synthetic fun transport$default (Lcom/ditchoom/tcp/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;
-}
-
-public final class com/ditchoom/tcp/SuspendingSocketInputStream {
-	public synthetic fun <init> (JLcom/ditchoom/io/ByteIn;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun readBuffer (Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun readBuffer$default (Lcom/ditchoom/tcp/SuspendingSocketInputStream;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun readByte (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun readUnsignedByte-Wa3L5BU (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/Tcp : com/ditchoom/sansio/Layer {
