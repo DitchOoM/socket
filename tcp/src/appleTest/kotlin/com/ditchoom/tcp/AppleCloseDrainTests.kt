@@ -252,10 +252,11 @@ class AppleCloseDrainTests {
             val clock = SlowReadClock()
             val listener = RawListener.open(backlog = SLOW_CONNECTIONS)
             try {
+                val config = TransportConfig.Default.leaked().withClocks(Clocks(clock, Clocks.System.wall))
                 val clients =
                     List(SLOW_CONNECTIONS) {
                         TcpConnection
-                            .connect(Dial("127.0.0.1", listener.port), TransportConfig.Default.leaked().withClocks(Clocks(clock, Clocks.System.wall)))
+                            .connect(Dial("127.0.0.1", listener.port), config)
                             .orReturn { error("no connection: $it") }
                     }
                 val peers = List(SLOW_CONNECTIONS) { listener.accept() }
