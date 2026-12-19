@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Host
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -7,16 +8,16 @@ internal actual fun platformHostResolver(): HostResolver = NodeHostResolver
 
 /** Node's `dns.lookup` with every record; a browser has no resolver to offer. */
 internal object NodeHostResolver : HostResolver {
-    override suspend fun resolve(host: String): Resolution {
-        if (!isNodeJs) return Resolution.Failed(host, ResolveFailure.Unsupported)
+    override suspend fun resolve(name: Host.Name): Resolution {
+        if (!isNodeJs) return Resolution.Failed(name, ResolveFailure.Unsupported)
         return suspendCancellableCoroutine { cont ->
-            lookupAll(host) { error, records ->
+            lookupAll(name.ascii) { error, records ->
                 if (cont.isCompleted) return@lookupAll
                 if (error != null) {
-                    cont.resume(Resolution.Failed(host, failureOf(error.code as? String)))
+                    cont.resume(Resolution.Failed(name, failureOf(error.code as? String)))
                 } else {
                     val list = ipAddressesOf((records as Array<dynamic>).map { it.address as String })
-                    cont.resume(resolvedInOrder(list, host))
+                    cont.resume(resolvedInOrder(list, name))
                 }
             }
         }

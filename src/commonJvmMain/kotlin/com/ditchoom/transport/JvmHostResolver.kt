@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Host
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import java.net.InetAddress
@@ -11,16 +12,16 @@ import java.net.UnknownHostException
  * see [BlockingHostResolver].
  */
 internal val JvmHostResolver: HostResolver =
-    blockingLookupResolver { host ->
+    blockingLookupResolver { name ->
         try {
-            val records = InetAddress.getAllByName(host)
-            resolvedInOrder(ipAddressesOf(records.map { it.hostAddress }), host)
+            val records = InetAddress.getAllByName(name.ascii)
+            resolvedInOrder(ipAddressesOf(records.map { it.hostAddress }), name)
         } catch (_: UnknownHostException) {
-            Resolution.Failed(host, ResolveFailure.NotFound)
+            Resolution.Failed(name, ResolveFailure.NotFound)
         }
     }
 
 /** A [BlockingHostResolver] running [lookup] the way every JVM resolver does: on [RESOLVER_PARALLELISM] threads of its own. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun blockingLookupResolver(lookup: (host: String) -> Resolution): HostResolver =
+internal fun blockingLookupResolver(lookup: (name: Host.Name) -> Resolution): HostResolver =
     BlockingHostResolver(Dispatchers.IO.limitedParallelism(RESOLVER_PARALLELISM), lookup)

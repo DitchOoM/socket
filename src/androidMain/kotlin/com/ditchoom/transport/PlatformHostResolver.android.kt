@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Host
 import android.annotation.SuppressLint
 import android.net.DnsResolver
 import android.net.InetAddresses
@@ -34,25 +35,19 @@ internal sealed interface AndroidResolverStrategy {
 
 @SuppressLint("NewApi")
 private object SystemDnsResolver : HostResolver {
-    override suspend fun resolve(host: String): Resolution = if (InetAddresses.isNumericAddress(host)) literal(host) else query(host)
-
-    /** DnsResolver is a DNS client: it would send even 127.0.0.1 to the network's server. A literal is its own answer. */
-    private fun literal(host: String): Resolution {
-        val address = InetAddresses.parseNumericAddress(host)
-        return resolvedInOrder(ipAddressesOf(listOf(address.hostAddress.orEmpty())), host)
-    }
+    override suspend fun resolve(name: Host.Name): Resolution = query(name)
 
     private const val RCODE_NOERROR = 0
     private const val RCODE_SERVFAIL = 2
     private const val RCODE_NXDOMAIN = 3
 
-    private suspend fun query(host: String): Resolution =
+    private suspend fun query(name: Host.Name): Resolution =
         suspendCancellableCoroutine { continuation ->
             val signal = CancellationSignal()
             continuation.invokeOnCancellation { signal.cancel() }
             DnsResolver.getInstance().query(
                 null,
-                host,
+                name.ascii,
                 DnsResolver.FLAG_EMPTY,
                 Runnable::run,
                 signal,
@@ -66,16 +61,16 @@ private object SystemDnsResolver : HostResolver {
                         // exist, which is not "exists and has no address" (NOERROR with no records, NoAddress).
                         continuation.resume(
                             when {
-                                records.isNotEmpty() || rcode == RCODE_NOERROR -> resolvedInOrder(records, host)
-                                rcode == RCODE_NXDOMAIN -> Resolution.Failed(host, ResolveFailure.NotFound)
-                                rcode == RCODE_SERVFAIL -> Resolution.Failed(host, ResolveFailure.TimedOut)
-                                else -> Resolution.Failed(host, ResolveFailure.Os(rcode))
+                                records.isNotEmpty() || rcode == RCODE_NOERROR -> resolvedInOrder(records, name)
+                                rcode == RCODE_NXDOMAIN -> Resolution.Failed(name, ResolveFailure.NotFound)
+                                rcode == RCODE_SERVFAIL -> Resolution.Failed(name, ResolveFailure.TimedOut)
+                                else -> Resolution.Failed(name, ResolveFailure.Os(rcode))
                             },
                         )
                     }
 
                     override fun onError(error: DnsResolver.DnsException) {
-                        continuation.resume(Resolution.Failed(host, failureOf(error)))
+                        continuation.resume(Resolution.Failed(name, failureOf(error)))
                     }
                 },
             )

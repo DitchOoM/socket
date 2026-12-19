@@ -294,8 +294,6 @@ internal class LinkEnd(
     }
 }
 
-/** Whether [host] is an IP literal, which needs no resolving: an IPv6 address (it holds a colon), or an inet_aton decimal form: ASCII digits and dots with at least one digit. */
-internal fun isIpLiteral(host: String): Boolean = ':' in host || (host.any { it in '0'..'9' } && host.all { it in '0'..'9' || it == '.' })
 
 /** For modules above: the one value an event's constructor makes that is this module's. */
 @InternalSocketApi

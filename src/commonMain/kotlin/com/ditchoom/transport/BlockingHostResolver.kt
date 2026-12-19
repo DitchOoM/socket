@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Host
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlin.coroutines.CoroutineContext
@@ -22,10 +23,10 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 internal class BlockingHostResolver(
     private val context: CoroutineContext,
-    private val lookup: (host: String) -> Resolution,
+    private val lookup: (name: Host.Name) -> Resolution,
 ) : HostResolver {
-    override suspend fun resolve(host: String): Resolution {
-        val running = CoroutineScope(context).async { lookup(host) }
+    override suspend fun resolve(name: Host.Name): Resolution {
+        val running = CoroutineScope(context).async { lookup(name) }
         try {
             return running.await()
         } catch (e: CancellationException) {

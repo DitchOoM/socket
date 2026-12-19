@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
@@ -44,7 +45,7 @@ internal val PosixHostResolver: HostResolver = blockingLookupResolver(PosixLooku
 
 /** A [BlockingHostResolver] running [lookup] the way every POSIX resolver does: on [RESOLVER_PARALLELISM] threads of its own. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun blockingLookupResolver(lookup: (host: String) -> Resolution): HostResolver =
+internal fun blockingLookupResolver(lookup: (name: Host.Name) -> Resolution): HostResolver =
     BlockingHostResolver(Dispatchers.IO.limitedParallelism(RESOLVER_PARALLELISM), lookup)
 
 private object PosixLookup {
@@ -56,18 +57,18 @@ private object PosixLookup {
             else -> ResolveFailure.Os(code)
         }
 
-    fun lookup(host: String): Resolution =
+    fun lookup(name: Host.Name): Resolution =
         memScoped {
             val hints = alloc<addrinfo>()
             memset(hints.ptr, 0, sizeOf<addrinfo>().convert())
             hints.ai_family = AF_UNSPEC
             hints.ai_socktype = SOCK_STREAM
             val result = allocPointerTo<addrinfo>()
-            val ret = getaddrinfo(host, null, hints.ptr, result.ptr)
+            val ret = getaddrinfo(name.ascii, null, hints.ptr, result.ptr)
             if (ret != 0) {
-                return@memScoped Resolution.Failed(host, failureOf(ret))
+                return@memScoped Resolution.Failed(name, failureOf(ret))
             }
-            val head = result.value ?: return@memScoped Resolution.NoAddress(host)
+            val head = result.value ?: return@memScoped Resolution.NoAddress(name)
             try {
                 val records = ArrayList<IpAddress>()
                 var node: CPointer<addrinfo>? = head
@@ -76,7 +77,7 @@ private object PosixLookup {
                     entry.ai_addr?.let { collect(it, entry.ai_addrlen, records) }
                     node = entry.ai_next
                 }
-                resolvedInOrder(records, host)
+                resolvedInOrder(records, name)
             } finally {
                 freeaddrinfo(head)
             }

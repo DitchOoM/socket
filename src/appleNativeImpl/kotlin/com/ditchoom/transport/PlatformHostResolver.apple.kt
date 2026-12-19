@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.Host
 import com.ditchoom.transport.nwresolve.nw_helper_resolve_cancel
 import com.ditchoom.transport.nwresolve.nw_helper_resolve_start
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -19,19 +20,19 @@ private const val LOOKUP_TIMEOUT_MS = 15_000
  * deallocates the query without waiting for an answer.
  */
 private object DnsServiceHostResolver : HostResolver {
-    override suspend fun resolve(host: String): Resolution =
+    override suspend fun resolve(name: Host.Name): Resolution =
         suspendCancellableCoroutine { continuation ->
             val query =
-                nw_helper_resolve_start(host, LOOKUP_TIMEOUT_MS) { addresses, status, raw ->
+                nw_helper_resolve_start(name.ascii, LOOKUP_TIMEOUT_MS) { addresses, status, raw ->
                     val answer =
                         when (status) {
                             STATUS_ANSWERED -> {
                                 val records = ipAddressesOf(addresses.orEmpty().map { it as String })
-                                resolvedInOrder(records, host)
+                                resolvedInOrder(records, name)
                             }
-                            STATUS_NOT_FOUND -> Resolution.Failed(host, ResolveFailure.NotFound)
-                            STATUS_TIMED_OUT -> Resolution.Failed(host, ResolveFailure.TimedOut)
-                            else -> Resolution.Failed(host, ResolveFailure.Os(raw))
+                            STATUS_NOT_FOUND -> Resolution.Failed(name, ResolveFailure.NotFound)
+                            STATUS_TIMED_OUT -> Resolution.Failed(name, ResolveFailure.TimedOut)
+                            else -> Resolution.Failed(name, ResolveFailure.Os(raw))
                         }
                     continuation.resume(answer)
                 }
