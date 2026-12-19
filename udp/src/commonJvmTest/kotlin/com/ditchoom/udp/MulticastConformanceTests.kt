@@ -99,7 +99,7 @@ class MulticastConformanceTests {
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
             val ch = bindMc(0)
-            val group = UdpSocket.resolve(Host("239.7.7.7"), Port(0))
+            val group = UdpSocket.resolve(Host("239.7.7.7"), Port(9))
             val membership = MulticastMembership(group, MulticastInterface.ByName(nif.name))
             ch.joinGroup(membership)
             ch.leaveGroup(membership)
@@ -109,7 +109,7 @@ class MulticastConformanceTests {
     fun joinOnMissingInterfaceIsTypedFailure() =
         mcTest {
             val ch = bindMc(0)
-            val group = UdpSocket.resolve(Host("239.7.7.8"), Port(0))
+            val group = UdpSocket.resolve(Host("239.7.7.8"), Port(9))
             // A missing named interface is resolved before any join syscall → the precise NoSuchInterface.
             assertFailsWith<MulticastException.NoSuchInterface> {
                 ch.joinGroup(MulticastMembership(group, MulticastInterface.ByName("nonexistent-nic-xyz")))
@@ -121,7 +121,7 @@ class MulticastConformanceTests {
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
             val ch = bindMc(0)
-            val group = UdpSocket.resolve(Host("239.7.7.9"), Port(0))
+            val group = UdpSocket.resolve(Host("239.7.7.9"), Port(9))
             assertFailsWith<MulticastException.LeaveFailed> {
                 ch.leaveGroup(MulticastMembership(group, MulticastInterface.ByName(nif.name)))
             }

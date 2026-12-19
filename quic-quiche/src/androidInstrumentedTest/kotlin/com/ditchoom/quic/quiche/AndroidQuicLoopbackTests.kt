@@ -60,7 +60,7 @@ class AndroidQuicLoopbackTests {
             assumeLoopbackAliasBindable()
             skipOnMissingNativeLib(AndroidQuicLoopbackTests::class) {
                 withTimeout(20.seconds) {
-                    val alias = UdpSocket.resolve(Host("127.0.0.2"), Port(0)).toPathKey()
+                    val alias = UdpSocket.resolve(Host("127.0.0.2"), Port(1)).toPathKey().copy(port = 0)
                     val echo =
                         withEchoListener("0.0.0.0", AndroidTestCerts.tlsConfig, testQuicOptions) { port ->
                             echoAcrossAMove("127.0.0.1", port, testQuicOptions) { alias }

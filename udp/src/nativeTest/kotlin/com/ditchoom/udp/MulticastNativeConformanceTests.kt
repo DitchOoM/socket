@@ -2,6 +2,8 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.Port
@@ -59,7 +61,15 @@ class MulticastNativeConformanceTests {
     private suspend fun bindMc(
         port: Int,
         family: IpFamily = IpFamily.V4,
-    ): MulticastDatagramChannel = UdpSocket.bindMulticast(Port(port), family).also { opened.add(it) }
+    ): MulticastDatagramChannel = UdpSocket.bindMulticast(if (port == 0) freePort(family) else Port(port), family).also { opened.add(it) }
+
+    /** A port nothing holds now: a datagram socket bound to the system's choice, read back, released. */
+    private suspend fun freePort(family: IpFamily): Port {
+        val probe = UdpSocket.bind(if (family == IpFamily.V6) BindTo.loopback(LocalPort.Ephemeral, IpFamily.V6) else BindTo.Ephemeral)
+        val port = probe.localAddress.port
+        probe.close()
+        return port
+    }
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()
@@ -102,7 +112,7 @@ class MulticastNativeConformanceTests {
     fun joinOnMissingInterfaceIsTypedFailure() =
         mcTest {
             val ch = bindMc(0)
-            val group = UdpSocket.resolve(Host("239.60.60.60"), Port(0))
+            val group = UdpSocket.resolve(Host("239.60.60.60"), Port(9))
             // A missing named interface is resolved (getifaddrs) before the join syscall → NoSuchInterface.
             assertFailsWith<MulticastException.NoSuchInterface> {
                 ch.joinGroup(MulticastMembership(group, MulticastInterface.ByName("nonexistent-nic-xyz")))

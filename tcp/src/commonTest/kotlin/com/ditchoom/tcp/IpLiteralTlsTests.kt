@@ -175,7 +175,7 @@ class IpLiteralTlsTests {
                             .withTls(TlsConfig.Insecure)
                             .withNameResolution(anyNameIsLoopback(TlsConfig.Insecure).nameResolution)
                     // The server never answers, so the handshake fails; what it received is the point.
-                    connectTcp(Dial(host, server.port), config) { }
+                    connectTcp(loopbackDialAs(host, server.port), config) { }
                     parseServerName(withTimeout(10.seconds) { hello.await() }.toByteArray())
                 } finally {
                     serving.cancelAndJoin()

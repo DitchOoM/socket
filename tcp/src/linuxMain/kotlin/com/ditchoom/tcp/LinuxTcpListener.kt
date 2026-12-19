@@ -391,7 +391,6 @@ class LinuxTcpListener internal constructor(
     override suspend fun close() {
         listening.value = 0
         descriptor.close()
-        boundPort = -1
         serverTlsHolder?.release()
         serverTlsHolder = null
     }

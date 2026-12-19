@@ -132,7 +132,7 @@ class DialInterceptorTests {
                 server.stopAccepting()
             }
             assertEquals(1, probe.calls, "one dial, one run: not one per read")
-            assertTrue(probe.seen.single().startsWith("Dial(tcp $LOOPBACK_V4:"), "was ${probe.seen}")
+            assertTrue(probe.seen.single().startsWith("Dial(dial $LOOPBACK_V4:"), "was ${probe.seen}")
             assertEquals(listOf("ok"), probe.answers)
         }
 

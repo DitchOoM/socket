@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
@@ -174,11 +177,25 @@ internal suspend fun TcpClientConnection.handshakeAs(
     port: Int,
 ): HandshakeSeen =
     try {
-        open(Dial(host, port))
+        open(loopbackDialAs(host, port))
         writeString("hi")
         HandshakeSeen.valueOf(readString(deadline = 10.seconds))
     } finally {
         close()
+    }
+
+/**
+ * A dial that reaches the loopback server on [port] while presenting [host] as the peer's identity: a name resolves (through
+ * [anyNameIsLoopback]) to loopback, and an address literal, which names itself and is never resolved, is dialed at the
+ * loopback endpoint with the literal as its identity.
+ */
+internal fun loopbackDialAs(
+    host: String,
+    port: Int,
+): Dial =
+    when (val identity = Host(host)) {
+        is Host.Name -> Dial.HostPort(identity, Port(port))
+        is Host.Literal -> Dial.Endpoints(SocketAddress(IpAddress("127.0.0.1"), Port(port)), identity = identity)
     }
 
 internal fun anyNameIsLoopback(tls: TlsConfig) =

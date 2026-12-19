@@ -49,7 +49,7 @@ class CoreActiveMoveEchoTests {
     fun aStreamEchoesAcrossAMoveToALoopbackAlias() =
         recordedBlocking(Dispatchers.IO) {
             if (!aliasBindable()) return@recordedBlocking aliasMissing()
-            val alias = UdpSocket.resolve(Host(ALIAS), Port(0)).toPathKey()
+            val alias = UdpSocket.resolve(Host(ALIAS), Port(1)).toPathKey().copy(port = 0)
             withEchoListener(ANY, platformTlsConfig(), options) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, options) { alias })
             }
