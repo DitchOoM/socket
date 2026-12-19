@@ -14,7 +14,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * turns the shared per-engine tallies on; a test or a benchmark may also pass its own [CountingTally] to a writer.
  * Called from whichever thread owns the write queue, so an implementation must be thread safe.
  */
-internal interface WriteTally {
+@InternalIoApi
+interface WriteTally {
     /** A caller asked to write [buffers] buffers in one call. */
     fun writeCall(buffers: Int)
 

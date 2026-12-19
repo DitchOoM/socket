@@ -29,7 +29,8 @@ sealed interface UdpObserved : Observed
 object Udp : Layer<UdpObserved>("Udp", { it is UdpObserved })
 
 /** The totals of one link's life: datagrams and the bytes of the datagrams that went each way, those a peer refused, and those cut for being larger than a slot. */
-internal class DatagramTotals(
+@InternalIoApi
+class DatagramTotals(
     val datagramsIn: Long,
     val datagramsOut: Long,
     val bytesIn: ByteCount,

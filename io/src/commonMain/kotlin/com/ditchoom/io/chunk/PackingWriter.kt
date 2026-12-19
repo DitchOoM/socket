@@ -1009,7 +1009,8 @@ private class DeferrableWrite(
 }
 
 /** The queue's top: idle, busy with nothing queued, the newest queued write (each pointing below), or closed. */
-internal sealed class QueueTop
+@InternalIoApi
+sealed class QueueTop
 
 internal object IdleTop : QueueTop()
 
