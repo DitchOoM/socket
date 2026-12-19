@@ -40,7 +40,7 @@ class IoUringSocketCountTests {
                     runCatching {
                         openOrThrow(
                             "127.0.0.1",
-                            server.port(),
+                            server.port().number,
                             (TransportConfig.Default.leaked().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
                         )
                     }
