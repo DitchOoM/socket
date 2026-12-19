@@ -1,5 +1,6 @@
 package com.ditchoom.http.json
 
+import com.ditchoom.http.Origin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -46,7 +47,7 @@ class GeneratedGetAllocationTest {
     private val http =
         ConnectionScope(
             CoroutineScope(SupervisorJob()),
-        ).http(net, Authority("api.example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        ).http(net, Origin.Http("api.example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
     private val api = ItemApi(http, Json)
     private lateinit var link: MachineHarness
 

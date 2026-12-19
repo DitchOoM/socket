@@ -69,7 +69,7 @@ class NativeWebTransportEndsTest {
                 },
                 onRequest = { },
             ) {
-                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 val end = withTimeout(10.seconds) { session.awaitEnd() }
                 assertIs<End.PeerClosed>(end)
                 assertEquals(9L, (end.code as WireCode).wire)

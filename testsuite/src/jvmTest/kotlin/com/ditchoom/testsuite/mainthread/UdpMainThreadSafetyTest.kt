@@ -2,6 +2,9 @@
 
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.address.Host
 import com.ditchoom.address.Dial
@@ -27,7 +30,7 @@ class UdpMainThreadSafetyTest {
     @Test
     fun bindConnectSendReceiveClose() =
         runOnMainLike {
-            val server = UdpSocket.bind(localHost = "127.0.0.1")
+            val server = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             assertOnMainLike("UdpSocket.bind")
             val client = UdpSocket.connect(Dial("localhost", server.localAddress.port.number))
             assertOnMainLike("UdpSocket.connect")

@@ -18,7 +18,7 @@ fun replay(
     val rig = Rig(hello = ByteArray(0))
     val head = if (post) request(Method.Post, "/", "host" to "h") else request(Method.Get, "/", "host" to "h")
     val content = if (post) Scripted(listOf("ab", "c"), fieldsOf("x-t" to "1")) else RequestContent.None
-    val (_, events) = rig.open(Dial(content, head))
+    val (_, events) = rig.open(head, content)
     rig.h.flush()
     var at = 0
     for (end in cuts) {

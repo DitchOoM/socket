@@ -1,6 +1,5 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.http.Origin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
@@ -86,7 +85,7 @@ class HttpsCutTest {
     private fun http(): Http =
         httpForTest(
             TcpConnection.transport(Dial("127.0.0.1", origin.localPort), TransportConfig.Default.leaked().withTls(TlsConfig.Insecure)),
-            Origin.Http("127.0.0.1", origin.localPort),
+            Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
         )
 

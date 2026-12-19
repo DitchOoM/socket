@@ -2,6 +2,7 @@
 
 package com.ditchoom.testkit.net
 
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -68,7 +69,7 @@ class ViolatingPeerTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default.withNetwork(net)
-            net.violatingServer("peer.test", 9100, config, Toy, Bad, replies = listOf(listOf(text("ok1"))))
+            net.violatingServer("peer.test", Port(9100), config, Toy, Bad, replies = listOf(listOf(text("ok1"))))
             runCurrent()
             val said =
                 connectTcp(Dial("peer.test", 9100), config) {
@@ -87,6 +88,6 @@ class ViolatingPeerTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default.withNetwork(net)
-            assertFailsWith<IllegalArgumentException> { net.violatingServer("peer.test", 9101, config, Toy, Stateful) }
+            assertFailsWith<IllegalArgumentException> { net.violatingServer("peer.test", Port(9101), config, Toy, Stateful) }
         }
 }

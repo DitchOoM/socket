@@ -125,7 +125,7 @@ class NativeWebTransportStreamCutTest {
     fun aStreamTheSessionsCloseCutAnswersThePeersClose() =
         recordedBlocking {
             server(SendEnd.More, closesWith = 9u) { port ->
-                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 val stream = session.openBidiStream()
                 stream.sendHi()
                 val (text, end) = stream.readToEnd()
@@ -140,7 +140,7 @@ class NativeWebTransportStreamCutTest {
         recordedBlocking {
             val held = CompletableDeferred<Unit>()
             server(SendEnd.More, closesWith = null, holdUntil = held) { port ->
-                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 val stream = session.openBidiStream()
                 stream.sendHi()
                 val first = withTimeout(10.seconds) { stream.read() }.fold({ it }, { fail("expected bytes, got $it") })
@@ -160,7 +160,7 @@ class NativeWebTransportStreamCutTest {
             // The order is forced: the server's write with its FIN is answered before it closes, and this side reads nothing
             // until the session's end has been seen, so the bytes and the FIN are in QUIC when the close is processed.
             server(SendEnd.Finish, closesWith = 9u) { port ->
-                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 val stream = session.openBidiStream()
                 stream.sendHi()
                 val closed = withTimeout(10.seconds) { session.awaitClosed() }
@@ -179,7 +179,7 @@ class NativeWebTransportStreamCutTest {
             // and the close arrive together; the answer is the bytes and the FIN whichever way the two ends are processed.
             val go = CompletableDeferred<Unit>()
             server(SendEnd.Finish, closesWith = 9u, holdBefore = go) { port ->
-                val session = sessions.connect(Dial("https://localhost:$port/wt", client))
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 val stream = session.openBidiStream()
                 stream.sendHi()
                 val read = async { stream.readToEnd() }

@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.address.Host
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
@@ -16,14 +17,14 @@ class DnsMainThreadSafetyTest {
     @Test
     fun platformResolverResolvesLocalhost() =
         runOnMainLike {
-            HostResolver.platform().resolve("localhost")
+            HostResolver.platform().resolve(Host("localhost") as Host.Name)
             assertOnMainLike("HostResolver.resolve")
         }
 
     @Test
     fun anUnknownNameIsATypedFailureAndNeverBlocksTheCaller() =
         runOnMainLike {
-            val answer = HostResolver.platform().resolve("main-thread-unknown.lookup.invalid")
+            val answer = HostResolver.platform().resolve(Host("main-thread-unknown.lookup.invalid") as Host.Name)
             assertOnMainLike("HostResolver.resolve of an unknown name")
             assertEquals(ResolveFailure.NotFound, assertIs<Resolution.Failed>(answer).why)
         }
@@ -33,7 +34,7 @@ class DnsMainThreadSafetyTest {
         runOnMainLike {
             val lookup =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    HostResolver.platform().resolve("main-thread-cancelled.lookup.invalid")
+                    HostResolver.platform().resolve(Host("main-thread-cancelled.lookup.invalid") as Host.Name)
                 }
             lookup.cancelAndJoin()
             assertOnMainLike("cancelling HostResolver.resolve")

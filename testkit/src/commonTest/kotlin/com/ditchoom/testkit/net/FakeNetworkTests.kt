@@ -46,7 +46,7 @@ private class ChatServer(
     val seen = mutableListOf<String>()
 
     suspend fun serve(port: Int) {
-        bindTcp(BindTo.anyAddress(port), config) {
+        bindTcp(BindTo.anyAddress(Port(port)), config) {
             serve {
                 var partial = ""
                 readEach {
