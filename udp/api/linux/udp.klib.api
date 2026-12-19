@@ -162,7 +162,6 @@ abstract interface com.ditchoom.udp/DatagramSource { // com.ditchoom.udp/Datagra
         abstract fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.udp/DatagramSource.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
 
     abstract suspend fun receive(): com.ditchoom.udp/DatagramReadResult // com.ditchoom.udp/DatagramSource.receive|receive(){}[0]
-    open suspend fun receiveBatch(kotlin/Int): kotlin.collections/List<com.ditchoom.udp/DatagramReadResult> // com.ditchoom.udp/DatagramSource.receiveBatch|receiveBatch(kotlin.Int){}[0]
 }
 
 abstract interface com.ditchoom.udp/LinkPaths { // com.ditchoom.udp/LinkPaths|null[0]

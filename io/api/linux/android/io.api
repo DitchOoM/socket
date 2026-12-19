@@ -76,35 +76,6 @@ public final class com/ditchoom/io/ByteSink$DefaultImpls {
 	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/io/ByteSink;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/io/ByteSource {
-	public abstract fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
-	public abstract fun isOpen ()Z
-	public abstract fun read-gZ3qkiY (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun read-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/io/ByteSource$DefaultImpls {
-	public static fun read-ijl6eEc (Lcom/ditchoom/io/ByteSource;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/io/ByteStream : com/ditchoom/io/ByteSink, com/ditchoom/io/ByteSource {
-	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/io/ByteStream$DefaultImpls {
-	public static fun read-ijl6eEc (Lcom/ditchoom/io/ByteStream;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeAvailable (Lcom/ditchoom/io/ByteStream;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/io/ByteStream;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/io/ByteStream;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/io/ByteStreamMux {
-	public abstract fun acceptBidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun acceptUnidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun openBidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun openUnidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public final class com/ditchoom/io/BytesWritten {
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/BytesWritten;
 	public static fun constructor-impl (I)I
@@ -142,30 +113,12 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun getLent-Qf91F-g ()J
 	public final fun getMostUnused-6dmygjs ()J
 	protected final fun getOurSide ()Lcom/ditchoom/io/OurSide;
-	public final fun keep (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public final fun kept ()Lcom/ditchoom/io/ChunkedReads$Kept;
 	public final fun landed (Ljava/lang/Object;I)Ljava/lang/Object;
-	public final fun owned-ogkYw7w (Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readDone ()V
 	public final fun setMostUnused-LRkh7Os (J)V
 	public final fun takeNow (I)Ljava/lang/Object;
 	public final fun takeWaiting (Lcom/ditchoom/io/Deadline;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun waitThrew (Ljava/lang/Throwable;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/io/ChunkedReads$Kept {
-}
-
-public final class com/ditchoom/io/ChunkedReads$Kept$Answer : com/ditchoom/io/ChunkedReads$Kept {
-	public synthetic fun <init> (Ljava/lang/Object;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getRead-XNpLhso ()Ljava/lang/Object;
-}
-
-public final class com/ditchoom/io/ChunkedReads$Kept$None : com/ditchoom/io/ChunkedReads$Kept {
-	public static final field INSTANCE Lcom/ditchoom/io/ChunkedReads$Kept$None;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
@@ -445,17 +398,6 @@ public final class com/ditchoom/io/FlowLinesKt {
 
 public abstract interface class com/ditchoom/io/GaugeTicket {
 	public abstract fun stopped ()V
-}
-
-public abstract interface class com/ditchoom/io/HalfCloseable : com/ditchoom/io/ByteStream {
-	public abstract fun finishWriting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/io/HalfCloseable$DefaultImpls {
-	public static fun read-ijl6eEc (Lcom/ditchoom/io/HalfCloseable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeAvailable (Lcom/ditchoom/io/HalfCloseable;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/io/HalfCloseable;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/io/HalfCloseable;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/io/InPlaceReads : com/ditchoom/io/ScopedReads {
