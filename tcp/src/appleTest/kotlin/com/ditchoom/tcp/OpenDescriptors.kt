@@ -8,9 +8,9 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
-import platform.posix.closedir
 import platform.posix.S_IFMT
 import platform.posix.S_IFSOCK
+import platform.posix.closedir
 import platform.posix.fstat
 import platform.posix.opendir
 import platform.posix.readdir
