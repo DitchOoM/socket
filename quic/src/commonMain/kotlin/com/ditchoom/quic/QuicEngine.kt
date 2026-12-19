@@ -1,9 +1,10 @@
 package com.ditchoom.quic
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration
-import com.ditchoom.address.Dial
 
 /**
  * A QUIC implementation. The contract in this module is what an application programs against; the engine is the one
@@ -17,20 +18,19 @@ interface QuicEngine {
     /** Whether this engine, on this platform, can mint a [com.ditchoom.quic.trust.PeerCertificate]. */
     val peerCertificates: PeerCertificateSupport
 
-    /** Connects to [peer], racing its candidates, or answers why not. */
+    /** Connects to [to], racing its endpoints, or answers why not. */
     @InternalQuicApi
     suspend fun connect(
-        peer: QuicPeer,
+        to: Dial,
         options: QuicOptions,
         transport: TransportConfig,
         timeout: Duration,
     ): QuicConnect<QuicConnection>
 
-    /** Binds a server on [host]:[port] with the certificate of [tls], or answers why not. */
+    /** Binds a server at [at] with the certificate of [tls], or answers why not. */
     @InternalQuicApi
     suspend fun serve(
-        port: Int,
-        host: String,
+        at: BindTo,
         tls: QuicTlsConfig,
         options: QuicOptions,
     ): QuicServe<QuicListener>

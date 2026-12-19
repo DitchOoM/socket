@@ -1,5 +1,7 @@
 package com.ditchoom.quic
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
@@ -46,37 +48,40 @@ class EarlyDataRefused internal constructor(
  * server's certificate, refused by a check or by our TLS library's alert), [NoCommonProtocol] (the server took none of [offered]), [EarlyDataRefused], or [Unreachable]
  * with the reason TCP gives for the same thing. Our own failures (a loop or a call that threw) are defects and raise.
  */
-internal fun QuicConnectionEnd.dialFailure(offered: List<ApplicationProtocol>): Failure =
+internal fun QuicConnectionEnd.dialFailure(
+    offered: List<ApplicationProtocol>,
+    dialed: Dialed,
+): Failure =
     when (this) {
         is QuicConnectionEnd.Refused.ServerCertificate -> Untrusted(refusal)
         is QuicConnectionEnd.Refused.EarlyData -> EarlyDataRefused(reason, change)
-        is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(ConnectionFailureReason.AccessDenied(denial.access))
-        is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(refusal.reason())
+        is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(ConnectionFailureReason.AccessDenied(denial.access), dialed)
+        is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(refusal.reason(), dialed)
         is QuicConnectionEnd.ByASide.ByPeerTransport ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert == TLS_NO_APPLICATION_PROTOCOL -> NoCommonProtocol(offered)
-                error is QuicError.CryptoError -> Unreachable(ConnectionFailureReason.TlsHandshake)
-                else -> Unreachable(ConnectionFailureReason.Refused)
+                error is QuicError.CryptoError -> Unreachable(ConnectionFailureReason.TlsHandshake, dialed)
+                else -> Unreachable(ConnectionFailureReason.Refused, dialed)
             }
-        is QuicConnectionEnd.ByASide.ByPeerApplication -> Unreachable(ConnectionFailureReason.Refused)
+        is QuicConnectionEnd.ByASide.ByPeerApplication -> Unreachable(ConnectionFailureReason.Refused, dialed)
         is QuicConnectionEnd.ByASide.ByLocal ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert in CERTIFICATE_ALERTS -> Untrusted(TrustFailure.Alerted(error.tlsAlert))
-                else -> Unreachable(ConnectionFailureReason.TlsHandshake)
+                else -> Unreachable(ConnectionFailureReason.TlsHandshake, dialed)
             }
-        is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Lifecycle.NeverSent -> Unreachable(ConnectionFailureReason.Timeout)
-        is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.reason())
-        is QuicConnectionEnd.Network -> Unreachable(ConnectionFailureReason.NetworkUnreachable)
+        is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Lifecycle.NeverSent -> Unreachable(ConnectionFailureReason.Timeout, dialed)
+        is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.reason(), dialed)
+        is QuicConnectionEnd.Network -> Unreachable(ConnectionFailureReason.NetworkUnreachable, dialed)
         is QuicConnectionEnd.OurFailure.Loop -> throw thrown
         is QuicConnectionEnd.OurFailure.Caller -> throw thrown
         is QuicConnectionEnd.OurFailure.Processing -> throw thrown
         // A loop stopped by its owner, or a server-side lifecycle a client's connect never reaches.
         is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Lifecycle ->
-            Unreachable(ConnectionFailureReason.Unknown(toString()))
+            Unreachable(ConnectionFailureReason.Unknown(toString()), dialed)
     }
 
 /** Why no listener was bound on [port] when its socket could not be opened as this fault says. */
-internal fun QuicSocketFault.notBound(port: Int): NotBound = NotBound(port, reason())
+internal fun QuicSocketFault.notBound(at: BindTo): NotBound = NotBound(at, reason())
 
 private fun QuicSocketFault.reason(): ConnectionFailureReason =
     when (this) {

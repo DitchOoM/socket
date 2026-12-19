@@ -24,6 +24,7 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
+import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
@@ -43,14 +44,14 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Dialed
 
 // QUIC opens on an owner (`ConnectionScope`): `connectQuic` and `bindQuic`, each in three forms. The plain form answers the
 // connection or the listener, which ends with the owner (or at once through its own `close(how)`); the block form on the owner
 // runs a block on it and ends it with the block; the block form with no owner makes one for the block.
 
 /**
- * Connects to [host]:[port] with [engine], offering [alpn], racing every address the name resolves to (RFC 8305), and answers the
+ * Connects to [to] with [engine], offering [alpn], racing every address its name resolves to (RFC 8305) or the endpoints it gives (paced by [TransportConfig.connectPacing]), and answers the
  * connection once its handshake completed, or why there is none, in the leaves a TCP connect answers: [QuicRejected]
  * before any socket opened (an option this platform cannot honour); [Untrusted] (the server's certificate);
  * [NoCommonProtocol] (the server took none of [alpn]); [EarlyDataRefused]; [com.ditchoom.transport.ScopeEnded] (this owner
@@ -66,18 +67,7 @@ import com.ditchoom.address.IpAddress
  */
 suspend fun ConnectionScope.connectQuic(
     engine: QuicEngine,
-    host: String,
-    port: Int,
-    alpn: Alpn,
-    options: QuicOptions = QuicOptions.Default,
-    config: TransportConfig = this.config,
-    onThrow: OnThrow = this.onThrow,
-): Outcome<QuicConnection> = connectQuic(engine, Dial(host, port), alpn, options, config, onThrow)
-
-/** [connectQuic] to [peer]: a name, or an explicit candidate set for one identity, paced by [TransportConfig.connectPacing]. */
-suspend fun ConnectionScope.connectQuic(
-    engine: QuicEngine,
-    peer: QuicPeer,
+    to: Dial,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
@@ -85,7 +75,7 @@ suspend fun ConnectionScope.connectQuic(
 ): Outcome<QuicConnection> {
     // Before anything is dialled: no name is resolved, no socket opened, no interceptor asked.
     refusal()?.let { return Outcome.failed(it) }
-    val dialled = dial(engine, peer, alpn, options, config)
+    val dialled = dial(engine, to, alpn, options, config)
     return dialled.fold({ connection -> takenOnto(connection, onThrow) }, { Outcome.failed(it) })
 }
 
@@ -98,26 +88,14 @@ suspend fun ConnectionScope.connectQuic(
  */
 suspend fun <R> ConnectionScope.connectQuic(
     engine: QuicEngine,
-    host: String,
-    port: Int,
-    alpn: Alpn,
-    options: QuicOptions = QuicOptions.Default,
-    config: TransportConfig = this.config,
-    onThrow: OnThrow = this.onThrow,
-    block: @IoDsl suspend QuicConnection.() -> R,
-): Outcome<R> = connectQuic(engine, Dial(host, port), alpn, options, config, onThrow, block)
-
-/** [connectQuic]'s block form on this owner, to [peer]. */
-suspend fun <R> ConnectionScope.connectQuic(
-    engine: QuicEngine,
-    peer: QuicPeer,
+    to: Dial,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend QuicConnection.() -> R,
 ): Outcome<R> =
-    connectQuic(engine, peer, alpn, options, config, onThrow).fold(
+    connectQuic(engine, to, alpn, options, config, onThrow).fold(
         { connection -> Outcome.ok(connection.ran(onThrow, block)) },
         { Outcome.failed(it) },
     )
@@ -126,27 +104,16 @@ suspend fun <R> ConnectionScope.connectQuic(
  * [connectQuic] with an owner of its own for [block]: the connection, and anything else [block] opens on it, ends when [block]
  * does. The owner's [config] and [onThrow] are the connect's.
  */
-suspend fun <R> connectQuic(
-    engine: QuicEngine,
-    host: String,
-    port: Int,
-    alpn: Alpn,
-    options: QuicOptions = QuicOptions.Default,
-    config: TransportConfig = TransportConfig.Default,
-    onThrow: OnThrow = OnThrow.Cut,
-    block: @IoDsl suspend QuicConnection.() -> R,
-): Outcome<R> = connectQuic(engine, Dial(host, port), alpn, options, config, onThrow, block)
 
-/** [connectQuic] with an owner of its own, to [peer]. */
 suspend fun <R> connectQuic(
     engine: QuicEngine,
-    peer: QuicPeer,
+    to: Dial,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend QuicConnection.() -> R,
-): Outcome<R> = connectionScope(config, onThrow) { connectQuic(engine, peer, alpn, options, config, onThrow, block) }
+): Outcome<R> = connectionScope(config, onThrow) { connectQuic(engine, to, alpn, options, config, onThrow, block) }
 
 /** How a connection's block ended. */
 private enum class BlockEnding { Returned, Cancelled, Threw }
@@ -182,48 +149,49 @@ private suspend fun <R> QuicConnection.ran(
     }
 }
 
-/** One dial of [peer], through [config]'s interceptors: the connection with their view of its streams, or why none. */
+/** One dial of [to], through [config]'s interceptors: the connection with their view of its streams, or why none. */
 private suspend fun dial(
     engine: QuicEngine,
-    peer: QuicPeer,
+    to: Dial,
     alpn: Alpn,
     options: QuicOptions,
     config: TransportConfig,
 ): Outcome<QuicConnection> {
     val chain = config.interceptorChain
     // No interceptor: the dial itself, with no wrapper and no extra suspension.
-    if (chain === Interceptors.None) return connectOnce(engine, peer, alpn, options, config)
-    return DialOpen { connectOnce(engine, peer, alpn, options, config).interceptedBy(config) }
-        .through(chain, OpenCall(OpenKind.Dial, "quic $peer", ReplaySafety.Safe))
+    if (chain === Interceptors.None) return connectOnce(engine, to, alpn, options, config)
+    return DialOpen { connectOnce(engine, to, alpn, options, config).interceptedBy(config) }
+        .through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
 }
 
 /** The connection of a successful dial as [config]'s interceptors see its stream opens. */
 private fun Outcome<QuicConnection>.interceptedBy(config: TransportConfig): Outcome<QuicConnection> =
     fold({ Outcome.ok(it.interceptedBy(config)) }, { Outcome.failed(it) })
 
-/** One dial of [peer], as [config]'s observer, if it has one, is told of it. */
+/** One dial of [to], as [config]'s observer, if it has one, is told of it. */
 private suspend fun connectOnce(
     engine: QuicEngine,
-    peer: QuicPeer,
+    to: Dial,
     alpn: Alpn,
     options: QuicOptions,
     config: TransportConfig,
 ): Outcome<QuicConnection> =
     when (val watch = config.watch) {
-        Watch.Off -> engine.connect(peer, options.offering(alpn), config, config.connectTimeout).answer(alpn)
+        Watch.Off -> engine.connect(to, options.offering(alpn), config, config.connectTimeout).answer(alpn, Dialed.Target(to))
         is Watch.On -> {
-            val dial = QuicDial(watch, peer, config)
+            val dial = QuicDial(watch, to, config)
             dial.answered(
                 dial.dialing {
                     heldUntilReturned<QuicConnection, QuicConnect<QuicConnection>>({ it.close() }) { hold ->
                         withContext(dial.recorder) {
                             engine
-                                .connect(peer, options.offering(alpn), dial.seated, config.connectTimeout)
+                                .connect(to, options.offering(alpn), dial.seated, config.connectTimeout)
                                 .also { if (it is QuicConnect.Connected) hold(it.value) }
                         }
                     }
                 },
                 alpn,
+                Dialed.Target(to),
             ) {
                 dial.connected(it)
             }
@@ -234,17 +202,14 @@ private suspend fun connectOnce(
 @OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 private class QuicDial(
     private val watch: Watch.On,
-    peer: QuicPeer,
+    to: Dial,
     private val config: TransportConfig,
 ) {
     val recorder =
         ConnectRecorder(
             watch,
             LinkNames.next("quic"),
-            when (peer) {
-                is QuicPeer.Named -> peer.port
-                is QuicPeer.Candidates -> peer.endpoints.first().port
-            },
+            to.primaryPort.number,
             tlsFollows = false,
             clocks = config.clocks,
             facts = QuicLinkFacts,
@@ -293,10 +258,11 @@ private class QuicDial(
     inline fun <T> answered(
         connect: QuicConnect<T>,
         alpn: Alpn,
+        dialed: Dialed,
         onConnected: (T) -> Unit,
     ): Outcome<T> {
         if (connect is QuicConnect.Connected) onConnected(connect.value)
-        val outcome = connect.answer(alpn)
+        val outcome = connect.answer(alpn, dialed)
         outcome.fold({ }, {
             recorder.failed(it)
             over()
@@ -306,28 +272,27 @@ private class QuicDial(
 }
 
 /**
- * Binds a QUIC server on [host]:[port] offering [alpn] with the certificate of [tls], and answers the listener, or why
+ * Binds a QUIC server at [at] offering [alpn] with the certificate of [tls], and answers the listener, or why
  * nothing is served: [QuicRejected] before any socket opened, [NotBound] when the socket could not be opened,
- * [com.ditchoom.transport.ScopeEnded] when this owner began to end. The default host `::` binds both families: IPv4 clients
- * reach it at their mapped addresses. The listener and every connection it accepts belong to this owner: its shutdown stops
- * accepting, lets the connections end, and then closes the socket. Port 0 takes an ephemeral port; [QuicListener.port] says
+ * [com.ditchoom.transport.ScopeEnded] when this owner began to end. The default [BindTo.Ephemeral] binds both families:
+ * IPv4 clients reach it at their mapped addresses. The listener and every connection it accepts belong to this owner: its shutdown stops
+ * accepting, lets the connections end, and then closes the socket. An ephemeral port is the system's pick; [QuicListener.port] says
  * which. The peer may open streams as [QuicOptions.incomingStreams] says: both kinds by default on a server.
  */
 suspend fun ConnectionScope.bindQuic(
     engine: QuicEngine,
-    port: Int,
     alpn: Alpn,
     tls: QuicTlsConfig,
+    at: BindTo = BindTo.Ephemeral,
     options: QuicOptions = QuicOptions.Default,
-    host: String = ANY_ADDRESS,
     config: TransportConfig = this.config,
 ): Outcome<QuicListener> {
     refusal()?.let { return Outcome.failed(it) }
     return heldUntilReturned<QuicListener, Outcome<QuicListener>>({ it.closeAll() }) { hold ->
         val bound =
             withContext(config.serveContext()) {
-                engine.serve(port, host, tls, options.offering(alpn)).also { if (it is QuicServe.Serving) hold(it.value) }
-            }.answer(port)
+                engine.serve(at, tls, options.offering(alpn)).also { if (it is QuicServe.Serving) hold(it.value) }
+            }.answer(at)
         bound.fold({ listener -> listenedOn(listener.observedBy(config), onThrow) }, { Outcome.failed(it) })
     }
 }
@@ -338,15 +303,14 @@ suspend fun ConnectionScope.bindQuic(
  */
 suspend fun <R> ConnectionScope.bindQuic(
     engine: QuicEngine,
-    port: Int,
     alpn: Alpn,
     tls: QuicTlsConfig,
+    at: BindTo = BindTo.Ephemeral,
     options: QuicOptions = QuicOptions.Default,
-    host: String = ANY_ADDRESS,
     config: TransportConfig = this.config,
     block: @IoDsl suspend QuicListener.() -> R,
 ): Outcome<R> =
-    bindQuic(engine, BindTo.at(IpAddress(host), port), alpn, tls, options, config = config).fold(
+    bindQuic(engine, alpn, tls, at, options, config).fold(
         { listener ->
             try {
                 Outcome.ok(listener.block())
@@ -360,14 +324,13 @@ suspend fun <R> ConnectionScope.bindQuic(
 /** [bindQuic] with an owner of its own for [block]: the listener, its connections and its socket end when [block] does. */
 suspend fun <R> bindQuic(
     engine: QuicEngine,
-    port: Int,
     alpn: Alpn,
     tls: QuicTlsConfig,
+    at: BindTo = BindTo.Ephemeral,
     options: QuicOptions = QuicOptions.Default,
-    host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
     block: @IoDsl suspend QuicListener.() -> R,
-): Outcome<R> = connectionScope(config) { bindQuic(engine, BindTo.at(IpAddress(host), port), alpn, tls, options, config = config, block) }
+): Outcome<R> = connectionScope(config) { bindQuic(engine, alpn, tls, at, options, config, block) }
 
 /** The context a serve runs in: it carries the watch, when there is one, so the server's connections tell their facts to it. */
 private fun TransportConfig.serveContext(): CoroutineContext =
@@ -441,27 +404,26 @@ private class ObservedListener(
 @InternalQuicApi
 val DEFAULT_CONNECT_TIMEOUT: Duration = 15.seconds
 
-/** The host a server binds when none is given: both IP families, IPv4 peers at their mapped addresses. */
-@InternalQuicApi
-const val ANY_ADDRESS: String = "::"
-
 @InternalQuicApi
 fun QuicOptions.offering(alpn: Alpn): QuicOptions = copy(applicationProtocols = alpn.protocols)
 
 @InternalQuicApi
 @OptIn(InternalSocketApi::class)
-fun <T> QuicConnect<T>.answer(alpn: Alpn): Outcome<T> =
+fun <T> QuicConnect<T>.answer(
+    alpn: Alpn,
+    dialed: Dialed,
+): Outcome<T> =
     when (this) {
         is QuicConnect.Connected -> Outcome.ok(value)
         is QuicConnect.Refused -> Outcome.failed(QuicRejected(refusal))
-        QuicConnect.NameNotFound -> Outcome.failed(Unreachable(ConnectionFailureReason.UnknownHost))
-        is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols))
+        QuicConnect.NameNotFound -> Outcome.failed(Unreachable(ConnectionFailureReason.UnknownHost, dialed))
+        is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols, dialed))
     }
 
 @InternalQuicApi
-fun <T> QuicServe<T>.answer(port: Int): Outcome<T> =
+fun <T> QuicServe<T>.answer(at: BindTo): Outcome<T> =
     when (this) {
         is QuicServe.Serving -> Outcome.ok(value)
         is QuicServe.Refused -> Outcome.failed(QuicRejected(refusal))
-        is QuicServe.Failed -> Outcome.failed(fault.notBound(port))
+        is QuicServe.Failed -> Outcome.failed(fault.notBound(at))
     }

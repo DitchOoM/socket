@@ -10,7 +10,6 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
@@ -148,7 +147,7 @@ sealed interface QuicResumption {
      * [QuicHandshakeFacts.resumption] says which happened.
      *
      * ## ⚠️ One connect is not one attempt
-     * A connect races its peer's candidate endpoints ([QuicPeer]), and each attempt is its own
+     * A connect races its peer's candidate endpoints ([com.ditchoom.address.Dial]), and each attempt is its own
      * connection — so [write] runs **once per attempt the race reaches, concurrently**, and an attempt
      * that loses has already sent what it wrote. Write it to be correct run that way:
      *

@@ -13,6 +13,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenAttempt
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
+import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.TransportConfig
 
@@ -52,7 +53,7 @@ private class InterceptedQuicConnection(
         what: String,
         open: suspend () -> StreamOpen<S>,
     ): StreamOpen<S> =
-        StreamOpening(inner, open).through(chain, OpenCall(OpenKind.StreamOpen, "$what ${inner.identity}", ReplaySafety.Safe))
+        StreamOpening(inner, open).through(chain, OpenCall(OpenKind.StreamOpen, OpenTarget.Named("$what ${inner.identity}"), ReplaySafety.Safe))
 
     override fun toString(): String = "Intercepted($inner)"
 }
