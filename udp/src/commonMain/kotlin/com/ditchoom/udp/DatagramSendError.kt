@@ -54,7 +54,7 @@ import com.ditchoom.buffer.ByteCount
  *   `strerror` text, which is all the JDK leaves of them.
  * - [PortUnreachable] — `ECONNREFUSED` everywhere; `PortUnreachableException` on JVM/Android.
  * - [NotPermitted] — `EACCES`; `"Permission denied"` on JVM/Android.
- * - [SourceAddressUnavailable] — the backends that read `DatagramSendOptions.fromLocal`: **Linux
+ * - [SourceAddressUnavailable] — the backends that read `DatagramSendOptions.source`: **Linux
  *   io_uring** and **Apple POSIX**, and in `:quic` the JVM server's one-socket-per-address
  *   composite ([SourceAddressRejection.NotBound]). Some reasons are decided before any syscall (a source
  *   in the wrong address family, an unscoped IPv6 link-local on Linux, an IPv4 source Darwin's kernel
@@ -119,7 +119,7 @@ sealed interface DatagramSendError {
     ) : DatagramSendError
 
     /**
-     * The send named a source address through `DatagramSendOptions.fromLocal` that this socket could
+     * The send named a source address through `DatagramSendOptions.source` that this socket could
      * not leave from, so nothing was transmitted.
      *
      * Its own member because both alternatives lie. The kernel has no errno meaning "that source is

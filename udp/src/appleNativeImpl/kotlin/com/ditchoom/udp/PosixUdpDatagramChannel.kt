@@ -105,7 +105,7 @@ import platform.posix.write
  *
  * Control plane: the two address halves. Each datagram reports the address it was sent to
  * ([Datagram.localAddress], from `IP_PKTINFO` / `IPV6_PKTINFO`), and a send naming
- * [DatagramSendOptions.fromLocal] leaves from it or fails typed ([DarwinSourcePinning]) — which is what
+ * [DatagramSendOptions.source] leaves from it or fails typed ([DarwinSourcePinning]) — which is what
  * lets one wildcard socket answer each client from the address it dialled. The rest of the Darwin
  * ceiling (`IP_TOS`/`IP_DONTFRAG`/`IP_RECVTOS`) is not wired: those read fields are their typed absent
  * states and those send fields no-ops.
@@ -152,10 +152,12 @@ internal class PosixUdpDatagramChannel(
      * request to say so, and a send leaves from a named source through `IP_PKTINFO`/`IPV6_PKTINFO`.
      */
     override val capabilities: DatagramCapabilities =
-        DatagramCapabilities(
-            localAddressReceive = udp_report_destination(fd, if (localAddress.ip.family == IpFamily.V6) 1 else 0) == 0,
-            sourceAddressSelect = true,
-        )
+        DatagramCapabilities {
+            if (udp_report_destination(fd, if (localAddress.ip.family == IpFamily.V6) 1 else 0) == 0) {
+                present(DatagramCapability.LocalAddressReceive)
+            }
+            present(DatagramCapability.SourceAddressSelect)
+        }
 
     override suspend fun receive(): DatagramReadResult {
         val payload = bufferFactory.allocate(receiveBufferSize)
@@ -424,7 +426,7 @@ internal class PosixUdpDatagramChannel(
                 if (len.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len.bytes, maxWritableSize))
                 // Decided before anything is sent: a source this socket cannot leave from is refused,
                 // typed, rather than handed to a kernel that may send from it anyway.
-                val pin = sourcePinning.pinFor(options.fromLocal, to)
+                val pin = sourcePinning.pinFor(options.source, to)
                 payload.withNativeWindow { ptr ->
                     memScoped {
                         val addr = alloc<sockaddr_storage>()

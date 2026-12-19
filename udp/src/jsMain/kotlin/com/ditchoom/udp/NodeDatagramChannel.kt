@@ -57,20 +57,10 @@ internal abstract class NodeDatagramChannelCore(
     // Node `dgram` exposes exactly one control-plane knob: setTTL. No ECN/DSCP/DF send, no recv cmsg
     // (§7.1 Node column). Everything else degrades correctly per §7.2.
     override val capabilities: DatagramCapabilities =
-        DatagramCapabilities(
-            ecnSend = false,
-            ecnReceive = false,
-            dscpSend = false,
-            dontFragment = false,
-            hopLimitSend = true, // dgram.setTTL
-            hopLimitReceive = false,
-            localAddressReceive = false,
-            sourceAddressSelect = false,
-            multicast = false, // design-for, defer to Phase 5
-            // `dgram.send` takes a JS Uint8Array — there is no native-address concept on this platform
-            // to require. An affirmative false.
-            requiresNativeMemoryBuffers = false,
-        )
+        DatagramCapabilities {
+            present(DatagramCapability.HopLimitSend) // dgram.setTTL
+            // `dgram.send` takes a JS Uint8Array: there is no native-address concept to require, so SendBuffers stays AnyBuffer.
+        }
 
     init {
         socket.on("message") { msg, rinfo ->
@@ -101,10 +91,10 @@ internal abstract class NodeDatagramChannelCore(
     private var appliedTtl = -1
 
     private fun applyControlPlane(options: DatagramSendOptions) {
-        // Only hopLimit is honored (capabilities.hopLimitSend). ECN/DSCP/DF/fromLocal are advisory or
+        // Only hopLimit is honored (DatagramCapability.HopLimitSend). ECN/DSCP/DF/source are advisory or
         // correctness-critical caps Node lacks (advertised absent) — a documented no-op here, never a
         // silent wrong value.
-        val ttl = options.hopLimit
+        val ttl = options.hopLimit.hopsOr(-1)
         if (ttl in 1..255 && ttl != appliedTtl) {
             socket.setTTL(ttl)
             appliedTtl = ttl

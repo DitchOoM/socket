@@ -183,20 +183,16 @@ internal abstract class NioDatagramChannelCore(
     private val dontFragmentOption: SocketOption<*>? = optionNamed("IP_DONTFRAGMENT")
 
     override val capabilities: DatagramCapabilities =
-        DatagramCapabilities(
-            ecnSend = ipTosOption != null,
-            ecnReceive = false, // NIO exposes no receive-side ancillary data (no recv cmsg)
-            dscpSend = ipTosOption != null,
-            dontFragment = dontFragmentOption != null,
-            hopLimitSend = false, // NIO has no unicast TTL option (only IP_MULTICAST_TTL)
-            hopLimitReceive = false,
-            localAddressReceive = false, // no IP_PKTINFO on NIO
-            sourceAddressSelect = false,
-            multicast = false, // design-for, defer to Phase 5
-            // NIO's DatagramChannel.send accepts a heap ByteBuffer and copies it into a direct buffer
-            // internally, so a heap payload is slower here but never fatal. An affirmative false.
-            requiresNativeMemoryBuffers = false,
-        )
+        DatagramCapabilities {
+            // NIO exposes no receive-side ancillary data (no recv cmsg), no unicast TTL option (only IP_MULTICAST_TTL) and no
+            // IP_PKTINFO, so those stay absent; SendBuffers stays AnyBuffer: DatagramChannel.send accepts a heap ByteBuffer
+            // and copies it into a direct one internally, slower but never fatal.
+            if (ipTosOption != null) {
+                present(DatagramCapability.EcnSend)
+                present(DatagramCapability.DscpSend)
+            }
+            if (dontFragmentOption != null) present(DatagramCapability.DontFragment)
+        }
 
     // IP_TOS / IP_DONTFRAGMENT are socket-wide on NIO (there is no per-datagram ancillary send path), so
     // apply only on change to avoid a redundant setsockopt on every send.
@@ -205,8 +201,9 @@ internal abstract class NioDatagramChannelCore(
 
     private fun applyControlPlane(options: DatagramSendOptions) {
         val tosOpt = ipTosOption
-        if (tosOpt != null && (options.ecn != EcnPreference.OsDefault || options.dscp >= 0)) {
-            val dscpBits = if (options.dscp >= 0) options.dscp else 0
+        val dscpCode = options.dscp.codeOr(NO_DSCP)
+        if (tosOpt != null && (options.ecn != EcnPreference.OsDefault || dscpCode != NO_DSCP)) {
+            val dscpBits = if (dscpCode != NO_DSCP) dscpCode else 0
             val ecnBits = if (options.ecn != EcnPreference.OsDefault) options.ecn.codepoint else 0
             val tos = (dscpBits shl 2) or ecnBits
             if (tos != appliedTos) {
@@ -215,10 +212,11 @@ internal abstract class NioDatagramChannelCore(
             }
         }
         val dfOpt = dontFragmentOption
-        if (dfOpt != null && options.dontFragment != appliedDontFragment) {
+        val dontFragment = options.fragmentation == Fragmentation.DontFragment
+        if (dfOpt != null && dontFragment != appliedDontFragment) {
             @Suppress("UNCHECKED_CAST")
-            runCatching { channel.setOption(dfOpt as SocketOption<Boolean>, options.dontFragment) }
-                .onSuccess { appliedDontFragment = options.dontFragment }
+            runCatching { channel.setOption(dfOpt as SocketOption<Boolean>, dontFragment) }
+                .onSuccess { appliedDontFragment = dontFragment }
         }
     }
 
