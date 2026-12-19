@@ -37,7 +37,6 @@ class RefusedPortTests {
     fun aConnectToTheRefusedPortFailsFast() =
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            if (isWindowsJvm()) return@runTestNoTimeSkipping // NIO2 holds a refused connect past the budget
             val outcome =
                 runCatching {
                     TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds)).also {

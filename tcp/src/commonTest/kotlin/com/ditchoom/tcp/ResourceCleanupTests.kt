@@ -41,18 +41,6 @@ class ResourceCleanupTests {
     @Test
     fun socketClosedAfterUseBlock() =
         runTestNoTimeSkipping {
-            // Windows NIO2 race: the test's `server.close()` at the end runs
-            // while serverFlow.collect is still inside `server.accept`'s async
-            // continuation; on the Windows AsynchronousChannel impl this surfaces
-            // as `java.nio.channels.ClosedChannelException` at
-            // `WindowsAsynchronousServerSocketChannelImpl.implAccept`, which our
-            // JvmExceptionMapping wraps as `SocketClosedException.General` —
-            // identical shape to the existing repeatedOpenClose skip below and
-            // identical in shape to the repeatedOpenClose skip below. The same
-            // contract is exercised on Linux/macOS JVM, K/Native, and JS without
-            // issue. Tracked as issue #309 (Windows JVM mapping gaps); tighten the
-            // Windows mapping when that lands.
-            if (isWindowsJvm()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
@@ -82,14 +70,6 @@ class ResourceCleanupTests {
     @Test
     fun socketClosedOnException() =
         runTestNoTimeSkipping {
-            // Windows NIO2 teardown race: AsynchronousSocketChannel.close()
-            // is asynchronous on Windows and the subsequent isOpen probe
-            // races against the underlying handle release. Same family as
-            // socketClosedAfterUseBlock (commit 7e82e42) — skipped on
-            // Windows pending a tighter `JvmExceptionMapping.kt` that
-            // distinguishes "closed by us" from "kernel just closed it
-            // under us". Tracked as issue #309.
-            if (isWindowsJvm()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
@@ -152,13 +132,6 @@ class ResourceCleanupTests {
     @Test
     fun repeatedOpenClose() =
         runTestNoTimeSkipping {
-            // Windows NIO2 surfaces an IOException at WindowsAsynchronousSocket-
-            // ChannelImpl during the read-after-close path here, which
-            // JvmExceptionMapping maps to SocketClosedException.General — not
-            // the clean shutdown the test asserts. TODO(JVM/Windows): tighten
-            // mapping or test invariant; skip pending investigation. Same
-            // contract is exercised on Linux/macOS JVM + K/Native + JS.
-            if (isWindowsJvm()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 

@@ -117,7 +117,7 @@ class AbortTests {
     @Test
     fun aWriteParkedOnAPeerThatReadsNothingFailsAtOnceAndWhatIsUnsentIsNotDelivered() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP) || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
+            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
             val client =
                 TcpConnection.allocate(

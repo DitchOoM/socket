@@ -17,6 +17,7 @@ import java.security.cert.CertificateFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -69,6 +70,18 @@ class QuicheApiCallSurfaceTests {
                     )
                     assertEquals(!qlogInThisBuild(), api.qlogBuiltOut(), "the empty-path probe tells the build's qlog apart")
                     assertTrue(api.connSetKeylogPath(pair.client, keylog.path), "keylog path accepted")
+
+                    // Stats before any I/O: a fresh connection has moved nothing, holds its primary path, and a path past it is a typed null.
+                    val fresh = assertIs<QuicConnStats>(api.connStats(pair.client), "fresh connection stats")
+                    assertEquals(0L, fresh.sent, "fresh connection has sent nothing: $fresh")
+                    assertEquals(0L, fresh.recv, "fresh connection has received nothing: $fresh")
+                    assertEquals(0L, fresh.lost, "$fresh")
+                    assertTrue(fresh.pathsCount >= 1L, "quiche creates the primary path at connect: $fresh")
+                    val freshPath = assertIs<QuicPathStats>(api.connPathStats(pair.client, 0L), "fresh path 0 stats")
+                    assertTrue(freshPath.cwnd > 0L, "initial congestion window is never 0: $freshPath")
+                    assertEquals(0L, freshPath.sentBytes, "$freshPath")
+                    assertEquals(0L, freshPath.recvBytes, "$freshPath")
+                    assertNull(api.connPathStats(pair.client, 99L), "out-of-range path index must be a typed null")
 
                     pair.exchange(DEFAULT_PATH_LATENCY) { true }
                     assertTrue(pair.established(pair.client) && pair.established(pair.server), "the handshake must complete")

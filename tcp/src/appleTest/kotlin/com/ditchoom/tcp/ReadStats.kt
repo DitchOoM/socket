@@ -44,11 +44,6 @@ actual fun isRunningInSimulator(): Boolean {
     return env["SIMULATOR_DEVICE_NAME"] != null || env["SIMULATOR_UDID"] != null
 }
 
-internal actual fun isWindowsJvm(): Boolean = false
-
 internal actual fun isAndroidRuntime(): Boolean = false
 
 internal actual fun harnessHost(): String = HarnessConfig.host
-
-// Apple NWConnection sockets are pull-based, so a NonDrainingPeer reliably back-pressures the writer.
-actual fun nonDrainingPeerIsReliable(): Boolean = true
