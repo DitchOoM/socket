@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.EndOfStreamException
@@ -23,7 +24,7 @@ class ByteInStreamTests {
     private val pool = BufferPool()
 
     @AfterTest
-    fun emptyThePool() = pool.clear()
+    fun emptyThePool() = pool.trim(ByteCount.ZERO)
 
     private fun processor() = StreamProcessor.builder(pool).buildSuspending()
 
