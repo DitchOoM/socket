@@ -12,6 +12,7 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.KernelBuffer
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
@@ -66,8 +67,9 @@ import platform.posix.strerror
 internal fun throwUnlessConnected(
     fd: Int,
     result: Int,
+    context: WhileDialing = WhileDialing.Not,
 ) {
-    if (result < 0) throw mapErrnoToException(-result, "connect")
+    if (result < 0) throw mapErrnoToException(-result, "connect", context)
     val parked =
         memScoped {
             val error = alloc<IntVar>()
@@ -75,7 +77,7 @@ internal fun throwUnlessConnected(
             size.value = sizeOf<IntVar>().convert()
             if (getsockopt(fd, SOL_SOCKET, SO_ERROR, error.ptr, size.ptr) == 0) error.value else 0
         }
-    if (parked != 0) throw mapErrnoToException(parked, "connect")
+    if (parked != 0) throw mapErrnoToException(parked, "connect", context)
 }
 
 /**
@@ -89,11 +91,12 @@ internal fun throwUnlessConnected(
 internal fun mapErrnoToException(
     errorCode: Int,
     operation: String,
+    context: WhileDialing = WhileDialing.Not,
 ): SocketException {
     val errorMessage = strerror(errorCode)?.toKString() ?: "Unknown error"
     val message = "$operation failed: $errorMessage (errno=$errorCode)"
     return when (errorCode) {
-        ECONNREFUSED -> SocketConnectionException.Refused(null, 0, platformError = message)
+        ECONNREFUSED -> connectFailure(context, message) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
         ECONNRESET, ECONNABORTED -> SocketClosedException.ConnectionReset(message)
         ENOTCONN, EPIPE, ESHUTDOWN -> SocketClosedException.BrokenPipe(message)
         // The socket's fd is gone underneath an in-flight op — the connection is closed.
@@ -105,14 +108,14 @@ internal fun mapErrnoToException(
         //   SocketIOException — to honour the read/write contract regardless of which errno the
         //   kernel happens to deliver. See LinuxConcurrentCloseTests + LinuxExceptionMappingTests.
         EBADF, ECANCELED -> SocketClosedException.General(message)
-        ENETUNREACH -> SocketConnectionException.NetworkUnreachable(message)
-        EHOSTUNREACH -> SocketConnectionException.HostUnreachable(message)
+        ENETUNREACH -> connectFailure(context, message) { SocketConnectionException.NetworkUnreachable(it, message) }
+        EHOSTUNREACH -> connectFailure(context, message) { SocketConnectionException.HostUnreachable(it, message) }
         ETIMEDOUT, ETIME -> SocketTimeoutException("$operation timed out", LocalStall.Unsupported)
         EAGAIN, EWOULDBLOCK -> SocketTimeoutException("$operation timed out", LocalStall.Unsupported)
         // The kernel could not allocate memory for the operation — a typed connect failure
         // rather than an opaque I/O error, so callers can branch on ConnectionFailureReason.OutOfMemory.
-        ENOMEM -> SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, message)
-        EMFILE, ENFILE -> descriptorsExhausted(errorCode, message)
+        ENOMEM -> connectFailure(context, message) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message) }
+        EMFILE, ENFILE -> descriptorsExhausted(errorCode, message, context)
         else -> SocketIOException(message)
     }
 }
@@ -122,9 +125,12 @@ internal fun mapErrnoToException(
 private fun descriptorsExhausted(
     errorCode: Int,
     message: String,
+    context: WhileDialing,
 ): SocketException {
     val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
-    return SocketConnectionException.Other(ConnectionFailureReason.DescriptorsExhausted(exhaustion), "$message: ${exhaustion.description}")
+    return connectFailure(context, message) {
+        SocketConnectionException.Other(ConnectionFailureReason.DescriptorsExhausted(exhaustion), it, "$message: ${exhaustion.description}")
+    }
 }
 
 /**

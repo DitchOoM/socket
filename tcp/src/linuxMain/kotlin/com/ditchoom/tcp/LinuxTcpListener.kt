@@ -1,5 +1,12 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.Stack
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_accept
 import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.sockaddr_storage
@@ -10,6 +17,7 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ListenerNotBound
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
@@ -17,7 +25,6 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
@@ -70,15 +77,33 @@ class LinuxTcpListener internal constructor(
     private val listening = AtomicInt(0) // 0 = not listening, 1 = listening
 
     override suspend fun bind(
-        port: Int,
-        host: String?,
-        backlog: Int,
+        at: BindTo,
+        backlog: Backlog,
     ): Flow<TcpConnection> {
-        // Convert -1 (or any negative port) to 0 to let OS assign an ephemeral port
-        val effectivePort = if (port < 0) 0 else port
-        // A name binds the first address it stands for, as on the other platforms; an address is bound as it is.
-        val address = if (host == null || isAddress(host)) host else firstAddressOf(host)
-        bindTo(effectivePort, address, backlog)
+        val effectivePort =
+            when (val wanted = at.port) {
+                LocalPort.Ephemeral -> 0
+                is LocalPort.At -> wanted.port.number
+            }
+        // The address is bound as typed. A wildcard of either stack is the IPv6 wildcard: its socket takes IPv4 clients as mapped addresses,
+        // so `Stack.V6Only` is not exclusive here, as on the JVM (neither has an IPV6_V6ONLY option to set).
+        val address =
+            when (val wanted = at.address) {
+                is BindAddress.AnyAddress ->
+                    when (wanted.stack) {
+                        Stack.Dual -> null
+                        Stack.V4Only -> "0.0.0.0"
+                        Stack.V6Only -> "::"
+                    }
+                is BindAddress.Loopback -> if (wanted.family == IpFamily.V6) "::1" else "127.0.0.1"
+                is BindAddress.At -> wanted.address.withoutZone().toString()
+            }
+        val queued =
+            when (backlog) {
+                Backlog.OsDefault -> 0
+                is Backlog.AtMost -> backlog.connections
+            }
+        bindTo(effectivePort, address, queued)
         // A bind that fails after the descriptor was adopted (the TLS identity cannot be used) is not bound: the listener goes with it,
         // or it would stay open and counted with nothing left that could close it. Cancellation included.
         try {
@@ -88,13 +113,6 @@ class LinuxTcpListener internal constructor(
             throw e
         }
     }
-
-    private suspend fun firstAddressOf(name: String): String {
-        val candidates = config.nameResolution.candidatesFor(name)
-        return candidates.first().toString()
-    }
-
-    private fun isAddress(host: String): Boolean = ':' in host || host.all { it in '0'..'9' || it == '.' }
 
     private fun bindTo(
         effectivePort: Int,
@@ -135,7 +153,7 @@ class LinuxTcpListener internal constructor(
                 val fd = acceptWithIoUring() ?: continue
                 // A failure of this connection alone (its options, a peer already gone) closes it and goes on to the next accept.
                 val remotePort = getRemotePort(fd)
-                config.preparingAccepted(remotePort, ::port) { adoptPlain(fd) }?.let { handOff(it) }
+                config.preparingAccepted(remotePort, { boundPort }) { adoptPlain(fd) }?.let { handOff(it) }
             }
         }
     }
@@ -184,7 +202,7 @@ class LinuxTcpListener internal constructor(
                     // want write): a blocking descriptor would park a thread in SSL_accept.
                     // A failure of this connection alone closes it (orClosed) and goes on to the next accept.
                     val accepted =
-                        config.preparingAccepted(getRemotePort(fd), ::port) {
+                        config.preparingAccepted(getRemotePort(fd), { boundPort }) {
                             orClosed(fd) {
                                 setNonBlocking(fd)
                                 applySocketOptions(fd, config.io)
@@ -367,7 +385,7 @@ class LinuxTcpListener internal constructor(
 
     override fun isListening(): Boolean = listening.value == 1 && descriptor.isOpen
 
-    override fun port(): Int = boundPort
+    override fun port(): Port = if (boundPort > 0) Port(boundPort) else throw ListenerNotBound()
 
     /** Stops listening and cancels a pending accept; the last one out closes the descriptor. */
     override suspend fun close() {

@@ -48,7 +48,7 @@ class AppleUdpBindConformanceTests {
     private suspend fun bind(
         host: String?,
         port: Int = 0,
-    ): AddressedDatagramChannel = UdpSocket.bind(if (host == null) BindTo.anyAddress(LocalPort.At(Port(port))) else BindTo.at(IpAddress(host), LocalPort.At(Port(port)))).also { opened.add(it) }
+    ): AddressedDatagramChannel = UdpSocket.bind((if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port))).let { local -> if (host == null) BindTo.anyAddress(local) else BindTo.at(IpAddress(host), local) }).also { opened.add(it) }
 
     @Test
     fun wildcardBind_isNotStolenByALaterSpecificV4Bind() =
