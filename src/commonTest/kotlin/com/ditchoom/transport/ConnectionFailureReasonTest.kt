@@ -1,5 +1,8 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Dial
 import com.ditchoom.io.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,16 +16,16 @@ import kotlin.test.assertIs
 class ConnectionFailureReasonTest {
     @Test
     fun namedSubtypes_carryFixedReasons() {
-        assertEquals(ConnectionFailureReason.Refused, SocketConnectionException.Refused("h", 1).reason)
-        assertEquals(ConnectionFailureReason.NetworkUnreachable, SocketConnectionException.NetworkUnreachable("x").reason)
-        assertEquals(ConnectionFailureReason.HostUnreachable, SocketConnectionException.HostUnreachable("x").reason)
-        assertEquals(ConnectionFailureReason.UnknownHost, SocketUnknownHostException("h").reason)
+        assertEquals(ConnectionFailureReason.Refused, SocketConnectionException.Refused(DIALED).reason)
+        assertEquals(ConnectionFailureReason.NetworkUnreachable, SocketConnectionException.NetworkUnreachable(DIALED, "x").reason)
+        assertEquals(ConnectionFailureReason.HostUnreachable, SocketConnectionException.HostUnreachable(DIALED, "x").reason)
+        assertEquals(ConnectionFailureReason.UnknownHost, SocketUnknownHostException(Host("h") as Host.Name, Unresolved.NoAddress).reason)
         assertEquals(ConnectionFailureReason.Timeout, SocketTimeoutException("x", LocalStall.Unsupported).reason)
     }
 
     @Test
     fun other_carriesArbitraryReason() {
-        val e = SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, "oom")
+        val e = SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, DIALED, "oom")
         assertEquals(ConnectionFailureReason.OutOfMemory, e.reason)
     }
 
@@ -38,8 +41,10 @@ class ConnectionFailureReasonTest {
 
     @Test
     fun reason_isRecoverableFromCatchAll() {
-        val thrown: SocketException = SocketConnectionException.Refused("h", 443)
+        val thrown: SocketException = SocketConnectionException.Refused(DIALED)
         val reason = (thrown as? ConnectionFailure)?.reason
         assertIs<ConnectionFailureReason.Refused>(reason)
     }
 }
+
+private val DIALED = Dialed.Target(Dial("h", 443))

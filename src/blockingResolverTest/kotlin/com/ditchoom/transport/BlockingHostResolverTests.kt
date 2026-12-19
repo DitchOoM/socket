@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Host
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +35,7 @@ class BlockingHostResolverTests {
             val lookups = HeldLookups()
             val resolver = blockingLookupResolver(lookups::lookup)
             try {
-                val caller = launch(Dispatchers.Default) { resolver.resolve("held.invalid") }
+                val caller = launch(Dispatchers.Default) { resolver.resolve(name("held.invalid")) }
                 withTimeout(BOUND) { assertEquals("held.invalid", lookups.entered.receive()) }
                 caller.cancel()
                 joinOrFail(caller, "a caller cancelled while its lookup is held")
@@ -51,11 +52,11 @@ class BlockingHostResolverTests {
             val lookups = HeldLookups()
             val resolver = blockingLookupResolver(lookups::lookup)
             val busy = List(RESOLVER_PARALLELISM) { i -> "busy-$i.invalid" }
-            val busyCallers = busy.map { host -> launch(Dispatchers.Default) { resolver.resolve(host) } }
+            val busyCallers = busy.map { host -> launch(Dispatchers.Default) { resolver.resolve(name(host)) } }
             try {
                 withTimeout(BOUND) { assertEquals(busy.toSet(), List(busy.size) { lookups.entered.receive() }.toSet()) }
                 // Undispatched, so the caller has asked for its lookup and waits for it when it is cancelled.
-                val queued = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { resolver.resolve("queued.invalid") }
+                val queued = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { resolver.resolve(name("queued.invalid")) }
                 queued.cancel()
                 joinOrFail(queued, "a caller cancelled while its lookup is queued for a resolver thread")
             } finally {
@@ -63,7 +64,7 @@ class BlockingHostResolverTests {
             }
             busyCallers.forEach { joinOrFail(it, "a caller whose lookup was let go") }
             // Lookups run in the order they were asked for, so this one starts only after the cancelled one had its turn.
-            assertEquals(Resolution.NoAddress("after.invalid"), withTimeout(BOUND) { resolver.resolve("after.invalid") })
+            assertEquals(Resolution.NoAddress(name("after.invalid")), withTimeout(BOUND) { resolver.resolve(name("after.invalid")) })
             assertEquals("after.invalid", lookups.entered.receive(), "the cancelled caller's lookup started")
             assertTrue(lookups.entered.tryReceive().isFailure, "a lookup started that nobody asked for")
         }
@@ -72,7 +73,7 @@ class BlockingHostResolverTests {
     fun anAnswerIsReturned() =
         runBlocking {
             val resolver = blockingLookupResolver { host -> Resolution.NoAddress(host) }
-            assertEquals(Resolution.NoAddress("example.test"), resolver.resolve("example.test"))
+            assertEquals(Resolution.NoAddress(name("example.test")), resolver.resolve(name("example.test")))
         }
 
     /** Lookups that block their thread, as the system resolver does, until [release]. */
@@ -81,10 +82,10 @@ class BlockingHostResolverTests {
         val finished = Channel<String>(Channel.UNLIMITED)
         val release = CompletableDeferred<Unit>()
 
-        fun lookup(host: String): Resolution {
-            entered.trySend(host)
+        fun lookup(host: Host.Name): Resolution {
+            entered.trySend(host.ascii)
             runBlocking { release.await() }
-            finished.trySend(host)
+            finished.trySend(host.ascii)
             return Resolution.NoAddress(host)
         }
     }
@@ -105,3 +106,5 @@ class BlockingHostResolverTests {
         val BOUND = 10.seconds
     }
 }
+
+private fun name(text: String): Host.Name = Host(text) as Host.Name

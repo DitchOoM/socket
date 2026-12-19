@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.LocalStall
@@ -133,8 +135,8 @@ class FactPrivacyTests {
 
     @Test
     fun aFailedConnectIsDiagnosableFromItsLineInBothModes() {
-        val refused = ConnectFailed(Unreachable(ConnectionFailureReason.Refused), timing, at)
-        val unclassified = ConnectFailed(Unreachable(ConnectionFailureReason.Unknown("errno 61 $marker")), timing, at)
+        val refused = ConnectFailed(Unreachable(ConnectionFailureReason.Refused, DIALED), timing, at)
+        val unclassified = ConnectFailed(Unreachable(ConnectionFailureReason.Unknown("errno 61 $marker"), DIALED), timing, at)
         assertEquals(
             "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Refused), timing=Timing(total=9ms))",
             Disclosure.Default.print(refused),
@@ -153,10 +155,8 @@ class FactPrivacyTests {
     fun anOwnTimeoutNamesItsHostPortAndDeadlineButItsPlatformTextIsForeign() {
         val connect =
             SocketTimeoutException(
-                TimeoutContext.Connect(5.seconds, "api.example.com", 443),
+                TimeoutContext.Connect(5.seconds, Dialed.Target(Dial("api.example.com", 443))),
                 LocalStall.Unsupported,
-                "api.example.com",
-                443,
             )
         val platform = SocketTimeoutException("ETIMEDOUT $marker", LocalStall.Unsupported)
         assertEquals(
@@ -195,3 +195,5 @@ class FactPrivacyTests {
         )
     }
 }
+
+private val DIALED = Dialed.Target(Dial("api.example.com", 443))
