@@ -16,6 +16,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
@@ -162,7 +163,7 @@ class ConnectShapeTests {
             var ran = false
             val why = connectTcp(Dial(LOOPBACK, REFUSED_PORT)) { ran = true }.fold({ fail("connected") }, { it })
             assertFalse(ran, "the block runs only on a connection")
-            assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why).why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(why).why)
         }
 
     @Test
@@ -170,7 +171,7 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val config = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
-            assertEquals(ConnectionFailureReason.UnknownHost, assertIs<Unreachable>(dialFailure("nowhere.example", 9, config)).why)
+            assertIs<TransportFailure.UnknownHost>(assertIs<Unreachable>(dialFailure("nowhere.example", 9, config)).why)
         }
 
     @Test
@@ -185,9 +186,9 @@ class ConnectShapeTests {
                     .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(IpAddress("192.0.2.1"))) })
             val why = assertIs<Unreachable>(dialFailure("blackhole.example", 9, config))
             assertTrue(
-                why.why == ConnectionFailureReason.Timeout ||
-                    why.why == ConnectionFailureReason.HostUnreachable ||
-                    why.why == ConnectionFailureReason.NetworkUnreachable,
+                why.why is TransportFailure.Timeout ||
+                    why.why is TransportFailure.Connect.HostUnreachable ||
+                    why.why is TransportFailure.Connect.NetworkUnreachable,
                 "$why",
             )
         }
@@ -242,7 +243,7 @@ class ConnectShapeTests {
                     it.close()
                     fail("still bound")
                 }, { it })
-            assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why).why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(why).why)
         }
 
     @Test

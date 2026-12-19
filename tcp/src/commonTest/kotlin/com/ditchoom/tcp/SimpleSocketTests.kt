@@ -86,7 +86,7 @@ class SimpleSocketTests {
                     HarnessConfig.netemBlackholePort,
                     TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                 )
-            assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why).why)
+            assertIs<TransportFailure.Timeout>(assertIs<Unreachable>(why).why)
         }
 
     @Test
@@ -115,7 +115,7 @@ class SimpleSocketTests {
                     HarnessConfig.netemBlackholePort,
                     TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                 )
-            assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why).why)
+            assertIs<TransportFailure.Timeout>(assertIs<Unreachable>(why).why)
         }
 
     @Test

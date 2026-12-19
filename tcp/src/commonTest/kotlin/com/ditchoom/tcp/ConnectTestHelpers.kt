@@ -6,7 +6,9 @@ import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.tls.Tls
@@ -39,9 +41,9 @@ internal fun assertTlsRefused(why: Failure) {
         is Untrusted -> Unit
         is Unreachable ->
             assertTrue(
-                why.why is ConnectionFailureReason.TlsBadCertificate ||
-                    why.why is ConnectionFailureReason.TlsHandshake ||
-                    why.why is ConnectionFailureReason.TlsProtocolMismatch,
+                why.why is TransportFailure.Tls ||
+                    why.why is TlsFault.HandshakeFailed ||
+                    why.why is TlsFault.Platform,
                 "not a TLS refusal: $why",
             )
         else -> fail("not a TLS refusal: $why")

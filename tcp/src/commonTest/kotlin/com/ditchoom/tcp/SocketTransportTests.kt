@@ -101,7 +101,7 @@ class SocketTransportTests {
         assertIs<Untrusted>(dialEnd(pinned))
         val handshake =
             assertIs<Unreachable>(dialEnd(TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake_failure")))))
-        assertSame(ConnectionFailureReason.TlsHandshake, handshake.why)
+        assertIs<TlsFault.HandshakeFailed>(handshake.why)
         assertIs<Unavailable>(handshake, "retried as any dial that failed")
         assertIs<Unreachable>(
             dialEnd(TransportException(IoFault.Platform(PlatformDetail.Text("an I/O failure while dialing")))),
@@ -150,7 +150,7 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed = session.runOn(TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), TransportConfig.Default.leaked()))
-            assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
             assertEquals(0, frames.built.load(), "the machine is never built for a link that never opened")
         }
 

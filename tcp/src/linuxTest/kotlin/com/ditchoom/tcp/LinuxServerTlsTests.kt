@@ -132,7 +132,7 @@ class LinuxServerTlsTests {
                 assertFails { dial(port, connecting(null)) { roundTrip("x") } }
                 val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
-                assertEquals(ConnectionFailureReason.TlsBadCertificate, why.reason)
+                assertEquals(FailureFacts.Cause.Trust, why.cause)
                 dial(port, connecting(clientPem)) { roundTrip("ok") }
             }
         }

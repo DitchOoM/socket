@@ -129,7 +129,7 @@ class NodeServerTlsTests {
                 assertFails { connectTcp(Dial("127.0.0.1", port), client(null)) { echoOnce("x") }.orReturn { error("$it") } }
                 val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
-                assertEquals(ConnectionFailureReason.TlsBadCertificate, why.reason)
+                assertEquals(FailureFacts.Cause.Trust, why.cause)
                 connectTcp(Dial("127.0.0.1", port), client(clientIdentity())) { echoOnce("ok") }.orReturn { error("$it") }
             }
         }

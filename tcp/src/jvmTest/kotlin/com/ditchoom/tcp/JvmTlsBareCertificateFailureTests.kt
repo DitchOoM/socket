@@ -46,7 +46,7 @@ class JvmTlsBareCertificateFailureTests {
             val refused = assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> { client.handshake(10.seconds) }
             val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
             assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
-            assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)
+            assertEquals(FailureFacts.Cause.Trust, refused.cause)
         }
 
     /** An engine that is mid-handshake and throws [failure] from the first unwrap, as Conscrypt does. */

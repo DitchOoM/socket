@@ -207,7 +207,7 @@ class ServerTlsJvmTests {
                 val refused = events.next<HandshakeRefused>()
                 val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(refused.failure).failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
-                assertEquals(ConnectionFailureReason.TlsBadCertificate, why.reason)
+                assertEquals(FailureFacts.Cause.Trust, why.cause)
                 jsse(server, presenting = client).dial(port).use { assertEquals("ok", it.roundTrip("ok")) }
             }
         }

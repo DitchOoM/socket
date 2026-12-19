@@ -63,7 +63,7 @@ class HostnameCheckTests {
     /** [connect] fails for the server's certificate: the reason every platform's TLS refusal of one carries. */
     private suspend fun assertCertificateRefused(connect: suspend () -> HandshakeSeen) {
         val refused = assertFailsWithFailure<TransportFailure.Tls> { connect() }
-        assertEquals<ConnectionFailureReason>(ConnectionFailureReason.TlsBadCertificate, refused.reason, "$refused")
+        assertEquals(FailureFacts.Cause.Trust, refused.cause, "$refused")
     }
 
     private suspend fun TestClients.handshake(

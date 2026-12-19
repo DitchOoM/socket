@@ -345,11 +345,7 @@ abstract class NetworkHarnessTestSuite {
                                 )
                             },
                             no = { why ->
-                                assertEquals(
-                                    ConnectionFailureReason.Timeout,
-                                    assertIs<Unreachable>(why).why,
-                                    "the blackhole connect failed as $why",
-                                )
+                                assertIs<TransportFailure.Timeout>(assertIs<Unreachable>(why).why, "the blackhole connect failed as $why")
                             },
                         )
                     }

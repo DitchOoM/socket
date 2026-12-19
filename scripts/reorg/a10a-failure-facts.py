@@ -287,6 +287,63 @@ def build(cls, args, indent):
     return None
 
 
+REASON_LEAF = {
+    "Refused": "TransportFailure.Connect.Refused",
+    "NetworkUnreachable": "TransportFailure.Connect.NetworkUnreachable",
+    "HostUnreachable": "TransportFailure.Connect.HostUnreachable",
+    "UnknownHost": "TransportFailure.UnknownHost",
+    "Timeout": "TransportFailure.Timeout",
+    "OutOfMemory": "TransportFailure.Connect.OutOfMemory",
+    "TlsHandshake": "TlsFault.HandshakeFailed",
+    "TlsProtocolMismatch": "TlsFault.Platform",
+    "TlsNoApplicationProtocol": "TransportFailure.Tls.NoApplicationProtocol",
+}
+
+
+def reason_asserts(s):
+    """assertEquals(ConnectionFailureReason.R, X) -> assertIs<Leaf>(X); `X == ConnectionFailureReason.R` -> `X is Leaf`."""
+    out = []
+    i = 0
+    p = re.compile(r"\bassert(Equals|Same)(?:<[\w.]+>)?\(")
+    while True:
+        m = p.search(s, i)
+        if not m:
+            out.append(s[i:])
+            break
+        op = m.end() - 1
+        close = find_close(s, op)
+        args = split_args(s[op + 1:close])
+        r = parse_reason(args[0]) if len(args) >= 2 else None
+        if r and (r[0] in REASON_LEAF or r[0] == "TlsBadCertificate"):
+            x = args[1]
+            x = re.sub(r"\.reason$", "", x)
+            rest = args[2:]
+            if r[0] == "TlsBadCertificate":
+                new = f"assertEquals(FailureFacts.Cause.Trust, {x}.cause{''.join(', ' + a for a in rest)})"
+            else:
+                new = f"assertIs<{REASON_LEAF[r[0]]}>({x}{''.join(', ' + a for a in rest)})"
+            out.append(s[i:m.start()])
+            out.append(new)
+            i = close + 1
+        else:
+            out.append(s[i:m.end()])
+            i = m.end()
+    s = "".join(out)
+
+    def cmp(m):
+        x, op, name = m.group(1), m.group(2), m.group(3)
+        neg = "!" if op == "!=" else ""
+        if name in ("TlsBadCertificate", "TlsHandshake", "TlsProtocolMismatch", "TlsNoApplicationProtocol"):
+            leaf = "TransportFailure.Tls"
+        else:
+            leaf = REASON_LEAF.get(name)
+        if not leaf:
+            return m.group(0)
+        return f"{x} {neg}is {leaf}"
+    s = re.sub(r"([\w.()]+?)\s*(==|!=|is)\s*ConnectionFailureReason\.(\w+)\b(?!\()", lambda m: cmp(m) if m.group(2) != "is" else (m.group(1) + " is " + (REASON_LEAF.get(m.group(3)) or ("TransportFailure.Tls" if m.group(3).startswith("Tls") else m.group(0)))), s)
+    return s
+
+
 def indent_of(s, pos):
     ls = s.rfind("\n", 0, pos) + 1
     m = re.match(r"[ \t]*", s[ls:])
@@ -395,6 +452,7 @@ def rewrite(path, src):
             if "ConnectionFailureReason" in s[op:close]:
                 TODO.append(f"{path}:{lineno(s, m.start())}: Unreachable(...) reason needs a hand")
     s = "".join(out)
+    s = reason_asserts(s)
     # NotBound(at, reason) / NotAccepted(reason) with an identity reason
     s = re.sub(r"ConnectionFailureReason\.TlsIdentityUnusable\(", "TransportFailure.Tls.IdentityUnusable(", s)
     # --- catches ---------------------------------------------------------------------------------------------------

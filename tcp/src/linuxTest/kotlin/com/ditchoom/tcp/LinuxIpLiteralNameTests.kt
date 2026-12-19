@@ -57,7 +57,7 @@ class LinuxIpLiteralNameTests {
                     val tls = TlsConfig.Default.withCertificateCheck(check)
                     assertEquals("hi", echoVia(trust, port, "localhost", tls))
                     val refused = assertFailsWithFailure<TransportFailure.Tls> { echoVia(trust, port, "127.0.0.1", tls) }
-                    assertEquals<ConnectionFailureReason>(ConnectionFailureReason.TlsBadCertificate, refused.reason, "$refused")
+                    assertEquals(FailureFacts.Cause.Trust, refused.cause, "$refused")
                 } finally {
                     trust.close()
                 }

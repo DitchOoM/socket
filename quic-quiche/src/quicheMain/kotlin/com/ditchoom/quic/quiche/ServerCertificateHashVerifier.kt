@@ -29,7 +29,7 @@ private const val MAX_PEER_CERT_CAPACITY = MAX_CERT_CAPACITY
  * every quiche connect path. No-op
  * when no hashes are pinned. Reads the peer's leaf DER via [readPeerCertDer] (which routes through the
  * driver loop, serialized with all other conn access), hashes it (SHA-256) and compares against [pinned].
- * On any failure it [closeConnection]s and throws [CertificateHashPinningException] (with a structured
+ * On any failure it [closeConnection]s and throws [TransportFailure.Tls.CertificateHashPinning] (with a structured
  * [CertificateHashPinningFailure]), so an unverified connection is never handed back.
  *
  * [readPeerCertDer] is snprintf-style: copies the DER into the buffer it is handed when it fits within

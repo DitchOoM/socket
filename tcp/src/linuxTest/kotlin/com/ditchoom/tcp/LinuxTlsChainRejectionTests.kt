@@ -34,7 +34,7 @@ class LinuxTlsChainRejectionTests {
                         openOrThrow("127.0.0.1", server.port, config, tls = TlsConfig.Default).close()
                     }
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
-                assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)
+                assertEquals(FailureFacts.Cause.Trust, refused.cause)
                 assertEquals("127.0.0.1", chain.serverName)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
                 // A self-signed leaf: X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT.

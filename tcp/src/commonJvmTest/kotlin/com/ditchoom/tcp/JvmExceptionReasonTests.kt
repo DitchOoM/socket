@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import java.security.cert.CertificateException
@@ -20,7 +21,7 @@ class JvmExceptionReasonTests {
     fun outOfMemory_mapsToOutOfMemoryReason() {
         val mapped = wrapJvmException(OutOfMemoryError("Java heap space"))
         val other = assertIs<TransportFailure.Resource>(assertIs<TransportException>(mapped).failure)
-        assertEquals(ConnectionFailureReason.OutOfMemory, other.reason)
+        assertIs<TransportFailure.Connect.OutOfMemory>(other)
     }
 
     @Test
@@ -29,7 +30,7 @@ class JvmExceptionReasonTests {
         ex.initCause(CertificateException("unable to find valid certification path"))
         val mapped = wrapJvmException(ex)
         val ssl = assertIs<TransportFailure.Tls>(assertIs<TransportException>(mapped).failure)
-        assertEquals(ConnectionFailureReason.TlsBadCertificate, ssl.reason)
+        assertEquals(FailureFacts.Cause.Trust, ssl.cause)
     }
 
     @Test
@@ -37,13 +38,13 @@ class JvmExceptionReasonTests {
         val mapped = wrapJvmException(SSLHandshakeException("Received fatal alert: handshake_failure"))
         val ssl = assertIs<TransportFailure.Tls>(assertIs<TransportException>(mapped).failure)
         // message says "handshake_failure" but no cert cause and no cert wording → generic handshake.
-        assertEquals(ConnectionFailureReason.TlsHandshake, ssl.reason)
+        assertIs<TlsFault.HandshakeFailed>(ssl)
     }
 
     @Test
     fun refused_carriesRefusedReason() {
         val mapped = wrapJvmException(java.net.ConnectException("Connection refused"), WhileDialing.To(Dialed.Target(Dial("h", 1))))
         val refused = assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(mapped).failure)
-        assertEquals(ConnectionFailureReason.Refused, refused.reason)
+        assertIs<TransportFailure.Connect.Refused>(refused)
     }
 }
