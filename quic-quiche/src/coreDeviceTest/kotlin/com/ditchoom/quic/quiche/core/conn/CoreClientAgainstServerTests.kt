@@ -6,7 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -138,7 +138,7 @@ class CoreClientAgainstServerTests {
                 },
                 10.seconds,
             )
-            (stream as HalfCloseable).finishWriting()
+            (stream as OwnedHalfCloseable).finishWriting()
             reader.await()
         }
         // A client slow to close, as on a loaded host: the server must still leave the close to it.

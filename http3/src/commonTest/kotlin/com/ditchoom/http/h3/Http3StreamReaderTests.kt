@@ -7,7 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
@@ -37,7 +37,7 @@ class Http3StreamReaderTests {
             factory = FixtureBuffers,
         )
 
-    private fun reader(stream: ByteStream) = frameReaderOver(stream)
+    private fun reader(stream: OwnedStream) = frameReaderOver(stream)
 
     /** Serializes [frame] to its RFC 9114 §7.1 bytes. */
     private fun frameBytes(frame: Http3Frame): List<Int> {
@@ -71,10 +71,10 @@ class Http3StreamReaderTests {
         return Http3Frame.Data(buf)
     }
 
-    /** A [ByteStream] that hands out a fixed script of [Outcome<ReadBuffer>]s, then [End.PeerFinished]. */
+    /** A [OwnedStream] that hands out a fixed script of [Outcome<ReadBuffer>]s, then [End.PeerFinished]. */
     private class ScriptedByteStream(
         results: List<Outcome<ReadBuffer>>,
-    ) : ByteStream {
+    ) : OwnedStream {
         private val queue = ArrayDeque(results)
         override val isOpen: Boolean get() = queue.isNotEmpty()
         override val readPolicy: Deadline = Deadline.Within(15.seconds)

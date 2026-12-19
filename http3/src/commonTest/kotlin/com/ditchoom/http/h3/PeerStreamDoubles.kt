@@ -9,7 +9,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.run
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
@@ -32,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
 // on by its prefix, and what the handler then does with it — resets it, closes it, leaks what it was
 // buffering — is the behaviour under test; or that goes quiet for longer than a read deadline and then
 // speaks again, which is ordinary for a QPACK stream and must not kill its reader. Each double is a
-// transport ByteStream the 5.0 fakes in QuicFakes present as a QuicReceiveStream / QuicStream.
+// transport OwnedStream the 5.0 fakes in QuicFakes present as a QuicReceiveStream / QuicStream.
 
 /** The peer's view of a stream this endpoint was handed: what, if anything, the endpoint did to it. */
 internal sealed interface Disposition {
@@ -72,7 +72,7 @@ internal class StalledStream(
     prefix: List<Int>,
     chunks: BufferFactory = FixtureBuffers,
     private val then: ThenPeer = ThenPeer.StaysSilent,
-) : ByteStream,
+) : OwnedStream,
     PeerSees {
     private val script = ArrayDeque<Outcome<ReadBuffer>>()
     var disposition: Disposition = Disposition.Open
@@ -166,7 +166,7 @@ internal class OpenCriticalStream(
     private val openFor: Duration = CONNECTION_LIFETIME,
     chunks: BufferFactory = FixtureBuffers,
     private val endsWith: StreamEnding = StreamEnding.ConnectionGone(),
-) : ByteStream {
+) : OwnedStream {
     private val script = ArrayDeque<Outcome<ReadBuffer>>()
     var closed = false
         private set
@@ -268,7 +268,7 @@ internal class SilentThenSpeakingStream(
     private val afterSilence: List<Int>,
     private val stayOpenFor: Duration = Duration.ZERO,
     private val endsWith: StreamEnding = StreamEnding.PeerFin,
-) : ByteStream {
+) : OwnedStream {
     private var stage = 0
     var closed = false
         private set

@@ -5,7 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
@@ -373,7 +373,7 @@ class PublicPathAllocationTests {
         override suspend fun echo(payload: PlatformBuffer) {
             val stream = connection.openStream()
             internalRoundTrip(stream, payload)
-            (stream as HalfCloseable).finishWriting()
+            (stream as OwnedHalfCloseable).finishWriting()
             val end = stream.read(10.seconds)
             if (!end.isPeerFinished()) fail("the server must finish its side once ours is finished: $end")
         }

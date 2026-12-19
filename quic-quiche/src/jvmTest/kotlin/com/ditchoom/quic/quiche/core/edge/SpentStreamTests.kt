@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.leakkit.leakedMemory
@@ -48,7 +48,7 @@ class SpentStreamTests {
                         val back = stream.read(10.seconds)
                         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
                         backBytes.freeIfNeeded()
-                        (stream as HalfCloseable).finishWriting()
+                        (stream as OwnedHalfCloseable).finishWriting()
                         if (!stream.read(10.seconds).isPeerFinished()) fail("the echo did not end")
                         assertTrue(stream.read(10.seconds).isPeerFinished(), "a read after the end")
                     }

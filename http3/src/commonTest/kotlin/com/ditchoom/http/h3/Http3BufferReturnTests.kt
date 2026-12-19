@@ -7,7 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.serveHttp3
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
@@ -38,7 +38,7 @@ class Http3BufferReturnTests {
     private fun <T> List<T>.cutInTheMiddle(): List<List<T>> = listOf(take(size / 2), drop(size / 2))
 
     /** A peer stream whose read never answers: the connection's side is waiting on it when the connection ends. */
-    private class SilentPeer : ByteStream {
+    private class SilentPeer : OwnedStream {
         override val isOpen: Boolean get() = true
         override val readPolicy: Deadline = Deadline.Within(Duration.INFINITE)
         override val writePolicy: Deadline = Deadline.Within(Duration.INFINITE)
@@ -67,7 +67,7 @@ class Http3BufferReturnTests {
     private suspend fun client(
         label: String,
         pendingRead: Boolean = false,
-        peer: (TrackingBuffers) -> ByteStream,
+        peer: (TrackingBuffers) -> OwnedStream,
     ) {
         val tracker = TrackingBuffers()
         val connection =
@@ -98,7 +98,7 @@ class Http3BufferReturnTests {
 
     private suspend fun server(
         label: String,
-        peer: (TrackingBuffers) -> ByteStream,
+        peer: (TrackingBuffers) -> OwnedStream,
     ) {
         val tracker = TrackingBuffers()
         val control = H3Wire.control(2, tracker, Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 0L))

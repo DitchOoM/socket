@@ -3,11 +3,10 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.ByteSink
-import com.ditchoom.io.ByteSource
-import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Lent
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import kotlinx.coroutines.CancellationException
@@ -50,7 +49,7 @@ internal actual suspend fun openBrowserSession(
 
 /**
  * A [WebTransportSession] backed by the browser `WebTransport` object. Streams/datagrams bridge the
- * WHATWG streams onto the byte trichotomy (see [BrowserBidiStream]/[BrowserSendStream]/[BrowserReceiveStream]);
+ * WHATWG streams onto the WebTransport stream types (see [BrowserBidiStream]/[BrowserSendStream]/[BrowserReceiveStream]);
  * the `Uint8Array` ↔ native-buffer copy is the sanctioned wasm/JS boundary copy (§9).
  */
 internal class BrowserWebTransportSession(
@@ -89,17 +88,17 @@ internal class BrowserWebTransportSession(
 
     override suspend fun awaitEnd(): End = ended.await()
 
-    override suspend fun openBidiStream(): ByteStream = BrowserBidiStream(wt.createBidirectionalStream().await(), ended)
+    override suspend fun openBidiStream(): WebTransportBidi = BrowserBidiStream(wt.createBidirectionalStream().await(), ended)
 
-    override suspend fun openUniStream(): ByteSink = BrowserSendStream(wt.createUnidirectionalStream().await().getWriter())
+    override suspend fun openUniStream(): WebTransportOut = BrowserSendStream(wt.createUnidirectionalStream().await().getWriter())
 
-    override val incomingBidiStreams: Flow<ByteStream>
+    override val incomingBidiStreams: Flow<WebTransportBidi>
         get() =
             readableStreamFlow(wt.incomingBidirectionalStreams) {
                 BrowserBidiStream(it.unsafeCast<WebTransportBidirectionalStreamJs>(), ended)
             }
 
-    override val incomingUniStreams: Flow<ByteSource>
+    override val incomingUniStreams: Flow<WebTransportIn>
         get() =
             readableStreamFlow(wt.incomingUnidirectionalStreams) {
                 BrowserReceiveStream(it.unsafeCast<ReadableStreamJs>().getReader(), ended)
@@ -112,8 +111,21 @@ internal class BrowserWebTransportSession(
         payload.position(payload.position() + n)
     }
 
-    override val datagrams: Flow<ReadBuffer>
-        get() = readableStreamFlow(wt.datagrams.readable) { it.uint8ArrayToReadBuffer() }
+    // One reader for the session's inbound datagrams (getReader locks the stream, so reuse it).
+    private val datagramReader by lazy { wt.datagrams.readable.getReader() }
+
+    override suspend fun <R> receiveDatagram(block: Lent.() -> R): Outcome<R> {
+        val chunk =
+            try {
+                datagramReader.read().await()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                return Outcome.failed(End.Lost(LossKind.Other))
+            }
+        if (chunk.done) return Outcome.failed(End.PeerFinished)
+        return Outcome.ok(chunk.value!!.uint8ArrayToReadBuffer().lentTo(block))
+    }
 
     override suspend fun close(
         code: UInt,

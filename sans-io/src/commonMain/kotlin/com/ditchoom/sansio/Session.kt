@@ -115,7 +115,7 @@ public abstract class Driven internal constructor() : Machine {
 }
 
 /**
- * What a link offers its session. A transport implementer starts from [ByteStream]; what a link can add (message
+ * What a link offers its session. A transport implementer starts from [LinkInfo.ByteStream]; what a link can add (message
  * marks kept, capabilities such as stream multiplexing or datagrams, its room) arrives as `with…` functions, add-only.
  */
 @ExperimentalSansIoApi

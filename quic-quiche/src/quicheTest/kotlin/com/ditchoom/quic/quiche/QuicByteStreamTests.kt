@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 class QuicByteStreamTests {
-    private fun createStream(): Pair<QuicByteStream, com.ditchoom.io.ByteStream> {
+    private fun createStream(): Pair<QuicByteStream, com.ditchoom.quic.quiche.OwnedStream> {
         val (clientSide, serverSide) =
             MemoryByteStreams.createPair(
                 TransportConfig.Default.leaked().withBufferFactory(BufferFactory.Default),

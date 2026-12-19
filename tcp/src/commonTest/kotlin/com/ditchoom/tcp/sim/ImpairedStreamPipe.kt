@@ -1,7 +1,7 @@
 package com.ditchoom.tcp.sim
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.ByteStream
+import com.ditchoom.tcp.sim.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
@@ -26,13 +26,13 @@ import kotlin.time.Duration
 
 /**
  * The TCP Tier-A substrate (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §2/§3, P3): a pair of in-memory
- * [ByteStream] endpoints — [clientEndpoint] and [serverEndpoint] — joined through a testkit
+ * [OwnedStream] endpoints — [clientEndpoint] and [serverEndpoint] — joined through a testkit
  * [ImpairmentEngine], with **no OS sockets anywhere**. It is the byte-stream analogue of the UDP
  * `ImpairedDatagramPipe`: the same neutral [FaultSchedule]/[ImpairmentEngine] drives it, so a schedule
  * reproduces bit-for-bit and the identical schedule can drive the Tier-C `toxiproxy` wire proxy for
  * A⇄C parity.
  *
- * **The TCP unit is a byte-run** (RFC §11 decision 3): each [ByteStream.write] call is one unit, in send
+ * **The TCP unit is a byte-run** (RFC §11 decision 3): each [OwnedStream.write] call is one unit, in send
  * order per direction. Byte-run is the canonical unit precisely because toxiproxy cannot see TCP
  * segments — keeping the unit coarse is what lets Tier-A and Tier-C stay in parity.
  *
@@ -93,7 +93,7 @@ class ImpairedStreamPipe(
     private val toServer = Channel<ReadBuffer>(Channel.UNLIMITED)
     private val toClient = Channel<ReadBuffer>(Channel.UNLIMITED)
 
-    val clientEndpoint: ByteStream =
+    val clientEndpoint: OwnedStream =
         Endpoint(
             inbound = toClient,
             outbound = toServer,
@@ -101,7 +101,7 @@ class ImpairedStreamPipe(
             stats = clientToServerStats,
         )
 
-    val serverEndpoint: ByteStream =
+    val serverEndpoint: OwnedStream =
         Endpoint(
             inbound = toServer,
             outbound = toClient,
@@ -132,7 +132,7 @@ class ImpairedStreamPipe(
         private val outbound: Channel<ReadBuffer>,
         private val engine: ImpairmentEngine,
         private val stats: DirectionStats,
-    ) : ByteStream {
+    ) : OwnedStream {
         override val isOpen: Boolean get() = !wasReset && !inbound.isClosedForReceive
         override val readPolicy: Deadline = config.readPolicy
         override val writePolicy: Deadline = config.writePolicy
@@ -168,7 +168,7 @@ class ImpairedStreamPipe(
             }
 
             val remaining = buffer.remaining()
-            val bytes = buffer.readByteArray(remaining) // consuming, per the ByteStream write contract
+            val bytes = buffer.readByteArray(remaining) // consuming, per the OwnedStream write contract
             stats.sent++
             when (val decision = engine.decide()) {
                 is UnitDecision.Dropped -> stats.dropped++

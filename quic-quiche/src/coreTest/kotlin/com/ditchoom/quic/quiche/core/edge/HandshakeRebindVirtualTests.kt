@@ -4,7 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -194,7 +194,7 @@ class HandshakeRebindVirtualTests {
                     else -> break
                 }
             }
-            (stream as HalfCloseable).finishWriting()
+            (stream as OwnedHalfCloseable).finishWriting()
         }
     }
 
@@ -209,7 +209,7 @@ class HandshakeRebindVirtualTests {
         } finally {
             out.freeNativeMemory()
         }
-        (stream as HalfCloseable).finishWriting()
+        (stream as OwnedHalfCloseable).finishWriting()
         var got = 0
         while (true) {
             when (val read = stream.read(1.seconds).bufferOrNull()) {

@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.ByteStream
+import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -147,7 +147,7 @@ class CallerCopyAllocationTests {
         }
 
     private suspend fun readExactly(
-        stream: ByteStream,
+        stream: OwnedStream,
         size: Int,
     ) {
         var got = 0

@@ -104,7 +104,7 @@ class ReadBufferContractTests {
             assertEquals(testData, str, "read(buffer) must copy correct data")
         }
 
-    // ── ByteStream read() returns Data correctly ──
+    // ── OwnedStream read() returns Data correctly ──
 
     @Test
     fun byteStreamReadReturnsReadableData() =
@@ -121,7 +121,7 @@ class ReadBufferContractTests {
             assertEquals(testData, str)
         }
 
-    // ── ByteStream handles large reads without overflow ──
+    // ── OwnedStream handles large reads without overflow ──
 
     @Test
     fun byteStreamLargeReadDoesNotOverflow() =

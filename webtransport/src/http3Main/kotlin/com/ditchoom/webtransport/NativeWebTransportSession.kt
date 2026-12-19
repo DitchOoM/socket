@@ -4,6 +4,7 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
+import com.ditchoom.http.h3.webtransport.WebTransportDatagramReceive
 import com.ditchoom.http.h3.webtransport.WebTransportAbort
 import com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.webtransport.WebTransportClose
@@ -24,12 +25,8 @@ import com.ditchoom.http.h3.webtransport.WebTransportStreamOpen
 import com.ditchoom.http.h3.webtransport.WebTransportViolation
 import com.ditchoom.http.h3.webtransport.WebTransportWrite
 import com.ditchoom.http.h3.webtransport.read
-import com.ditchoom.io.ByteSink
-import com.ditchoom.io.ByteSource
-import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.HalfCloseable
-import com.ditchoom.io.Resettable
+import com.ditchoom.io.Lent
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
@@ -47,8 +44,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -60,14 +55,14 @@ import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
 /**
  * The neutral [WebTransportSession] over an http3 session. The peer's streams reach [incomingBidiStreams] and
  * [incomingUniStreams] through one handler, which holds each stream open until the consumer is done with it or the
- * session ends. Reads copy the lent bytes into a buffer the caller owns.
+ * session ends. Reads lend QUIC's own bytes to the caller's block; nothing is copied unless the block asks.
  */
 @OptIn(InternalQuicApi::class)
 internal class NativeWebTransportSession(
     private val session: Http3Session,
 ) : WebTransportSession {
-    private val bidi = Channel<ByteStream>(Channel.UNLIMITED)
-    private val uni = Channel<ByteSource>(Channel.UNLIMITED)
+    private val bidi = Channel<WebTransportBidi>(Channel.UNLIMITED)
+    private val uni = Channel<WebTransportIn>(Channel.UNLIMITED)
 
     // Hosts the one call that hands the peer's streams over; it ends with the session, which ends with its connection at the latest.
     private val scope = CoroutineScope(SupervisorJob())
@@ -109,21 +104,21 @@ internal class NativeWebTransportSession(
 
     override suspend fun awaitEnd(): End = session.awaitEnd().toEnd()
 
-    override suspend fun openBidiStream(): ByteStream =
+    override suspend fun openBidiStream(): WebTransportBidi =
         when (val opened = session.openStream()) {
             is WebTransportStreamOpen.Opened -> NeutralBidiStream(opened.stream, session, CompletableDeferred())
             is WebTransportStreamOpen.NotOpened -> throw opened.toException()
         }
 
-    override suspend fun openUniStream(): ByteSink =
+    override suspend fun openUniStream(): WebTransportOut =
         when (val opened = session.openSendStream()) {
             is WebTransportStreamOpen.Opened -> NeutralSendStream(opened.stream)
             is WebTransportStreamOpen.NotOpened -> throw opened.toException()
         }
 
-    override val incomingBidiStreams: Flow<ByteStream> get() = bidi.receiveAsFlow()
+    override val incomingBidiStreams: Flow<WebTransportBidi> get() = bidi.receiveAsFlow()
 
-    override val incomingUniStreams: Flow<ByteSource> get() = uni.receiveAsFlow()
+    override val incomingUniStreams: Flow<WebTransportIn> get() = uni.receiveAsFlow()
 
     override suspend fun sendDatagram(payload: ReadBuffer) {
         while (true) {
@@ -140,19 +135,21 @@ internal class NativeWebTransportSession(
         }
     }
 
-    override val datagrams: Flow<ReadBuffer>
-        get() =
-            when (val received = session.datagrams) {
-                is SessionDatagrams.Queued ->
-                    flow {
-                        while (true) {
-                            val next = received.receive { copy() }
-                            val buffer = next.fold({ it }, { return@flow })
-                            emit(buffer)
+    override suspend fun <R> receiveDatagram(block: Lent.() -> R): Outcome<R> =
+        when (val received = session.datagrams) {
+            is SessionDatagrams.Queued ->
+                received.receive(block).fold(
+                    received = { Outcome.ok(it) },
+                    notReceived = {
+                        when (it) {
+                            is WebTransportDatagramReceive.SessionEnded -> Outcome.failed(it.end.toEnd())
+                            WebTransportDatagramReceive.ReceiverBusy -> throw WebTransportException("another datagram receive is running")
                         }
-                    }
-                is SessionDatagrams.Direct -> emptyFlow()
-            }
+                    },
+                )
+            // Datagrams a handler takes as they arrive are never queued for a receive: there is none to wait for.
+            is SessionDatagrams.Direct -> Outcome.failed(End.PeerFinished)
+        }
 
     override suspend fun close(
         code: UInt,
@@ -244,20 +241,19 @@ private fun WebTransportStreamCode.toException(): WebTransportException =
         -> WebTransportStreamAbortedWithoutCodeException()
     }
 
-private fun readPolicyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
-
 private fun writePolicyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
 
-private suspend fun WebTransportReceiveStream.readNeutral(
-    deadline: Duration,
+private suspend inline fun <R> WebTransportReceiveStream.readNeutral(
+    policy: Deadline,
     session: Http3Session,
-): Outcome<ReadBuffer> =
-    read(readPolicyOf(deadline)) { copy() }.fold(
+    block: Lent.() -> R,
+): Outcome<R> =
+    read(policy, block).fold(
         data = { Outcome.ok(it) },
         noData = {
             when (it) {
                 WebTransportRead.End.PeerFinished -> Outcome.failed(End.PeerFinished)
-                is WebTransportRead.End.PeerReset -> Outcome.failed(it.code.resetEnd(session, deadline))
+                is WebTransportRead.End.PeerReset -> Outcome.failed(it.code.resetEnd(session, policy.toDuration()))
                 is WebTransportRead.End.SessionEnded -> Outcome.failed(it.end.toEnd())
                 WebTransportRead.DeadlinePassed -> Outcome.failed(DeadlinePassed(0))
                 is WebTransportRead.Broken -> throw WebTransportException("the stream is broken: $it")
@@ -307,15 +303,16 @@ private class NeutralBidiStream(
     private val stream: WebTransportStream,
     private val session: Http3Session,
     private val done: CompletableDeferred<Unit>,
-) : ByteStream,
-    HalfCloseable,
-    Resettable {
+) : WebTransportBidi {
     private val flag = OpenFlag()
     override val isOpen: Boolean get() = flag.isOpen
     override val readPolicy: Deadline get() = stream.receive.readPolicy
     override val writePolicy: Deadline get() = stream.send.writePolicy
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = stream.receive.readNeutral(deadline, session)
+    override suspend fun <R> read(
+        policy: Deadline,
+        block: Lent.() -> R,
+    ): Outcome<R> = stream.receive.readNeutral(policy, session, block)
 
     override suspend fun writeAvailable(
         buffer: ReadBuffer,
@@ -348,8 +345,7 @@ private class NeutralBidiStream(
 /** The sending half of a stream this side opened. */
 private class NeutralSendStream(
     private val send: WebTransportSendStream,
-) : ByteSink,
-    Resettable {
+) : WebTransportOut {
     private val flag = OpenFlag()
     override val isOpen: Boolean get() = flag.isOpen
     override val writePolicy: Deadline get() = send.writePolicy
@@ -363,6 +359,8 @@ private class NeutralSendStream(
         send.abort(errorCode)
         flag.close()
     }
+
+    override suspend fun finishWriting() = close()
 
     override suspend fun close() {
         if (flag.close()) {
@@ -379,13 +377,16 @@ private class NeutralReceiveStream(
     private val receive: WebTransportReceiveStream,
     private val session: Http3Session,
     private val done: CompletableDeferred<Unit>,
-) : ByteSource {
+) : WebTransportIn {
     private val flag = OpenFlag()
     override val isOpen: Boolean get() = flag.isOpen
     override val readPolicy: Deadline get() = receive.readPolicy
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
-        val result = receive.readNeutral(deadline, session)
+    override suspend fun <R> read(
+        policy: Deadline,
+        block: Lent.() -> R,
+    ): Outcome<R> {
+        val result = receive.readNeutral(policy, session, block)
         // A read that ended the stream releases the session's hold on it; a deadline that passed leaves it open.
         result.fold({}, {
             if (it is End) {
@@ -394,5 +395,11 @@ private class NeutralReceiveStream(
             }
         })
         return result
+    }
+
+    override suspend fun reset(errorCode: Long) {
+        receive.stop(WebTransportAppErrorCode(errorCode.toUInt()))
+        flag.close()
+        done.complete(Unit)
     }
 }

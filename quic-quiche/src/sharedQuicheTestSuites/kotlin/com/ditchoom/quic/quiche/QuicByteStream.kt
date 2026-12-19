@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.ByteStream
+import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.writeFully
@@ -25,13 +25,13 @@ import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 
 // Half-close and reset are the transport's cross-platform capability markers
-// ([HalfCloseable] / [Resettable]) — reset is deliberately orthogonal (not a [ByteStream]) so it
+// ([OwnedHalfCloseable] / [Resettable]) — reset is deliberately orthogonal (not a [OwnedStream]) so it
 // mixes onto send-only / receive-only streams too. quic defines no duplicates of its own;
 // every QUIC/WebTransport stream speaks the one capability vocabulary, so an `is`-smart-cast to a
 // capability works uniformly across native and browser backings.
 
 /**
- * A test's view of one QUIC stream as a transport [ByteStream], wrapping [delegate] under [streamId].
+ * A test's view of one QUIC stream as a transport [OwnedStream], wrapping [delegate] under [streamId].
  *
  * [read] or [write] after [close] throws [QuicStreamClosedException]; [write] also throws after [finishWriting].
  * [origin] says whether what arrives can be a 0-RTT replay: reads of a [QuicStreamOrigin.Early] stream wait for the
@@ -39,13 +39,13 @@ import kotlin.time.Duration
  */
 class QuicByteStream(
     val streamId: QuicStreamId,
-    private val delegate: ByteStream,
+    private val delegate: OwnedStream,
     val origin: QuicStreamOrigin,
-) : ByteStream,
-    HalfCloseable,
+) : OwnedStream,
+    OwnedHalfCloseable,
     Resettable {
     /** A stream nothing can replay: opened locally, or by the peer on a confirmed handshake. */
-    constructor(streamId: QuicStreamId, delegate: ByteStream) : this(streamId, delegate, QuicStreamOrigin.Confirmed)
+    constructor(streamId: QuicStreamId, delegate: OwnedStream) : this(streamId, delegate, QuicStreamOrigin.Confirmed)
 
     private val earlyReads: EarlyReads =
         when (origin) {
@@ -193,7 +193,7 @@ class QuicByteStream(
         // Delegate FINs the send side if it can; otherwise this is a best-effort no-op
         // (e.g. a scripted test stream that records writes). Production delegates
         // (QuicheStreamByteStream) implement the half-close.
-        (delegate as? HalfCloseable)?.finishWriting()
+        (delegate as? OwnedHalfCloseable)?.finishWriting()
     }
 
     override suspend fun close() {
@@ -239,7 +239,7 @@ private sealed interface EarlyReads {
  * A send side that can carry its last bytes and its FIN in one write. [QuicByteStream.writeFullyAndShutdownSend]
  * uses it when the stream it wraps offers it; an engine's stream implements it.
  */
-interface FinishingWrite : HalfCloseable {
+interface FinishingWrite : OwnedHalfCloseable {
     /** Write all of [buffer] and finish the send side with its last bytes. */
     suspend fun writeFullyAndShutdownSend(
         buffer: ReadBuffer,

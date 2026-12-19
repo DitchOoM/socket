@@ -10,7 +10,7 @@ import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.PeerSees
 import com.ditchoom.http.h3.QpackFieldSectionCodec
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
@@ -40,7 +40,7 @@ class Http3ServerResponseSendTests {
     }
 
     private class RecordingStream :
-        ByteStream,
+        OwnedStream,
         PeerSees {
         val sends = mutableListOf<Sent>()
         override val isOpen: Boolean = true

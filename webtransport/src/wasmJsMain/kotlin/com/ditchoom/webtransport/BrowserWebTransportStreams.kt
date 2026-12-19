@@ -4,11 +4,8 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ByteSink
-import com.ditchoom.io.ByteSource
-import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.HalfCloseable
-import com.ditchoom.io.Resettable
+import com.ditchoom.io.Lent
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -27,13 +24,12 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The browser WebTransport streams (wasmJs), bridging WHATWG `ReadableStream`/`WritableStream` onto the
- * Phase-3a byte trichotomy. Identical in shape to the js streams; the only platform difference is the
+ * WebTransport stream types. Identical in shape to the js streams; the only platform difference is the
  * `Uint8Array` ↔ native-buffer boundary, which is a copy on wasm (see [toJsUint8Array] /
  * [uint8ArrayToReadBuffer]) rather than the zero-copy view js can use.
  *
- * These implement the transport's [Resettable]/[HalfCloseable] (the cross-platform capability
- * interfaces), so common code reaches reset / half-close by the exact same `is`-smart-cast it uses on
- * the native streams.
+ * These implement [WebTransportIn]/[WebTransportOut]/[WebTransportBidi], the one set of types the native
+ * streams answer too.
  */
 private val DEFAULT_WRITE_POLICY = Deadline.Within(15.seconds)
 
@@ -148,11 +144,10 @@ private fun webTransportResetReason(code: Double): JsAny? =
 /** Clamp a WebTransport application error code to its 32-bit wire range, as a JS number. */
 private fun Long.toStreamErrorCode(): Double = (this and 0xFFFFFFFFL).toDouble()
 
-/** Outgoing unidirectional WebTransport stream (draft §4.1): a [ByteSink] + [Resettable]. */
+/** Outgoing unidirectional WebTransport stream (draft §4.1): a [WebTransportOut]. */
 internal class BrowserSendStream(
     private val writer: WritableStreamDefaultWriterJs,
-) : ByteSink,
-    Resettable {
+) : WebTransportOut {
     private var open = true
     override val isOpen: Boolean get() = open
     override val writePolicy: Deadline get() = DEFAULT_WRITE_POLICY
@@ -163,33 +158,41 @@ internal class BrowserSendStream(
     ): WriteResult = writeChunk(writer, buffer, deadline)
 
     /** Abort the send side (`RESET_STREAM`) carrying [errorCode] via [webTransportResetReason]. */
+    override suspend fun finishWriting() = close()
+
     override suspend fun reset(errorCode: Long) {
         open = false
         writer.abort(webTransportResetReason(errorCode.toStreamErrorCode())).await()
     }
 
-    /** Finish the stream cleanly (FIN) — the [ByteSink.close] contract for a send-only stream. */
+    /** Finish the stream cleanly (FIN) — the [WebTransportOut.finishWriting] contract for a send-only stream. */
     override suspend fun close() {
         open = false
         writer.close().await()
     }
 }
 
-/** Incoming unidirectional WebTransport stream (draft §4.1): a [ByteSource] + [Resettable]. */
+/** Incoming unidirectional WebTransport stream (draft §4.1): a [WebTransportIn]. */
 internal class BrowserReceiveStream(
     private val reader: ReadableStreamDefaultReaderJs,
     private val sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
-) : ByteSource,
-    Resettable {
+) : WebTransportIn {
     private var state: BrowserReadState = BrowserReadState.Reading
     override val isOpen: Boolean get() = state is BrowserReadState.Reading
     override val readPolicy: Deadline get() = Deadline.UntilClosed
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+    override suspend fun <R> read(
+        policy: Deadline,
+        block: Lent.() -> R,
+    ): Outcome<R> {
         (state as? BrowserReadState.Ended)?.let { return Outcome.failed(it.end) }
-        val result = readChunk(reader, deadline, sessionEnd)
-        result.fold({}, { if (it is End) state = BrowserReadState.Ended(it) })
-        return result
+        return readChunk(reader, policy.toDuration(), sessionEnd).fold(
+            { it.lentTo(block).let { value -> Outcome.ok(value) } },
+            {
+                if (it is End) state = BrowserReadState.Ended(it)
+                Outcome.failed(it)
+            },
+        )
     }
 
     /** Cancel the receive side (`STOP_SENDING`) carrying [errorCode] — the [Resettable] contract for a receive-only stream. */
@@ -199,13 +202,11 @@ internal class BrowserReceiveStream(
     }
 }
 
-/** Bidirectional WebTransport stream (draft §4.2): a [ByteStream] that is also [HalfCloseable] + [Resettable]. */
+/** Bidirectional WebTransport stream (draft §4.2): a [WebTransportBidi]. */
 internal class BrowserBidiStream(
     stream: WebTransportBidirectionalStreamJs,
     private val sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
-) : ByteStream,
-    HalfCloseable,
-    Resettable {
+) : WebTransportBidi {
     private val reader = stream.readable.getReader()
     private val writer = stream.writable.getWriter()
     private var open = true
@@ -215,11 +216,18 @@ internal class BrowserBidiStream(
     override val readPolicy: Deadline get() = Deadline.UntilClosed
     override val writePolicy: Deadline get() = DEFAULT_WRITE_POLICY
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+    override suspend fun <R> read(
+        policy: Deadline,
+        block: Lent.() -> R,
+    ): Outcome<R> {
         (readState as? BrowserReadState.Ended)?.let { return Outcome.failed(it.end) }
-        val result = readChunk(reader, deadline, sessionEnd)
-        result.fold({}, { if (it is End) readState = BrowserReadState.Ended(it) })
-        return result
+        return readChunk(reader, policy.toDuration(), sessionEnd).fold(
+            { it.lentTo(block).let { value -> Outcome.ok(value) } },
+            {
+                if (it is End) readState = BrowserReadState.Ended(it)
+                Outcome.failed(it)
+            },
+        )
     }
 
     override suspend fun writeAvailable(

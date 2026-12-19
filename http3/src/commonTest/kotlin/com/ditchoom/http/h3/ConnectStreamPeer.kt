@@ -14,7 +14,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportSessions
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.http.h3.webtransport.testSessions
 import com.ditchoom.http.h3.webtransport.trySend
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
@@ -60,7 +60,7 @@ internal sealed interface EndpointDid {
 
 /** A CONNECT stream's peer: each read takes the next scripted step, waiting for one when none is queued. */
 internal class ConnectStreamPeer :
-    ByteStream,
+    OwnedStream,
     PeerSees {
     private sealed interface Step {
         class Bytes(

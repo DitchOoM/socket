@@ -11,7 +11,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.client.validatePeerSettings
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
@@ -60,10 +60,10 @@ class Http3ConformanceCorpusTests {
 
     private fun bytes(vararg b: Int): List<Int> = b.toList()
 
-    /** A [ByteStream] that replays a fixed script of [Outcome<ReadBuffer>]s, then [End.PeerFinished]. */
+    /** A [OwnedStream] that replays a fixed script of [Outcome<ReadBuffer>]s, then [End.PeerFinished]. */
     private class ScriptedByteStream(
         results: List<Outcome<ReadBuffer>>,
-    ) : ByteStream {
+    ) : OwnedStream {
         private val queue = ArrayDeque(results)
         override val isOpen: Boolean get() = queue.isNotEmpty()
         override val readPolicy: Deadline = Deadline.Within(15.seconds)

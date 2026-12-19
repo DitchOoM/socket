@@ -7,7 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
@@ -60,7 +60,7 @@ class Http3DecoderInvariantFuzzTests {
 
     private class ScriptedByteStream(
         results: List<Outcome<ReadBuffer>>,
-    ) : ByteStream {
+    ) : OwnedStream {
         private val queue = ArrayDeque(results)
         override val isOpen: Boolean get() = queue.isNotEmpty()
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
@@ -77,7 +77,7 @@ class Http3DecoderInvariantFuzzTests {
         override suspend fun close() = Unit
     }
 
-    private fun streamOf(bytes: ByteArray): ByteStream {
+    private fun streamOf(bytes: ByteArray): OwnedStream {
         val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()

@@ -9,7 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.io.writeFully
@@ -596,7 +596,7 @@ class CoreWorkCountAllocationTests {
             ) {
                 val stream = connection.openStream()
                 streamEcho(stream, payload)
-                (stream as HalfCloseable).finishWriting()
+                (stream as OwnedHalfCloseable).finishWriting()
                 val end = stream.read(10.seconds)
                 if (!end.isPeerFinished()) fail("the server must finish its side once ours is finished: $end")
             }

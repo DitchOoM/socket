@@ -5,7 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
@@ -142,7 +142,7 @@ internal class StandbyRun(
                                     else -> break
                                 }
                             }
-                            (stream as HalfCloseable).finishWriting()
+                            (stream as OwnedHalfCloseable).finishWriting()
                         }
                     }
                 }
@@ -161,7 +161,7 @@ internal class StandbyRun(
     private suspend fun echo() {
         val stream = pair.client.connection.openStream()
         stream.writeAvailableAndFree(payload(), 1.seconds)
-        (stream as HalfCloseable).finishWriting()
+        (stream as OwnedHalfCloseable).finishWriting()
         while (true) {
             when (val read = stream.read(2.seconds).bufferOrNull()) {
                 is ReadBuffer -> read.freeIfNeeded()

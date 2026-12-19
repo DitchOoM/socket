@@ -6,7 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -165,7 +165,7 @@ class CoreMoveBackVirtualTests {
     private suspend fun echo(pair: VirtualPair): Int {
         val stream = pair.client.connection.openStream()
         stream.writeAvailable(payload(), 1.seconds)
-        (stream as HalfCloseable).finishWriting()
+        (stream as OwnedHalfCloseable).finishWriting()
         var got = 0
         while (true) {
             when (val read = stream.read(1.seconds).bufferOrNull()) {
@@ -187,7 +187,7 @@ class CoreMoveBackVirtualTests {
                     else -> break
                 }
             }
-            (stream as HalfCloseable).finishWriting()
+            (stream as OwnedHalfCloseable).finishWriting()
         }
     }
 

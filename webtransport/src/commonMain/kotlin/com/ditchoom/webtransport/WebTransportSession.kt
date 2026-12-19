@@ -1,9 +1,8 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.ByteSink
-import com.ditchoom.io.ByteSource
-import com.ditchoom.io.ByteStream
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.io.Lent
 import com.ditchoom.io.Resettable
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.flow.Flow
@@ -86,16 +85,16 @@ class WebTransportStreamException(
  * throwing stub. Native-only *power* (many sessions over one HTTP/3 connection) is not on this
  * interface; it lives in the HTTP/3 module (`connectHttp3` with `Http3Connection.connectWebTransport`).
  *
- * ### Streams are the Phase-3a byte trichotomy (no WebTransport-specific stream types)
- * A WebTransport stream is just a stream:
- *  - **bidirectional** → [ByteStream] (it is additionally a [Resettable] and a half-closeable at runtime;
- *    reach those by `is` smart-cast when you need reset / send-side FIN),
- *  - **outgoing unidirectional** → [ByteSink] (and [Resettable] — `stream as Resettable` to abort),
- *  - **incoming unidirectional** → [ByteSource] (and [Resettable] — reset = cancel / `STOP_SENDING`).
+ * ### Streams and datagrams are read in place
+ * A WebTransport stream is just a stream, and nothing a stream or the session receives is handed out to keep:
+ *  - **bidirectional** → [WebTransportBidi],
+ *  - **outgoing unidirectional** → [WebTransportOut],
+ *  - **incoming unidirectional** → [WebTransportIn],
+ *  - **datagrams** → [receiveDatagram].
  *
- * Returning the directional base type keeps the native adapter zero-copy (http3's concrete
- * stream classes already implement these buffer interfaces, so they pass straight through) and keeps
- * the capability-by-type discipline: an ability you have is a type you can `is`-check, never a stub.
+ * Reads lend the bytes to a block ([WebTransportIn.read], [receiveDatagram]): valid only while it runs, `copy()` keeps them,
+ * `retain()` keeps them without a copy where the backing can let them go. The native backing lends them from QUIC's own
+ * memory; the browser backing lends the `Uint8Array` the page received, the one copy of a JavaScript boundary.
  */
 interface WebTransportSession {
     /** True once the session has ended (locally via [close] or because the peer closed it). */
@@ -117,17 +116,17 @@ interface WebTransportSession {
      */
     suspend fun awaitEnd(): End
 
-    /** Open a bidirectional WebTransport stream (draft §4.2). Resettable + half-closeable at runtime. */
-    suspend fun openBidiStream(): ByteStream
+    /** Open a bidirectional WebTransport stream (draft §4.2). */
+    suspend fun openBidiStream(): WebTransportBidi
 
-    /** Open an outgoing unidirectional WebTransport stream (draft §4.1). Also [Resettable]. */
-    suspend fun openUniStream(): ByteSink
+    /** Open an outgoing unidirectional WebTransport stream (draft §4.1). */
+    suspend fun openUniStream(): WebTransportOut
 
     /** Peer-initiated bidirectional streams (draft §4.2). */
-    val incomingBidiStreams: Flow<ByteStream>
+    val incomingBidiStreams: Flow<WebTransportBidi>
 
-    /** Peer-initiated unidirectional (receive-only) streams (draft §4.1). Each is also [Resettable]. */
-    val incomingUniStreams: Flow<ByteSource>
+    /** Peer-initiated unidirectional (receive-only) streams (draft §4.1). */
+    val incomingUniStreams: Flow<WebTransportIn>
 
     /**
      * Send a WebTransport datagram (draft §4.4) carrying [payload]'s remaining bytes (zero-copy; the
@@ -141,10 +140,12 @@ interface WebTransportSession {
     suspend fun sendDatagram(payload: ReadBuffer)
 
     /**
-     * Inbound WebTransport datagrams (draft §4.4). Each emitted buffer is owned by the collector
-     * (release via `freeIfNeeded()`); unreliable — the oldest queued datagram is dropped under pressure.
+     * Waits for the next inbound WebTransport datagram (draft §4.4) and runs [block] on its payload, answering its value. The
+     * payload is lent: valid only while [block] runs ([Lent.copy] keeps it). Unreliable: the oldest queued datagram is dropped
+     * under pressure. The failure is the [com.ditchoom.outcome.End] the session came to; a session with one datagram reader at
+     * a time throws [WebTransportException] to a second.
      */
-    val datagrams: Flow<ReadBuffer>
+    suspend fun <R> receiveDatagram(block: Lent.() -> R): Outcome<R>
 
     /**
      * Close the session gracefully with an application [code] + [reason] (draft §6). Idempotent.
@@ -153,4 +154,12 @@ interface WebTransportSession {
         code: UInt = 0u,
         reason: String = "",
     )
+}
+
+/**
+ * [WebTransportSession.receiveDatagram] again and again until the session ends, and answers how: [each] runs on every datagram
+ * in turn, lent as [WebTransportSession.receiveDatagram] lends it.
+ */
+suspend inline fun WebTransportSession.receiveEachDatagram(each: Lent.() -> Unit): com.ditchoom.outcome.Failure {
+    while (true) receiveDatagram(each).fold({ }, { return it })
 }

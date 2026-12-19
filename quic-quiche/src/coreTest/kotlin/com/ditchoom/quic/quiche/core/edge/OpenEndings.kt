@@ -8,7 +8,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.bufferOrNull
@@ -140,7 +140,7 @@ internal object OpenEndings {
         request.resetForRead()
         stream.writeAvailable(request, 10.seconds)
         request.freeIfNeeded()
-        (stream as HalfCloseable).finishWriting()
+        (stream as OwnedHalfCloseable).finishWriting()
         while (true) {
             when (val read = stream.read(10.seconds).bufferOrNull()) {
                 is ReadBuffer -> read.freeIfNeeded()

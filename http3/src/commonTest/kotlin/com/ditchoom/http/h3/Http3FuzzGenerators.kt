@@ -10,7 +10,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3FrameCodec
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
@@ -333,10 +333,10 @@ object Http3FuzzGenerators {
 
     // ---- Decoder entry-point harness (shared with the native decoder fuzzers) -----------------------
 
-    /** A read-only [ByteStream] yielding [source]'s bytes in one chunk, then End. */
+    /** A read-only [OwnedStream] yielding [source]'s bytes in one chunk, then End. */
     private class OneShotByteStream(
         private val source: ReadBuffer,
-    ) : ByteStream {
+    ) : OwnedStream {
         private var delivered = false
         override val isOpen: Boolean get() = !delivered
         override val readPolicy: Deadline = Deadline.Within(5.seconds)

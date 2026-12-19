@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.ByteStream
+import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.Outcome
@@ -24,7 +24,7 @@ import kotlin.time.Duration
 
 /*
  * A white-box test reads and writes a core connection's streams through the core's own halves. These calls wrap those
- * halves as a [ByteStream] so a test can drive a stream with the byte-stream verbs; production hands out the core's
+ * halves as a [OwnedStream] so a test can drive a stream with the byte-stream verbs; production hands out the core's
  * 5.0 stream shapes only.
  */
 
@@ -74,11 +74,11 @@ private fun CoreConnection.originOf(arrival: Arrival): QuicStreamOrigin =
         Arrival.Early -> QuicStreamOrigin.Early(::established)
     }
 
-/** A bidirectional stream of a [CoreConnection] as the public [ByteStream] contract sees it: both of its halves. */
+/** A bidirectional stream of a [CoreConnection] as the public [OwnedStream] contract sees it: both of its halves. */
 internal class CoreStream(
     private val stream: BidiStream,
-) : ByteStream,
-    HalfCloseable,
+) : OwnedStream,
+    OwnedHalfCloseable,
     Resettable {
     override val readPolicy: Deadline get() = stream.receive.readPolicy
     override val writePolicy: Deadline get() = stream.send.writePolicy
@@ -115,14 +115,14 @@ internal class CoreStream(
 }
 
 /**
- * A send-only stream as the public [ByteStream] contract sees it, which has a read: a read is refused as a direction the
+ * A send-only stream as the public [OwnedStream] contract sees it, which has a read: a read is refused as a direction the
  * stream does not have. The core's own [SendHalf] has no read.
  */
 internal class CoreSendOnlyStream(
     private val send: SendHalf,
     override val readPolicy: Deadline,
-) : ByteStream,
-    HalfCloseable,
+) : OwnedStream,
+    OwnedHalfCloseable,
     Resettable {
     override val writePolicy: Deadline get() = send.writePolicy
     override val isOpen: Boolean get() = send.isOpen()
@@ -145,8 +145,8 @@ internal class CoreSendOnlyStream(
 private class ReceiveOnlyByteStream(
     private val receive: ReceiveHalf,
     override val writePolicy: Deadline,
-) : ByteStream,
-    HalfCloseable,
+) : OwnedStream,
+    OwnedHalfCloseable,
     Resettable {
     override val readPolicy: Deadline get() = receive.readPolicy
     override val isOpen: Boolean get() = receive.isOpen()

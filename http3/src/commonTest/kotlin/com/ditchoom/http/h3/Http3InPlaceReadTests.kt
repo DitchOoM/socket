@@ -11,7 +11,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.io.ByteStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
@@ -205,7 +205,7 @@ class Http3InPlaceReadTests {
     private class ScriptedPeer(
         reads: List<List<Int>>,
         private val end: Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished),
-    ) : ByteStream {
+    ) : OwnedStream {
         private val queue = ArrayDeque(reads)
         override val isOpen: Boolean get() = queue.isNotEmpty()
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
@@ -226,7 +226,7 @@ class Http3InPlaceReadTests {
     private class ResetPeer(
         reads: List<List<Int>>,
         private val code: Long,
-    ) : ByteStream {
+    ) : OwnedStream {
         private val queue = ArrayDeque(reads)
         override val isOpen: Boolean get() = queue.isNotEmpty()
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
@@ -321,7 +321,7 @@ class Http3InPlaceReadTests {
 
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = FixtureBuffers)
 
-        fun readerOver(peer: ByteStream): Http3StreamReader = readerOver(FakeReceive(3, peer))
+        fun readerOver(peer: OwnedStream): Http3StreamReader = readerOver(FakeReceive(3, peer))
 
         fun readerOver(receive: QuicReceiveStream): Http3StreamReader =
             frameReaderOf(H3Stream.incoming(receive, pool, TransportConfig.Default.leaked()))

@@ -4,7 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
@@ -46,7 +46,7 @@ class TerminalStreamTests {
             repeat(STREAMS) {
                 val stream = client.connection.openStream()
                 stream.writeAvailableAndFree(payload(), 10.seconds)
-                (stream as HalfCloseable).finishWriting()
+                (stream as OwnedHalfCloseable).finishWriting()
                 val got = stream.read(10.seconds)
                 got.release()
                 assertTrue(got.isPeerReset(), "the peer's reset reached the reader: $got")
@@ -88,7 +88,7 @@ class TerminalStreamTests {
             repeat(STREAMS) {
                 val stream = client.connection.openStream()
                 stream.writeAvailableAndFree(payload(), 10.seconds)
-                (stream as HalfCloseable).finishWriting()
+                (stream as OwnedHalfCloseable).finishWriting()
                 // Closed with the peer's answer unread, while the peer is still writing it.
                 stream.close()
             }

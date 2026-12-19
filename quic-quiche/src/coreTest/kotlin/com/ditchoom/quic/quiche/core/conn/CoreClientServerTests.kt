@@ -4,7 +4,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.HalfCloseable
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
@@ -68,7 +68,7 @@ class CoreClientServerTests {
                         },
                         10.seconds,
                     )
-                    (stream as HalfCloseable).finishWriting()
+                    (stream as OwnedHalfCloseable).finishWriting()
                     reader.await()
                 }
                 assertContentEquals(payload, received.toByteArray(), "the echo, read to the server's finish")
