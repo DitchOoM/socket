@@ -56,7 +56,13 @@ class LoopGuardTests {
     fun aLoopWaitingInItsPollerIsIdleNotBlocked() {
         val poll = listOf("java.lang.Thread.sleep(Thread.java)", "com.ditchoom.io.loop.SelectorPoller.await(SelectorPoller.kt:40)")
         assertNull(blockingCallOf(Thread.State.TIMED_WAITING, poll, MonitorOwner.NoJavaMonitor))
-        assertNull(blockingCallOf(Thread.State.RUNNABLE, listOf("sun.nio.ch.KQueue.poll(Native Method)", "x.Loop.run"), MonitorOwner.NoJavaMonitor))
+        assertNull(
+            blockingCallOf(
+                Thread.State.RUNNABLE,
+                listOf("sun.nio.ch.KQueue.poll(Native Method)", "x.Loop.run"),
+                MonitorOwner.NoJavaMonitor,
+            ),
+        )
         assertNull(blockingCallOf(Thread.State.RUNNABLE, listOf("x.Loop.run"), MonitorOwner.NoJavaMonitor))
     }
 
@@ -66,7 +72,11 @@ class LoopGuardTests {
         assertNull(blockingCallOf(Thread.State.BLOCKED, loading, MonitorOwner.Held(emptyList())))
         assertEquals(
             BlockingCall.Monitor,
-            blockingCallOf(Thread.State.BLOCKED, listOf("x.Cache.get", "x.Loop.run"), MonitorOwner.Held(listOf("x.Cache.fill", "x.Other.run"))),
+            blockingCallOf(
+                Thread.State.BLOCKED,
+                listOf("x.Cache.get", "x.Loop.run"),
+                MonitorOwner.Held(listOf("x.Cache.fill", "x.Other.run")),
+            ),
         )
     }
 

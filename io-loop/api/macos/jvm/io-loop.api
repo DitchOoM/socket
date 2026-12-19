@@ -261,7 +261,7 @@ public final class com/ditchoom/io/loop/LoopStopped {
 	public final fun getCause ()Ljava/lang/Throwable;
 }
 
-public abstract class com/ditchoom/io/loop/LoopTask : com/ditchoom/io/loop/InboxItem {
+public abstract class com/ditchoom/io/loop/LoopTask : com/ditchoom/io/loop/ReusableInboxItem {
 	public fun <init> ()V
 	public abstract fun gone (Lcom/ditchoom/io/loop/LoopStopped;)V
 	public abstract fun run (Lcom/ditchoom/io/loop/ChannelLoop;)V
@@ -473,6 +473,10 @@ public final class com/ditchoom/io/loop/ReportOnThisThread_jvmKt {
 
 public final class com/ditchoom/io/loop/ResumeOffThreadKt {
 	public static final fun resumeOffThisThread (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;)V
+}
+
+public abstract class com/ditchoom/io/loop/ReusableInboxItem : com/ditchoom/io/loop/InboxItem {
+	public fun <init> ()V
 }
 
 public final class com/ditchoom/io/loop/SeatKey {
