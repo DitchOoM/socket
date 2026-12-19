@@ -186,70 +186,6 @@ def endpoint_args(args, host_names=("hostname", "host")):
     return host, port, positional, named
 
 
-def rewrite_connects(text, path, manual):
-    """ClientSocket.connect / connectTls / transport: host first, TLS on the config, Outcome answered."""
-    out, last, changed = [], 0, False
-    pattern = re.compile(r"(?<![\w.])ClientSocket\.(connectTls|connect|transport)\(")
-    quoted = in_strings(text)
-    for m in pattern.finditer(text):
-        if m.start() < last or quoted(m.start()) or re.search(r"fun\s+(<[^>]*>\s*)?$", text[max(0, m.start() - 60) : m.start()]):
-            continue
-        kind, open_at = m.group(1), m.end() - 1
-        try:
-            close_at = close_of(text, open_at)
-            args = arguments(text, open_at, close_at)
-        except ValueError:
-            continue
-        line = text.count("\n", 0, m.start()) + 1
-        named = {n for n, _ in args if n}
-        positional = [v for n, v in args if n is None]
-        lam = trailing_lambda(text, close_at) if kind != "transport" else None
-        lambda_is_arg = any(n == "lambda" for n in named) or (positional and positional[-1].lstrip().startswith("{"))
-        if lambda_is_arg:
-            manual.append((path, line, f"ClientSocket.{kind}: pass the block as a trailing lambda, then run again"))
-            continue
-        if kind != "connectTls":
-            if "host" in named and "hostname" not in named:
-                continue  # already 5.0
-            if not named & {"hostname", "port"}:
-                if not positional:
-                    continue
-                order = old_endpoint_order(positional[0], positional[1] if len(positional) > 1 else None)
-                if order is False:
-                    continue
-                if order is None:
-                    manual.append((path, line, f"ClientSocket.{kind}: cannot tell port from host here; 5.0 takes (host, port)"))
-                    continue
-        host, port, rest, extra = endpoint_args(args)
-        if host is None:
-            host = '"localhost"'
-            manual.append((path, line, f"ClientSocket.{kind}: no host was named; 5.0 needs one (\"localhost\" put in)"))
-        if kind == "connectTls":
-            tls = extra.pop("tls", rest.pop(0) if rest else "TlsConfig.Default")
-            config = extra.pop("config", rest.pop(0) if rest else "TransportConfig.Default")
-            config = f"{config}.withTls({tls})" if re.match(r"^[\w.]+(\(\))?$", config) else f"({config}).withTls({tls})"
-            new_args = [host, port, config]
-            manual.append((path, line, "connectTls: TLS is TransportConfig.withTls now; what the handshake settled is socket.tls"))
-        else:
-            new_args = [host, port] + rest + ([extra.pop("config")] if "config" in extra else [])
-        new_args += [f"{n} = {v}" for n, v in extra.items()]
-        call = f"ClientSocket.{'transport' if kind == 'transport' else 'connect'}({', '.join(new_args)})"
-        end = close_at + 1
-        if lam:
-            call += " " + receiver_lambda(text, lam)
-            end = lam[1] + 1
-        if kind != "transport":
-            call += OR_THROW
-            manual.append((path, line, "ClientSocket.connect answers an Outcome now; .orReturn { error(..) } keeps the old throw"))
-        out.append(text[last : m.start()])
-        out.append(call)
-        last, changed = end, True
-    if not changed:
-        return text
-    out.append(text[last:])
-    return with_import("".join(out), OUTCOME_IMPORT) if OR_THROW in "".join(out) else "".join(out)
-
-
 # A member whose block took the value as its parameter and now takes it as the receiver: old name -> new name.
 RECEIVER_BLOCKS = {"handleConnections": "serve"}
 
@@ -302,11 +238,13 @@ def rewrite_builders(text, builders, path, manual):
             unknown = [n or v for n, v in args if n is None or n not in methods]
             manual.append((path, line, f"{kind}(...): {', '.join(unknown)} has no with… here; start from {kind}.Default"))
             continue
+        marks = ""
         for n, v in args:
             if type(methods[n]) is not str:
                 manual.append((path, line, f"{kind}({n} = {v}): moved, {methods[n]}"))
+                marks += f"\x00TODO(migrate alpha09): the {n} argument of {kind} moved: {methods[n]}\x01"
         kept = [(n, v) for n, v in args if v != "null" and type(methods[n]) is str]
-        call = f"{kind}.Default" + "".join(("\n" + "\n".join(notes[n]) + "\n" if notes[n] else "") + f".{methods[n]}({v})" for n, v in kept)
+        call = marks + f"{kind}.Default" + "".join(("\n" + "\n".join(notes[n]) + "\n" if notes[n] else "") + f".{methods[n]}({v})" for n, v in kept)
         out.append(text[last : m.start()])
         out.append(call)
         last = close_at + 1
@@ -344,12 +282,14 @@ def rewrite_copies(text, builders, path, manual):
             # `copy(tls = null)` takes a setting away; its with… cannot (TransportConfig's is withoutTls()).
             manual.append((path, line, f"{fits[0]}.copy(..= null): unset it with the type's without…/Default"))
             continue
+        marks = ""
         for n, v, _ in noted:
             if type(methods[n]) is not str:
                 manual.append((path, line, f"{fits[0]}.copy({n} = {v}): moved, {methods[n]}"))
+                marks += f"\x00TODO(migrate alpha09): the {n} argument of {fits[0]}.copy moved: {methods[n]}\x01"
         kept = [(n, v, c) for n, v, c in noted if type(methods[n]) is str]
         out.append(text[last : m.start()])
-        out.append("".join(("\n" + "\n".join(c) + "\n" if c else "") + f".{methods[n]}({v})" for n, v, c in kept))
+        out.append(marks + "".join(("\n" + "\n".join(c) + "\n" if c else "") + f".{methods[n]}({v})" for n, v, c in kept))
         last = close_at + 1
     if not out:
         return text

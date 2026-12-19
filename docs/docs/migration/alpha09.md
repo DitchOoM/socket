@@ -526,6 +526,15 @@ If you used one through an opt-in, copy what you need or ask for a public home f
 
 Run these in order over your sources, then let the compiler list what is left. The patterns assume the usual alpha08 spellings.
 
+`scripts/reorg/migrate-consumer.py DIR` does the call rows of this table for you: the TCP connect and bind, `QuicPeer.Named`, QUIC
+connect and bind, `withHttp3Connection`, `withHttp3Server` and `connectWebTransport("https://...")`, and it takes `withTls`,
+`withServerTls`, `withNoDelay` and `LOW_LATENCY` out of a `TransportConfig` into the call's `tls` and `options` arguments. What it
+cannot decide it leaves as it was, with a `// TODO(migrate alpha09): ...` line above it that names the section of this page to read:
+a host and port whose order the text does not show, a host name or a variable a bind would listen on, a `QuicPeer` held in a
+variable, a connect with no block (it needs an owner, see "The connection owner"), a network seam, and a TLS or socket setting held
+in a config that is built elsewhere. Search your sources for `TODO(migrate alpha09)` when it is done, then run `ktlintFormat`: the
+imports it adds are not sorted.
+
 | find | replace with |
 |---|---|
 | `TcpConnection.connect(<host>, <port>, <config>)` | `connectTcp(Dial(<host>, <port>), <config>)` |
