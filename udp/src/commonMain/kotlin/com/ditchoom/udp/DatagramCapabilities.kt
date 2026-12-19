@@ -8,7 +8,7 @@ import com.ditchoom.transport.LocalAddress
  * can set or report, plus the one data-plane requirement its send path imposes
  * ([DatagramCapability.SendBuffers]).
  *
- * Decision §10.2: the full control-plane **surface** ships everywhere ([Datagram] read fields,
+ * Decision §10.2: the full control-plane **surface** ships everywhere ([ReceivedDatagram] read fields,
  * [DatagramSendOptions] send fields), but each field is implemented to the platform's real ceiling
  * and the ceiling is advertised here. Consumers (quiche, ICE) read this **once in commonMain and
  * branch once** — the same code auto-optimizes per platform because the actual's capability set
@@ -20,7 +20,7 @@ import com.ditchoom.transport.LocalAddress
  * - **Correctness-critical** ([DatagramCapability.DontFragment]) absent → advertised absent here, **never silently
  *   no-op'd**; quiche only grows datagram size past the 1200-byte floor when DF is truly present.
  * - **Read fields** ([DatagramCapability.EcnReceive], [DatagramCapability.HopLimitReceive], [DatagramCapability.LocalAddressReceive]) absent → the
- *   [Datagram] carries the typed absent state ([Ecn.Unknown] / [HopLimit.Unknown] / [LocalAddress.Unknown]).
+ *   [ReceivedDatagram] carries the typed absent state ([Ecn.Unknown] / [HopLimit.Unknown] / [LocalAddress.Unknown]).
  * - [DatagramCapability.LocalAddressReceive] / [DatagramCapability.SourceAddressSelect] (IP_PKTINFO) absence is the only *functional*
  *   limit, and only for a multi-homed single-socket server; single-homed servers and ICE
  *   (socket-per-candidate) don't need it, and high-scale relays deploy where it exists.

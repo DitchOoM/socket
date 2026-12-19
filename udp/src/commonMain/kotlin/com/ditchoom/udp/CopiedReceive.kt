@@ -1,0 +1,53 @@
+package com.ditchoom.udp
+
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.transport.DatagramCloseReason
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.LocalAddress
+
+/**
+ * A received datagram copied out of the endpoint's receive memory into a buffer of the caller's own: a snapshot for tests and
+ * benchmarks, which hold datagrams across receives to assert on them. Not part of the supported API; production receives with
+ * [receive] / [receiveEach] and keeps only what it must ([ReceivedDatagram.copy], [ReceivedDatagram.retain]).
+ */
+@InternalDatagramLoopApi
+@ExperimentalDatagramApi
+class CopiedDatagram(
+    val payload: PlatformBuffer,
+    val peer: SocketAddress,
+    val ecn: Ecn = Ecn.Unknown,
+    val localAddress: LocalAddress = LocalAddress.Unknown,
+    val hopLimit: HopLimit = HopLimit.Unknown,
+)
+
+/** What [receiveCopied] came to. */
+@InternalDatagramLoopApi
+@ExperimentalDatagramApi
+sealed interface CopiedReceive {
+    /** A datagram was received. */
+    class Received(
+        val datagram: CopiedDatagram,
+    ) : CopiedReceive
+
+    /** The source is closed. */
+    class Closed(
+        val reason: DatagramCloseReason = DatagramCloseReason.Normal,
+    ) : CopiedReceive
+}
+
+/** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
+@InternalDatagramLoopApi
+@ExperimentalDatagramApi
+suspend fun DatagramSource.receiveCopied(factory: BufferFactory = BufferFactory.Default): CopiedReceive =
+    when (
+        val got =
+            receive { datagram ->
+                CopiedDatagram(datagram.copy(factory), datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit)
+            }
+    ) {
+        is UdpReceive.Received -> CopiedReceive.Received(got.value)
+        is UdpReceive.Closed -> CopiedReceive.Closed(got.reason)
+    }

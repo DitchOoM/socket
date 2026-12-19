@@ -96,7 +96,7 @@ class SocketAddressCodec(
     /**
      * Decode C `sockaddr` bytes into a [SocketAddress]. Provided for symmetry, testing, and generic
      * codec use; the QUIC datapath does not use it (received sources arrive already decoded as
-     * `Datagram.peer`, and quiche's own `send_info` decode stays internal to the driver). Produces a
+     * `ReceivedDatagram.peer`, and quiche's own `send_info` decode stays internal to the driver). Produces a
      * common [SocketAddress] of the address in the bytes; a port of 0 is no [Port] and throws [com.ditchoom.address.PortOutOfRange].
      */
     override fun decode(

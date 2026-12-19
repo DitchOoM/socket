@@ -118,7 +118,7 @@ enum class EcnPreference {
  * advertised by [DatagramCapabilities.hopLimitReceive]).
  *
  * Zero-alloc by construction: `@JvmInline` over the raw octet, stored as a bare `Int` field in
- * [Datagram]. Never use `HopLimit?` or put it in a generic position — that boxes.
+ * [ReceivedDatagram]. Never use `HopLimit?` or put it in a generic position — that boxes.
  */
 @ExperimentalDatagramApi
 @JvmInline
@@ -147,34 +147,6 @@ value class HopLimit private constructor(
         }
     }
 }
-
-/**
- * One received datagram: a zero-copy [payload] plus who sent it plus the read-side control plane.
- *
- * **Ownership:** [payload] transfers to the caller — release or pool it as usual. Each [DatagramSource.receive] returns exactly one whole message; datagram
- * boundaries are never dissolved (contrast the byte-stream shape, where reads are an unframed river).
- *
- * Control-plane read fields ([ecn], [localAddress], [hopLimit]) carry the §7.2 **typed absent states**
- * ([Ecn.Unknown], [LocalAddress.Unknown], [HopLimit.Unknown]) when the platform cannot report them —
- * consumers query [HopLimit.isKnown] / [LocalAddress.isKnown], never assume. Whether a field is *ever*
- * populated is advertised by [DatagramSource.capabilities]. The absent states are flat (bare `Int` /
- * bare reference fields): a received datagram still costs exactly one allocation — provided the
- * receive path passes all five constructor arguments explicitly; a defaulted [localAddress] rides
- * the default-arguments bridge, which boxes it transiently (see [LocalAddress]'s KDoc).
- */
-@ExperimentalDatagramApi
-class Datagram(
-    /** The message bytes; ownership transfers to the caller. */
-    val payload: PlatformBuffer,
-    /** The source endpoint. On a connected source this equals [ConnectedDatagramSource.peer]. */
-    val peer: SocketAddress,
-    /** Received ECN codepoint, or [Ecn.Unknown] if the platform cannot report it. */
-    val ecn: Ecn = Ecn.Unknown,
-    /** Which local IP received this datagram (IP_PKTINFO), or [LocalAddress.Unknown]. */
-    val localAddress: LocalAddress = LocalAddress.Unknown,
-    /** Received TTL / hop limit, or [HopLimit.Unknown]. */
-    val hopLimit: HopLimit = HopLimit.Unknown,
-)
 
 /**
  * The send-side DiffServ request: [OsDefault] leaves the OS marking alone, [Code] stamps a codepoint. Advisory — a platform
@@ -275,34 +247,6 @@ class DatagramSendOptions(
         /** The shared "everything OS default" options: the zero-alloc default send path. */
         val Default: DatagramSendOptions = DatagramSendOptions()
     }
-}
-
-/**
- * The result of a datagram read.
- *
- * [Received] carries the whole [Datagram]; [Closed] signals the source will yield no more datagrams
- * (the socket/connection ended), always with a typed [Closed.reason] the consumer can downcast
- * (e.g. a QUIC error). Raw UDP and QUIC datagrams share it.
- */
-@ExperimentalDatagramApi
-sealed interface DatagramReadResult {
-    /** A datagram was received. */
-    @ExperimentalDatagramApi
-    data class Received(
-        val datagram: Datagram,
-    ) : DatagramReadResult
-
-    /**
-     * The source is closed and will produce no further datagrams. [reason] is always non-null and
-     * typed: [DatagramCloseReason.Normal] for an orderly close (the default — bare `Closed()` stays
-     * source-compatible), [DatagramCloseReason.OsError] for a raw platform failure, or a downstream
-     * taxonomy arm (e.g. a QUIC error) via [DatagramCloseReason] supertyping. Implementations may
-     * cache their terminal instance; repeated post-close receives may return the same object.
-     */
-    @ExperimentalDatagramApi
-    data class Closed(
-        val reason: DatagramCloseReason = DatagramCloseReason.Normal,
-    ) : DatagramReadResult
 }
 
 /**

@@ -1,13 +1,16 @@
-@file:OptIn(ExperimentalDatagramApi::class, DelicateCoroutinesApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, DelicateCoroutinesApi::class, InternalDatagramLoopApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.LocalAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -29,12 +32,31 @@ private const val DEFAULT_BRANCH_CAPACITY = 64
  * what can arrive here: QUIC packets went to [MultiplexedUdpSocket.quic] and unroutable ones were
  * dropped at the door, and neither is a case this consumer can be handed.
  *
- * Ownership of `datagram.payload` transfers to the collector, which frees it (a pooled payload
- * returns to its pool) — the same allocate-and-transfer rule as a raw [AddressedDatagramChannel].
+ * Ownership of [payload] transfers to the collector, which frees it (a pooled payload
+ * returns to its pool). This is a copy the demultiplexer makes because the datagram must outlive the receive block that lent it
+ * (it waits in a queue for its consumer), and the one copy it makes.
  */
 class MultiplexedDatagram internal constructor(
     val protocol: MultiplexedProtocol.NonQuic,
-    val datagram: Datagram,
+    /** The message bytes, readable; owned by the collector. */
+    val payload: PlatformBuffer,
+    /** The source endpoint. */
+    val peer: SocketAddress,
+    /** Received ECN codepoint, or [Ecn.Unknown]. */
+    val ecn: Ecn,
+    /** Which local IP received this datagram, or [LocalAddress.Unknown]. */
+    val localAddress: LocalAddress,
+    /** Received TTL / hop limit, or [HopLimit.Unknown]. */
+    val hopLimit: HopLimit,
+)
+
+/** A QUIC-classified datagram waiting for the QUIC branch's receiver: an owned copy, freed after it is lent. */
+private class QueuedDatagram(
+    val payload: PlatformBuffer,
+    val peer: SocketAddress,
+    val ecn: Ecn,
+    val localAddress: LocalAddress,
+    val hopLimit: HopLimit,
 )
 
 /**
@@ -117,7 +139,7 @@ interface MultiplexedUdpSocket {
  * val socket = UdpSocket.bind(localPort = 443, bufferFactory = recvPool)
  * val mux = socket.demultiplex(scope, relays = TurnRelays(setOf(turnServer)))
  *
- * launch { mux.datagrams.collect { iceAgent.onDatagram(it.protocol, it.datagram) } }
+ * launch { mux.datagrams.collect { iceAgent.onDatagram(it.protocol, it) } }
  * QuicListener.bind(Quiche, mux.quic, Alpn(ApplicationProtocol.Http3, listOf(myProtocol)), tls) {
  *     serve {
  *         when (handshake.applicationProtocol) {
@@ -137,13 +159,15 @@ fun AddressedDatagramChannel.demultiplex(
     scope: CoroutineScope,
     relays: TurnRelays = TurnRelays.None,
     branchCapacity: Int = DEFAULT_BRANCH_CAPACITY,
-): MultiplexedUdpSocket = DemultiplexingUdpSocket(this, scope, relays, branchCapacity)
+    bufferFactory: BufferFactory = BufferFactory.Default,
+): MultiplexedUdpSocket = DemultiplexingUdpSocket(this, scope, relays, branchCapacity, bufferFactory)
 
 private class DemultiplexingUdpSocket(
     private val channel: AddressedDatagramChannel,
     scope: CoroutineScope,
     private val relays: TurnRelays,
     branchCapacity: Int,
+    private val bufferFactory: BufferFactory,
 ) : MultiplexedUdpSocket {
     init {
         require(branchCapacity > 0) { "branchCapacity must be positive: $branchCapacity" }
@@ -168,10 +192,10 @@ private class DemultiplexingUdpSocket(
     // and every drop would go uncounted. The hook stays for the other path it does cover — payloads
     // still buffered when a branch is closed or cancelled.
     private val quicInbox =
-        Channel<Datagram>(branchCapacity) { it.payload.freeIfNeeded() }
+        Channel<QueuedDatagram>(branchCapacity) { it.payload.freeIfNeeded() }
 
     private val nonQuicInbox =
-        Channel<MultiplexedDatagram>(branchCapacity) { it.datagram.payload.freeIfNeeded() }
+        Channel<MultiplexedDatagram>(branchCapacity) { it.payload.freeIfNeeded() }
 
     /**
      * The contract does not assume a channel's send is thread-safe ("confine sends to one coroutine"),
@@ -188,12 +212,7 @@ private class DemultiplexingUdpSocket(
     /** The single reader of the shared socket — the reason two stacks can coexist on it at all. */
     private suspend fun readLoop() {
         try {
-            while (true) {
-                when (val result = channel.receive()) {
-                    is DatagramReadResult.Closed -> break
-                    is DatagramReadResult.Received -> route(result.datagram)
-                }
-            }
+            channel.receiveEach { datagram -> route(datagram) }
         } finally {
             // Whatever ended the read side — close, cancellation, socket error — both consumers must
             // see it: an unclosed branch would leave a collector suspended forever.
@@ -202,28 +221,35 @@ private class DemultiplexingUdpSocket(
         }
     }
 
-    private fun route(datagram: Datagram) {
-        when (val protocol = relays.classify(datagram.payload, datagram.peer)) {
+    /** Runs on the receive block: a datagram that waits for its consumer is copied here, once, out of the lent memory. */
+    private fun route(datagram: ReceivedDatagram) {
+        val peer = datagram.peer
+        when (val protocol = relays.classify(datagram.unguarded(), peer)) {
             is MultiplexedProtocol.NonQuic ->
                 offer(
                     inbox = nonQuicInbox,
-                    item = MultiplexedDatagram(protocol, datagram),
-                    payloadOf = { it.datagram.payload },
+                    item =
+                        MultiplexedDatagram(
+                            protocol,
+                            datagram.copy(bufferFactory),
+                            peer,
+                            datagram.ecn,
+                            datagram.localAddress,
+                            datagram.hopLimit,
+                        ),
+                    payloadOf = { it.payload },
                     count = { c -> c.copy(nonQuicOverflow = c.nonQuicOverflow + 1) },
                 )
 
             MultiplexedProtocol.Quic ->
                 offer(
                     inbox = quicInbox,
-                    item = datagram,
+                    item = QueuedDatagram(datagram.copy(bufferFactory), peer, datagram.ecn, datagram.localAddress, datagram.hopLimit),
                     payloadOf = { it.payload },
                     count = { c -> c.copy(quicOverflow = c.quicOverflow + 1) },
                 )
 
-            MultiplexedProtocol.Unroutable -> {
-                datagram.payload.freeIfNeeded()
-                countDrop { it.copy(unroutable = it.unroutable + 1) }
-            }
+            MultiplexedProtocol.Unroutable -> countDrop { it.copy(unroutable = it.unroutable + 1) }
         }
     }
 
@@ -278,12 +304,19 @@ private class DemultiplexingUdpSocket(
         override val maxWritableSize: ByteCount get() = channel.maxWritableSize
         override val isOpen: Boolean get() = !quicInbox.isClosedForSend && channel.isOpen
 
-        override suspend fun receive(): DatagramReadResult =
-            quicInbox
-                .receiveCatching()
-                .getOrNull()
-                ?.let { DatagramReadResult.Received(it) }
-                ?: DatagramReadResult.Closed()
+        private val lender = DatagramLender()
+        private val closed = UdpReceive.Closed()
+
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+            val took = quicInbox.receiveCatching()
+            if (!took.isSuccess) return closed
+            val queued = took.getOrThrow()
+            try {
+                return lender.lend(queued.payload, queued.peer, queued.ecn, queued.localAddress, queued.hopLimit, handler)
+            } finally {
+                queued.payload.freeIfNeeded()
+            }
+        }
 
         override suspend fun send(
             payload: ReadBuffer,
