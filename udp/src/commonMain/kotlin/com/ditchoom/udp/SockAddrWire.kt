@@ -20,6 +20,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
  * nothing per call; the per-datagram readers are `inline` for that reason.
  */
 @ExperimentalDatagramApi
+@InternalDatagramLoopApi
 object SockAddrWire {
     /** `sizeof(sockaddr_in)`. */
     const val V4_SIZE: Int = 16

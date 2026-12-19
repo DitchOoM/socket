@@ -128,8 +128,7 @@ fun FactWriter.put(
  * What a [SocketException] says in typed parts: the reason it carries, the host, port and deadline it names. Its message
  * is the line's to show or hide; nothing here reads it.
  */
-@InternalSocketApi
-fun SocketException.describeTo(out: FactWriter) {
+internal fun SocketException.describeTo(out: FactWriter) {
     if (this is ConnectionFailure) out.put("reason", reason)
     when (this) {
         is SocketConnectionException.Refused -> {

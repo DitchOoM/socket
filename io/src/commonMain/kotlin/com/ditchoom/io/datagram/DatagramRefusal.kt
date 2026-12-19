@@ -119,8 +119,7 @@ sealed interface DatagramRefusal {
 }
 
 /** The batched calls a link steps down from when a kernel refuses one. */
-@InternalIoApi
-enum class BatchCall {
+internal enum class BatchCall {
     SendSeveral,
     SendSegmented,
     ReceiveSeveral,
@@ -128,8 +127,7 @@ enum class BatchCall {
 }
 
 /** A platform's own error space, other than POSIX errno. */
-@InternalIoApi
-enum class PlatformDomain {
+internal enum class PlatformDomain {
     NetworkFramework,
     Dns,
     Tls,

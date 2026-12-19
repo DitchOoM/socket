@@ -7,7 +7,7 @@ import com.ditchoom.io.InternalIoApi
  * for more ([needed]), and once no more can come it runs one last time ([LastRun]). Touched only by whoever has the
  * link's reading turn.
  */
-@InternalIoApi class UnusedBytes {
+internal class UnusedBytes {
     /** The run of a block after the link ended: still to come, the one running, or done without using a byte. */
     private enum class LastRun { ToCome, Running, Done }
 

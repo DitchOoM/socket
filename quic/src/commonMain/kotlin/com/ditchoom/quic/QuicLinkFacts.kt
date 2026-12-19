@@ -220,8 +220,7 @@ data class QuicDescriptorLimitLow internal constructor(
 }
 
 /** The facts a QUIC connect and a QUIC connection's end tell: this layer's own. */
-@InternalQuicApi
-object QuicLinkFacts : LinkFacts {
+internal object QuicLinkFacts : LinkFacts {
     override fun phaseStarted(
         phase: PhaseKind,
         startedAt: Instant,

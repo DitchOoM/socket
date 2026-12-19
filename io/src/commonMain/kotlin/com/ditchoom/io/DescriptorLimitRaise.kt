@@ -46,8 +46,7 @@ sealed interface DescriptorRaise {
 }
 
 /** The highest soft limit a hard limit of [hard] allows, [cap] where it is unlimited or above the platform's own cap. */
-@InternalIoApi
-fun raisedSoftLimit(
+internal fun raisedSoftLimit(
     soft: Long,
     hard: DescriptorCeiling,
     cap: Long,

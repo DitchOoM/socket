@@ -33,8 +33,7 @@ class DatagramSlots(
 }
 
 /** What [DatagramHost.add] did. */
-@InternalIoApi
-sealed interface LinkAdded {
+internal sealed interface LinkAdded {
     /** The link is hosted under its local end. */
     data object Added : LinkAdded
 

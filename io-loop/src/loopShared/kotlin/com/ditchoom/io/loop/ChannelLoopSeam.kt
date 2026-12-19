@@ -33,8 +33,7 @@ expect class SeatKey {
  * The poller of a [ChannelLoop]: [Poller] for the wait and the wake, and a socket's seat for the readiness of the TCP and
  * UDP channels that are seated on the loop with interest of their own.
  */
-@InternalIoApi
-expect class SeatPoller : Poller {
+internal expect class SeatPoller : Poller {
     /** Seats [socket] for [ops], reported as [token]; a socket the OS refuses (closed) takes no token. */
     fun seat(
         socket: SocketRef,
@@ -70,8 +69,7 @@ expect class SeatPoller : Poller {
 }
 
 /** A poller for a new loop, with the best readiness scan this runtime has. */
-@InternalIoApi
-expect fun newSeatPoller(): SeatPoller
+internal expect fun newSeatPoller(): SeatPoller
 
 /** One owned platform thread, never a virtual one: the loop blocks in its poller. A daemon where the platform has the notion. */
 @InternalIoApi
@@ -103,5 +101,4 @@ sealed interface HostSetting {
 expect fun hostSetting(name: String): HostSetting
 
 /** The processors this process may use. */
-@InternalIoApi
-expect fun hostProcessors(): Int
+internal expect fun hostProcessors(): Int

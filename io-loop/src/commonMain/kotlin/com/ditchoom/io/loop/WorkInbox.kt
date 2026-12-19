@@ -7,8 +7,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A link in a [WorkInbox]: the next item, the end of the chain, or the marker of a shut inbox. */
-@InternalIoApi
-sealed interface InboxLink<out T> {
+internal sealed interface InboxLink<out T> {
     data object End : InboxLink<Nothing>
 }
 
@@ -55,8 +54,7 @@ private sealed interface Queued {
  * queued run (the run reads its state when it runs); one made once it started is a run of its own.
  */
 @Queue
-@InternalIoApi
-abstract class ReusableInboxItem<T : InboxItem<T>> : InboxItem<T>() {
+internal abstract class ReusableInboxItem<T : InboxItem<T>> : InboxItem<T>() {
     private val queued = AtomicReference<Queued>(Queued.Not)
 
     final override fun claim(): Boolean = queued.compareAndSet(Queued.Not, Queued.InInbox)

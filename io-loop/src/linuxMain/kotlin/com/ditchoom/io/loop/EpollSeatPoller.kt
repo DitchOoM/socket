@@ -39,8 +39,7 @@ import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 
 /** What the kernel refused when the poller was made: [errno] says what. */
-@InternalIoApi
-class EpollFailure(
+internal class EpollFailure(
     val errno: Int,
     message: String,
 ) : RuntimeException(message)
@@ -98,8 +97,7 @@ actual class SeatKey internal constructor(
  * finds that and the key reads invalid.
  */
 @LoopOnly
-@InternalIoApi
-actual class SeatPoller : Poller {
+internal actual class SeatPoller : Poller {
     private val epfd: Int
     private val wakefd: Int
     private val events = nativeHeap.allocArray<epoll_event>(EVENTS + 1)
@@ -383,5 +381,4 @@ actual class SeatPoller : Poller {
     }
 }
 
-@InternalIoApi
-actual fun newSeatPoller(): SeatPoller = SeatPoller()
+internal actual fun newSeatPoller(): SeatPoller = SeatPoller()

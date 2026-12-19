@@ -111,8 +111,7 @@ interface QnetCalls {
 enum class QnetBinding { Jni, Ffm }
 
 /** [QnetCalls] over [JniQnet]. */
-@InternalQnetApi
-class JniQnetCalls private constructor() : QnetCalls {
+internal class JniQnetCalls private constructor() : QnetCalls {
     override val binding: QnetBinding get() = QnetBinding.Jni
 
     override fun pollerOpen(capacity: Int): Long = JniQnet.pollerOpen(capacity)

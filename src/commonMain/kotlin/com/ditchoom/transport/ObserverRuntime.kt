@@ -65,8 +65,7 @@ object LinkNames {
 }
 
 /** What a connect race tells about its attempts; [Off] when nobody records the connect. */
-@InternalSocketApi
-interface AttemptLog {
+internal interface AttemptLog {
     /** An attempt at [candidate] began. */
     fun started(candidate: Any?)
 
@@ -245,8 +244,7 @@ fun CoroutineContext.attemptLog(): AttemptLog = this[ConnectRecorder] ?: Attempt
  * The once-only end of an observed link: [arm]ed once the connection is up with what its [Ended] needs, [end]ed once,
  * by whichever of its close or its handler's throw comes first.
  */
-@InternalSocketApi
-class LinkEnd(
+internal class LinkEnd(
     private val marks: TimeSource,
     private val facts: LinkFacts = LinkFacts.OfTcp,
 ) {

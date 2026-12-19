@@ -14,8 +14,7 @@ enum class Readiness {
 }
 
 /** Who waits on one side (incoming or write) of a channel. */
-@InternalIoApi
-sealed interface WaitState<out W> {
+internal sealed interface WaitState<out W> {
     /** Nobody waits and no interest is armed for this side. */
     data object Idle : WaitState<Nothing>
 
@@ -53,8 +52,7 @@ enum class Began {
  * Abandoned (interest still armed, so the next wait asks for nothing), and a close shuts it. So this side's arm task is
  * queued at most once: only Idle → Waiting queues it, and only the loop, after the task ran, returns the side to Idle.
  */
-@InternalIoApi
-class ReadinessWait<W : Any>(
+internal class ReadinessWait<W : Any>(
     private val wake: (W, Readiness) -> Unit,
 ) {
     private val state = AtomicReference<WaitState<W>>(WaitState.Idle)

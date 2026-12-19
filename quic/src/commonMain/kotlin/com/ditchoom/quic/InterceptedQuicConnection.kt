@@ -21,8 +21,7 @@ import com.ditchoom.transport.TransportConfig
  * wrapped, so nothing is paid), else one whose every [QuicConnection.openStream] and [QuicConnection.openSendStream] (and their
  * block forms) runs through them, once per open and never per packet or byte. Everything else is the connection's own.
  */
-@InternalQuicApi
-fun QuicConnection.interceptedBy(config: TransportConfig): QuicConnection {
+internal fun QuicConnection.interceptedBy(config: TransportConfig): QuicConnection {
     val chain = config.interceptorChain
     return if (chain === Interceptors.None) this else InterceptedQuicConnection(this, chain)
 }

@@ -4,8 +4,7 @@
 package com.ditchoom.udp.natives
 
 /** [QnetCalls] over the FFM downcalls of [FfmQnet]: `static final` handles, integers and addresses as `int` and `long`. */
-@InternalQnetApi
-class FfmQnetCalls private constructor(
+internal class FfmQnetCalls private constructor(
     /** Witness that [FfmQnet] is open and checked. */
     private val calls: FfmQnet,
 ) : QnetCalls {

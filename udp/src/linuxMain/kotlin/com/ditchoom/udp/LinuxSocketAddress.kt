@@ -103,6 +103,7 @@ internal class LinuxSocketAddress(
  * `sa_family`, `AF_INET6` = 10.
  */
 @ExperimentalDatagramApi
+@InternalDatagramLoopApi
 val linuxSockAddrLayout: SockAddrLayout = SockAddrLayout(hasLenByte = false, afInet = AF_INET, afInet6 = AF_INET6)
 
 /**

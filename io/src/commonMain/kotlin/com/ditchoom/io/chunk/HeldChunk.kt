@@ -9,7 +9,7 @@ import com.ditchoom.io.InternalIoApi
  * The bytes a link's reader holds, in one piece: the link's own buffer while one read is enough, and a staged one the
  * reads are copied into once it is not. Touched only by whoever has the link's reading turn.
  */
-@InternalIoApi class HeldChunk(
+internal class HeldChunk(
     private val source: ChunkReads,
     private val staging: Staging,
 ) {

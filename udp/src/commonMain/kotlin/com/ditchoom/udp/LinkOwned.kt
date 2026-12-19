@@ -37,8 +37,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Datagrams queued for one peer that never left: safe to send again. */
-@InternalIoApi
-class PeerNotSent(
+internal class PeerNotSent(
     val peer: PeerKey,
     val notSent: Int,
 ) {
@@ -54,9 +53,8 @@ class PeerNotSent(
  * for (u in report.unfinished) if (u is LinkUnfinished) u.perPeer.forEach { resend(it.peer, it.notSent) }
  * ```
  */
-@InternalIoApi
 @ConsistentCopyVisibility
-data class LinkUnfinished internal constructor(
+internal data class LinkUnfinished internal constructor(
     override val at: Where.Link,
     override val why: UnfinishedWhy,
     /** Datagrams queued and not sent, over every peer. */

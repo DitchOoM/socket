@@ -4,8 +4,7 @@ import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.AtomicReference
 
 /** Kotlin/Native has no public compare-and-set on a field, so the cell is a second object per deadline here. */
-@InternalIoApi
-actual abstract class StateCell {
+internal actual abstract class StateCell {
     private lateinit var cell: AtomicReference<NodeState>
 
     protected actual fun setInitial(state: NodeState) {

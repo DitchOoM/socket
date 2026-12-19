@@ -42,8 +42,7 @@ fun certificateHost(host: String): String {
  * lower-cased first, and no other mapping (UTS #46's normalisation) is applied. A host that is all ASCII comes back as
  * given, its case too.
  */
-@InternalSocketApi
-fun dnsNameOf(host: String): String {
+internal fun dnsNameOf(host: String): String {
     val trimmed = host.trimEnd('.', '\u3002', '\uFF0E', '\uFF61')
     if (trimmed.all { it.code < 0x80 }) return trimmed
     return trimmed

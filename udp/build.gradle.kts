@@ -187,6 +187,7 @@ kotlin {
         // `bindUdpMulticast` are the public ones); this module's own tests drive the platform openers directly.
         all {
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
+            languageSettings.optIn("com.ditchoom.udp.InternalDatagramLoopApi")
         }
         commonMain.dependencies {
             // api: the SocketAddress family (SocketAddress, SocketAddressResolver, AddressFamily, LocalAddress,

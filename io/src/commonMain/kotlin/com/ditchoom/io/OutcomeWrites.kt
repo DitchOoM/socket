@@ -17,8 +17,7 @@ import kotlin.time.Duration
  * [ChunkedSends] waits for [write]. It is also the sink's [ThrownFailures]: the failure [write] answered is the one the send
  * ends with; anything else thrown is a bug and is thrown on.
  */
-@InternalIoApi
-class OutcomeWrites(
+internal class OutcomeWrites(
     private val take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
 ) : WriteRoute,
     ThrownFailures {

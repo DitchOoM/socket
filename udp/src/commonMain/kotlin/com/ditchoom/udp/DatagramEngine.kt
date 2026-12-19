@@ -114,9 +114,8 @@ sealed interface SocketBufferSizes {
  * The second socket a client opens beside the carrying one while it moves to another network: the mechanics every
  * user of a link gets. The protocol decides which network, when, and whether to move; the link only carries it out.
  */
-@InternalDatagramLoopApi
 @OptIn(InternalIoApi::class, InternalSocketApi::class)
-interface LinkPaths {
+internal interface LinkPaths {
     /** Opens a socket beside the carrying one, bound to [local] and pinned as [binding] says; a second still open is closed first. */
     fun openBeside(
         local: PeerKey,

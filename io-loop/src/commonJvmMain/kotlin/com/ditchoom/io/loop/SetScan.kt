@@ -6,8 +6,7 @@ import java.nio.channels.Selector
 import java.util.function.Consumer
 
 /** The selected-key set, for a runtime without the consumer form; allocates a node per ready key. */
-@InternalIoApi
-class SetScan(
+internal class SetScan(
     private val selector: Selector,
     private val onReady: Consumer<SelectionKey>,
 ) {

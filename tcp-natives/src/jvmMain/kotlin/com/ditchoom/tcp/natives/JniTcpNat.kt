@@ -5,8 +5,7 @@ package com.ditchoom.tcp.natives
  * is bound by `RegisterNatives` when the library loads, so a name or descriptor that disagrees with the C is reported by
  * [TcpNatLibrary.jni] and not found at a call. Reach it through [TcpNatLibrary.jni].
  */
-@InternalTcpNatApi
-object JniTcpNat : TcpNat {
+internal object JniTcpNat : TcpNat {
     /** The natives the library could not bind to a declaration here, comma separated; empty when every one bound. */
     @JvmStatic external fun loadReport(): String
 

@@ -219,15 +219,13 @@ internal class TooManyLeases : IllegalStateException()
 @InternalIoApi val Leases = LeaseTable(firstSlots = 16)
 
 /** What lent bytes come from, asked to keep them past their block ([LeaseTable.retain]). */
-@InternalIoApi
-fun interface LentKeeper {
+internal fun interface LentKeeper {
     /** [bytes]' unread bytes as segments the caller owns: handed over in place when this can, else copied. Moves past them. */
     fun keep(bytes: ReadBuffer): ByteSegments
 }
 
 /** A lender that cannot hand its memory over: the kept bytes are a copy, in a heap buffer of their own. */
-@InternalIoApi
-val CopiesLent: LentKeeper =
+internal val CopiesLent: LentKeeper =
     LentKeeper { bytes ->
         val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
         copy.write(bytes)

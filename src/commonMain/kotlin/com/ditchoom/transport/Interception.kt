@@ -88,8 +88,7 @@ abstract class OpenAttempt<A, V> : Attempt<V> {
 }
 
 /** An [OpenAttempt] whose answer is an [Outcome]: an interceptor sees the very failure the open made. */
-@InternalSocketApi
-abstract class OutcomeOpen<V> : OpenAttempt<Outcome<V>, V>() {
+internal abstract class OutcomeOpen<V> : OpenAttempt<Outcome<V>, V>() {
     override fun split(answer: Outcome<V>): CallResult<V> = answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
 
     override fun join(value: V): Outcome<V> = Outcome.ok(value)
@@ -108,8 +107,7 @@ class DialOpen<V>(
 }
 
 /** Whether a dial that failed with [why] is worth another: it never reached a peer that acted. */
-@InternalSocketApi
-fun dialRepeat(why: Failure): Repeat =
+internal fun dialRepeat(why: Failure): Repeat =
     when (why) {
         is Unreachable ->
             when (why.why) {

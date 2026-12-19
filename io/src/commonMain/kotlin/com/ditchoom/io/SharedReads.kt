@@ -11,8 +11,7 @@ import com.ditchoom.buffer.freeIfNeeded
  * gives back the share of a pooled buffer's run it took; for managed and native memory the view owns nothing and freeing
  * it is a no-op.
  */
-@InternalIoApi
-inline fun <R> ReadBuffer.readView(block: (ReadBuffer) -> R): R {
+internal inline fun <R> ReadBuffer.readView(block: (ReadBuffer) -> R): R {
     val view = slice()
     try {
         return block(view)

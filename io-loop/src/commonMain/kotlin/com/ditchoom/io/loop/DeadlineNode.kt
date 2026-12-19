@@ -8,8 +8,7 @@ import kotlinx.coroutines.Runnable
  * What a deadline is: [DeadlineNode.Armed] is the node itself (the node being its own armed state is what lets a
  * bound cost one object and not a node plus a state wrapper), or one of these two. A node leaves armed once.
  */
-@InternalIoApi
-sealed interface NodeState {
+internal sealed interface NodeState {
     object Fired : NodeState
 
     object Disarmed : NodeState
@@ -21,8 +20,7 @@ sealed interface NodeState {
  * a volatile field it updates in place. Nothing public; [setInitial] is called once, from the node's
  * constructor, before the node is published.
  */
-@InternalIoApi
-expect abstract class StateCell() {
+internal expect abstract class StateCell() {
     protected fun setInitial(state: NodeState)
 
     protected fun loadState(): NodeState
@@ -114,8 +112,7 @@ private object NoAction : Runnable {
  * Runs a deadline's action. One that throws must not end the timer thread, which every other connection's
  * deadlines depend on, and must not vanish either: it is handed to [reportOnThisThread].
  */
-@InternalIoApi
-inline fun runGuarded(action: () -> Unit) {
+internal inline fun runGuarded(action: () -> Unit) {
     try {
         action()
     } catch (failure: Throwable) {

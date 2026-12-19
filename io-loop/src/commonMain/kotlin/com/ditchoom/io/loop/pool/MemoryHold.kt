@@ -24,8 +24,7 @@ sealed interface Hold<out W> {
 }
 
 /** What [MemoryHold.Claim.release] and [MemoryHold.Founding.release] did. */
-@InternalIoApi
-enum class ClaimRelease { Released, AlreadyReleased }
+internal enum class ClaimRelease { Released, AlreadyReleased }
 
 /** Who holds a [MemoryHold]'s memory. */
 private sealed interface Holders<out W> {
