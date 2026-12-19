@@ -2,9 +2,9 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.readText
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
-import com.ditchoom.buffer.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_getsockname

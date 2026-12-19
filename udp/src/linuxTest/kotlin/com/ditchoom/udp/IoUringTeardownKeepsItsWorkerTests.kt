@@ -2,8 +2,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.testkit.udp.CopiedReceive
-import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -13,6 +11,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
