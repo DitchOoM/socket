@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Backlog
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -86,10 +90,9 @@ class ServerTlsPerfTest {
                 val bound =
                     TcpListener
                         .bind(
-                            0,
+                            BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
                             TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())).withNoDelay(),
-                            "127.0.0.1",
-                            1024,
+                            Backlog.AtMost(1024),
                         ).orReturn { error("not bound: $it") }
                 val serving = scope.launch(Dispatchers.Default) { bound.serve { echoUntilEnd() } }
                 Running(bound.port.number) {

@@ -182,10 +182,10 @@ class SimpleSocketTests {
                     serverToClientMutex.unlock()
                 }
             }
-            val serverPort = server.port()
+            val serverPort = server.port().number
             assertTrue(serverPort > 0, "No port ($serverPort) number from server")
             val clientToServer = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            clientToServer.open(serverPort)
+            clientToServer.open(Dial("localhost", serverPort))
             accepts.client(clientToServer)
             clientToServer.writeAvailable(text.toReadBuffer(), 1.seconds)
             accepts.note("client wrote ${text.length} bytes: $clientToServer")
@@ -230,9 +230,9 @@ class SimpleSocketTests {
                 }
             }
             val clientToServer = TcpConnection.allocate()
-            val serverPort = server.port()
+            val serverPort = server.port().number
             assertTrue(serverPort > 0, "No port number from server")
-            clientToServer.open(serverPort)
+            clientToServer.open(Dial("localhost", serverPort))
             accepts.client(clientToServer)
             val buffer =
                 try {
@@ -278,10 +278,10 @@ class SimpleSocketTests {
                 return@collect
             }
         }
-        val serverPort = server.port()
+        val serverPort = server.port().number
         assertTrue(serverPort > 0, "No port number from server")
         val clientToServer = TcpConnection.allocate()
-        clientToServer.open(serverPort)
+        clientToServer.open(Dial("localhost", serverPort))
         val clientToServerPort = clientToServer.localPort()
         assertTrue(clientToServerPort > 0, "No port number from clientToServerPort")
         val inputStream = SuspendingSocketInputStream(1.seconds, clientToServer)
@@ -493,7 +493,7 @@ class ClientCancellationTests {
                 }
 
             val client = TcpConnection.allocate()
-            client.open(server.port())
+            client.open(Dial("localhost", server.port()))
 
             // Wait for server to accept
             clientConnected.lockWithTimeout()
@@ -557,7 +557,7 @@ class ClientCancellationTests {
                 }
 
             val client = TcpConnection.allocate()
-            client.open(server.port())
+            client.open(Dial("localhost", server.port()))
 
             // Wait for server to accept
             clientConnected.lockWithTimeout()
@@ -635,7 +635,7 @@ class ClientCancellationTests {
                 }
 
             val client = TcpConnection.allocate()
-            client.open(server.port())
+            client.open(Dial("localhost", server.port()))
             clientConnected.lockWithTimeout()
 
             // Allocate a buffer and start a read into it
@@ -695,7 +695,7 @@ class ClientCancellationTests {
                     }
 
                 val client = TcpConnection.allocate()
-                client.open(server.port())
+                client.open(Dial("localhost", server.port()))
                 clientConnected.lockWithTimeout()
 
                 // Start and cancel a read

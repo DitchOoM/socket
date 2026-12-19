@@ -28,7 +28,7 @@ class RefusedPortTests {
             try {
                 for (server in servers) {
                     server.bind(BindTo.Ephemeral)
-                    assertTrue(server.port() >= FIRST_NON_RESERVED_PORT, "an ephemeral listener was handed port ${server.port()}")
+                    assertTrue(server.port().number >= FIRST_NON_RESERVED_PORT, "an ephemeral listener was handed port ${server.port()}")
                 }
             } finally {
                 servers.forEach { it.close() }

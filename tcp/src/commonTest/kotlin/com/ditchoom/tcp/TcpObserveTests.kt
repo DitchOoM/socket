@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
@@ -221,7 +224,7 @@ class TcpObserveTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val events = Channel<Observed>(Channel.UNLIMITED)
             val config = TransportConfig.Default.observe(Tcp.Info + Buffers.Info, Observer { events.trySend(it) })
-            val server = TcpListener.bind(0, config, host = "localhost").orReturn { fail("not bound: $it") }
+            val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config).orReturn { fail("not bound: $it") }
             try {
                 val serving = launch { server.serve { echoUntilEnd() } }
                 val frames = Frames()

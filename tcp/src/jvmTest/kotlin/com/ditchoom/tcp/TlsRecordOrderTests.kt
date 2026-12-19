@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -137,8 +139,7 @@ internal class InMemoryTlsPair {
     val client =
         JvmTlsHandler(
             config = TlsConfig.Insecure,
-            hostname = null,
-            port = 443,
+            side = TlsSide.Client(Host("127.0.0.1"), Port(443)),
             rawRead = { room, _ -> clientRead(room.room()) },
             rawWrite = { buffer, _ -> clientWrite(buffer) },
         )

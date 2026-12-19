@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.transport.TlsConfig
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -13,7 +15,7 @@ class TlsSessionsModel {
     private val ended = ConcurrentLinkedQueue<Int>()
     private val sessions = TlsSessions<Int> { ended.add(it) }
     private val next = AtomicInteger()
-    private val peer = TlsPeer.of("a.test", 443, TlsConfig.Default)
+    private val peer = TlsPeer.of(Host("a.test"), Port(443), TlsConfig.Default)
 
     @Operation
     fun keep() = sessions.keep(peer, next.getAndIncrement())

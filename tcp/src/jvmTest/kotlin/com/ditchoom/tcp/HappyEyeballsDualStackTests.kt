@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Port
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
@@ -133,7 +134,7 @@ class HappyEyeballsDualStackTests {
                 val serving = PlatformTcpListener.allocate()
                 val accepted =
                     try {
-                        serving.bind(port = stalled.localPort, host = v4)
+                        serving.bind(BindTo.at(IpAddress(v4), Port(stalled.localPort)))
                     } catch (e: Throwable) {
                         return@runTestNoTimeSkipping
                     }
