@@ -86,8 +86,14 @@ private suspend fun servedOnBothHalves(
 ): QuicServe<QuicListener> {
     var draws = if (port == 0) WILDCARD_DRAWS else 1
     while (true) {
+        val half =
+            try {
+                OnSetupLane.run { ipv4HalfOf(netStack.platformLinks(), port) }
+            } catch (refused: QuicRefusedException) {
+                return QuicServe.Refused(refused.refusal)
+            }
         val bindPort =
-            when (val half = OnSetupLane.run { ipv4HalfOf(netStack.platformLinks(), port) }) {
+            when (half) {
                 is Ipv4Half.Free -> half.port
                 is Ipv4Half.NotProbed -> half.port
                 is Ipv4Half.Held -> return QuicServe.Failed(QuicSocketFault.OpenRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse)))
