@@ -155,7 +155,8 @@ open class ChunkedSends(
     }
 
     final override fun chainDone() {
-        (cell.load() as? StagingCell.Made)?.staging?.settled()
+        val now = cell.load()
+        if (now is StagingCell.Made) now.staging.settled()
     }
 
     final override suspend fun flushed(policy: Deadline): Any = pending.load()?.drained(policy) ?: Unit

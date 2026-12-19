@@ -62,15 +62,18 @@ class Staging private constructor(
         ) : Life
 
         companion object {
-            fun opened(memory: BufferFactory): Life = lent(memory) ?: OwnOpen(ownPoolOver(memory))
-
-            fun ended(memory: BufferFactory): Life = lent(memory) ?: OwnClosed(ownPoolOver(memory))
-
-            private fun lent(memory: BufferFactory): Life? =
+            fun opened(memory: BufferFactory): Life =
                 when (memory) {
                     is BufferPool -> Lent(memory)
                     is PoolBackedMemory -> Lent(memory.pool)
-                    else -> null
+                    else -> OwnOpen(ownPoolOver(memory))
+                }
+
+            fun ended(memory: BufferFactory): Life =
+                when (memory) {
+                    is BufferPool -> Lent(memory)
+                    is PoolBackedMemory -> Lent(memory.pool)
+                    else -> OwnClosed(ownPoolOver(memory))
                 }
 
             private fun ownPoolOver(memory: BufferFactory): BufferPool =
