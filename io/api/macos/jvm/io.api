@@ -8,6 +8,10 @@ public final class com/ditchoom/io/ByteIn$DefaultImpls {
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/io/ByteIn;)J
 }
 
+public final class com/ditchoom/io/ByteInReadAllKt {
+	public static final fun readAll-bf4m0lg (Lcom/ditchoom/io/ByteIn;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/io/ByteInVerbsKt {
 	public static final fun asLoopEnd (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/End;
 	public static final fun read (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -394,6 +398,14 @@ public final class com/ditchoom/io/Extent$ToEnd : com/ditchoom/io/Extent {
 
 public final class com/ditchoom/io/FlowLinesKt {
 	public static final fun lines (Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class com/ditchoom/io/Gathered {
+	public fun <init> (Ljava/util/List;)V
+	public final fun copy (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static synthetic fun copy$default (Lcom/ditchoom/io/Gathered;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public final fun forEachRun (Lkotlin/jvm/functions/Function1;)V
+	public final fun getSize-6dmygjs ()J
 }
 
 public abstract interface class com/ditchoom/io/GaugeTicket {
