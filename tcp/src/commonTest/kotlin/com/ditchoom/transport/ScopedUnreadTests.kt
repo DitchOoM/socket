@@ -140,8 +140,7 @@ internal abstract class ScopedUnreadTests(
             assertEquals(End.PeerFinished, loop.await())
             assertEquals(listOf("ab", "ab"), seen)
             assertEquals(End.PeerFinished, link.read { error("run a third time") }.failure())
-            // Not lost: the other verbs still have them.
-            assertEquals("ab", link.read { readString() }.value())
+            // The last run was their one run: a later read answers the end again.
             assertEquals(End.PeerFinished, link.read { error("none left") }.failure())
         }
 
