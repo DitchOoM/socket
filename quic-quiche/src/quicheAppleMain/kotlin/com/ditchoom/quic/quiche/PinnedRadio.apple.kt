@@ -4,7 +4,11 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.quic.describe
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess
@@ -27,8 +31,8 @@ internal val NetworkKind.Radio.nwRequirement: NwRequiredInterface
 /** Opens every socket confined to [radio]'s interface type, whatever the default route is. */
 internal fun pinnedTo(radio: NetworkKind.Radio): ConnectedUdpOpener {
     val requirement = radio.nwRequirement
-    return ConnectedUdpOpener { remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory ->
-        UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize.bytes, bufferFactory, requirement)
+    return ConnectedUdpOpener { to, from, receiveBufferSize, bufferFactory ->
+        UdpSocket.connect(to, from, receiveBufferSize.bytes, bufferFactory, requirement)
     }
 }
 
@@ -37,22 +41,25 @@ internal fun pinnedTo(radio: NetworkKind.Radio): ConnectedUdpOpener {
  * so it decides the [ConnectionFailureReason]: no route and a user's denial are not a refusal.
  */
 internal fun connectFailure(
-    endpoint: QuicCandidate,
+    endpoint: SocketAddress,
     refusal: UdpConnectException,
-): SocketConnectionException =
-    when (val error = refusal.error) {
+): SocketConnectionException {
+    val dialed = Dialed.Endpoint(endpoint, Dial.Endpoints(endpoint, emptyList(), Host.Literal(endpoint.ip)))
+    return when (val error = refusal.error) {
         is UdpConnectError.Unreachable ->
-            SocketConnectionException.HostUnreachable("${endpoint.address}:${endpoint.port}: ${error.describe()}", refusal)
+            SocketConnectionException.HostUnreachable(dialed, "$endpoint: ${error.describe()}", refusal)
         is UdpConnectError.Denied ->
             SocketConnectionException.Other(
                 ConnectionFailureReason.AccessDenied(error.access.toNetworkAccess()),
-                "${endpoint.address}:${endpoint.port}: ${error.describe()}",
+                dialed,
+                "$endpoint: ${error.describe()}",
                 refusal,
             )
         is UdpConnectError.AddressInUse, is UdpConnectError.LocalAddressUnavailable, is UdpConnectError.NotPermitted,
         is UdpConnectError.SocketUnavailable, is UdpConnectError.OsError, is UdpConnectError.PlatformError, is UdpConnectError.Transport,
-        -> SocketConnectionException.Refused(endpoint.address.toString(), endpoint.port, refusal, platformError = refusal.message)
+        -> SocketConnectionException.Refused(dialed, PlatformDetail.of(refusal.message), refusal)
     }
+}
 
 private fun DeniedAccess.toNetworkAccess(): NetworkAccess =
     when (this) {

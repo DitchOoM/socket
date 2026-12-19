@@ -58,7 +58,7 @@ internal actual suspend fun pinnedRadioOpener(
 /** Opens every socket pinned to [network] with `Network.bindSocket`, whatever the default network is. */
 internal fun pinnedTo(network: Network): ConnectedUdpOpener {
     val pin = DatagramSocketPin { socket -> network.bindSocket(socket) }
-    return ConnectedUdpOpener { remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory ->
-        UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize.bytes, bufferFactory, pin)
+    return ConnectedUdpOpener { to, from, receiveBufferSize, bufferFactory ->
+        UdpSocket.connect(to, from, receiveBufferSize.bytes, bufferFactory, pin)
     }
 }
