@@ -66,7 +66,6 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/WebTransportServing.kt|N
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportBlockRun.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportBlockRun.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagramDemux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagrams.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/NeutralWebTransportSession.kt|Z:nullable|1|the neutral WebTransportSession.closeInfo is declared nullable (null while the session is open); the override has to match
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportOffer.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportOffer.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception

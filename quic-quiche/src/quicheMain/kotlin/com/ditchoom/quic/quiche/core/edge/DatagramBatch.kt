@@ -153,14 +153,9 @@ internal class LentBatch {
 internal enum class Pause { Kept, Lost }
 
 /** A parked receive the datagram flow's owner can end: what [CoreDatagramChannel.close] wakes. */
-internal interface ParkedReceive {
-    /** The flow was closed: the receive answers [BatchAnswer.FlowClosed] if nothing answered first. */
-    fun flowClosed()
-
+internal sealed interface ParkedReceive {
     /** Nothing is parked. */
-    data object None : ParkedReceive {
-        override fun flowClosed() = Unit
-    }
+    data object None : ParkedReceive
 }
 
 /**
@@ -191,7 +186,8 @@ internal class BatchOp(
         hand.answer(BatchAnswer.Cancelled, conn.ops, mark, 0L) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
     }
 
-    override fun flowClosed() {
+    /** The flow was closed: the receive answers [BatchAnswer.FlowClosed] if nothing answered first. */
+    fun flowClosed() {
         hand.answer(BatchAnswer.FlowClosed, conn.ops, mark, 0L) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
     }
 

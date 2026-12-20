@@ -12,6 +12,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.loop.CallerSide
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.Datagrams
@@ -34,6 +35,7 @@ internal const val RECEIVER_TAKEN = 1
  * for the next, and parks when it holds none (one operation and its answer word per park). Once the connection ended a step takes
  * the datagrams held at the end, one at a time, and once none is left answers with the end.
  */
+@CallerSide
 internal class BatchReceives(
     private val connection: CoreConnection,
     private val conn: Conn,
@@ -57,7 +59,10 @@ internal class BatchReceives(
     /** The datagram flow's owner closed it: a parked receive answers [DatagramReceipt.Closed], and so does every later one. */
     fun close() {
         flow.store(Flow.Closed)
-        parked.load().flowClosed()
+        when (val held = parked.load()) {
+            is BatchOp -> held.flowClosed()
+            is ParkedReceive.None -> Unit
+        }
     }
 
     /**
@@ -125,15 +130,14 @@ internal class BatchReceives(
 
     /** The next datagram of the batch to [handler]; what is left of the batch waits, or is let go if [handler] throws. */
     private fun deliver(handler: DatagramHandler): ReceiveStep {
-        val step =
-            try {
-                lender.lend(batch.takeNext(), peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
-            } catch (thrown: Throwable) {
-                batch.hide()
-                throw thrown
-            }
-        if (batch.unread() == 0) batch.hide() else batch.pause()
-        return step
+        var returned = false
+        try {
+            val step = lender.lend(batch.takeNext(), peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+            returned = true
+            return step
+        } finally {
+            if (!returned || batch.unread() == 0) batch.hide() else batch.pause()
+        }
     }
 
     /** The oldest datagram [held] at the [end] to [handler], or the end once none is left. */

@@ -52,12 +52,11 @@ internal class BrowserDatagrams(
     private val writer by lazy { wt.datagrams.writable.getWriter() }
     private val reader by lazy { wt.datagrams.readable.getReader() }
 
-    override val isOpen: Boolean
-        get() =
-            when (flow.load()) {
-                Flow.Open -> true
-                Flow.Closed -> false
-            }
+    override val isOpen: Boolean get() =
+        when (flow.load()) {
+            Flow.Open -> true
+            Flow.Closed -> false
+        }
 
     override fun send(payload: ReadBuffer): DatagramSend {
         when (flow.load()) {

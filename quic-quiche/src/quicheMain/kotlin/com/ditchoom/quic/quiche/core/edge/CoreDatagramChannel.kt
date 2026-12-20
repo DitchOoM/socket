@@ -39,7 +39,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import com.ditchoom.quic.quiche.core.conn.Datagrams as ConnDatagrams
 
 /**
  * A core connection's RFC 9221 datagrams, as the one datagram endpoint every transport shares ([Datagrams.OnePeer], one peer: the
@@ -105,13 +104,13 @@ internal class CoreDatagramChannel(
 
     private fun dropOrSent(answer: DatagramAnswer): DatagramSend =
         when (answer) {
-            DatagramAnswer.Queued -> DatagramSend.Sent
+            is DatagramAnswer.Queued -> DatagramSend.Sent
             is DatagramAnswer.QueueFull -> DatagramSend.Dropped.Full
             is DatagramAnswer.TooLarge -> DatagramSend.Dropped.TooBig
-            DatagramAnswer.NotNegotiated -> DatagramSend.Dropped.TooBig
+            is DatagramAnswer.NotNegotiated -> DatagramSend.Dropped.TooBig
             is DatagramAnswer.ConnectionEnded -> DatagramSend.Dropped.Closed
             is DatagramAnswer.ClosePassed -> DatagramSend.Dropped.Closed
-            DatagramAnswer.FlowClosed -> DatagramSend.Dropped.Closed
+            is DatagramAnswer.FlowClosed -> DatagramSend.Dropped.Closed
         }
 
     /** [open] with the send queue and the largest datagram it takes now, or why the channel takes none. */
@@ -119,8 +118,8 @@ internal class CoreDatagramChannel(
         if (receives.flowClosed()) return DatagramAnswer.FlowClosed
         val out =
             when (val datagrams = conn.datagrams()) {
-                is ConnDatagrams.Off -> return DatagramAnswer.NotNegotiated
-                is ConnDatagrams.On -> datagrams.out
+                is com.ditchoom.quic.quiche.core.conn.Datagrams.Off -> return DatagramAnswer.NotNegotiated
+                is com.ditchoom.quic.quiche.core.conn.Datagrams.On -> datagrams.out
             }
         when (val life = conn.life()) {
             is Life.Running -> Unit
@@ -168,8 +167,8 @@ internal class CoreDatagramChannel(
     suspend fun awaitRoom() {
         val out =
             when (val datagrams = conn.datagrams()) {
-                is ConnDatagrams.Off -> return
-                is ConnDatagrams.On -> datagrams.out
+                is com.ditchoom.quic.quiche.core.conn.Datagrams.Off -> return
+                is com.ditchoom.quic.quiche.core.conn.Datagrams.On -> datagrams.out
             }
         if (out.queue.size() <= out.queue.lowWater || out.queue.life() is QueueLife.Closed) return
         val place = connection.placeOf(currentCoroutineContext())

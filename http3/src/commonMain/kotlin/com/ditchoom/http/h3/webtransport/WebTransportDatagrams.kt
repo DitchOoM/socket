@@ -27,6 +27,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.Handle
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.InternalQuicApi
 import kotlinx.coroutines.CancellationException
@@ -115,16 +116,15 @@ sealed class SessionDatagrams(
             return if (room > prefix) room - prefix else ByteCount.ZERO
         }
 
-    override val isOpen: Boolean
-        get() =
-            when (flow.load()) {
-                Flow.Closed -> false
-                Flow.Open ->
-                    when (core.state()) {
-                        SessionState.Pending, SessionState.Open, is SessionState.Draining -> true
-                        SessionState.NotEstablished, is SessionState.Ended -> false
-                    }
-            }
+    override val isOpen: Boolean get() =
+        when (flow.load()) {
+            Flow.Closed -> false
+            Flow.Open ->
+                when (core.state()) {
+                    SessionState.Pending, SessionState.Open, is SessionState.Draining -> true
+                    SessionState.NotEstablished, is SessionState.Ended -> false
+                }
+        }
 
     override fun send(payload: ReadBuffer): DatagramSend = sent(payload, prefixedBytes)
 
@@ -182,6 +182,7 @@ sealed class SessionDatagrams(
      * A session whose datagrams are copied into its slot ring and read with [receiveStep] (`receive`, `receiveEach`), one reader at
      * a time: a datagram costs a copy and no allocation.
      */
+    @Handle
     class Queued internal constructor(
         sessionCore: WebTransportSessionCore,
         quicLink: QuicLink,
@@ -266,6 +267,7 @@ sealed class SessionDatagrams(
     }
 
     /** A session whose datagrams are lent to [receiver] on the connection's reader: it must not suspend or keep the bytes. */
+    @Handle
     class Direct internal constructor(
         sessionCore: WebTransportSessionCore,
         quicLink: QuicLink,

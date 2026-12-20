@@ -49,12 +49,11 @@ internal class BrowserDatagrams(
     private val writer by lazy { wt.datagrams.writable.getWriter() }
     private val reader by lazy { wt.datagrams.readable.getReader() }
 
-    override val isOpen: Boolean
-        get() =
-            when (flow.load()) {
-                Flow.Open -> true
-                Flow.Closed -> false
-            }
+    override val isOpen: Boolean get() =
+        when (flow.load()) {
+            Flow.Open -> true
+            Flow.Closed -> false
+        }
 
     override fun send(payload: ReadBuffer): DatagramSend {
         when (flow.load()) {
@@ -89,7 +88,8 @@ internal class BrowserDatagrams(
                     return DatagramReceipt.Closed(SessionLost)
                 }
             if (chunk.done) return DatagramReceipt.Closed()
-            val bytes: ReadBuffer = checkNotNull(chunk.value).uint8ArrayToReadBuffer()
+            val value = chunk.value ?: return DatagramReceipt.Closed(SessionLost)
+            val bytes: ReadBuffer = value.uint8ArrayToReadBuffer()
             try {
                 return lender.lend(bytes, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
             } finally {
@@ -124,7 +124,7 @@ private external fun jsDesiredSize(writer: WritableStreamDefaultWriterJs): Doubl
 @JsFun("(writer, chunk) => { writer.write(chunk).catch(() => {}); }")
 private external fun jsWriteIgnoringFailure(
     writer: WritableStreamDefaultWriterJs,
-    chunk: JsAny?,
+    chunk: JsAny,
 )
 
 @JsFun("(reader) => { reader.cancel().catch(() => {}); }")

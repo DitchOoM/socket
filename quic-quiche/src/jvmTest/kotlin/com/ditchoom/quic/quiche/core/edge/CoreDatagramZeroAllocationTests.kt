@@ -17,10 +17,10 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -53,19 +53,18 @@ class CoreDatagramZeroAllocationTests {
             val payload = payloadOf(SMALL)
             var seen = 0L
             val handler = DatagramHandler { seen += it.payload.remaining }
-            val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
             val self = Thread.currentThread().id
             val sent = LongArray(ROUNDS)
             val refused = LongArray(ROUNDS)
             val received = LongArray(ROUNDS)
             val parking = LongArray(ROUNDS)
             repeat(WARM_ROUNDS + ROUNDS) { round ->
-                val before = threads.getThreadAllocatedBytes(self)
+                val before = AllocationWindows.allocatedBytes(self)
                 var queued = 0
                 while (sender.send(payload) === DatagramSend.Sent) queued++
-                val full = threads.getThreadAllocatedBytes(self)
+                val full = AllocationWindows.allocatedBytes(self)
                 repeat(REFUSED) { sender.send(payload) }
-                val after = threads.getThreadAllocatedBytes(self)
+                val after = AllocationWindows.allocatedBytes(self)
                 assertEquals(DEPTH, queued, "the queue was empty when the sends began")
                 pair.runFor(100.milliseconds)
                 repeat(HELD / DEPTH - 1) {
@@ -73,18 +72,18 @@ class CoreDatagramZeroAllocationTests {
                     pair.runFor(100.milliseconds)
                 }
                 // The first step finds nothing lent and parks until the connection hands over what it holds.
-                val parkedBefore = threads.getThreadAllocatedBytes(self)
+                val parkedBefore = AllocationWindows.allocatedBytes(self)
                 val first = async(start = CoroutineStart.UNDISPATCHED) { receiver.receiveStep(handler) }
                 pair.runUntil { first.isCompleted }
                 assertSame(ReceiveStep.Delivered, first.await())
-                val parkedAfter = threads.getThreadAllocatedBytes(self)
-                val receiveBefore = threads.getThreadAllocatedBytes(self)
+                val parkedAfter = AllocationWindows.allocatedBytes(self)
+                val receiveBefore = AllocationWindows.allocatedBytes(self)
                 var steps = 0
                 while (steps < HELD - 1) {
                     assertSame(ReceiveStep.Delivered, receiver.receiveStep(handler))
                     steps++
                 }
-                val receiveAfter = threads.getThreadAllocatedBytes(self)
+                val receiveAfter = AllocationWindows.allocatedBytes(self)
                 if (round >= WARM_ROUNDS) {
                     val i = round - WARM_ROUNDS
                     sent[i] = full - before
