@@ -18,17 +18,6 @@ final enum class com.ditchoom.http.h3.webtransport/DrainBy : kotlin/Enum<com.dit
     final fun values(): kotlin/Array<com.ditchoom.http.h3.webtransport/DrainBy> // com.ditchoom.http.h3.webtransport/DrainBy.values|values#static(){}[0]
 }
 
-final enum class com.ditchoom.http.h3.webtransport/RingLook : kotlin/Enum<com.ditchoom.http.h3.webtransport/RingLook> { // com.ditchoom.http.h3.webtransport/RingLook|null[0]
-    enum entry Empty // com.ditchoom.http.h3.webtransport/RingLook.Empty|null[0]
-    enum entry Ended // com.ditchoom.http.h3.webtransport/RingLook.Ended|null[0]
-
-    final val entries // com.ditchoom.http.h3.webtransport/RingLook.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h3.webtransport/RingLook> // com.ditchoom.http.h3.webtransport/RingLook.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): com.ditchoom.http.h3.webtransport/RingLook // com.ditchoom.http.h3.webtransport/RingLook.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.ditchoom.http.h3.webtransport/RingLook> // com.ditchoom.http.h3.webtransport/RingLook.values|values#static(){}[0]
-}
-
 final enum class com.ditchoom.http.h3.webtransport/WebTransportRequirement : kotlin/Enum<com.ditchoom.http.h3.webtransport/WebTransportRequirement> { // com.ditchoom.http.h3.webtransport/WebTransportRequirement|null[0]
     enum entry ExtendedConnect // com.ditchoom.http.h3.webtransport/WebTransportRequirement.ExtendedConnect|null[0]
     enum entry HttpDatagrams // com.ditchoom.http.h3.webtransport/WebTransportRequirement.HttpDatagrams|null[0]
@@ -363,25 +352,6 @@ sealed interface com.ditchoom.http.h3.webtransport/HeaderDue { // com.ditchoom.h
     }
 }
 
-sealed interface com.ditchoom.http.h3.webtransport/MaxPayload { // com.ditchoom.http.h3.webtransport/MaxPayload|null[0]
-    final class Known : com.ditchoom.http.h3.webtransport/MaxPayload { // com.ditchoom.http.h3.webtransport/MaxPayload.Known|null[0]
-        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/MaxPayload.Known.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
-
-        final val bytes // com.ditchoom.http.h3.webtransport/MaxPayload.Known.bytes|{}bytes[0]
-            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/MaxPayload.Known.bytes.<get-bytes>|<get-bytes>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/MaxPayload.Known.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/MaxPayload.Known.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/MaxPayload.Known.toString|toString(){}[0]
-    }
-
-    final object Unknown : com.ditchoom.http.h3.webtransport/MaxPayload { // com.ditchoom.http.h3.webtransport/MaxPayload.Unknown|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/MaxPayload.Unknown.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/MaxPayload.Unknown.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/MaxPayload.Unknown.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.http.h3.webtransport/RingParts { // com.ditchoom.http.h3.webtransport/RingParts|null[0]
     final class Made : com.ditchoom.http.h3.webtransport/RingParts { // com.ditchoom.http.h3.webtransport/RingParts.Made|null[0]
         constructor <init>(kotlin/Array<com.ditchoom.http.h3.webtransport/RingSlot>) // com.ditchoom.http.h3.webtransport/RingParts.Made.<init>|<init>(kotlin.Array<com.ditchoom.http.h3.webtransport.RingSlot>){}[0]
@@ -641,16 +611,6 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportDatagramDelivery 
     }
 }
 
-sealed interface com.ditchoom.http.h3.webtransport/WebTransportDatagramSend { // com.ditchoom.http.h3.webtransport/WebTransportDatagramSend|null[0]
-    sealed interface NotSent : com.ditchoom.http.h3.webtransport/WebTransportDatagramSend // com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.NotSent|null[0]
-
-    final object Queued : com.ditchoom.http.h3.webtransport/WebTransportDatagramSend { // com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.Queued|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.Queued.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.Queued.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.Queued.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.http.h3.webtransport/WebTransportDrain { // com.ditchoom.http.h3.webtransport/WebTransportDrain|null[0]
     final class Asked : com.ditchoom.http.h3.webtransport/WebTransportDrain { // com.ditchoom.http.h3.webtransport/WebTransportDrain.Asked|null[0]
         constructor <init>(com.ditchoom.http.h3.webtransport/DrainBy) // com.ditchoom.http.h3.webtransport/WebTransportDrain.Asked.<init>|<init>(com.ditchoom.http.h3.webtransport.DrainBy){}[0]
@@ -725,7 +685,7 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportGone { // com.dit
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportGone.PeerStopped.toString|toString(){}[0]
     }
 
-    final class SessionEnded : com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.NotSent, com.ditchoom.http.h3.webtransport/WebTransportGone.Over { // com.ditchoom.http.h3.webtransport/WebTransportGone.SessionEnded|null[0]
+    final class SessionEnded : com.ditchoom.http.h3.webtransport/WebTransportGone.Over { // com.ditchoom.http.h3.webtransport/WebTransportGone.SessionEnded|null[0]
         constructor <init>(com.ditchoom.http.h3.webtransport/WebTransportSessionEnd) // com.ditchoom.http.h3.webtransport/WebTransportGone.SessionEnded.<init>|<init>(com.ditchoom.http.h3.webtransport.WebTransportSessionEnd){}[0]
 
         final val end // com.ditchoom.http.h3.webtransport/WebTransportGone.SessionEnded.end|{}end[0]
@@ -740,18 +700,6 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportGone { // com.dit
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportGone.Finished.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportGone.Finished.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportGone.Finished.toString|toString(){}[0]
-    }
-
-    final object NotNegotiated : com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.NotSent, com.ditchoom.http.h3.webtransport/WebTransportGone { // com.ditchoom.http.h3.webtransport/WebTransportGone.NotNegotiated|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportGone.NotNegotiated.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportGone.NotNegotiated.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportGone.NotNegotiated.toString|toString(){}[0]
-    }
-
-    final object SessionNotEstablished : com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.NotSent, com.ditchoom.http.h3.webtransport/WebTransportGone { // com.ditchoom.http.h3.webtransport/WebTransportGone.SessionNotEstablished|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportGone.SessionNotEstablished.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportGone.SessionNotEstablished.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportGone.SessionNotEstablished.toString|toString(){}[0]
     }
 }
 
@@ -791,7 +739,7 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportLife { // com.dit
 }
 
 sealed interface com.ditchoom.http.h3.webtransport/WebTransportNeverThis { // com.ditchoom.http.h3.webtransport/WebTransportNeverThis|null[0]
-    final class TooLarge : com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.NotSent, com.ditchoom.http.h3.webtransport/WebTransportNeverThis, com.ditchoom.http.h3.webtransport/WebTransportSend.NotSent, com.ditchoom.http.h3.webtransport/WebTransportWrite.NotWritten { // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge|null[0]
+    final class TooLarge : com.ditchoom.http.h3.webtransport/WebTransportNeverThis, com.ditchoom.http.h3.webtransport/WebTransportSend.NotSent, com.ditchoom.http.h3.webtransport/WebTransportWrite.NotWritten { // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge|null[0]
         constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val maxBytes // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.maxBytes|{}maxBytes[0]
@@ -806,18 +754,6 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportNeverThis { // co
 }
 
 sealed interface com.ditchoom.http.h3.webtransport/WebTransportNotNow { // com.ditchoom.http.h3.webtransport/WebTransportNotNow|null[0]
-    final class QueueFull : com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.NotSent, com.ditchoom.http.h3.webtransport/WebTransportNotNow { // com.ditchoom.http.h3.webtransport/WebTransportNotNow.QueueFull|null[0]
-        constructor <init>(com.ditchoom.quic/NotNow.QueueFull) // com.ditchoom.http.h3.webtransport/WebTransportNotNow.QueueFull.<init>|<init>(com.ditchoom.quic.NotNow.QueueFull){}[0]
-
-        final val full // com.ditchoom.http.h3.webtransport/WebTransportNotNow.QueueFull.full|{}full[0]
-            final fun <get-full>(): com.ditchoom.quic/NotNow.QueueFull // com.ditchoom.http.h3.webtransport/WebTransportNotNow.QueueFull.full.<get-full>|<get-full>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportNotNow.QueueFull.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportNotNow.QueueFull.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportNotNow.QueueFull.toString|toString(){}[0]
-        final suspend fun awaitRoom() // com.ditchoom.http.h3.webtransport/WebTransportNotNow.QueueFull.awaitRoom|awaitRoom(){}[0]
-    }
-
     final class WindowFull : com.ditchoom.http.h3.webtransport/WebTransportNotNow, com.ditchoom.http.h3.webtransport/WebTransportSend.NotSent { // com.ditchoom.http.h3.webtransport/WebTransportNotNow.WindowFull|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportNotNow.WindowFull.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportNotNow.WindowFull.hashCode|hashCode(){}[0]
@@ -1013,7 +949,7 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportServerRefusal { /
     }
 }
 
-sealed interface com.ditchoom.http.h3.webtransport/WebTransportSessionEnd { // com.ditchoom.http.h3.webtransport/WebTransportSessionEnd|null[0]
+sealed interface com.ditchoom.http.h3.webtransport/WebTransportSessionEnd : com.ditchoom.io.datagram/DatagramCloseReason { // com.ditchoom.http.h3.webtransport/WebTransportSessionEnd|null[0]
     final class AbortedByLocal : com.ditchoom.http.h3.webtransport/WebTransportSessionEnd { // com.ditchoom.http.h3.webtransport/WebTransportSessionEnd.AbortedByLocal|null[0]
         constructor <init>(com.ditchoom.http.h3.webtransport/WebTransportAbort) // com.ditchoom.http.h3.webtransport/WebTransportSessionEnd.AbortedByLocal.<init>|<init>(com.ditchoom.http.h3.webtransport.WebTransportAbort){}[0]
 
@@ -3505,49 +3441,6 @@ final class com.ditchoom.http.h3/Waiting : com.ditchoom.http.h3/Http3Observed, c
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/Waiting.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final value class <#A: out kotlin/Any?> com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive { // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive|null[0]
-    constructor <init>(kotlin/Any?) // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.<init>|<init>(kotlin.Any?){}[0]
-
-    final val held // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.held|{}held[0]
-        final fun <get-held>(): kotlin/Any? // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.held.<get-held>|<get-held>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.toString|toString(){}[0]
-    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.NotReceived, #A1>): #A1 // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.http.h3.webtransport.WebTransportDatagramReceive.NotReceived,0:0>){0§<kotlin.Any?>}[0]
-
-    sealed interface NotReceived // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.NotReceived|null[0]
-
-    final class Kept { // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.Kept|null[0]
-        constructor <init>(kotlin/Any?) // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.Kept.<init>|<init>(kotlin.Any?){}[0]
-
-        final val value // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.Kept.value|{}value[0]
-            final fun <get-value>(): kotlin/Any? // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.Kept.value.<get-value>|<get-value>(){}[0]
-    }
-
-    final class SessionEnded : com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.NotReceived { // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.SessionEnded|null[0]
-        constructor <init>(com.ditchoom.http.h3.webtransport/WebTransportSessionEnd) // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.SessionEnded.<init>|<init>(com.ditchoom.http.h3.webtransport.WebTransportSessionEnd){}[0]
-
-        final val end // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.SessionEnded.end|{}end[0]
-            final fun <get-end>(): com.ditchoom.http.h3.webtransport/WebTransportSessionEnd // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.SessionEnded.end.<get-end>|<get-end>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.SessionEnded.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.SessionEnded.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.SessionEnded.toString|toString(){}[0]
-    }
-
-    final object Companion { // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.Companion|null[0]
-        final fun <#A2: kotlin/Any?> received(#A2): com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive<#A2> // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.Companion.received|received(0:0){0§<kotlin.Any?>}[0]
-        final fun notReceived(com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.NotReceived): com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive<kotlin/Nothing> // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.Companion.notReceived|notReceived(com.ditchoom.http.h3.webtransport.WebTransportDatagramReceive.NotReceived){}[0]
-    }
-
-    final object ReceiverBusy : com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.NotReceived { // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.ReceiverBusy|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.ReceiverBusy.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.ReceiverBusy.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.ReceiverBusy.toString|toString(){}[0]
-    }
-}
-
 final value class <#A: out kotlin/Any?> com.ditchoom.http.h3.webtransport/WebTransportRead { // com.ditchoom.http.h3.webtransport/WebTransportRead|null[0]
     constructor <init>(kotlin/Any?) // com.ditchoom.http.h3.webtransport/WebTransportRead.<init>|<init>(kotlin.Any?){}[0]
 
@@ -3731,37 +3624,32 @@ final value class com.ditchoom.http.h3/InsertCountDelta : kotlin/Comparable<com.
     }
 }
 
-sealed class com.ditchoom.http.h3.webtransport/SessionDatagrams { // com.ditchoom.http.h3.webtransport/SessionDatagrams|null[0]
-    final val core // com.ditchoom.http.h3.webtransport/SessionDatagrams.core|{}core[0]
-        final fun <get-core>(): com.ditchoom.http.h3.webtransport/WebTransportSessionCore // com.ditchoom.http.h3.webtransport/SessionDatagrams.core.<get-core>|<get-core>(){}[0]
+sealed class com.ditchoom.http.h3.webtransport/SessionDatagrams : com.ditchoom.io.datagram/Datagrams.OnePeer { // com.ditchoom.http.h3.webtransport/SessionDatagrams|null[0]
     final val sessionId // com.ditchoom.http.h3.webtransport/SessionDatagrams.sessionId|{}sessionId[0]
         final fun <get-sessionId>(): kotlin/Long // com.ditchoom.http.h3.webtransport/SessionDatagrams.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    open val delivery // com.ditchoom.http.h3.webtransport/SessionDatagrams.delivery|{}delivery[0]
+        open fun <get-delivery>(): com.ditchoom.io.datagram/DatagramDelivery // com.ditchoom.http.h3.webtransport/SessionDatagrams.delivery.<get-delivery>|<get-delivery>(){}[0]
+    open val isOpen // com.ditchoom.http.h3.webtransport/SessionDatagrams.isOpen|{}isOpen[0]
+        open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionDatagrams.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    open val maxPayload // com.ditchoom.http.h3.webtransport/SessionDatagrams.maxPayload|{}maxPayload[0]
+        open fun <get-maxPayload>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/SessionDatagrams.maxPayload.<get-maxPayload>|<get-maxPayload>(){}[0]
+    open val peer // com.ditchoom.http.h3.webtransport/SessionDatagrams.peer|{}peer[0]
+        open fun <get-peer>(): com.ditchoom.address/SocketAddress // com.ditchoom.http.h3.webtransport/SessionDatagrams.peer.<get-peer>|<get-peer>(){}[0]
 
-    final fun <#A1: kotlin/Any?> send(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.http.h3.webtransport/WebTransportDatagramSend // com.ditchoom.http.h3.webtransport/SessionDatagrams.send|send(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
-    final fun maxPayload(): com.ditchoom.http.h3.webtransport/MaxPayload // com.ditchoom.http.h3.webtransport/SessionDatagrams.maxPayload|maxPayload(){}[0]
-    final fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.http.h3.webtransport/WebTransportDatagramSend // com.ditchoom.http.h3.webtransport/SessionDatagrams.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
-    final fun send(com.ditchoom.io/Lent): com.ditchoom.http.h3.webtransport/WebTransportDatagramSend // com.ditchoom.http.h3.webtransport/SessionDatagrams.send|send(com.ditchoom.io.Lent){}[0]
+    final fun <#A1: kotlin/Any?> send(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.http.h3.webtransport/SessionDatagrams.send|send(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
+    final fun send(com.ditchoom.io/Lent): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.http.h3.webtransport/SessionDatagrams.send|send(com.ditchoom.io.Lent){}[0]
+    open fun close() // com.ditchoom.http.h3.webtransport/SessionDatagrams.close|close(){}[0]
+    open fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.http.h3.webtransport/SessionDatagrams.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
 
     final class Direct : com.ditchoom.http.h3.webtransport/SessionDatagrams { // com.ditchoom.http.h3.webtransport/SessionDatagrams.Direct|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionDatagrams.Direct.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionDatagrams.Direct.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/SessionDatagrams.Direct.toString|toString(){}[0]
+        final suspend fun receiveStep(com.ditchoom.io.datagram/DatagramHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.http.h3.webtransport/SessionDatagrams.Direct.receiveStep|receiveStep(com.ditchoom.io.datagram.DatagramHandler){}[0]
     }
 
     final class Queued : com.ditchoom.http.h3.webtransport/SessionDatagrams { // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued|null[0]
         final val dropped // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.dropped|{}dropped[0]
             final fun <get-dropped>(): kotlin/Long // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.dropped.<get-dropped>|<get-dropped>(){}[0]
-        final val ring // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.ring|{}ring[0]
-            final fun <get-ring>(): com.ditchoom.http.h3.webtransport/SessionDatagramRing // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.ring.<get-ring>|<get-ring>(){}[0]
 
-        final fun claimReader(): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.claimReader|claimReader(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.hashCode|hashCode(){}[0]
-        final fun releaseReader() // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.releaseReader|releaseReader(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.toString|toString(){}[0]
-        final suspend fun sessionEnded(): com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive<kotlin/Nothing> // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.sessionEnded|sessionEnded(){}[0]
-        final suspend inline fun <#A2: kotlin/Any?> receive(kotlin/Function1<com.ditchoom.io/Lent, #A2>): com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive<#A2> // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.receive|receive(kotlin.Function1<com.ditchoom.io.Lent,0:0>){0§<kotlin.Any?>}[0]
-        final suspend inline fun receiveEach(kotlin/Function1<com.ditchoom.io/Lent, kotlin/Unit>): com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive.NotReceived // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.receiveEach|receiveEach(kotlin.Function1<com.ditchoom.io.Lent,kotlin.Unit>){}[0]
+        final suspend fun receiveStep(com.ditchoom.io.datagram/DatagramHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.http.h3.webtransport/SessionDatagrams.Queued.receiveStep|receiveStep(com.ditchoom.io.datagram.DatagramHandler){}[0]
     }
 }
 

@@ -26,14 +26,14 @@ abstract interface com.ditchoom.webtransport/WebTransportSendStream : com.ditcho
 abstract interface com.ditchoom.webtransport/WebTransportSession : com.ditchoom.io/BidiStreams<com.ditchoom.webtransport/WebTransportStream>, com.ditchoom.io/UniStreams<com.ditchoom.webtransport/WebTransportSendStream, com.ditchoom.webtransport/WebTransportReceiveStream> { // com.ditchoom.webtransport/WebTransportSession|null[0]
     abstract val closeInfo // com.ditchoom.webtransport/WebTransportSession.closeInfo|{}closeInfo[0]
         abstract fun <get-closeInfo>(): com.ditchoom.webtransport/WebTransportCloseInfo? // com.ditchoom.webtransport/WebTransportSession.closeInfo.<get-closeInfo>|<get-closeInfo>(){}[0]
+    abstract val datagrams // com.ditchoom.webtransport/WebTransportSession.datagrams|{}datagrams[0]
+        abstract fun <get-datagrams>(): com.ditchoom.io.datagram/Datagrams.OnePeer // com.ditchoom.webtransport/WebTransportSession.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
     abstract val isClosed // com.ditchoom.webtransport/WebTransportSession.isClosed|{}isClosed[0]
         abstract fun <get-isClosed>(): kotlin/Boolean // com.ditchoom.webtransport/WebTransportSession.isClosed.<get-isClosed>|<get-isClosed>(){}[0]
 
-    abstract suspend fun <#A1: kotlin/Any?> receiveDatagram(kotlin/Function1<com.ditchoom.io/Lent, #A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.webtransport/WebTransportSession.receiveDatagram|receiveDatagram(kotlin.Function1<com.ditchoom.io.Lent,0:0>){0§<kotlin.Any?>}[0]
     abstract suspend fun awaitClosed(): com.ditchoom.webtransport/WebTransportCloseInfo // com.ditchoom.webtransport/WebTransportSession.awaitClosed|awaitClosed(){}[0]
     abstract suspend fun awaitEnd(): com.ditchoom.outcome/End // com.ditchoom.webtransport/WebTransportSession.awaitEnd|awaitEnd(){}[0]
     abstract suspend fun close(kotlin/UInt = ..., kotlin/String = ...) // com.ditchoom.webtransport/WebTransportSession.close|close(kotlin.UInt;kotlin.String){}[0]
-    abstract suspend fun sendDatagram(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.webtransport/WebTransportSession.sendDatagram|sendDatagram(com.ditchoom.buffer.ReadBuffer){}[0]
 }
 
 abstract interface com.ditchoom.webtransport/WebTransportStream : com.ditchoom.io/BidiStream, com.ditchoom.io/ResettableSendStream<com.ditchoom.webtransport/WebTransportAppErrorCode>, com.ditchoom.io/StoppableReceiveStream<com.ditchoom.webtransport/WebTransportAppErrorCode> { // com.ditchoom.webtransport/WebTransportStream|null[0]
@@ -55,30 +55,6 @@ abstract interface com.ditchoom.webtransport/WebTransportStream : com.ditchoom.i
     open fun reset(com.ditchoom.webtransport/WebTransportAppErrorCode) // com.ditchoom.webtransport/WebTransportStream.reset|reset(com.ditchoom.webtransport.WebTransportAppErrorCode){}[0]
     open fun stop(com.ditchoom.webtransport/WebTransportAppErrorCode) // com.ditchoom.webtransport/WebTransportStream.stop|stop(com.ditchoom.webtransport.WebTransportAppErrorCode){}[0]
     open suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.webtransport/WebTransportStream.closeWrite|closeWrite(){}[0]
-}
-
-sealed interface com.ditchoom.webtransport/WebTransportDatagramSendDelivery { // com.ditchoom.webtransport/WebTransportDatagramSendDelivery|null[0]
-    sealed interface Pending : com.ditchoom.webtransport/WebTransportDatagramSendDelivery // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Pending|null[0]
-
-    sealed interface Undelivered : com.ditchoom.webtransport/WebTransportDatagramSendDelivery // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Undelivered|null[0]
-
-    final object NotSent : com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Undelivered { // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.NotSent|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.NotSent.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.NotSent.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.NotSent.toString|toString(){}[0]
-    }
-
-    final object Queued : com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Pending { // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Queued|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Queued.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Queued.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Queued.toString|toString(){}[0]
-    }
-
-    final object Sent : com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Pending { // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Sent|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Sent.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Sent.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportDatagramSendDelivery.Sent.toString|toString(){}[0]
-    }
 }
 
 sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure|null[0]
@@ -495,7 +471,6 @@ final val com.ditchoom.webtransport/end // com.ditchoom.webtransport/end|@com.di
     final fun (com.ditchoom.webtransport/WebTransportStreamCode).<get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.webtransport/end.<get-end>|<get-end>@com.ditchoom.webtransport.WebTransportStreamCode(){}[0]
 
 final fun com.ditchoom.webtransport/networkCapabilities(): com.ditchoom.webtransport/NetworkCapabilities // com.ditchoom.webtransport/networkCapabilities|networkCapabilities(){}[0]
-final suspend fun (com.ditchoom.webtransport/WebTransportSession).com.ditchoom.webtransport/receiveEachDatagram(kotlin/Function1<com.ditchoom.io/Lent, kotlin/Unit>): com.ditchoom.outcome/Failure // com.ditchoom.webtransport/receiveEachDatagram|receiveEachDatagram@com.ditchoom.webtransport.WebTransportSession(kotlin.Function1<com.ditchoom.io.Lent,kotlin.Unit>){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/DialedWebTransport>).com.ditchoom.webtransport/ran(com.ditchoom.transport/OnThrow, kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.webtransport/ran|ran@com.ditchoom.outcome.Outcome<com.ditchoom.webtransport.DialedWebTransport>(com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [js, wasmJs]
@@ -544,6 +519,8 @@ abstract interface com.ditchoom.webtransport/WebTransportCloseInfoJs { // com.di
 
 // Targets: [js]
 abstract interface com.ditchoom.webtransport/WebTransportDatagramDuplexStream { // com.ditchoom.webtransport/WebTransportDatagramDuplexStream|null[0]
+    abstract val maxDatagramSize // com.ditchoom.webtransport/WebTransportDatagramDuplexStream.maxDatagramSize|{}maxDatagramSize[0]
+        abstract fun <get-maxDatagramSize>(): kotlin/Number // com.ditchoom.webtransport/WebTransportDatagramDuplexStream.maxDatagramSize.<get-maxDatagramSize>|<get-maxDatagramSize>(){}[0]
     abstract val readable // com.ditchoom.webtransport/WebTransportDatagramDuplexStream.readable|{}readable[0]
         abstract fun <get-readable>(): com.ditchoom.webtransport/ReadableStreamJs // com.ditchoom.webtransport/WebTransportDatagramDuplexStream.readable.<get-readable>|<get-readable>(){}[0]
     abstract val writable // com.ditchoom.webtransport/WebTransportDatagramDuplexStream.writable|{}writable[0]
@@ -552,6 +529,9 @@ abstract interface com.ditchoom.webtransport/WebTransportDatagramDuplexStream { 
 
 // Targets: [js]
 abstract interface com.ditchoom.webtransport/WritableStreamDefaultWriterJs { // com.ditchoom.webtransport/WritableStreamDefaultWriterJs|null[0]
+    abstract val desiredSize // com.ditchoom.webtransport/WritableStreamDefaultWriterJs.desiredSize|{}desiredSize[0]
+        abstract fun <get-desiredSize>(): dynamic // com.ditchoom.webtransport/WritableStreamDefaultWriterJs.desiredSize.<get-desiredSize>|<get-desiredSize>(){}[0]
+
     abstract fun abort(dynamic = ...): kotlin.js/Promise<kotlin/Unit> // com.ditchoom.webtransport/WritableStreamDefaultWriterJs.abort|abort(<dynamic>){}[0]
     abstract fun close(): kotlin.js/Promise<kotlin/Unit> // com.ditchoom.webtransport/WritableStreamDefaultWriterJs.close|close(){}[0]
     abstract fun write(dynamic): kotlin.js/Promise<kotlin/Unit> // com.ditchoom.webtransport/WritableStreamDefaultWriterJs.write|write(<dynamic>){}[0]

@@ -2628,34 +2628,8 @@ public final class com/ditchoom/http/h3/webtransport/LiveStream {
 public final class com/ditchoom/http/h3/webtransport/LiveStream$Companion {
 }
 
-public abstract interface class com/ditchoom/http/h3/webtransport/MaxPayload {
-}
-
-public final class com/ditchoom/http/h3/webtransport/MaxPayload$Known : com/ditchoom/http/h3/webtransport/MaxPayload {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytes-6dmygjs ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/h3/webtransport/MaxPayload$Unknown : com/ditchoom/http/h3/webtransport/MaxPayload {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/MaxPayload$Unknown;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/http/h3/webtransport/NeutralWebTransportSessionKt {
 	public static final fun neutral (Lcom/ditchoom/http/h3/webtransport/WebTransportSession;)Lcom/ditchoom/webtransport/WebTransportSession;
-}
-
-public final class com/ditchoom/http/h3/webtransport/RingLook : java/lang/Enum {
-	public static final field Empty Lcom/ditchoom/http/h3/webtransport/RingLook;
-	public static final field Ended Lcom/ditchoom/http/h3/webtransport/RingLook;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/webtransport/RingLook;
-	public static fun values ()[Lcom/ditchoom/http/h3/webtransport/RingLook;
 }
 
 public abstract interface class com/ditchoom/http/h3/webtransport/RingParts {
@@ -2700,33 +2674,26 @@ public final class com/ditchoom/http/h3/webtransport/SessionDatagramRing {
 	public final fun take (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 }
 
-public abstract class com/ditchoom/http/h3/webtransport/SessionDatagrams {
+public abstract class com/ditchoom/http/h3/webtransport/SessionDatagrams : com/ditchoom/io/datagram/Datagrams$OnePeer {
 	public synthetic fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lcom/ditchoom/http/h3/QuicLink;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getCore ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;
+	public fun close ()V
+	public fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
+	public fun getMaxPayload-6dmygjs ()J
+	public fun getPeer ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getSessionId ()J
-	public final fun maxPayload ()Lcom/ditchoom/http/h3/webtransport/MaxPayload;
-	public final fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSend;
-	public final fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSend;
-	public final fun send-oSW50M0 (J)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSend;
+	public fun isOpen ()Z
+	public fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public final fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public final fun send-oSW50M0 (J)Lcom/ditchoom/io/datagram/DatagramSend;
 }
 
 public final class com/ditchoom/http/h3/webtransport/SessionDatagrams$Direct : com/ditchoom/http/h3/webtransport/SessionDatagrams {
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
+	public fun receiveStep (Lcom/ditchoom/io/datagram/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/h3/webtransport/SessionDatagrams$Queued : com/ditchoom/http/h3/webtransport/SessionDatagrams {
-	public final fun claimReader ()Z
-	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDropped ()J
-	public final fun getRing ()Lcom/ditchoom/http/h3/webtransport/SessionDatagramRing;
-	public fun hashCode ()I
-	public final fun receive-jmFx2lA (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun receiveEach (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun releaseReader ()V
-	public final fun sessionEnded-ixu_oaM (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun toString ()Ljava/lang/String;
+	public fun receiveStep (Lcom/ditchoom/io/datagram/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/h3/webtransport/SessionDraining : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/webtransport/WebTransportObserved {
@@ -3153,64 +3120,8 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramDeliver
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive {
-	public static final field Companion Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$Companion;
-	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive;
-	public static fun constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
-	public static final fun fold-impl (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public fun hashCode ()I
-	public static fun hashCode-impl (Ljava/lang/Object;)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Ljava/lang/Object;
-}
-
-public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$Companion {
-	public final fun notReceived-ixu_oaM (Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$NotReceived;)Ljava/lang/Object;
-	public final fun received-ixu_oaM (Ljava/lang/Object;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$Kept {
-	public fun <init> (Ljava/lang/Object;)V
-	public final fun getValue ()Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$NotReceived {
-}
-
-public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$ReceiverBusy : com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$NotReceived {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$ReceiverBusy;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$SessionEnded : com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$NotReceived {
-	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceiver {
 	public abstract fun onDatagram-oSW50M0 (J)V
-}
-
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend {
-}
-
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend {
-}
-
-public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$Queued : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSend$Queued;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportDialKt {
@@ -3292,13 +3203,6 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportGone$Finished :
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h3/webtransport/WebTransportGone$NotNegotiated : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportGone {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportGone$NotNegotiated;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportGone$Over : com/ditchoom/http/h3/webtransport/WebTransportGone, com/ditchoom/http/h3/webtransport/WebTransportRoom, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten {
 }
 
@@ -3310,17 +3214,10 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportGone$PeerStoppe
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h3/webtransport/WebTransportGone$SessionEnded : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportGone$Over {
+public final class com/ditchoom/http/h3/webtransport/WebTransportGone$SessionEnded : com/ditchoom/http/h3/webtransport/WebTransportGone$Over {
 	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/h3/webtransport/WebTransportGone$SessionNotEstablished : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportGone {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportGone$SessionNotEstablished;
-	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3367,7 +3264,7 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportLimits {
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportNeverThis {
 }
 
-public final class com/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportNeverThis, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten {
+public final class com/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge : com/ditchoom/http/h3/webtransport/WebTransportNeverThis, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxBytes-6dmygjs ()J
@@ -3377,15 +3274,6 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLa
 }
 
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportNotNow {
-}
-
-public final class com/ditchoom/http/h3/webtransport/WebTransportNotNow$QueueFull : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportNotNow {
-	public fun <init> (Lcom/ditchoom/quic/NotNow$QueueFull;)V
-	public final fun awaitRoom (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getFull ()Lcom/ditchoom/quic/NotNow$QueueFull;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportNotNow$SenderBusy : com/ditchoom/http/h3/webtransport/WebTransportNotNow, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten {
@@ -3747,7 +3635,7 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportSessionCore {
 	public final fun state ()Lcom/ditchoom/http/h3/webtransport/SessionState;
 }
 
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd : com/ditchoom/io/datagram/DatagramCloseReason {
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByLocal : com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
