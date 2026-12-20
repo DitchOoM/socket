@@ -16,8 +16,6 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.tcp.linux.*
-import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
