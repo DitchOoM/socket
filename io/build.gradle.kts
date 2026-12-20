@@ -123,6 +123,8 @@ kotlin {
         androidMain.get().dependsOn(commonJvmMain)
         jvmTest.dependencies {
             implementation(libs.lincheck)
+            // The compiler itself, to prove that `reset` / `stop` on a plain half do not compile (StreamHalvesDoNotCompileTest).
+            implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")
         }
 
         // POSIX code every native target shares (the descriptor limit), added per leaf: compileAppleMainKotlinMetadata
