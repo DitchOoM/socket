@@ -9,6 +9,7 @@ import com.ditchoom.transport.tls.InvalidApplicationProtocol
 import com.ditchoom.transport.tls.InvalidApplicationProtocolException
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.outcome.Value
 
 /**
  * Configuration for TLS client connections: how the server's certificate is checked ([certificateCheck]), and which
@@ -19,7 +20,8 @@ import com.ditchoom.transport.tls.TlsIdentity
  *
  * **Warning:** Never use [Insecure] in production environments.
  */
-data class TlsConfig private constructor(
+@Value
+class TlsConfig private constructor(
     /** How the server's certificate is checked. */
     val certificateCheck: CertificateCheck,
     /**

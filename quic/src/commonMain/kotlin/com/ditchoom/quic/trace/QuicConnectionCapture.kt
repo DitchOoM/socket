@@ -1,6 +1,7 @@
 package com.ditchoom.quic.trace
 
 import com.ditchoom.trace.TraceSink as NeutralTraceSink
+import com.ditchoom.outcome.Value
 
 /**
  * Where one connection's qlog goes — the frame-level record quiche writes itself
@@ -17,7 +18,8 @@ sealed interface QlogTarget {
     data object Off : QlogTarget
 
     /** quiche creates and writes [path], one file for the connection's whole life; the directory must already exist. */
-    data class File(
+    @Value
+    class File(
         val path: String,
     ) : QlogTarget
 
@@ -26,7 +28,8 @@ sealed interface QlogTarget {
      * (`<name>.sqlog`, then `<name>_seg0002.sqlog` and on) and kept or dropped under the directory's
      * [QlogBudget]. [name] must be unique per connection, as a [File] path must.
      */
-    data class Budgeted(
+    @Value
+    class Budgeted(
         val directory: QlogDirectory,
         val name: String,
     ) : QlogTarget
@@ -42,7 +45,8 @@ sealed interface TrafficSecretsLog {
     data object Off : TrafficSecretsLog
 
     /** quiche appends this connection's secrets to [path]; the directory must already exist. */
-    data class File(
+    @Value
+    class File(
         val path: String,
     ) : TrafficSecretsLog
 }

@@ -10,6 +10,7 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * Why this side reset or stopped a stream: every place that does names one, so a fact about the reset says who decided
@@ -26,17 +27,20 @@ sealed interface ResetWhy {
     data object LeftUnread : ResetWhy
 
     /** The peer sent nothing within [deadline] of what it owed: a head, a message, a type prefix. */
-    data class PeerStalled(
+    @Value
+    class PeerStalled(
         val deadline: Duration,
     ) : ResetWhy
 
     /** The message on it broke a rule that is the stream's alone, as [violation] says. */
-    data class MessageMalformed(
+    @Value
+    class MessageMalformed(
         val violation: Http3Violation,
     ) : ResetWhy
 
     /** The stream arrived after this side aborted the connection with [code]; it is answered with that code. */
-    data class AfterAbort(
+    @Value
+    class AfterAbort(
         val code: Long,
     ) : ResetWhy
 

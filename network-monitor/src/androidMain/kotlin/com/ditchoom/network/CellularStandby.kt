@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import android.net.NetworkCapabilities as AndroidNetworkCapabilities
+import com.ditchoom.outcome.Value
 
 /**
  * Keeps cellular data attached while another network is the default, for as long as anything
@@ -194,8 +195,8 @@ sealed interface CellularStandbyState {
     }
 
     /** The request is registered and the platform has not produced a cellular network for it yet. */
-    @ConsistentCopyVisibility
-    data class Requesting internal constructor(
+    @Value
+    class Requesting internal constructor(
         override val holders: Int,
         internal val registration: StandbyRegistration,
     ) : Held {
@@ -207,8 +208,8 @@ sealed interface CellularStandbyState {
      * same ladder [AndroidNetworkMonitor] publishes. A socket pinned to [network] with
      * `Network.bindSocket` routes over it whatever the default network is.
      */
-    @ConsistentCopyVisibility
-    data class Attached internal constructor(
+    @Value
+    class Attached internal constructor(
         override val holders: Int,
         val network: Network,
         val link: NetworkState,
@@ -218,8 +219,8 @@ sealed interface CellularStandbyState {
     }
 
     /** The platform refused the request, for [reason]. Held until the last holder closes; the next hold asks again. */
-    @ConsistentCopyVisibility
-    data class Refused internal constructor(
+    @Value
+    class Refused internal constructor(
         override val holders: Int,
         val reason: CellularStandbyRefusal,
     ) : Held {
@@ -233,7 +234,8 @@ sealed interface CellularStandbyRefusal {
      * `ConnectivityManager.requestNetwork` threw: the merged manifest lacks
      * `android.permission.CHANGE_NETWORK_STATE`. [cause] is the platform's exception.
      */
-    data class MissingPermission(
+    @Value
+    class MissingPermission(
         val cause: SecurityException,
     ) : CellularStandbyRefusal
 

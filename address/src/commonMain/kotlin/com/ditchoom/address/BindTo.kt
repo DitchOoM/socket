@@ -1,5 +1,7 @@
 package com.ditchoom.address
 
+import com.ditchoom.outcome.Value
+
 /** Where a bind listens: which local address, and which port. */
 public data class BindTo(
     public val address: BindAddress,
@@ -57,17 +59,20 @@ public data class BindTo(
 /** Which local address a bind listens on. */
 public sealed interface BindAddress {
     /** Every local address, of the families [stack] says. */
-    public data class AnyAddress(
+    @Value
+    public class AnyAddress(
         public val stack: Stack,
     ) : BindAddress
 
     /** The loopback address of [family]. */
-    public data class Loopback(
+    @Value
+    public class Loopback(
         public val family: IpFamily,
     ) : BindAddress
 
     /** [address]. */
-    public data class At(
+    @Value
+    public class At(
         public val address: IpAddress,
     ) : BindAddress
 }

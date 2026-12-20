@@ -34,6 +34,7 @@ import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_RCVBUF
 import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_SNDBUF
 import com.ditchoom.udp.natives.QnetLoadRefusal
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
+import com.ditchoom.outcome.Value
 
 /**
  * The engine over qnet, the native library the QUIC stack already runs on: JVM (JDK 17 and newer, over JNI or FFM) and Android
@@ -134,12 +135,14 @@ class QnetDatagramEngine(
 /** Whether this host has the native engine. */
 @InternalDatagramLoopApi
 sealed interface QnetEngineLoad {
-    data class Ready(
+    @Value
+    class Ready(
         val engine: QnetDatagramEngine,
     ) : QnetEngineLoad
 
     /** [why] names what is missing; the artifact to add is in its message. */
-    data class Absent(
+    @Value
+    class Absent(
         val why: QnetLoadRefusal,
     ) : QnetEngineLoad
 }

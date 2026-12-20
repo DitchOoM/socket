@@ -22,6 +22,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import com.ditchoom.outcome.Value
 
 /**
  * What a server's bind may do about the process's open-file limit (`RLIMIT_NOFILE`), set on the config with
@@ -46,8 +47,8 @@ sealed interface DescriptorLimitPolicy {
  * (a shell), `LimitNOFILE=` (a systemd unit), `launchctl limit maxfiles` (macOS) or the container's `--ulimit nofile`.
  * A [Level.Warning], told once per bind to the observer of the config ([TransportConfig.observe]).
  */
-@ConsistentCopyVisibility
-data class DescriptorLimitLow internal constructor(
+@Value
+class DescriptorLimitLow internal constructor(
     val limits: DescriptorLimits,
     val raise: DescriptorRaise,
     val threshold: Long,

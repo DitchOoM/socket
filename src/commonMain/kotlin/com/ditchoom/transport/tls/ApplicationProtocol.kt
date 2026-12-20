@@ -1,6 +1,7 @@
 package com.ditchoom.transport.tls
 
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.outcome.Value
 
 /**
  * An application protocol a TLS or QUIC handshake negotiates (RFC 7301 ALPN), such as [Http2] or [Http1].
@@ -130,17 +131,20 @@ sealed interface InvalidApplicationProtocol {
     data object Empty : InvalidApplicationProtocol
 
     /** The name's UTF-8 encoding is [octets] long, more than [ApplicationProtocol.MAX_OCTETS]. */
-    data class TooLong(
+    @Value
+    class TooLong(
         val octets: Int,
     ) : InvalidApplicationProtocol
 
     /** The UTF-16 unit at [index] is half of a surrogate pair, which has no UTF-8 encoding. */
-    data class UnpairedSurrogate(
+    @Value
+    class UnpairedSurrogate(
         val index: Int,
     ) : InvalidApplicationProtocol
 
     /** The offer's encoded list is [octets] long, more than [ApplicationProtocol.MAX_OFFER_OCTETS]. */
-    data class OfferTooLong(
+    @Value
+    class OfferTooLong(
         val octets: Int,
     ) : InvalidApplicationProtocol
 }

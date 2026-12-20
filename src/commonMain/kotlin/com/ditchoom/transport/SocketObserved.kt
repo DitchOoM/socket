@@ -25,6 +25,7 @@ import com.ditchoom.transport.tls.Tls
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Instant
+import com.ditchoom.outcome.Value
 
 /**
  * What a connection or a server tells the observer of its config ([TransportConfig.observe] with `Tcp`). Connect timing comes
@@ -72,8 +73,8 @@ interface EndSummary : Observed {
 }
 
 /** A connect phase of kind [phase] began at [startedAt]. */
-@ConsistentCopyVisibility
-data class PhaseStarted internal constructor(
+@Value
+class PhaseStarted internal constructor(
     val phase: PhaseKind,
     val startedAt: Instant,
     override val at: Where,
@@ -86,8 +87,8 @@ data class PhaseStarted internal constructor(
 }
 
 /** A connect phase ended as [phase] says. A lost attempt is a [Level.Warning]. */
-@ConsistentCopyVisibility
-data class PhaseEnded internal constructor(
+@Value
+class PhaseEnded internal constructor(
     val phase: ConnectPhase,
     override val at: Where,
 ) : Fact(),
@@ -231,8 +232,8 @@ data class Ended
  * Our end of a TLS connection said goodbye, or did not: [outcome], after [bytesOut] application bytes were handed to the
  * link. Told once, before the [Ended] it belongs to. Only a TLS connection tells it.
  */
-@ConsistentCopyVisibility
-data class Goodbye internal constructor(
+@Value
+class Goodbye internal constructor(
     val outcome: GoodbyeOutcome,
     val bytesOut: ByteCount,
     override val at: Where,
@@ -276,8 +277,8 @@ sealed interface GoodbyeOutcome {
  * [by] asked the connection [at] to close, and it waits for [waits] before it is over ([CloseWaits.Immediate] for an abort, which
  * waits for nothing). Told once, when the close is asked, before the end: a shutdown that hangs shows what it hangs on.
  */
-@ConsistentCopyVisibility
-data class SocketCloseAsked internal constructor(
+@Value
+class SocketCloseAsked internal constructor(
     override val at: Where.Link,
     val by: CloseAsker,
     val waits: CloseWaits,
@@ -292,8 +293,8 @@ data class SocketCloseAsked internal constructor(
 }
 
 /** Something has been waited on for [after] and still is: [what] names it. Nothing is interrupted. */
-@ConsistentCopyVisibility
-data class StillWaiting internal constructor(
+@Value
+class StillWaiting internal constructor(
     val what: WaitKind,
     val after: Duration,
     override val at: Where,
@@ -311,8 +312,8 @@ data class StillWaiting internal constructor(
  * One step of [site] held its dispatcher thread for [held], over the [bound] of the config's [SlowStep]: blocking code
  * where a suspend was expected. Reported once a step.
  */
-@ConsistentCopyVisibility
-data class StepHeld internal constructor(
+@Value
+class StepHeld internal constructor(
     val site: StepSite,
     val held: Duration,
     val bound: Duration,
@@ -334,8 +335,8 @@ data class StepHeld internal constructor(
  * told the same, once for each stall, so one stall reads as one. Told only when it happens, never per pass.
  */
 @OptIn(InternalIoApi::class)
-@ConsistentCopyVisibility
-data class LoopLate internal constructor(
+@Value
+class LoopLate internal constructor(
     override val late: Duration,
     override val bound: Duration,
     override val at: Where,
@@ -352,8 +353,8 @@ data class LoopLate internal constructor(
 }
 
 /** The library's own machinery threw [cause] and went on: a bug of ours, never the app's. */
-@ConsistentCopyVisibility
-data class Defect internal constructor(
+@Value
+class Defect internal constructor(
     val cause: Throwable,
     override val at: Where,
 ) : Fact(),
@@ -416,8 +417,8 @@ sealed interface ConnectPhase {
         }
 
     /** The TLS handshake over the connected socket settled [negotiated]. */
-    @ConsistentCopyVisibility
-    data class Tls internal constructor(
+    @Value
+    class Tls internal constructor(
         val negotiated: com.ditchoom.transport.tls.Tls.Negotiated,
         override val startedAt: Instant,
         override val took: Duration,
@@ -426,8 +427,8 @@ sealed interface ConnectPhase {
     }
 
     /** The winning QUIC attempt's handshake; what it settled is the `QuicConnected` summary's. */
-    @ConsistentCopyVisibility
-    data class Handshake internal constructor(
+    @Value
+    class Handshake internal constructor(
         override val startedAt: Instant,
         override val took: Duration,
     ) : ConnectPhase {
@@ -464,8 +465,8 @@ sealed interface AttemptResult {
     data object Won : AttemptResult
 
     /** It failed with [failure]. */
-    @ConsistentCopyVisibility
-    data class Lost internal constructor(
+    @Value
+    class Lost internal constructor(
         val failure: Failure,
     ) : AttemptResult
 
@@ -526,8 +527,8 @@ value class WaitKind private constructor(
 /** Whose code a [StepHeld] step ran. */
 sealed interface StepSite {
     /** The handler of stream [id]. */
-    @ConsistentCopyVisibility
-    data class Stream internal constructor(
+    @Value
+    class Stream internal constructor(
         val id: Long,
     ) : StepSite
 
@@ -553,7 +554,8 @@ sealed interface StepSite {
  */
 sealed interface SlowStep {
     /** A step that holds its thread longer than [bound] is reported. */
-    data class Over(
+    @Value
+    class Over(
         val bound: Duration,
     ) : SlowStep {
         init {

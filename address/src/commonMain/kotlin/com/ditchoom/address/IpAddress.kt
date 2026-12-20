@@ -1,6 +1,7 @@
 package com.ditchoom.address
 
 import kotlin.jvm.JvmInline
+import com.ditchoom.outcome.Value
 
 /** The IP family of an [IpAddress]. */
 public enum class IpFamily {
@@ -23,7 +24,8 @@ public sealed interface IpAddress {
     public fun withoutZone(): IpAddress
 
     /** An IPv4 address; [bits] is the address in network order, most significant octet first. */
-    public data class V4(
+    @Value
+    public class V4(
         public val bits: Int,
     ) : IpAddress {
         override val family: IpFamily get() = IpFamily.V4
@@ -40,7 +42,8 @@ public sealed interface IpAddress {
     }
 
     /** An IPv6 address; [hi] and [lo] are its upper and lower 64 bits, [zone] the interface a link-local one is reached over. */
-    public data class V6(
+    @Value
+    public class V6(
         public val hi: Long,
         public val lo: Long,
         public val zone: Zone = Zone.None,
@@ -80,12 +83,14 @@ public sealed interface IpAddress {
 /** What [IpAddress.parse] made of a text. */
 public sealed interface IpParse {
     /** The text is the address [address]. */
-    public data class Parsed(
+    @Value
+    public class Parsed(
         public val address: IpAddress,
     ) : IpParse
 
     /** The text is no IP address, for [problem]. */
-    public data class Invalid(
+    @Value
+    public class Invalid(
         public val text: String,
         public val problem: IpProblem,
     ) : IpParse
@@ -97,17 +102,20 @@ public sealed interface IpProblem {
     public data object Empty : IpProblem
 
     /** The text has no colon and is not a dotted IPv4 address; [at] is where it stopped being one. */
-    public data class BadIpv4(
+    @Value
+    public class BadIpv4(
         public val at: Int,
     ) : IpProblem
 
     /** The text has a colon and is not an IPv6 address; [at] is where it stopped being one. */
-    public data class BadIpv6(
+    @Value
+    public class BadIpv6(
         public val at: Int,
     ) : IpProblem
 
     /** The part after `%` names no interface; [at] is where it starts. */
-    public data class BadZone(
+    @Value
+    public class BadZone(
         public val at: Int,
     ) : IpProblem
 }
@@ -124,7 +132,8 @@ public sealed interface Zone {
     public data object None : Zone
 
     /** The interface by its index: `fe80::1%3`. */
-    public data class Index(
+    @Value
+    public class Index(
         public val index: InterfaceIndex,
     ) : Zone {
         override fun equals(other: Any?): Boolean = other is Index && other.index == index
@@ -135,7 +144,8 @@ public sealed interface Zone {
     }
 
     /** The interface by its name: `fe80::1%en0`; a dial turns it into an index. */
-    public data class Named(
+    @Value
+    public class Named(
         public val name: InterfaceName,
     ) : Zone {
         override fun equals(other: Any?): Boolean = other is Named && other.name == name

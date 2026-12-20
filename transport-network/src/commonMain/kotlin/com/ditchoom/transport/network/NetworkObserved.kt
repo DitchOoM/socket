@@ -10,6 +10,7 @@ import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Where
+import com.ditchoom.outcome.Value
 
 /** What the network monitor of a config ([withNetworkMonitor]) tells a config that `observe`s [Network]. */
 @ExperimentalSansIoApi
@@ -24,8 +25,8 @@ public object Network : Layer<NetworkObserved>("Network", { it is NetworkObserve
  * session on the config waits to dial again, when the monitor runs; a connect never waits for it.
  */
 @ExperimentalSansIoApi
-@ConsistentCopyVisibility
-public data class NetworkChanged internal constructor(
+@Value
+public class NetworkChanged internal constructor(
     val state: NetworkState,
 ) : Fact(),
     NetworkObserved {

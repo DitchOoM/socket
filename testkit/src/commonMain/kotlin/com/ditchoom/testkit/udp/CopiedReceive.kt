@@ -20,6 +20,7 @@ import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpReceive
 import com.ditchoom.udp.receive
+import com.ditchoom.outcome.Value
 
 /**
  * A received datagram copied out of the endpoint's receive memory into a buffer of the caller's own: a snapshot for tests and
@@ -39,12 +40,14 @@ class CopiedDatagram(
 @ExperimentalDatagramApi
 sealed interface CopiedReceive {
     /** A datagram was received. */
-    data class Received(
+    @Value
+    class Received(
         val datagram: CopiedDatagram,
     ) : CopiedReceive
 
     /** The source is closed. */
-    data class Closed(
+    @Value
+    class Closed(
         val reason: DatagramCloseReason = DatagramCloseReason.Normal,
     ) : CopiedReceive
 }

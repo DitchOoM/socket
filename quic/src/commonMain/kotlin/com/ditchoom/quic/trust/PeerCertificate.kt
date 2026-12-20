@@ -27,6 +27,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import com.ditchoom.outcome.Value
 
 /**
  * A certificate validity period a browser accepts for `serverCertificateHashes`: whole seconds, positive,
@@ -37,17 +38,20 @@ class PeerCertificateValidity private constructor(
 ) {
     /** The outcome of [of]. */
     sealed interface Result {
-        data class Valid(
+        @Value
+        class Valid(
             val validity: PeerCertificateValidity,
         ) : Result
 
         /** [requested] is longer than [MAX_PINNED_CERTIFICATE_VALIDITY]. */
-        data class ExceedsMaximum(
+        @Value
+        class ExceedsMaximum(
             val requested: Duration,
         ) : Result
 
         /** [requested] is shorter than one second. */
-        data class NotPositive(
+        @Value
+        class NotPositive(
             val requested: Duration,
         ) : Result
     }

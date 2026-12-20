@@ -2,6 +2,7 @@ package com.ditchoom.quic.tuning
 
 import com.ditchoom.quic.LinkClass
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /** The round-trip time assumed before the first sample. */
 sealed interface RttPrior {
@@ -9,12 +10,14 @@ sealed interface RttPrior {
     data object FromLink : RttPrior
 
     /** The prior of [link], whatever the network monitor reports. */
-    data class OfLink(
+    @Value
+    class OfLink(
         val link: LinkClass,
     ) : RttPrior
 
     /** A path RTT the caller knows, such as the last connection's to the same peer. */
-    data class Known(
+    @Value
+    class Known(
         val rtt: Duration,
     ) : RttPrior
 }

@@ -2,6 +2,7 @@ package com.ditchoom.io.testkit.echo
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import com.ditchoom.outcome.Value
 
 /** The longest stretch a stream went without an answered echo, and when it began. */
 public data class QuietGap(
@@ -25,7 +26,8 @@ public sealed interface EchoLivenessVerdict {
     public val summary: String
 
     /** Every gap between answered echoes stayed inside [limit]. */
-    public data class Live(
+    @Value
+    public class Live(
         override val answered: Int,
         override val longestQuiet: QuietGap,
         override val limit: Duration,
@@ -37,7 +39,8 @@ public sealed interface EchoLivenessVerdict {
     }
 
     /** The stream went longer than [limit] without an answered echo: it was not being echoed. */
-    public data class Silent(
+    @Value
+    public class Silent(
         override val answered: Int,
         override val longestQuiet: QuietGap,
         override val limit: Duration,
@@ -78,7 +81,8 @@ public sealed interface RunLiveness {
         override val line: String = "ECHO-LIVENESS run NEVER-CONNECTED — no connection was established"
     }
 
-    public data class Live(
+    @Value
+    public class Live(
         val connections: Int,
         val answered: Int,
         val worstConnection: Int,
@@ -93,7 +97,8 @@ public sealed interface RunLiveness {
                     "limitMs=${limit.inWholeMilliseconds} ended=[${endings.render()}]"
     }
 
-    public data class Silent(
+    @Value
+    public class Silent(
         val connections: Int,
         val answered: Int,
         val worstConnection: Int,

@@ -3,6 +3,7 @@ package com.ditchoom.testkit.walk
 import kotlin.concurrent.Volatile
 import kotlin.reflect.KClass
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * One lane's stall watchdog. The lane's own coroutine publishes its [phase] as it moves through
@@ -164,13 +165,15 @@ public class LaneWatch(
         public data object Unwatched : Beat
 
         /** Past its bound for the first time; a stall if the next beat finds the same phase still here. */
-        public data class Overdue(
+        @Value
+        public class Overdue(
             val phase: LanePhase.Watched,
             val expectation: StallBounds.Expectation,
         ) : Beat
 
         /** The crossing: the same phase overdue on two beats in a row. Reported once per stall. */
-        public data class Stalled(
+        @Value
+        public class Stalled(
             val phase: LanePhase.Watched,
             val expectation: StallBounds.Expectation,
         ) : Beat {
@@ -183,7 +186,8 @@ public class LaneWatch(
         public data object StillStalled : Beat
 
         /** The lane moved on from the phase that was called a stall. */
-        public data class Recovered(
+        @Value
+        public class Recovered(
             val stalled: LanePhase,
             val now: LanePhase,
         ) : Beat {

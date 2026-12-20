@@ -20,6 +20,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * What an HTTP/3 connection tells the observer of its config ([com.ditchoom.transport.TransportConfig.observe] with [Http3]), a
@@ -40,8 +41,8 @@ object Http3 : Layer<Http3Observed>("Http3", { it is Http3Observed })
  * This HTTP/3 connection [at] runs on the QUIC connection [on], whose own facts are told [at] that name: told once, as the
  * HTTP/3 connection begins. A QUIC connection nobody named (its config had no observer) is not joined: no fact is told.
  */
-@ConsistentCopyVisibility
-data class Joined internal constructor(
+@Value
+class Joined internal constructor(
     override val at: Where.Link,
     val on: Where.Link,
 ) : Fact(),
@@ -61,8 +62,8 @@ enum class H3Role {
 }
 
 /** The request [at] was started by [role]: the client sent it, or the server received it. */
-@ConsistentCopyVisibility
-data class RequestStarted internal constructor(
+@Value
+class RequestStarted internal constructor(
     override val at: Where.Stream,
     val role: H3Role,
     val target: Target,
@@ -79,8 +80,8 @@ data class RequestStarted internal constructor(
 }
 
 /** The request [at] was answered with [status], which the server sent and the client received. */
-@ConsistentCopyVisibility
-data class RequestAnswered internal constructor(
+@Value
+class RequestAnswered internal constructor(
     override val at: Where.Stream,
     val role: H3Role,
     val status: Int,
@@ -95,8 +96,8 @@ data class RequestAnswered internal constructor(
 }
 
 /** This end reset the stream [at] with [code] (RESET_STREAM, and STOP_SENDING for the direction it reads), because of [why]. */
-@ConsistentCopyVisibility
-data class StreamResetByUs internal constructor(
+@Value
+class StreamResetByUs internal constructor(
     override val at: Where.Stream,
     val code: QuicAppErrorCode,
     val why: ResetWhy,
@@ -111,8 +112,8 @@ data class StreamResetByUs internal constructor(
 }
 
 /** The peer reset the stream [at] with [code] (RESET_STREAM): what it had sent and not finished is lost. */
-@ConsistentCopyVisibility
-data class StreamResetByPeer internal constructor(
+@Value
+class StreamResetByPeer internal constructor(
     override val at: Where.Stream,
     val code: QuicAppErrorCode,
 ) : Fact(),
@@ -123,8 +124,8 @@ data class StreamResetByPeer internal constructor(
 }
 
 /** This end asked the peer to stop sending on the stream [at] with [code] (STOP_SENDING), because of [why]. */
-@ConsistentCopyVisibility
-data class StreamStoppedByUs internal constructor(
+@Value
+class StreamStoppedByUs internal constructor(
     override val at: Where.Stream,
     val code: QuicAppErrorCode,
     val why: ResetWhy,
@@ -139,8 +140,8 @@ data class StreamStoppedByUs internal constructor(
 }
 
 /** The peer asked this end to stop sending on the stream [at] with [code] (STOP_SENDING); the write that met it failed. */
-@ConsistentCopyVisibility
-data class StreamStoppedByPeer internal constructor(
+@Value
+class StreamStoppedByPeer internal constructor(
     override val at: Where.Stream,
     val code: QuicAppErrorCode,
 ) : Fact(),
@@ -154,8 +155,8 @@ data class StreamStoppedByPeer internal constructor(
  * The peer sent GOAWAY: [role] received it, with [id]. A server's GOAWAY names the first request stream it will not
  * process, a client's a push id (RFC 9114 §5.2); a later GOAWAY only lowers it, and the lowest is what is told.
  */
-@ConsistentCopyVisibility
-data class GoAwayReceived internal constructor(
+@Value
+class GoAwayReceived internal constructor(
     override val at: Where.Link,
     val role: H3Role,
     val id: GoAwayId,
@@ -170,8 +171,8 @@ data class GoAwayReceived internal constructor(
 }
 
 /** The peer's SETTINGS arrived, as [settings] says; the limits and switches in them decide what [role] may send. */
-@ConsistentCopyVisibility
-data class SettingsReceived internal constructor(
+@Value
+class SettingsReceived internal constructor(
     override val at: Where.Link,
     val role: H3Role,
     val settings: Http3Settings,
@@ -194,8 +195,8 @@ data class SettingsReceived internal constructor(
  * This end closed the connection with [violation]'s code, because the peer broke that rule. Told once, by the end that
  * closes; the peer's own close, if it was the one, is QUIC's end of the connection.
  */
-@ConsistentCopyVisibility
-data class ConnectionAborted internal constructor(
+@Value
+class ConnectionAborted internal constructor(
     override val at: Where.Link,
     val role: H3Role,
     val violation: Http3Violation,
@@ -211,8 +212,8 @@ data class ConnectionAborted internal constructor(
 }
 
 /** The request was not sent: it breaks a limit the peer announced, as [violation] says; no stream was opened for it. */
-@ConsistentCopyVisibility
-data class RequestNotSent internal constructor(
+@Value
+class RequestNotSent internal constructor(
     override val at: Where.Link,
     val violation: Http3Violation,
 ) : Fact(),
@@ -240,14 +241,15 @@ sealed interface StreamNotOpened {
     data object OpenDeadlinePassed : StreamNotOpened
 
     /** The connection ended first, as [end] says. */
-    data class ConnectionEnded(
+    @Value
+    class ConnectionEnded(
         val end: QuicConnectionEnd,
     ) : StreamNotOpened
 }
 
 /** A [direction] stream could not be opened, for [why]. */
-@ConsistentCopyVisibility
-data class StreamOpenFailed internal constructor(
+@Value
+class StreamOpenFailed internal constructor(
     override val at: Where.Link,
     val direction: StreamDirection,
     val why: StreamNotOpened,
@@ -277,8 +279,8 @@ enum class WaitingFor {
 }
 
 /** [at] waits for [waitingFor], for at most [within]; a wait that is over at once is not told. */
-@ConsistentCopyVisibility
-data class Waiting internal constructor(
+@Value
+class Waiting internal constructor(
     override val at: Where,
     val waitingFor: WaitingFor,
     val within: Duration,
@@ -293,8 +295,8 @@ data class Waiting internal constructor(
 }
 
 /** A field section on the stream [at] cannot be decoded until the peer's encoder has sent insertions up to [requiredInsertCount]. */
-@ConsistentCopyVisibility
-data class HeadersBlocked internal constructor(
+@Value
+class HeadersBlocked internal constructor(
     override val at: Where.Stream,
     val requiredInsertCount: Long,
 ) : Fact(),

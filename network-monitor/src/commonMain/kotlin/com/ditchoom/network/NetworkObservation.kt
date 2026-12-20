@@ -1,6 +1,7 @@
 package com.ditchoom.network
 
 import kotlin.jvm.JvmInline
+import com.ditchoom.outcome.Value
 
 /**
  * An observation's position in the monotonic count [NetworkMonitor.observationCount] reports — its
@@ -64,7 +65,8 @@ sealed interface NetworkObservation {
      * while every evaluation folds back to the same rung is chatter that [NetworkMonitor.state] de-dupes
      * away, and it is the signal density exists to expose.
      */
-    data class Sequenced(
+    @Value
+    class Sequenced(
         override val state: NetworkState,
         val sequence: ObservationSequence,
     ) : NetworkObservation
@@ -79,7 +81,8 @@ sealed interface NetworkObservation {
      * [NetworkMonitor.observationCount] at zero — a poll's cadence is configuration, not the network
      * talking.
      */
-    data class Unsequenced(
+    @Value
+    class Unsequenced(
         override val state: NetworkState,
     ) : NetworkObservation
 }

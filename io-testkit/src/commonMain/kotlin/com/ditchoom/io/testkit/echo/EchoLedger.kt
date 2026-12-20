@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.outcome.Value
 
 /**
  * RFC 9002 §5.3 smoothed round-trip estimate, fed by the exchanges a probe itself completes.
@@ -34,7 +35,8 @@ public sealed interface RttEstimate {
         override fun with(sample: Duration): Sampled = Sampled(smoothed = sample, variance = sample / 2)
     }
 
-    public data class Sampled(
+    @Value
+    public class Sampled(
         override val smoothed: Duration,
         override val variance: Duration,
     ) : RttEstimate {
@@ -65,7 +67,8 @@ public sealed interface EchoOutcome {
     /** The log line, in the grammar `analyze.py` and `status.sh` read; [owedBytes] is what is still unechoed after this read. */
     public fun line(owedBytes: ByteCount): String
 
-    public data class OnTime(
+    @Value
+    public class OnTime(
         override val seq: Int,
         override val roundTrip: Duration,
     ) : EchoOutcome {
@@ -74,7 +77,8 @@ public sealed interface EchoOutcome {
     }
 
     /** The reply came back after the deadline in force when it was sent. Late, and nothing more: the bytes arrived. */
-    public data class Late(
+    @Value
+    public class Late(
         override val seq: Int,
         override val roundTrip: Duration,
         val deadline: Duration,
@@ -89,13 +93,15 @@ public sealed interface EchoOutcome {
 /** What one read of the stream did to the ledger. */
 public sealed interface EchoRead {
     /** The bytes were the head of what is owed; every payload they completed has its outcome. */
-    public data class Consumed(
+    @Value
+    public class Consumed(
         val outcomes: List<EchoOutcome>,
         val owedBytes: ByteCount,
     ) : EchoRead
 
     /** The bytes are not a prefix of what is owed: the stream delivered something that was never sent. */
-    public data class Diverged(
+    @Value
+    public class Diverged(
         val atByte: Int,
         val expected: String,
         val received: String,
@@ -119,7 +125,8 @@ public sealed interface NextOverdue {
     /** No exchange still owed is waiting to cross its deadline. */
     public data object None : NextOverdue
 
-    public data class At(
+    @Value
+    public class At(
         val at: Duration,
     ) : NextOverdue
 }
@@ -128,7 +135,8 @@ public sealed interface NextOverdue {
 public sealed interface EchoUnanswered {
     public data object None : EchoUnanswered
 
-    public data class Some(
+    @Value
+    public class Some(
         val count: Int,
         val firstSeq: Int,
         val lastSeq: Int,

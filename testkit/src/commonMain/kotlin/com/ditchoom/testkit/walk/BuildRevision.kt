@@ -1,5 +1,7 @@
 package com.ditchoom.testkit.walk
 
+import com.ditchoom.outcome.Value
+
 /**
  * The commit a walk binary was built from, as its build stamped it — so a walk log states which
  * probe and which server it ran, and a stamp that is missing reads as a value, not as a field nobody
@@ -10,7 +12,8 @@ public sealed interface BuildRevision {
     public val line: String
 
     /** Built from [sha], with a working tree that was [tree]. */
-    public data class Commit(
+    @Value
+    public class Commit(
         val sha: String,
         val tree: WorkTree,
     ) : BuildRevision {
@@ -22,7 +25,8 @@ public sealed interface BuildRevision {
                 }
     }
 
-    public data class Unknown(
+    @Value
+    public class Unknown(
         val reason: UnknownRevision,
     ) : BuildRevision {
         override val line: String get() = "build=unknown(${reason.name})"

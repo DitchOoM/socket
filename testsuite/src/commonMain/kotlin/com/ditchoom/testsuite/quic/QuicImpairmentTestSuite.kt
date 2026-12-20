@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.Value
 
 /**
  * Shared **network-impairment** test suite. Drives deterministic packet loss /
@@ -220,7 +221,8 @@ sealed interface ImpairAction {
     data object ForwardTwice : ImpairAction
 
     /** Forward once after [delayMs] (latency / jitter). Requires copying the datagram out of the recv buffer. */
-    data class ForwardAfter(
+    @Value
+    class ForwardAfter(
         val delayMs: Long,
     ) : ImpairAction
 

@@ -3,6 +3,7 @@ package com.ditchoom.testkit.flight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import com.ditchoom.outcome.Value
 
 /**
  * The kind of blocking call found on a loop's thread. A loop thread waits in exactly one place, its poller; anything else
@@ -34,7 +35,8 @@ sealed interface MonitorEvidence {
     data object Unknown : MonitorEvidence
 
     /** [lock] is the monitor's `lockInfo`; [holder] the thread that held it (its name, or a note when the JVM named none); [holderStack] its top frames. */
-    data class Held(
+    @Value
+    class Held(
         val lock: String,
         val holder: String,
         val holderStack: List<String>,

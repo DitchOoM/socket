@@ -2,6 +2,7 @@ package com.ditchoom.testkit.migration
 
 import com.ditchoom.io.testkit.echo.EchoLivenessVerdict
 import com.ditchoom.io.testkit.echo.RunLiveness
+import com.ditchoom.outcome.Value
 
 /**
  * The `447-VERDICT` for one connection, with echo liveness in front of the pool verdict: a path
@@ -11,13 +12,15 @@ public sealed interface ConnectionVerdict {
     public val pool: PoolRecoveryVerdict
     public val line: String
 
-    public data class Standing(
+    @Value
+    public class Standing(
         override val pool: PoolRecoveryVerdict,
     ) : ConnectionVerdict {
         override val line: String get() = pool.line
     }
 
-    public data class Silenced(
+    @Value
+    public class Silenced(
         override val pool: PoolRecoveryVerdict,
         val silent: EchoLivenessVerdict.Silent,
     ) : ConnectionVerdict {
@@ -33,7 +36,8 @@ public sealed interface RunVerdict {
     public val pool: PoolRecoveryVerdict
     public val line: String
 
-    public data class Standing(
+    @Value
+    public class Standing(
         override val pool: PoolRecoveryVerdict,
         val connections: Int,
     ) : RunVerdict {
@@ -41,13 +45,15 @@ public sealed interface RunVerdict {
     }
 
     /** No attempt established a connection, so there is no path and no stream to judge. */
-    public data class NoConnection(
+    @Value
+    public class NoConnection(
         override val pool: PoolRecoveryVerdict,
     ) : RunVerdict {
         override val line: String get() = "INCONCLUSIVE — no connection was established, so there is nothing to judge"
     }
 
-    public data class Silenced(
+    @Value
+    public class Silenced(
         override val pool: PoolRecoveryVerdict,
         val silent: RunLiveness.Silent,
     ) : RunVerdict {

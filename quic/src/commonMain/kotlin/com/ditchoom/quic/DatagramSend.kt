@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.outcome.Delivery
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * What one RFC 9221 datagram send came to: [Queued], or a reason grouped by what to do next ([Gone], [NotNow],
@@ -59,7 +60,8 @@ sealed interface DatagramMaxAge {
      * the few datagrams already handed to the QUIC stack for its next packets are past that check; incoming, a datagram
      * a waiting receive takes as it arrives is never old. [age] must be positive.
      */
-    data class Within(
+    @Value
+    class Within(
         val age: Duration,
     ) : DatagramMaxAge
 }

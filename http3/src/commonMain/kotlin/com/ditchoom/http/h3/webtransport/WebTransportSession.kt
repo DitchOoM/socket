@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
+import com.ditchoom.outcome.Value
 
 /**
  * One established WebTransport session. Every call suspends or answers at once, never blocks a thread, and may be made
@@ -144,12 +145,14 @@ sealed interface WebTransportLife {
     data object Open : WebTransportLife
 
     /** Established and usable; [by] asked first that it be wound down. */
-    data class Draining(
+    @Value
+    class Draining(
         val by: DrainBy,
     ) : WebTransportLife
 
     /** Over, as [end] says. */
-    data class Ended(
+    @Value
+    class Ended(
         val end: WebTransportSessionEnd,
     ) : WebTransportLife
 }

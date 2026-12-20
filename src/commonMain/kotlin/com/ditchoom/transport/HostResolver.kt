@@ -6,11 +6,13 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpParse
 import com.ditchoom.address.SocketAddress
 import kotlinx.coroutines.currentCoroutineContext
+import com.ditchoom.outcome.Value
 
 /** What a [HostResolver] answered for a name. */
 sealed interface Resolution {
     /** The addresses, in the order to try. Never empty: an empty answer is [NoAddress]. */
-    data class Resolved(
+    @Value
+    class Resolved(
         val candidates: List<IpAddress>,
     ) : Resolution {
         init {
@@ -19,12 +21,14 @@ sealed interface Resolution {
     }
 
     /** The resolver answered, and the name has no address. */
-    data class NoAddress(
+    @Value
+    class NoAddress(
         val name: Host.Name,
     ) : Resolution
 
     /** The resolver could not answer, for [why]. */
-    data class Failed(
+    @Value
+    class Failed(
         val name: Host.Name,
         val why: ResolveFailure,
     ) : Resolution
@@ -45,7 +49,8 @@ sealed interface ResolveFailure {
     data object Unsupported : ResolveFailure
 
     /** The OS resolver failed with [code], which none of the cases above names. */
-    data class Os(
+    @Value
+    class Os(
         val code: Int,
     ) : ResolveFailure
 }
@@ -121,7 +126,8 @@ sealed interface NameResolution {
      * The given resolver's candidates, one attempt per address in the order given, on every
      * platform. TLS sends the name, not the address, and checks the certificate against it.
      */
-    data class Via(
+    @Value
+    class Via(
         val resolver: HostResolver,
     ) : NameResolution
 }

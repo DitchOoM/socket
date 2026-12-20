@@ -1,5 +1,7 @@
 package com.ditchoom.network
 
+import com.ditchoom.outcome.Value
+
 /**
  * Everything a [NetworkMonitor] knows about the current network, as **one atomically-observable value**.
  *
@@ -42,7 +44,8 @@ sealed interface NetworkState {
      * (`UdpSocket.bindMulticast`) work here. A container with only `docker0`, or a laptop associated to
      * Wi-Fi with no DHCP lease, is here.
      */
-    data class LinkLocal(
+    @Value
+    class LinkLocal(
         override val id: NetworkId,
     ) : Up
 
@@ -50,7 +53,8 @@ sealed interface NetworkState {
      * A default route exists. Whether traffic actually reaches the internet is [internet] — and whether
      * this monitor can even tell is [MonitorCapability.resolution].
      */
-    data class Routable(
+    @Value
+    class Routable(
         override val id: NetworkId,
         val internet: InternetAccess,
     ) : Up
@@ -104,7 +108,8 @@ sealed interface InternetAccess {
         data object Limited : Observed
 
         /** The platform determined traffic does not reach the internet, and why. */
-        data class Blocked(
+        @Value
+        class Blocked(
             val reason: BlockReason,
         ) : Observed
     }

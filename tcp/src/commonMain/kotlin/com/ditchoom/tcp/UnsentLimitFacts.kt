@@ -11,6 +11,7 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.put
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * Why a connection has no unsent limit: the platform keeps its own send queue behaviour for it, as it did before the limit
@@ -27,7 +28,8 @@ sealed interface NoLimitReason {
     data object LinuxNative : NoLimitReason
 
     /** This host's kernel is not one the limit is built for (Windows sizes its send backlog itself). */
-    data class UnsupportedHost(
+    @Value
+    class UnsupportedHost(
         val osName: String,
     ) : NoLimitReason
 
@@ -36,7 +38,8 @@ sealed interface NoLimitReason {
      * application needs on its runtime classpath, and [detail] says what the loader found. The connection works as it did
      * before the limit existed.
      */
-    data class NativeCallUnavailable(
+    @Value
+    class NativeCallUnavailable(
         val artifact: String,
         val detail: String,
     ) : NoLimitReason {
@@ -45,8 +48,8 @@ sealed interface NoLimitReason {
 }
 
 /** The connection [at] has no unsent limit, for [why]; it behaves as before. Told once per connection. A [Level.Info] fact. */
-@ConsistentCopyVisibility
-data class UnsentLimitUnavailable internal constructor(
+@Value
+class UnsentLimitUnavailable internal constructor(
     override val at: Where.Link,
     val why: NoLimitReason,
 ) : Fact(),
@@ -61,8 +64,8 @@ data class UnsentLimitUnavailable internal constructor(
  * connection moved in the cycle that set it, and [absence] how long of that cycle nobody was there to refill the kernel. A
  * [Level.Debug] fact, told when the limit changes by a quarter or more.
  */
-@ConsistentCopyVisibility
-data class UnsentLimitMoved internal constructor(
+@Value
+class UnsentLimitMoved internal constructor(
     override val at: Where.Link,
     val limit: ByteCount,
     val rate: ByteCount,
@@ -82,8 +85,8 @@ data class UnsentLimitMoved internal constructor(
  * A write of the connection [at] waits on its unsent limit: the kernel holds [unsent] bytes never sent, against its [limit].
  * A [Level.Debug] fact, told each time a write begins to wait.
  */
-@ConsistentCopyVisibility
-data class UnsentWait internal constructor(
+@Value
+class UnsentWait internal constructor(
     override val at: Where.Link,
     val unsent: ByteCount,
     val limit: ByteCount,

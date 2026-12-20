@@ -2,6 +2,7 @@ package com.ditchoom.quic.tuning
 
 import com.ditchoom.quic.InvalidQuicOption
 import com.ditchoom.quic.InvalidQuicOptionException
+import com.ditchoom.outcome.Value
 
 /** The congestion window a connection starts with. */
 sealed interface InitialCongestionWindow {
@@ -9,7 +10,8 @@ sealed interface InitialCongestionWindow {
     data object EngineDefault : InitialCongestionWindow
 
     /** A window of [packets] full-sized packets. [packets] is positive. */
-    data class Packets(
+    @Value
+    class Packets(
         val packets: Long,
     ) : InitialCongestionWindow {
         init {

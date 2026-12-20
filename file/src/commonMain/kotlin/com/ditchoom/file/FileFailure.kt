@@ -7,6 +7,7 @@ import com.ditchoom.io.OsCode
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import kotlin.jvm.JvmInline
+import com.ditchoom.outcome.Value
 
 /** A file failure that will not work as sent: fix the call. */
 @ExperimentalIoApi
@@ -24,7 +25,8 @@ sealed interface FileUnavailable : Unavailable
 @ExperimentalIoApi
 sealed interface FileFailure {
     /** No file or directory at [path], or one of its directories is missing. */
-    data class NotFound(
+    @Value
+    class NotFound(
         val path: FilePath,
     ) : FileFailure,
         FileRejected {
@@ -32,7 +34,8 @@ sealed interface FileFailure {
     }
 
     /** Something is at [path] already, where the call required nothing to be. */
-    data class AlreadyExists(
+    @Value
+    class AlreadyExists(
         val path: FilePath,
     ) : FileFailure,
         FileRejected {
@@ -40,7 +43,8 @@ sealed interface FileFailure {
     }
 
     /** The system refuses this process the file at [path]. */
-    data class AccessDenied(
+    @Value
+    class AccessDenied(
         val path: FilePath,
     ) : FileFailure,
         FileRejected {
@@ -48,7 +52,8 @@ sealed interface FileFailure {
     }
 
     /** [path] is a [found] where the call needed the other kind (`EISDIR`, `ENOTDIR`). */
-    data class WrongKind(
+    @Value
+    class WrongKind(
         val path: FilePath,
         val found: FileKind,
     ) : FileFailure,
@@ -57,7 +62,8 @@ sealed interface FileFailure {
     }
 
     /** The directory at [path] has entries, where the call needed it empty. */
-    data class NotEmpty(
+    @Value
+    class NotEmpty(
         val path: FilePath,
     ) : FileFailure,
         FileRejected {
@@ -65,7 +71,8 @@ sealed interface FileFailure {
     }
 
     /** [from] and [to] are on different volumes: a rename cannot move it, so a copy then a delete must. */
-    data class CrossDevice(
+    @Value
+    class CrossDevice(
         val from: FilePath,
         val to: FilePath,
     ) : FileFailure,
@@ -79,7 +86,8 @@ sealed interface FileFailure {
     }
 
     /** Text that is not a path, for [why]. */
-    data class InvalidPath(
+    @Value
+    class InvalidPath(
         val why: PathProblem,
     ) : FileFailure,
         FileRejected {
@@ -87,7 +95,8 @@ sealed interface FileFailure {
     }
 
     /** This platform's engine has no [what]: a browser has no file system at all. */
-    data class Unsupported(
+    @Value
+    class Unsupported(
         val what: FileFeature,
     ) : FileFailure,
         FileRejected {
@@ -103,7 +112,8 @@ sealed interface FileFailure {
      * The volume is full (`ENOSPC`, `EDQUOT`): [written] bytes of the failed write are stored, the rest are not, and a
      * write that follows once space is freed starts where those end.
      */
-    data class NoSpace(
+    @Value
+    class NoSpace(
         val written: ByteCount,
     ) : FileFailure,
         FileUnavailable {
@@ -111,7 +121,8 @@ sealed interface FileFailure {
     }
 
     /** No file descriptor was left to open the file with; [why] says whose table was full. */
-    data class OutOfDescriptors(
+    @Value
+    class OutOfDescriptors(
         val why: DescriptorExhaustion,
     ) : FileFailure,
         FileUnavailable {
@@ -124,7 +135,8 @@ sealed interface FileFailure {
     }
 
     /** The system failed the call with [code], an error that no other case names. */
-    data class Os(
+    @Value
+    class Os(
         val code: OsCode,
     ) : FileFailure,
         FileUnavailable {

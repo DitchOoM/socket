@@ -1,5 +1,7 @@
 package com.ditchoom.network
 
+import com.ditchoom.outcome.Value
+
 /**
  * The kind of network link. The coarse identity every platform observes cheaply — and the axis that
  * decides UDP/QUIC-family fate: the Wi-Fi↔Cellular transition of RFC_TRANSPORT_FALLBACK §6 (a
@@ -31,7 +33,8 @@ sealed interface NetworkKind {
      * an open UDP path when the local Wi-Fi blocks it, so `Vpn(over Wi-Fi)` and `Vpn(over cellular)`
      * are *different* networks for the per-network cache scope — and fall out as unequal for free.
      */
-    data class Vpn(
+    @Value
+    class Vpn(
         val transports: Set<NetworkKind> = emptySet(),
     ) : NetworkKind
 
@@ -41,7 +44,8 @@ sealed interface NetworkKind {
      * never branched on (mirrors `ConnectionFailureReason.Unknown(raw)`). Prefer adding a typed case
      * over relying on this.
      */
-    data class Other(
+    @Value
+    class Other(
         val raw: String,
     ) : NetworkKind
 }
@@ -75,7 +79,8 @@ sealed interface NetworkId {
      * same kind are indistinguishable, so the per-network scope is coarse — but it still captures the
      * decisive Wi-Fi↔Cellular transition.
      */
-    data class KindOnly(
+    @Value
+    class KindOnly(
         val kind: NetworkKind,
     ) : NetworkId
 
@@ -96,7 +101,8 @@ sealed interface NetworkId {
      * `MulticastInterface` for the latter — the monitor tells you *when* link-local traffic is viable
      * ([supportsLinkLocal][com.ditchoom.network.supportsLinkLocal]), not *where* to send it.
      */
-    data class Link(
+    @Value
+    class Link(
         val kind: NetworkKind,
         val handle: Long,
     ) : NetworkId

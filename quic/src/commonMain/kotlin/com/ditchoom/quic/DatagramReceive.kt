@@ -6,6 +6,7 @@ import com.ditchoom.io.Lent
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.chunk.Leases
 import kotlin.jvm.JvmInline
+import com.ditchoom.outcome.Value
 
 /**
  * What one RFC 9221 datagram receive came to, grouped as a send's is ([DatagramSend]). No outcome is an exception.
@@ -20,7 +21,8 @@ import kotlin.jvm.JvmInline
  */
 sealed interface DatagramReceive<out R> {
     /** [count] datagrams were taken at one resume, every one the connection held then; [value] is what the block made of them. */
-    data class Batch<out R>(
+    @Value
+    class Batch<out R>(
         val value: R,
         val count: Int,
     ) : DatagramReceive<R> {
@@ -38,7 +40,8 @@ sealed interface DatagramReceive<out R> {
             data object NotNegotiated : Unavailable
 
             /** The connection ended with [end], and every datagram it had received before was taken. */
-            data class ConnectionEnded(
+            @Value
+            class ConnectionEnded(
                 val end: QuicConnectionEnd,
             ) : Unavailable
         }

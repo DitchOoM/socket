@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.DatagramQueueBound
+import com.ditchoom.outcome.Value
 
 /** Whether an HTTP/3 endpoint takes part in WebTransport, and within what bounds. */
 sealed interface WebTransportUse {
@@ -11,7 +12,8 @@ sealed interface WebTransportUse {
      * Advertised. The QUIC options the HTTP/3 entry points make are widened for it: datagrams on, and a client accepts the
      * bidirectional streams a server opens for a session.
      */
-    data class On(
+    @Value
+    class On(
         val limits: WebTransportLimits = WebTransportLimits(),
     ) : WebTransportUse
 }

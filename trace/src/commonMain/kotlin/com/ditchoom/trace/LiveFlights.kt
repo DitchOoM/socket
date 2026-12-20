@@ -4,6 +4,7 @@ package com.ditchoom.trace
 
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import com.ditchoom.outcome.Value
 
 /** A connection still running, whose recording a stalled test reads from a thread of its own. */
 interface LiveFlight {
@@ -26,13 +27,15 @@ sealed interface LiveRead {
     val events: List<TraceEvent>
 
     /** The connection's holder wrote its whole recording. */
-    data class Answered(
+    @Value
+    class Answered(
         override val state: String,
         override val events: List<TraceEvent>,
     ) : LiveRead
 
     /** The holder has not answered: [events] is what any thread may read without it. */
-    data class Waiting(
+    @Value
+    class Waiting(
         override val state: String,
         override val events: List<TraceEvent>,
     ) : LiveRead

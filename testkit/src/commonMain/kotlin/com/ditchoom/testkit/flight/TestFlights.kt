@@ -45,6 +45,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.outcome.Value
 
 /** The test a failure's recordings are filed under: a directory per [testClass], a file prefix per [method]. */
 class TestName(
@@ -65,8 +66,8 @@ sealed interface EvidenceWritten {
     val note: String
 
     /** The files written, each with what it holds; the note names every stopped loop's end before the files. */
-    @ConsistentCopyVisibility
-    data class Files internal constructor(
+    @Value
+    class Files internal constructor(
         internal val files: List<WrittenFile>,
     ) : EvidenceWritten {
         /** Where each file was written. */
@@ -94,8 +95,8 @@ sealed interface EvidenceWritten {
     }
 
     /** [directory] could not be written. */
-    @ConsistentCopyVisibility
-    data class Unwritable internal constructor(
+    @Value
+    class Unwritable internal constructor(
         val directory: String,
     ) : EvidenceWritten {
         override val note: String get() = "flight recordings: could not write under $directory"

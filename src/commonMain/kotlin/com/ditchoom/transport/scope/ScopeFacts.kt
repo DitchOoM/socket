@@ -15,6 +15,7 @@ import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /** What a connection owner tells the observer of its config ([TransportConfig.observe] with [Scopes]). */
 sealed interface ScopeObserved : Observed
@@ -23,8 +24,8 @@ sealed interface ScopeObserved : Observed
 object Scopes : Layer<ScopeObserved>("Scopes", { it is ScopeObserved })
 
 /** The owner began to end, [by] the reason it says, [how]; [open] things were on it. Told once. */
-@ConsistentCopyVisibility
-data class ScopeShutdownAsked internal constructor(
+@Value
+class ScopeShutdownAsked internal constructor(
     override val at: Where,
     val how: Shutdown,
     val by: ScopeEnd,
@@ -41,8 +42,8 @@ data class ScopeShutdownAsked internal constructor(
 }
 
 /** The owner's end has waited [after] and some connection has still not ended: nothing is interrupted. Told once, at [Level.Warning]. */
-@ConsistentCopyVisibility
-data class ScopeStillEnding internal constructor(
+@Value
+class ScopeStillEnding internal constructor(
     override val at: Where,
     val after: Duration,
 ) : Fact(),
@@ -55,8 +56,8 @@ data class ScopeStillEnding internal constructor(
 }
 
 /** The owner ended after [took]; [unfinished] connections ended with something missing, and [unseen] could not say. Told once. */
-@ConsistentCopyVisibility
-data class ScopeShutdownEnded internal constructor(
+@Value
+class ScopeShutdownEnded internal constructor(
     override val at: Where,
     val unfinished: Int,
     val unseen: Int,
@@ -77,8 +78,8 @@ data class ScopeShutdownEnded internal constructor(
  * left, and each count and per-stream or per-request split its protocol keeps. Told once per [unfinished], with the owner's end
  * or when the connection ended alone, so a report that is not [ShutdownReport.Clean] explains itself from one run.
  */
-@ConsistentCopyVisibility
-data class ScopeUnfinishedTold internal constructor(
+@Value
+class ScopeUnfinishedTold internal constructor(
     override val at: Where,
     val unfinished: Unfinished,
 ) : Fact(),
@@ -97,8 +98,8 @@ data class ScopeUnfinishedTold internal constructor(
  * limit, an overtaking immediate shutdown, a throw...), or null when it ended in time with nothing left; [unfinished] and [unseen]
  * count what it left. Told once per item: the progress of a drain or a shutdown.
  */
-@ConsistentCopyVisibility
-data class ScopeItemEnded internal constructor(
+@Value
+class ScopeItemEnded internal constructor(
     override val at: Where,
     val item: Where.Link,
     val unfinished: Int,
@@ -121,8 +122,8 @@ data class ScopeItemEnded internal constructor(
  * follows whatever the owner's [OnThrow] says (a drain asks for a graceful end, and `onDrain` is only the app's "please move").
  * Told once per connection, before its [ScopeItemEnded].
  */
-@ConsistentCopyVisibility
-data class ScopeDrainThrew internal constructor(
+@Value
+class ScopeDrainThrew internal constructor(
     override val at: Where,
     val item: Where.Link,
     val cause: Throwable,

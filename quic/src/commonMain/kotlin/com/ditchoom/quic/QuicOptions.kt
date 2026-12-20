@@ -18,6 +18,7 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.Value
 
 /**
  * When a **server** connection may send its CONNECTION_CLOSE after the connection handler returns.
@@ -52,7 +53,8 @@ sealed interface QuicCloseLinger {
      * elapses the close goes out anyway. It is a ceiling, not a delay — a well-behaved exchange
      * finishes in about a round trip and never approaches it.
      */
-    data class UntilPeerDone(
+    @Value
+    class UntilPeerDone(
         val bound: Duration,
     ) : QuicCloseLinger {
         init {
@@ -110,7 +112,8 @@ data class DatagramOptions(
 /** How long a connection may go without receiving anything before it ends (RFC 9000 §10.1, `max_idle_timeout`). */
 sealed interface IdleTimeout {
     /** The connection ends after [duration] without receiving a packet. [duration] is positive. */
-    data class After(
+    @Value
+    class After(
         val duration: Duration,
     ) : IdleTimeout {
         init {
@@ -134,7 +137,8 @@ sealed interface KeepAlivePolicy {
      * A PING after [interval] with nothing sent or received, on the connection's own timer. [interval] is positive and, when
      * [QuicOptions.idleTimeout] is [IdleTimeout.After], shorter than it.
      */
-    data class Every(
+    @Value
+    class Every(
         val interval: Duration,
     ) : KeepAlivePolicy {
         init {
@@ -149,7 +153,8 @@ sealed interface DatagramSupport {
     data object Disabled : DatagramSupport
 
     /** Datagrams are carried: `max_datagram_frame_size` is advertised and the queues are bounded by [options]. */
-    data class Enabled(
+    @Value
+    class Enabled(
         val options: DatagramOptions = DatagramOptions(),
     ) : DatagramSupport
 }
@@ -160,7 +165,8 @@ sealed interface Tracing {
     data object Off : Tracing
 
     /** The traffic of each connection is recorded onto the sink [capture] mints for it. */
-    data class Captured(
+    @Value
+    class Captured(
         val capture: QuicTraceCapture,
     ) : Tracing
 }

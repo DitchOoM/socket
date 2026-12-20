@@ -7,6 +7,7 @@ import kotlinx.cinterop.toKString
 import platform.posix.F_OK
 import platform.posix.access
 import platform.posix.getenv
+import com.ditchoom.outcome.Value
 
 /**
  * Absolute path to a module's committed `testcerts/` directory, exported by the Gradle build.
@@ -52,13 +53,15 @@ const val TESTCERTS_DIR_ENV: String = "SOCKET_TESTCERTS_DIR"
  */
 sealed interface TestCerts {
     /** Both files resolved. Paths are whatever probe succeeded — absolute or cwd-relative. */
-    data class Available(
+    @Value
+    class Available(
         val certChainPath: String,
         val privKeyPath: String,
     ) : TestCerts
 
     /** Neither the exported directory nor any relative fallback held the pair. */
-    data class Unavailable(
+    @Value
+    class Unavailable(
         val tried: List<String>,
     ) : TestCerts {
         /**

@@ -14,6 +14,7 @@ import com.ditchoom.sansio.Violation
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.outcome.Value
 
 /**
  * What a QUIC peer did, as far as this stack can tell: the engine (quiche) judges every wire rule and closes the
@@ -25,7 +26,8 @@ sealed interface QuicViolation : Violation {
     override val evidence: Evidence get() = Evidence.None
 
     /** quiche closed the connection over the peer with [transportErrorCode] (RFC 9000 section 20.1), which this layer did not judge. */
-    data class EngineClosed(
+    @Value
+    class EngineClosed(
         val transportErrorCode: Long,
     ) : QuicViolation {
         override val code: WireCode get() = QuicErrorCode(QuicError.fromTransportCode(transportErrorCode))

@@ -9,6 +9,7 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Unfinished
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.Value
 
 /** How an owner ends. */
 sealed interface Shutdown {
@@ -16,7 +17,8 @@ sealed interface Shutdown {
      * Stop accepting, refuse opens, let handlers finish, send what was written, wait for acks, say goodbye, close; what is
      * left at [within] ends as with [Immediate].
      */
-    data class Graceful(
+    @Value
+    class Graceful(
         val within: Duration = DEFAULT_WITHIN,
     ) : Shutdown {
         override fun toString(): String = "Graceful($within)"
@@ -65,8 +67,8 @@ sealed interface ShutdownReport {
     data object Clean : ShutdownReport
 
     /** At least one of [unfinished] or [unseen] is not empty. */
-    @ConsistentCopyVisibility
-    data class Incomplete internal constructor(
+    @Value
+    class Incomplete internal constructor(
         val unfinished: List<Unfinished>,
         val unseen: Int,
     ) : ShutdownReport {
@@ -86,7 +88,8 @@ fun shutdownReportOf(
 
 /** Bytes counted at the end. A layer that cannot see a count says so; it never guesses. */
 sealed interface Counted {
-    data class Known(
+    @Value
+    class Known(
         val bytes: ByteCount,
     ) : Counted
 

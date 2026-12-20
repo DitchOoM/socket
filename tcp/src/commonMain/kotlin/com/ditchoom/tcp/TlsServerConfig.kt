@@ -6,6 +6,7 @@ import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.InvalidApplicationProtocolException
 import com.ditchoom.transport.tls.MinimumTlsVersion
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.outcome.Value
 
 /**
  * How a TCP server speaks TLS: the [identity] it proves, the [applicationProtocols] it will pick from (RFC 7301),
@@ -25,7 +26,8 @@ import com.ditchoom.transport.tls.TlsIdentity
  *
  * Defaults: TLS 1.2 and 1.3 with the platform's own safe suites, no client authentication, no ALPN.
  */
-data class TlsServerConfig private constructor(
+@Value
+class TlsServerConfig private constructor(
     /** The certificate chain and private key this server presents. */
     val identity: TlsIdentity,
     /** The protocols this server picks from, most preferred first; the first the client offered wins. Empty picks none. */

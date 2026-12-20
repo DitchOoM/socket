@@ -2,6 +2,7 @@ package com.ditchoom.quic.tuning
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.outcome.Value
 
 /**
  * How the handshake retransmits before it is confirmed. A probe timeout (PTO) re-sends the handshake flight when no
@@ -16,7 +17,8 @@ sealed interface HandshakePacing {
      * `max(floor, 3 × prior)` and grows 3× per PTO expiry until the handshake is confirmed. quiche's own smaller PTO
      * always wins, so the cap only shortens a wait an inflated first RTT sample would lengthen.
      */
-    data class Adaptive(
+    @Value
+    class Adaptive(
         val prior: RttPrior = RttPrior.FromLink,
         val floor: Duration = 25.milliseconds,
     ) : HandshakePacing

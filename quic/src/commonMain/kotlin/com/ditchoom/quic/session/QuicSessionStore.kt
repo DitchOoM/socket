@@ -17,6 +17,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import com.ditchoom.outcome.Value
 
 /**
  * Where a client keeps the session tickets its servers issue, so that reconnecting to a server it has talked to before
@@ -42,7 +43,8 @@ sealed interface QuicSessionStore {
     data object NotKept : QuicSessionStore
 
     /** Tickets are kept in [memory], the library's own store, on the connection's own thread. */
-    data class InMemory(
+    @Value
+    class InMemory(
         val memory: QuicSessionMemory,
     ) : QuicSessionStore
 
@@ -50,7 +52,8 @@ sealed interface QuicSessionStore {
      * Tickets are kept in the app's [cache]. [QuicSessionCache.take] runs on the connecting coroutine and
      * [QuicSessionCache.keep] and [QuicSessionCache.restore] on a background dispatcher, never on a connection's thread.
      */
-    data class Supplied(
+    @Value
+    class Supplied(
         val cache: QuicSessionCache,
     ) : QuicSessionStore
 

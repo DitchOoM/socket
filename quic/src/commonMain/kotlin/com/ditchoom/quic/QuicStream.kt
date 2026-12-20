@@ -14,6 +14,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.jvm.JvmInline
+import com.ditchoom.outcome.Value
 
 /**
  * A stream the peer opened, as [QuicConnection.handleStreams] hands it over: a [QuicStream] with both directions, or a
@@ -146,7 +147,8 @@ sealed interface StreamReceive {
         data object NotReplaySafe : NotReceiving
 
         /** The stream gives no more, as [end] says. */
-        data class Ended(
+        @Value
+        class Ended(
             val end: End,
         ) : NotReceiving {
             override fun toString(): String = "Ended($end)"
@@ -258,7 +260,8 @@ sealed interface IncomingStreams {
      * The peer may have [bidirectional] streams and [unidirectional] streams open at once. Streams that arrive before
      * [QuicConnection.handleStreams] is called wait for it, within these limits.
      */
-    data class Accept(
+    @Value
+    class Accept(
         val bidirectional: QuicStreamLimit = QuicStreamLimit.Default,
         val unidirectional: QuicStreamLimit = QuicStreamLimit.Default,
     ) : IncomingStreams

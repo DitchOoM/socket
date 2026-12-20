@@ -9,6 +9,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.Value
 
 /** Why a lane echoes at the fast rate right now; the order is the order a `PACE` line names them in. */
 public enum class PaceReason(
@@ -45,7 +46,8 @@ public sealed interface EchoPace {
     public fun pathChanged(at: Duration)
 
     /** The rate never changes: the probes' behaviour before adaptive pacing, and every scripted test's. */
-    public data class Fixed(
+    @Value
+    public class Fixed(
         public val interval: Duration,
     ) : EchoPace {
         override val schedule: String get() = "intervalMs=${interval.inWholeMilliseconds}"
@@ -69,7 +71,8 @@ public sealed interface EchoPace {
      * One per lane, all reading the one [device]. Only the lane's own loop calls [next], so the
      * pace's state needs no lock; the device signals are written from platform callbacks.
      */
-    public data class Adaptive(
+    @Value
+    public class Adaptive(
         private val device: DeviceSignals,
         public val fast: Duration = 250.milliseconds,
         public val idle: Duration = 5.seconds,
@@ -142,11 +145,13 @@ public sealed interface EchoPace {
 public sealed interface PaceStep {
     public val interval: Duration
 
-    public data class Same(
+    @Value
+    public class Same(
         override val interval: Duration,
     ) : PaceStep
 
-    public data class Changed(
+    @Value
+    public class Changed(
         override val interval: Duration,
         val line: String,
     ) : PaceStep

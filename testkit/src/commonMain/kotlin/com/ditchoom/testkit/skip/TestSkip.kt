@@ -1,6 +1,7 @@
 package com.ditchoom.testkit.skip
 
 import kotlin.reflect.KClass
+import com.ditchoom.outcome.Value
 
 /**
  * Why a test did not run.
@@ -30,7 +31,8 @@ sealed interface SkipReason {
      * missing native there means the artifact plumbing broke, and without the marker it surfaces as
      * whole test classes quietly vanishing from a green run.
      */
-    data class NativeLibraryUnavailable(
+    @Value
+    class NativeLibraryUnavailable(
         override val detail: String,
     ) : SkipReason {
         override val label = "native-library-unavailable"
@@ -40,7 +42,8 @@ sealed interface SkipReason {
      * Running under `simctl spawn --standalone`, whose working directory has no `testcerts/`, so
      * a suite that needs a server cert+key on the filesystem cannot stand up its loopback server.
      */
-    data class SimulatorLacksFixtures(
+    @Value
+    class SimulatorLacksFixtures(
         override val detail: String,
     ) : SkipReason {
         override val label = "simulator-lacks-fixtures"
@@ -56,14 +59,16 @@ sealed interface SkipReason {
      * the lane against a pre-booted simulator with `standalone = false`. Collapsing them into one
      * "simulator" reason would hide which fix applies.
      */
-    data class SimulatorLacksNetworkServices(
+    @Value
+    class SimulatorLacksNetworkServices(
         override val detail: String,
     ) : SkipReason {
         override val label = "simulator-lacks-network-services"
     }
 
     /** The platform does not implement the transport under test (e.g. TCP in a browser). */
-    data class TransportUnavailable(
+    @Value
+    class TransportUnavailable(
         override val detail: String,
     ) : SkipReason {
         override val label = "transport-unavailable"
@@ -74,14 +79,16 @@ sealed interface SkipReason {
      * rather than failing — e.g. the JVM on Windows maps connect-refused to different Iocp codes
      * than the POSIX errno the exception-mapping tests pin.
      */
-    data class HostBehaviourDiffers(
+    @Value
+    class HostBehaviourDiffers(
         override val detail: String,
     ) : SkipReason {
         override val label = "host-behaviour-differs"
     }
 
     /** A deliberately opt-in lane (benchmark, deep fuzz sweep) that this run did not request. */
-    data class OptInLaneNotRequested(
+    @Value
+    class OptInLaneNotRequested(
         override val detail: String,
     ) : SkipReason {
         override val label = "opt-in-lane-not-requested"
@@ -103,7 +110,8 @@ sealed interface SkipReason {
      * cannot stand in because it forwards TCP only. "Unreachable" without those two facts does not
      * say which of the three is broken.
      */
-    data class HarnessUnreachableFromDevice(
+    @Value
+    class HarnessUnreachableFromDevice(
         override val detail: String,
     ) : SkipReason {
         override val label = "harness-unreachable-from-device"
@@ -114,7 +122,8 @@ sealed interface SkipReason {
      * peer that is absent gives a client no refusal, only silence until its handshake bound, so [detail] names the
      * address tried and the script that starts the server.
      */
-    data class ServerNotRunning(
+    @Value
+    class ServerNotRunning(
         override val detail: String,
     ) : SkipReason {
         override val label = "server-not-running"
@@ -132,7 +141,8 @@ sealed interface SkipReason {
      * Deliberately not gated on catching the failure: a `try { … } catch (NPE)` skip would pass the
      * test the moment the defect changed shape. The caller gates on the platform the issue names.
      */
-    data class BlockedByIssue(
+    @Value
+    class BlockedByIssue(
         val issue: Int,
         override val detail: String,
     ) : SkipReason {
@@ -191,7 +201,8 @@ sealed interface SkipGate {
      * [capability] is required so the exemption reads as a reviewable claim about a host rather than
      * a bare opt-out of the gate.
      */
-    data class HostCannotProvideIt(
+    @Value
+    class HostCannotProvideIt(
         val capability: String,
     ) : SkipGate
 }

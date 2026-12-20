@@ -3,6 +3,7 @@ package com.ditchoom.io.testkit.echo
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.Value
 
 /**
  * Turns a flapping motion classifier into a steady "is the device moving".
@@ -31,7 +32,8 @@ public class MotionDebounce(
         public data object Same : Step
 
         /** The accepted answer changed to [moving]; [rawReports] raw reports were folded into this one decision since the last. */
-        public data class Changed(
+        @Value
+        public class Changed(
             val moving: Boolean,
             val rawReports: Int,
         ) : Step

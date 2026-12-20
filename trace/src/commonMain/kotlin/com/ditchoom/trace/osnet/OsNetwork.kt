@@ -1,6 +1,7 @@
 package com.ditchoom.trace.osnet
 
 import com.ditchoom.trace.net.TracedNetworkState
+import com.ditchoom.outcome.Value
 
 /**
  * What the **operating system** says about the device's network, beside the
@@ -99,7 +100,8 @@ public sealed interface CellularStatus {
     public data object NotReported : CellularStatus
 
     /** The platform answered. Each field carries its answer or its own typed absence. */
-    public data class Reported(
+    @Value
+    public class Reported(
         val sim: SimState,
         val registration: CellularRegistration,
         val data: CellularData,
@@ -118,7 +120,8 @@ public sealed interface CellularLine {
     public data object None : CellularLine
 
     /** The platform's own identifier for the subscription carrying data: stable per line, not a carrier name. */
-    public data class Service(
+    @Value
+    public class Service(
         val id: String,
     ) : CellularLine
 }
@@ -205,7 +208,8 @@ public sealed interface CellularBearer {
     public data object Nr : CellularBearer
 
     /** A technology with no typed case here; [raw] is the platform's own label, diagnostic only. */
-    public data class Other(
+    @Value
+    public class Other(
         val raw: String,
     ) : CellularBearer
 }

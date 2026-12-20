@@ -1,5 +1,7 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
+
 /**
  * Whether bytes received on a stream can be a replay (RFC 9001 §9.2, RFC 8446 §8).
  *
@@ -22,7 +24,8 @@ sealed interface QuicStreamOrigin {
      *
      * Made by the connection for each stream the peer opened early; [confirmation] is that connection's wait.
      */
-    data class Early(
+    @Value
+    class Early(
         private val confirmation: suspend () -> Unit,
     ) : QuicStreamOrigin {
         /** Suspend until the handshake is confirmed; throws [QuicCloseException] if it fails. */

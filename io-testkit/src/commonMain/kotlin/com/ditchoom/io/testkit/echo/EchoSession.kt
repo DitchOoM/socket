@@ -2,10 +2,12 @@ package com.ditchoom.io.testkit.echo
 
 import com.ditchoom.buffer.ByteCount
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /** What the stream handed the probe for one exchange. */
 public sealed interface StreamReply {
-    public data class Echoed(
+    @Value
+    public class Echoed(
         val text: String,
     ) : StreamReply
 
@@ -33,14 +35,16 @@ public sealed interface SessionEnd {
             override val label: String = "PeerResetStream"
         }
 
-        public data class WritesStalled(
+        @Value
+        public class WritesStalled(
             val consecutiveTimeouts: Int,
         ) : StreamGone {
             override val label: String get() = "WritesStalled($consecutiveTimeouts)"
         }
 
         /** A write's deadline cut a record in half; every byte after it would be judged against the wrong offset. */
-        public data class WriteTorn(
+        @Value
+        public class WriteTorn(
             val accepted: Int,
             val pending: Int,
         ) : StreamGone {
@@ -68,7 +72,8 @@ public sealed interface SessionEnd {
 public sealed interface EchoStep {
     /** A read completed: progress, whatever the reply was. */
     public sealed interface Exchanged : EchoStep {
-        public data class Judged(
+        @Value
+        public class Judged(
             val read: EchoRead,
         ) : Exchanged
 
@@ -76,7 +81,8 @@ public sealed interface EchoStep {
     }
 
     /** The write did not complete within its deadline: the loop did not go round. */
-    public data class WriteTimedOut(
+    @Value
+    public class WriteTimedOut(
         val seq: Int,
         val waited: Duration,
         val consecutive: Int,
@@ -85,7 +91,8 @@ public sealed interface EchoStep {
     }
 
     /** Leave the connection scope; [end] is recorded on the session, and every later step answers with it. */
-    public data class Reconnect(
+    @Value
+    public class Reconnect(
         val end: SessionEnd,
         val seq: Int,
         val owedBytes: ByteCount,

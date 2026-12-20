@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.outcome.Value
+
 /**
  * Why [UdpSocket.connect] could not produce a connected channel — the socket could not be created,
  * the requested local endpoint could not be bound, or the 4-tuple could not be fixed — as a sealed
@@ -37,7 +39,8 @@ sealed interface UdpConnectError {
      * the 4-tuple the connect would have formed (`connect`, the collision an unnamed bind against
      * a busy peer can draw). `EADDRINUSE`; the JDK's `BindException` for both.
      */
-    data class AddressInUse(
+    @Value
+    class AddressInUse(
         val errno: Int,
     ) : UdpConnectError
 
@@ -45,7 +48,8 @@ sealed interface UdpConnectError {
      * The requested local address is not one of this host's (`EADDRNOTAVAIL`) — the interface that
      * carried it is gone, or it never existed here. The address-level sibling of [Unreachable].
      */
-    data class LocalAddressUnavailable(
+    @Value
+    class LocalAddressUnavailable(
         val errno: Int,
     ) : UdpConnectError
 
@@ -53,7 +57,8 @@ sealed interface UdpConnectError {
      * No path from this host to the peer: `EHOSTUNREACH`, `ENETUNREACH`, `ENETDOWN`, `EHOSTDOWN`,
      * `EAFNOSUPPORT` — the same local verdict [DatagramSendError.Unreachable] reports for a send.
      */
-    data class Unreachable(
+    @Value
+    class Unreachable(
         val errno: Int,
     ) : UdpConnectError
 
@@ -63,12 +68,14 @@ sealed interface UdpConnectError {
      * cannot help; the user has to. Reported where the platform says so — Network.framework's
      * unsatisfied-path reason.
      */
-    data class Denied(
+    @Value
+    class Denied(
         val access: DeniedAccess,
     ) : UdpConnectError
 
     /** Refused by policy: `EACCES`, `EPERM` (a privileged port, a sandbox, a firewall rule). */
-    data class NotPermitted(
+    @Value
+    class NotPermitted(
         val errno: Int,
     ) : UdpConnectError
 
@@ -77,7 +84,8 @@ sealed interface UdpConnectError {
      * the host is out of descriptors or socket memory — or the platform's factory returned nothing.
      * The reason a retry loop must back off rather than try again at once.
      */
-    data class SocketUnavailable(
+    @Value
+    class SocketUnavailable(
         val errno: Int,
     ) : UdpConnectError
 
@@ -86,7 +94,8 @@ sealed interface UdpConnectError {
      * constructed on JVM/Android or Node, whose unrecognised failures carry no number — their raw
      * member is [Transport].
      */
-    data class OsError(
+    @Value
+    class OsError(
         val errno: Int,
     ) : UdpConnectError
 
@@ -94,7 +103,8 @@ sealed interface UdpConnectError {
      * A failure reported in a platform's own namespace: Network.framework's `(domain, code)`, where
      * domain 1 is POSIX and the code is then the errno.
      */
-    data class PlatformError(
+    @Value
+    class PlatformError(
         val domain: Int,
         val code: Int,
     ) : UdpConnectError
@@ -103,7 +113,8 @@ sealed interface UdpConnectError {
      * The underlying transport threw something this library does not classify, and the exception owns
      * the detail (a JVM `IOException`, a Node `Error`).
      */
-    data class Transport(
+    @Value
+    class Transport(
         val cause: Throwable,
     ) : UdpConnectError
 

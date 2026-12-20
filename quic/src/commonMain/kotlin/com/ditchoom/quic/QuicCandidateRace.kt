@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.outcome.Value
 
 /**
  * Which endpoint a connection was dialled at, and what became of the candidates that lost.
@@ -11,12 +12,14 @@ import com.ditchoom.address.SocketAddress
  */
 sealed interface QuicCandidateRace {
     /** One candidate, so nothing to race: it was dialled and it answered. */
-    data class Unopposed(
+    @Value
+    class Unopposed(
         val endpoint: SocketAddress,
     ) : QuicCandidateRace
 
     /** [winner] completed its handshake first; every other candidate ended as [lost] says. */
-    data class Raced(
+    @Value
+    class Raced(
         val winner: SocketAddress,
         val lost: List<QuicCandidateLoss>,
     ) : QuicCandidateRace
@@ -32,18 +35,21 @@ sealed interface QuicCandidateLoss {
     val endpoint: SocketAddress
 
     /** The pacer never reached it: the race was decided while it was still waiting its turn. */
-    data class NeverAttempted(
+    @Value
+    class NeverAttempted(
         override val endpoint: SocketAddress,
     ) : QuicCandidateLoss
 
     /** Its handshake failed on its own, and the failure said nothing that would stop the others. */
-    data class HandshakeFailed(
+    @Value
+    class HandshakeFailed(
         override val endpoint: SocketAddress,
         val error: Throwable,
     ) : QuicCandidateLoss
 
     /** Still handshaking when another candidate won; cancelled, and everything it had acquired released. */
-    data class Abandoned(
+    @Value
+    class Abandoned(
         override val endpoint: SocketAddress,
     ) : QuicCandidateLoss
 
@@ -51,7 +57,8 @@ sealed interface QuicCandidateLoss {
      * Its handshake completed after the race was decided, so it is a second live connection to the same
      * peer: closed with CONNECTION_CLOSE, its socket released and its quiche connection freed.
      */
-    data class ClosedAsLate(
+    @Value
+    class ClosedAsLate(
         override val endpoint: SocketAddress,
     ) : QuicCandidateLoss
 }

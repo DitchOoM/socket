@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import com.ditchoom.outcome.Value
 
 /**
  * One directory of qlog records held to a [QlogBudget]: which connections have a record, which
@@ -447,7 +448,8 @@ sealed interface QlogLifecycle {
         data object Established : Live
     }
 
-    data class Closed(
+    @Value
+    class Closed(
         val how: QlogClosed,
     ) : QlogLifecycle
 }
@@ -472,7 +474,8 @@ sealed interface QlogRefusal {
     val line: String
 
     /** Every record the directory may keep belongs to a connection that is still live. */
-    data class DirectoryConnections(
+    @Value
+    class DirectoryConnections(
         val live: Int,
         val limit: Int,
     ) : QlogRefusal {
@@ -480,7 +483,8 @@ sealed interface QlogRefusal {
     }
 
     /** The heads and current segments of the live connections alone fill the directory. */
-    data class DirectoryBytes(
+    @Value
+    class DirectoryBytes(
         val liveBytes: ByteCount,
         val limit: ByteCount,
     ) : QlogRefusal {
@@ -496,13 +500,15 @@ sealed interface QlogRefusal {
 /** What becomes of an admitted or refused [QlogDirectory.open]. */
 sealed interface QlogOpening {
     /** quiche writes [head] first; [evicted] were dropped to make room and are the caller's to delete. */
-    data class Admitted(
+    @Value
+    class Admitted(
         val record: QlogRecord,
         val head: QlogSegment,
         val evicted: List<QlogFile>,
     ) : QlogOpening
 
-    data class Refused(
+    @Value
+    class Refused(
         val reason: QlogRefusal,
     ) : QlogOpening
 }
@@ -511,12 +517,14 @@ sealed interface QlogOpening {
 sealed interface QlogStep {
     val evicted: List<QlogFile>
 
-    data class Keep(
+    @Value
+    class Keep(
         override val evicted: List<QlogFile>,
     ) : QlogStep
 
     /** The current segment is full: hand quiche [next], then report [QlogRecord.rotated] or [QlogRecord.rotationRefused]. */
-    data class RotateDue(
+    @Value
+    class RotateDue(
         val next: QlogSegment,
         override val evicted: List<QlogFile>,
     ) : QlogStep
@@ -527,7 +535,8 @@ sealed interface QlogEvent {
     val line: String
 
     /** [connection]'s qlog continues in [segment]. */
-    data class Segmented(
+    @Value
+    class Segmented(
         val connection: String,
         val segment: QlogSegment,
     ) : QlogEvent {
@@ -535,7 +544,8 @@ sealed interface QlogEvent {
     }
 
     /** A middle segment of [connection]'s record was dropped; its head and latest segments remain. */
-    data class Truncated(
+    @Value
+    class Truncated(
         val connection: String,
         val dropped: QlogFile,
         val pressure: QlogPressure,
@@ -545,7 +555,8 @@ sealed interface QlogEvent {
     }
 
     /** [connection]'s whole record was dropped. */
-    data class Evicted(
+    @Value
+    class Evicted(
         val connection: String,
         val files: List<QlogFile>,
         val closed: QlogClosed,
@@ -558,7 +569,8 @@ sealed interface QlogEvent {
     }
 
     /** [connection] got no record. */
-    data class Refused(
+    @Value
+    class Refused(
         val connection: String,
         val reason: QlogRefusal,
     ) : QlogEvent {
@@ -566,7 +578,8 @@ sealed interface QlogEvent {
     }
 
     /** quiche would not create [path], [connection]'s head: a file already there, no directory, or a libquiche without qlog. */
-    data class QuicheRefused(
+    @Value
+    class QuicheRefused(
         val connection: String,
         val path: String,
     ) : QlogEvent {
@@ -574,7 +587,8 @@ sealed interface QlogEvent {
     }
 
     /** quiche would not create [path]: [connection] keeps writing its current segment, past the budget. */
-    data class RotationRefused(
+    @Value
+    class RotationRefused(
         val connection: String,
         val path: String,
     ) : QlogEvent {
@@ -583,7 +597,8 @@ sealed interface QlogEvent {
     }
 
     /** [file] was dropped from the accounts but is still on disk. */
-    data class DeleteFailed(
+    @Value
+    class DeleteFailed(
         val file: QlogFile,
     ) : QlogEvent {
         override val line: String
@@ -591,7 +606,8 @@ sealed interface QlogEvent {
     }
 
     /** An earlier process's qlog, now counted against this budget. */
-    data class Inherited(
+    @Value
+    class Inherited(
         val connections: Int,
         val files: Int,
         val bytes: ByteCount,

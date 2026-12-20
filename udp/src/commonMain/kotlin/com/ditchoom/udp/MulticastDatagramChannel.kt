@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.outcome.Value
 
 /**
  * A UDP [AddressedDatagramChannel] that additionally exposes IP **multicast** group control (RFC 1112 /
@@ -102,12 +103,14 @@ sealed interface MulticastInterface {
     data object Default : MulticastInterface
 
     /** By OS interface name (`"en0"`, `"eth0"`, `"lo"`/`"lo0"`). */
-    data class ByName(
+    @Value
+    class ByName(
         val name: String,
     ) : MulticastInterface
 
     /** By OS interface index (1-based). */
-    data class ByIndex(
+    @Value
+    class ByIndex(
         val index: Int,
     ) : MulticastInterface
 }
@@ -216,7 +219,8 @@ sealed interface MulticastFault {
     fun describe(): String
 
     /** The OS rejected the change and said [detail]. */
-    data class Rejected(
+    @Value
+    class Rejected(
         val detail: PlatformDetail,
     ) : MulticastFault {
         override fun describe() = detail.textOr("rejected by the OS")

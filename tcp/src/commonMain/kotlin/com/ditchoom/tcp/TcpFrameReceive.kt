@@ -9,6 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.Runnable
+import com.ditchoom.outcome.Value
 
 /** What [receiveFrames] came to. */
 sealed interface TcpReceiving {
@@ -23,13 +24,15 @@ sealed interface TcpReceiving {
          * A reply codec named in the call can state a maximum larger than [cap], the most a connection's reply buffer ever holds:
          * refused here, not found out by a send later.
          */
-        data class ReplyTooLarge(
+        @Value
+        class ReplyTooLarge(
             val codecMax: ByteCount,
             val cap: ByteCount,
         ) : NotReceiving
 
         /** The connection gives no more, as [end] says. */
-        data class Ended(
+        @Value
+        class Ended(
             val end: End,
         ) : NotReceiving
     }

@@ -2,12 +2,14 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.outcome.Value
 
 /** The [Http3Violation]s no caller needs to name: each reaches one as its error code and description. */
 @InternalHttpApi
 public object Http3Fault {
     /** A field name [name] with an upper-case letter: HTTP/3 field names are lower case on the wire (§4.2). */
-    public data class FieldNameNotLowercase(
+    @Value
+    public class FieldNameNotLowercase(
         val name: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -16,7 +18,8 @@ public object Http3Fault {
     }
 
     /** A field name [name] that is not an HTTP token (empty, or with a character outside RFC 9110 §5.6.2's `tchar`): an intermediary cannot translate it to HTTP/1.1 (§10.3). */
-    public data class InvalidFieldName(
+    @Value
+    public class InvalidFieldName(
         val name: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -34,7 +37,8 @@ public object Http3Fault {
     }
 
     /** The value of field [name] holds a [fault]: sent on, it could split a request or response behind an HTTP/1.1 hop (§10.3). */
-    public data class InvalidFieldValue(
+    @Value
+    public class InvalidFieldValue(
         val name: String,
         val fault: FieldValueFault,
     ) : Http3Violation {
@@ -44,7 +48,8 @@ public object Http3Fault {
     }
 
     /** The pseudo-header [name] is empty where §4.3.1 forbids it (`:path` of an http or https request). */
-    public data class EmptyPseudoHeader(
+    @Value
+    public class EmptyPseudoHeader(
         val name: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -53,7 +58,8 @@ public object Http3Fault {
     }
 
     /** A connection-specific field [name] (§4.2: connection, keep-alive, proxy-connection, transfer-encoding, upgrade, a te other than trailers). */
-    public data class ConnectionSpecificField(
+    @Value
+    public class ConnectionSpecificField(
         val name: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -62,7 +68,8 @@ public object Http3Fault {
     }
 
     /** The request lacks the pseudo-header [name] that §4.3.1 makes mandatory (`:method`, `:scheme` and `:path`; a CONNECT's `:method` and `:authority`). */
-    public data class MissingPseudoHeader(
+    @Value
+    public class MissingPseudoHeader(
         val name: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -71,7 +78,8 @@ public object Http3Fault {
     }
 
     /** The pseudo-header [name] appeared more than once (§4.3). */
-    public data class DuplicatePseudoHeader(
+    @Value
+    public class DuplicatePseudoHeader(
         val name: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -80,7 +88,8 @@ public object Http3Fault {
     }
 
     /** The pseudo-header [name] came after a regular field (§4.3: pseudo-headers precede every regular field). */
-    public data class PseudoHeaderAfterRegularField(
+    @Value
+    public class PseudoHeaderAfterRegularField(
         val name: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -89,7 +98,8 @@ public object Http3Fault {
     }
 
     /** The pseudo-header [name] is unknown, or not allowed in this kind of message (§4.3: a request's in a response, any in a trailer section, `:scheme`/`:path` of a CONNECT). */
-    public data class UnexpectedPseudoHeader(
+    @Value
+    public class UnexpectedPseudoHeader(
         val name: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -98,7 +108,8 @@ public object Http3Fault {
     }
 
     /** A `content-length` value [raw] that is not a non-negative integer, or values that differ (RFC 9110 §8.6). */
-    public data class InvalidContentLength(
+    @Value
+    public class InvalidContentLength(
         val raw: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -107,7 +118,8 @@ public object Http3Fault {
     }
 
     /** The content ended with [received] bytes, or went past them, where `content-length` declared [declared] (§4.1.2). */
-    public data class ContentLengthMismatch(
+    @Value
+    public class ContentLengthMismatch(
         val declared: Long,
         val received: Long,
     ) : Http3Violation {
@@ -117,7 +129,8 @@ public object Http3Fault {
     }
 
     /** A field section decoded to more than [limitBytes] (§4.2.2: names + values + 32 per field). */
-    public data class FieldSectionTooLarge(
+    @Value
+    public class FieldSectionTooLarge(
         val limitBytes: ByteCount,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -126,7 +139,8 @@ public object Http3Fault {
     }
 
     /** A field section of [sizeBytes] we would send, more than the [limitBytes] the peer advertised in SETTINGS_MAX_FIELD_SECTION_SIZE. Nothing was sent. */
-    public data class FieldSectionExceedsPeerLimit(
+    @Value
+    public class FieldSectionExceedsPeerLimit(
         val sizeBytes: ByteCount,
         val limitBytes: ByteCount,
     ) : Http3Violation {
@@ -136,7 +150,8 @@ public object Http3Fault {
     }
 
     /** More than the [limit] streams we advertised in SETTINGS_QPACK_BLOCKED_STREAMS waited on the encoder stream at once (RFC 9204 §2.1.2). */
-    public data class QpackBlockedStreamsExceeded(
+    @Value
+    public class QpackBlockedStreamsExceeded(
         val limit: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.QPACK_DECOMPRESSION_FAILED
@@ -145,7 +160,8 @@ public object Http3Fault {
     }
 
     /** A MAX_PUSH_ID of [requested] after one of [previous]: it cannot reduce the maximum (§7.2.7). */
-    public data class MaxPushIdDecreased(
+    @Value
+    public class MaxPushIdDecreased(
         val previous: Long,
         val requested: Long,
     ) : Http3Violation {
@@ -155,7 +171,8 @@ public object Http3Fault {
     }
 
     /** A GOAWAY of [requested] after one of [previous]: the identifier never goes up (§5.2). */
-    public data class GoawayIncreased(
+    @Value
+    public class GoawayIncreased(
         val previous: Long,
         val requested: Long,
     ) : Http3Violation {
@@ -165,7 +182,8 @@ public object Http3Fault {
     }
 
     /** A CANCEL_PUSH for [pushId], which no PUSH_PROMISE of this server has mentioned (§7.2.3). */
-    public data class CancelPushNotPromised(
+    @Value
+    public class CancelPushNotPromised(
         val pushId: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
@@ -174,7 +192,8 @@ public object Http3Fault {
     }
 
     /** A CANCEL_PUSH for [pushId], above the [allowed] maximum push id the client has granted: -1 when it granted none (§7.2.3). */
-    public data class CancelPushAboveAllowed(
+    @Value
+    public class CancelPushAboveAllowed(
         val pushId: Long,
         val allowed: Long,
     ) : Http3Violation {

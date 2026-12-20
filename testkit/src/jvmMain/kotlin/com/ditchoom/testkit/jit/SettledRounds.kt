@@ -8,6 +8,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.outcome.Value
 
 /**
  * Runs [round] until [quiet] rounds ran on settled code, and returns what those rounds measured.
@@ -113,7 +114,8 @@ data class InstalledCode(
 sealed interface JitIdle {
     data object Idle : JitIdle
 
-    data class Busy(
+    @Value
+    class Busy(
         val compiling: List<String>,
     ) : JitIdle
 }
@@ -124,7 +126,8 @@ sealed interface JitRound {
     data object Quiet : JitRound
 
     /** Methods still compiling or queued, as HotSpot lists them. */
-    data class Compiling(
+    @Value
+    class Compiling(
         val methods: List<String>,
     ) : JitRound
 

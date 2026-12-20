@@ -3,6 +3,7 @@ package com.ditchoom.testkit.fault
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.outcome.Value
 
 /** A byte-level edit a [Delivery] carries — flip the bits in [flipMask] of the byte at [offset]. */
 data class ByteEdit(
@@ -28,7 +29,8 @@ sealed interface UnitDecision {
      * The unit is delivered as [copies] — exactly one normally, two when duplicated (the duplicate is a
      * second [Delivery] trailing by its spacing). Each copy carries its own delay and byte edits.
      */
-    data class Delivered(
+    @Value
+    class Delivered(
         val copies: List<Delivery>,
     ) : UnitDecision {
         init {

@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.outcome.Value
 
 /**
  * Which connection this is — two identifiers, deliberately of **different types**.
@@ -42,7 +43,8 @@ data class QuicConnectionIdentity(
  */
 sealed interface QuicWireConnectionId {
     /** The CID quiche reports as currently active for this connection. */
-    data class Known(
+    @Value
+    class Known(
         val hex: String,
     ) : QuicWireConnectionId {
         override fun toString(): String = hex

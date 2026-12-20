@@ -6,6 +6,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.Value
 
 /** What one bounded write did. */
 public sealed interface EchoWrite {
@@ -18,7 +19,8 @@ public sealed interface EchoWrite {
      * The deadline passed after the stream took [accepted] of the echo's bytes and before it took the
      * other [pending]: the stream now carries a partial record it can never realign past.
      */
-    public data class Torn(
+    @Value
+    public class Torn(
         val accepted: Int,
         val pending: Int,
     ) : EchoWrite
@@ -41,7 +43,8 @@ public sealed interface EchoFailure {
     public data object Exchange : EchoFailure
 
     /** The connection closed under the stream; [reason] is the transport's own account of the close. */
-    public data class ConnectionClosed(
+    @Value
+    public class ConnectionClosed(
         val reason: String,
     ) : EchoFailure
 }
@@ -49,34 +52,41 @@ public sealed interface EchoFailure {
 /** What the loop observed, for a probe's status display and silence watchdog. The log lines are the loop's own. */
 public sealed interface EchoLoopEvent {
     /** Exchange [seq] is about to be written. */
-    public data class Round(
+    @Value
+    public class Round(
         val seq: Int,
     ) : EchoLoopEvent
 
-    public data class Read(
+    @Value
+    public class Read(
         val read: EchoRead.Consumed,
     ) : EchoLoopEvent
 
     /** The first divergence on this stream; later ones are logged only. */
-    public data class IntegrityBroken(
+    @Value
+    public class IntegrityBroken(
         val atByte: Int,
     ) : EchoLoopEvent
 
     /** The session's [EchoSession.exchanges] after a read completed. */
-    public data class Progress(
+    @Value
+    public class Progress(
         val exchanges: Int,
     ) : EchoLoopEvent
 
-    public data class WriteTimedOut(
+    @Value
+    public class WriteTimedOut(
         val owedBytes: ByteCount,
     ) : EchoLoopEvent
 
-    public data class Overdue(
+    @Value
+    public class Overdue(
         val overdue: EchoOverdue,
     ) : EchoLoopEvent
 
     /** An exchange threw; [owedBytes] is what the stream still owes. */
-    public data class Failed(
+    @Value
+    public class Failed(
         val owedBytes: ByteCount,
     ) : EchoLoopEvent
 }
@@ -87,12 +97,14 @@ public sealed interface EchoLoopEnd {
     public data object WalkOver : EchoLoopEnd
 
     /** The session ended the stream: [step] says how. */
-    public data class Left(
+    @Value
+    public class Left(
         val step: EchoStep.Reconnect,
     ) : EchoLoopEnd
 
     /** The connection closed under the stream. */
-    public data class ConnectionClosed(
+    @Value
+    public class ConnectionClosed(
         val reason: String,
     ) : EchoLoopEnd
 }

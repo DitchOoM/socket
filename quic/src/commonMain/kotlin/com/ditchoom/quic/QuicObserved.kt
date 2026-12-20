@@ -17,6 +17,7 @@ import com.ditchoom.transport.ConnectTiming
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.put
 import kotlin.jvm.JvmInline
+import com.ditchoom.outcome.Value
 
 /**
  * What a QUIC connection tells the observer of its config, beside socket's own events: a QUIC connection's connect
@@ -29,8 +30,8 @@ sealed interface QuicObserved : Observed
 object Quic : Layer<QuicObserved>("Quic", { it is QuicObserved })
 
 /** The QUIC connect completed after [timing]; its handshake settled [facts]. */
-@ConsistentCopyVisibility
-data class QuicConnected internal constructor(
+@Value
+class QuicConnected internal constructor(
     val facts: QuicHandshakeFacts,
     override val timing: ConnectTiming,
     override val at: Where,
@@ -154,7 +155,8 @@ value class PathFailure private constructor(
 @InternalQuicApi
 sealed interface QuicName {
     /** Its facts carry [link]. */
-    data class Named(
+    @Value
+    class Named(
         val link: Where.Link,
     ) : QuicName
 

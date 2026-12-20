@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.merge
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.Value
 
 /**
  * How long a walk lane waits before its next connection attempt.
@@ -93,7 +94,8 @@ public sealed interface ReconnectWait {
     public val line: String
 
     /** A step of the doubling ladder. */
-    public data class Backoff(
+    @Value
+    public class Backoff(
         override val delay: Duration,
         override val lived: Duration,
         override val from: NetworkChanges,
@@ -103,7 +105,8 @@ public sealed interface ReconnectWait {
     }
 
     /** The fast retry while the device's network changed [sinceChange] ago. */
-    public data class NetworkChanged(
+    @Value
+    public class NetworkChanged(
         override val delay: Duration,
         override val lived: Duration,
         override val from: NetworkChanges,
@@ -122,7 +125,8 @@ public sealed interface WaitEnd {
     public data object Elapsed : WaitEnd
 
     /** The device's network changed [after] into a wait [planned] to last longer. */
-    public data class NetworkChanged(
+    @Value
+    public class NetworkChanged(
         val after: Duration,
         val planned: Duration,
     ) : WaitEnd {

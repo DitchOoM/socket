@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.TimeSource
+import com.ditchoom.outcome.Value
 
 /** Whether a body's evidence of its failure was taken: once, by whichever of a detection and the failure comes first. */
 internal sealed interface Snapshot {
@@ -57,8 +58,8 @@ internal sealed interface Recorded {
 /** What [captureNow] came to. */
 sealed interface Captured {
     /** This call took the running body's evidence: [evidence] names its files. */
-    @ConsistentCopyVisibility
-    data class Taken internal constructor(
+    @Value
+    class Taken internal constructor(
         val evidence: EvidenceWritten,
     ) : Captured
 

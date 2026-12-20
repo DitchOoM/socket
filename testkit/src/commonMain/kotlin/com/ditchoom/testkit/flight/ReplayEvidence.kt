@@ -14,6 +14,7 @@ import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.finish
 import com.ditchoom.sansio.testkit.RecordingSource
+import com.ditchoom.outcome.Value
 
 /** The file [path] could not be read as a recording. */
 class RecordingFileUnreadable(
@@ -89,7 +90,8 @@ class ReplayEvidence(
 /** What became of the replay recording of a failed test. */
 sealed interface ReplaySaved {
     /** Written to [path]; [line] plays it. */
-    data class Saved internal constructor(
+    @Value
+    class Saved internal constructor(
         val path: String,
         val line: String,
     ) : ReplaySaved
@@ -101,7 +103,8 @@ sealed interface ReplaySaved {
     data object RealBytesOnCi : ReplaySaved
 
     /** [directory] could not be written to (or this platform has no files). */
-    data class Unwritable internal constructor(
+    @Value
+    class Unwritable internal constructor(
         val directory: String,
     ) : ReplaySaved
 

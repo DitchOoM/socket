@@ -11,6 +11,7 @@ import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
+import com.ditchoom.outcome.Value
 
 /**
  * Where an HTTP/3 request stands when its connection ends, in the shared [Delivery] words. A request has no peer refusal at
@@ -39,14 +40,16 @@ sealed interface Http3RequestUnfinished {
     val delivery: Http3RequestDelivery.Undelivered
 
     /** No byte of the request went out: it is safe to send again. */
-    data class NotSent(
+    @Value
+    class NotSent(
         override val streamId: QuicStreamId,
     ) : Http3RequestUnfinished {
         override val delivery: Http3RequestDelivery.Undelivered get() = Http3RequestDelivery.NotSent
     }
 
     /** The request started to reach the peer and had no end: the peer may have acted on it. */
-    data class SentNoAck(
+    @Value
+    class SentNoAck(
         override val streamId: QuicStreamId,
     ) : Http3RequestUnfinished {
         override val delivery: Http3RequestDelivery.Undelivered get() = Http3RequestDelivery.SentNoAck

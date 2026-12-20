@@ -39,6 +39,7 @@ import kotlin.contracts.contract
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.Value
 
 /**
  * Owns connections, servers, links and pools. Everything opened on it ends when it ends: [shutdown], the end of the
@@ -536,8 +537,8 @@ suspend fun <R> ConnectionScope.connectionScope(
 sealed interface ScopeState {
     data object Open : ScopeState
 
-    @ConsistentCopyVisibility
-    data class Ending internal constructor(
+    @Value
+    class Ending internal constructor(
         val how: Shutdown,
         val by: ScopeEnd,
         internal val run: ConnectionScope.Run,
@@ -545,8 +546,8 @@ sealed interface ScopeState {
         override fun toString(): String = "Ending($how, $by)"
     }
 
-    @ConsistentCopyVisibility
-    data class Ended internal constructor(
+    @Value
+    class Ended internal constructor(
         val report: ShutdownReport,
         val by: ScopeEnd,
     ) : ScopeState {

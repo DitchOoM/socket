@@ -1,6 +1,7 @@
 package com.ditchoom.trace.net
 
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /*
  * What a recorded trace says about the network, as plain values this module owns. A network monitor (a separate module)
@@ -20,11 +21,13 @@ public sealed interface TracedNetworkState {
         public val id: TracedNetworkId
     }
 
-    public data class LinkLocal(
+    @Value
+    public class LinkLocal(
         override val id: TracedNetworkId,
     ) : Up
 
-    public data class Routable(
+    @Value
+    public class Routable(
         override val id: TracedNetworkId,
         val internet: TracedInternetAccess,
     ) : Up
@@ -41,7 +44,8 @@ public sealed interface TracedInternetAccess {
 
         public data object Limited : Observed
 
-        public data class Blocked(
+        @Value
+        public class Blocked(
             val reason: TracedBlockReason,
         ) : Observed
     }
@@ -58,12 +62,14 @@ public sealed interface TracedBlockReason {
 public sealed interface TracedNetworkId {
     public data object Unidentified : TracedNetworkId
 
-    public data class KindOnly(
+    @Value
+    public class KindOnly(
         val kind: TracedNetworkKind,
     ) : TracedNetworkId
 
     /** [handle] is the platform's own number for the link, compared for equality and never parsed. */
-    public data class Link(
+    @Value
+    public class Link(
         val kind: TracedNetworkKind,
         val handle: Long,
     ) : TracedNetworkId
@@ -78,12 +84,14 @@ public sealed interface TracedNetworkKind {
     public data object Ethernet : TracedNetworkKind
 
     /** A tunnel over the links in [transports], when the platform told. */
-    public data class Vpn(
+    @Value
+    public class Vpn(
         val transports: Set<TracedNetworkKind> = emptySet(),
     ) : TracedNetworkKind
 
     /** A kind with no typed case; [raw] is the platform's label, kept for diagnostics only. */
-    public data class Other(
+    @Value
+    public class Other(
         val raw: String,
     ) : TracedNetworkKind
 }
@@ -98,7 +106,8 @@ public data class TracedCapability(
 public sealed interface TracedMechanism {
     public data object PlatformSignalled : TracedMechanism
 
-    public data class Polled(
+    @Value
+    public class Polled(
         val interval: Duration,
     ) : TracedMechanism
 

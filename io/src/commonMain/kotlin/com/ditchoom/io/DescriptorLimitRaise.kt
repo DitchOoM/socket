@@ -1,9 +1,12 @@
 package com.ditchoom.io
 
+import com.ditchoom.outcome.Value
+
 /** The hard limit of `RLIMIT_NOFILE`: the most the soft limit can be raised to without privilege. */
 sealed interface DescriptorCeiling {
     /** At most [descriptors]. */
-    data class Bounded(
+    @Value
+    class Bounded(
         val descriptors: Long,
     ) : DescriptorCeiling
 
@@ -23,13 +26,15 @@ data class DescriptorLimits(
 /** What this process's bind-time raise of the soft limit came to. */
 sealed interface DescriptorRaise {
     /** The soft limit was raised from [from] to [to] descriptors. */
-    data class Raised(
+    @Value
+    class Raised(
         val from: Long,
         val to: Long,
     ) : DescriptorRaise
 
     /** The soft limit already was as high as it may go, [descriptors]. */
-    data class AtCeiling(
+    @Value
+    class AtCeiling(
         val descriptors: Long,
     ) : DescriptorRaise
 
@@ -40,7 +45,8 @@ sealed interface DescriptorRaise {
     data object NotOurs : DescriptorRaise
 
     /** The platform refused to set the limit: [errno] is its error number. */
-    data class Refused(
+    @Value
+    class Refused(
         val errno: Int,
     ) : DescriptorRaise
 }

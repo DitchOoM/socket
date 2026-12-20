@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.outcome.Value
 
 /**
  * Why [UdpSocket.bind] or [UdpSocket.bindMulticast] could not bind the requested local endpoint, as a
@@ -17,7 +18,8 @@ import com.ditchoom.address.BindTo
  */
 sealed interface UdpBindError {
     /** Another socket holds the requested address and port (`EADDRINUSE`). */
-    data class AddressInUse(
+    @Value
+    class AddressInUse(
         val errno: Int,
     ) : UdpBindError
 
@@ -26,12 +28,14 @@ sealed interface UdpBindError {
      * it is gone, it never existed here, or it is not yet usable (an IPv6 address still in duplicate
      * address detection).
      */
-    data class LocalAddressUnavailable(
+    @Value
+    class LocalAddressUnavailable(
         val errno: Int,
     ) : UdpBindError
 
     /** Refused by policy: `EACCES`, `EPERM` (a privileged port, a sandbox). */
-    data class NotPermitted(
+    @Value
+    class NotPermitted(
         val errno: Int,
     ) : UdpBindError
 
@@ -39,17 +43,20 @@ sealed interface UdpBindError {
      * The socket itself could not be created, or the bound socket could not report its address:
      * `EMFILE`, `ENFILE`, `ENOBUFS`, `ENOMEM`, or a `getsockname` that failed.
      */
-    data class SocketUnavailable(
+    @Value
+    class SocketUnavailable(
         val errno: Int,
     ) : UdpBindError
 
     /** Any other POSIX failure, carrying the raw `errno`. Never constructed on JVM/Android or Node. */
-    data class OsError(
+    @Value
+    class OsError(
         val errno: Int,
     ) : UdpBindError
 
     /** The underlying transport threw something this library does not classify; the exception owns the detail. */
-    data class Transport(
+    @Value
+    class Transport(
         val cause: Throwable,
     ) : UdpBindError
 

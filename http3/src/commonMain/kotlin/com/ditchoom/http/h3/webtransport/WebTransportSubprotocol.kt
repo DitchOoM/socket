@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.outcome.Value
 
 /** The application protocol a WebTransport session agreed through `WT-Available-Protocols` and `WT-Protocol`. */
 sealed interface WebTransportSubprotocol {
@@ -8,7 +9,8 @@ sealed interface WebTransportSubprotocol {
     data object None : WebTransportSubprotocol
 
     /** The server chose [name] from the client's offer. */
-    data class Chosen(
+    @Value
+    class Chosen(
         val name: String,
     ) : WebTransportSubprotocol
 }
@@ -16,12 +18,14 @@ sealed interface WebTransportSubprotocol {
 /** How a client reads a server's answer against what it offered. */
 sealed interface WebTransportSubprotocolResolution {
     /** The answer is absent or ignorable ([WebTransportSubprotocol.None]), or names one of the offered protocols. */
-    data class Agreed(
+    @Value
+    class Agreed(
         val subprotocol: WebTransportSubprotocol,
     ) : WebTransportSubprotocolResolution
 
     /** The server answered [answered], which was not offered; the client closes the session with `WT_ALPN_ERROR`. */
-    data class Mismatch(
+    @Value
+    class Mismatch(
         val answered: String,
     ) : WebTransportSubprotocolResolution
 }

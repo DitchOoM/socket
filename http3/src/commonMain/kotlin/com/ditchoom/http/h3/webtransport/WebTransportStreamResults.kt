@@ -9,6 +9,7 @@ import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.StreamRoom
 import kotlin.jvm.JvmInline
+import com.ditchoom.outcome.Value
 
 // What a WebTransport session's stream calls answer (draft-ietf-webtrans-http3-17 §4, §6): every outcome a value. A
 // stream ends as its peer finished or reset it, or with its session; a connection ending under it is its session's end.
@@ -29,12 +30,14 @@ sealed interface WebTransportGone {
     data object Finished : Over
 
     /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
-    data class PeerStopped(
+    @Value
+    class PeerStopped(
         val code: WebTransportStreamCode,
     ) : Over
 
     /** The session ended, as [end] says: a stream of it was reset with `WT_SESSION_GONE`. */
-    data class SessionEnded(
+    @Value
+    class SessionEnded(
         val end: WebTransportSessionEnd,
     ) : Over,
         WebTransportDatagramSend.NotSent
@@ -44,7 +47,8 @@ sealed interface WebTransportGone {
      * direction was reset. A first write split in two (its header and a piece, then the rest) applies the deadline to
      * each part, and [bytesTaken] counts both.
      */
-    data class DeadlinePassed(
+    @Value
+    class DeadlinePassed(
         val bytesTaken: Long,
     ) : WebTransportGone,
         WebTransportWrite.NotWritten
@@ -62,7 +66,8 @@ sealed interface WebTransportNotNow {
     data object SenderBusy : WebTransportNotNow, WebTransportSend.NotSent, WebTransportWrite.NotWritten
 
     /** The stream's send queue had no room for all of the value: nothing was taken. Wait with [awaitRoom] and send it again. */
-    data class WindowFull internal constructor(
+    @Value
+    class WindowFull internal constructor(
         private val core: NotNow.WindowFull,
         private val stream: WebTransportSendStream,
     ) : WebTransportNotNow,
@@ -79,7 +84,8 @@ sealed interface WebTransportNotNow {
     }
 
     /** The connection's datagram send queue is full: wait with [awaitRoom] and send again, or drop. */
-    data class QueueFull(
+    @Value
+    class QueueFull(
         /** The core's own answer. */
         val full: NotNow.QueueFull,
     ) : WebTransportNotNow,
@@ -95,7 +101,8 @@ sealed interface WebTransportNeverThis {
      * The value needs [neededBytes], more than the [maxBytes] one carries: a stream's value, or a datagram's payload after
      * the session's id. Nothing was taken.
      */
-    data class TooLarge(
+    @Value
+    class TooLarge(
         val neededBytes: ByteCount,
         val maxBytes: ByteCount,
     ) : WebTransportNeverThis,
@@ -173,12 +180,14 @@ value class WebTransportRead<out R>
             data object PeerFinished : End
 
             /** The peer reset the stream with [code]. */
-            data class PeerReset(
+            @Value
+            class PeerReset(
                 val code: WebTransportStreamCode,
             ) : End
 
             /** The stream's session ended, as [end] says; the stream was stopped with `WT_SESSION_GONE`. */
-            data class SessionEnded(
+            @Value
+            class SessionEnded(
                 val end: WebTransportSessionEnd,
             ) : End
         }
@@ -190,7 +199,8 @@ value class WebTransportRead<out R>
          * A frame a receive took broke its rule as [failure] says. The stream was stopped with the core's
          * [com.ditchoom.quic.QuicAbortCodes.brokenFrame], not a WebTransport code, and gives no more.
          */
-        data class Broken(
+        @Value
+        class Broken(
             val failure: QuicFrameFailure,
         ) : NoData
 
@@ -214,14 +224,16 @@ value class WebTransportRead<out R>
 /** What opening a stream in a session came to. */
 sealed interface WebTransportStreamOpen<out S> {
     /** The stream, [stream]. A stream's header goes out with its first send, in front of the value. */
-    data class Opened<out S>(
+    @Value
+    class Opened<out S>(
         val stream: S,
     ) : WebTransportStreamOpen<S>
 
     sealed interface NotOpened : WebTransportStreamOpen<Nothing>
 
     /** The session ended, as [end] says: no stream is opened for it (draft-17 §6). */
-    data class SessionEnded(
+    @Value
+    class SessionEnded(
         val end: WebTransportSessionEnd,
     ) : NotOpened
 
@@ -232,7 +244,8 @@ sealed interface WebTransportStreamOpen<out S> {
 /** What registering a session's stream handler came to. */
 sealed interface WebTransportStreamsHandled {
     /** The session ended as [end] says, and every handler run for it has returned. */
-    data class Ended(
+    @Value
+    class Ended(
         val end: WebTransportSessionEnd,
     ) : WebTransportStreamsHandled
 

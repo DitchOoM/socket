@@ -6,6 +6,7 @@ import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /** Which end of a connection a flight recording was made at. */
 enum class FlightSide { Client, Server }
@@ -14,7 +15,8 @@ enum class FlightSide { Client, Server }
 sealed interface KeptRecord
 
 /** One connection's flight recording as it stood when the connection ended, and the name of how it ended. */
-data class EndedFlight(
+@Value
+class EndedFlight(
     val side: FlightSide,
     val events: List<TraceEvent>,
     val end: String,
@@ -26,7 +28,8 @@ data class EndedFlight(
  * One connection's flight recording, written to [path] when the connection ended: only this line stays in memory. [label]
  * names it in the bundle, [end] how the connection ended, [bytes] its size.
  */
-data class SpilledFlight(
+@Value
+class SpilledFlight(
     val side: FlightSide,
     val end: String,
     val errored: Boolean,
@@ -39,7 +42,8 @@ data class SpilledFlight(
  * The recordings of ended connections the test did not keep: [count] were dropped, oldest of the ordinary ends first,
  * because the kept ones passed [limitBytes], and [refused] were not written because the writer's queue was full.
  */
-data class FlightsDropped(
+@Value
+class FlightsDropped(
     val count: Long,
     val refused: Long,
     val limitBytes: Long,
@@ -69,7 +73,8 @@ interface FlightSpill {
 /** What [FlightSpill.write] did. */
 sealed interface SpillWrite {
     /** Accepted: the file will be at [path], named [label] in the bundle. */
-    data class Queued(
+    @Value
+    class Queued(
         val path: String,
         val label: String,
     ) : SpillWrite
@@ -99,12 +104,14 @@ sealed interface LoopStop {
     data object Closed : LoopStop
 
     /** A pass threw [failure], and every connection on the loop ended with it. */
-    data class PassFailed(
+    @Value
+    class PassFailed(
         val failure: Throwable,
     ) : LoopStop
 
     /** The platform refused its thread with [failure]: it never ran a pass. */
-    data class ThreadRefused(
+    @Value
+    class ThreadRefused(
         val failure: Throwable,
     ) : LoopStop
 }
@@ -132,7 +139,8 @@ data class LoopTally(
  * The event loop named [name] stopped, for [end], having counted [tally]; [events] is its own flight recording: each
  * wait's wake, and each datagram it handed its sockets and how they answered.
  */
-data class EndedLoop(
+@Value
+class EndedLoop(
     val name: String,
     val end: LoopStop,
     val tally: LoopTally,
@@ -144,7 +152,8 @@ data class EndedLoop(
  * loop was served meanwhile: [code], a stream's handler or another block, of [connection]. Kept once for each such step,
  * while it still runs or as it returns.
  */
-data class BlockedLoop(
+@Value
+class BlockedLoop(
     val loop: String,
     val connection: String,
     val code: String,
@@ -155,7 +164,8 @@ data class BlockedLoop(
  * A callback the event loop of [loop] ran for [connection], [code], allocated [bytes] in one call, over the [budget] it was
  * allowed: the loop's thread allocates only what application code asks of it, and this names the code.
  */
-data class CallbackAllocated(
+@Value
+class CallbackAllocated(
     val loop: String,
     val connection: String,
     val code: String,
@@ -179,8 +189,8 @@ sealed interface Evidence {
     data object Off : Evidence
 
     /** Every connection that ends hands its recording on. */
-    @ConsistentCopyVisibility
-    data class Keeping internal constructor(
+    @Value
+    class Keeping internal constructor(
         internal val kept: KeptFlights,
         internal val ledger: FlightLedger,
     ) : Evidence

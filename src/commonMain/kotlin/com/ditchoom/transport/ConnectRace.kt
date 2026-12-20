@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.Value
 
 /** How a connect paces its attempts across the addresses a name resolved to. */
 sealed interface ConnectPacing {
@@ -43,7 +44,8 @@ sealed interface ConnectPacing {
      * becomes a flood, above the upper one the fallback never comes in time. A value outside them is refused here, not
      * adjusted. [Simultaneous] is the one pacing outside the RFC.
      */
-    data class Staggered(
+    @Value
+    class Staggered(
         val attemptDelay: Duration,
     ) : ConnectPacing {
         init {

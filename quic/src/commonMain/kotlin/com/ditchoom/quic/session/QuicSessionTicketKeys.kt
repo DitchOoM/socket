@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.InvalidSessionTicketKeyException
+import com.ditchoom.outcome.Value
 
 /**
  * The key a server encrypts its session tickets under (RFC 8446 §4.6.1). A client's ticket resumes on
@@ -28,8 +29,8 @@ sealed interface QuicSessionTicketKeys {
      *
      * @throws InvalidSessionTicketKeyException when the material is any other length.
      */
-    @ConsistentCopyVisibility
-    data class Shared private constructor(
+    @Value
+    class Shared private constructor(
         private val key: ReadBuffer,
     ) : QuicSessionTicketKeys {
         /** The key material: a read-only view positioned at its first byte. */

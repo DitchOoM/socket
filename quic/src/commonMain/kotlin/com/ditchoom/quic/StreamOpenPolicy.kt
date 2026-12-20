@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * How long [QuicConnection.openStream] / [QuicConnection.openSendStream] wait when the peer's stream limit is
@@ -27,7 +28,8 @@ sealed interface StreamOpenPolicy {
      * [com.ditchoom.transport.SocketTimeoutException] whose context is
      * [com.ditchoom.transport.TimeoutContext.StreamOpen]. No stream id is consumed by the failed open.
      */
-    data class Bounded(
+    @Value
+    class Bounded(
         val deadline: Duration,
     ) : StreamOpenPolicy {
         init {

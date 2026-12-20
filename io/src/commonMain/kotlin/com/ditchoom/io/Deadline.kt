@@ -1,6 +1,7 @@
 package com.ditchoom.io
 
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * How long one read or write on a byte stream may wait: [Within] a duration, or [UntilClosed] with liveness left to the
@@ -9,7 +10,8 @@ import kotlin.time.Duration
  */
 sealed interface Deadline {
     /** Each call waits at most [duration]. */
-    data class Within(
+    @Value
+    class Within(
         val duration: Duration,
     ) : Deadline
 

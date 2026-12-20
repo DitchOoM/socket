@@ -19,6 +19,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
+import com.ditchoom.outcome.Value
 
 /**
  * One received datagram, lent to the block of [receive] / [receiveEach]: the endpoint's own receive memory, valid only while the
@@ -110,7 +111,8 @@ class ReceivedDatagram
 @ExperimentalDatagramApi
 sealed interface UdpReceive<out R> {
     /** A datagram was received and the block ran on it: [value] is what it made. */
-    data class Received<out R>(
+    @Value
+    class Received<out R>(
         val value: R,
     ) : UdpReceive<R> {
         override fun toString(): String = "Received($value)"
@@ -121,7 +123,8 @@ sealed interface UdpReceive<out R> {
      * orderly close, [DatagramCloseReason.OsError] for a raw platform failure, or a downstream taxonomy arm (e.g. a QUIC
      * error). Implementations cache their terminal instance; repeated post-close receives return the same object.
      */
-    data class Closed(
+    @Value
+    class Closed(
         val reason: DatagramCloseReason = DatagramCloseReason.Normal,
     ) : UdpReceive<Nothing>,
         ReceiveStep {

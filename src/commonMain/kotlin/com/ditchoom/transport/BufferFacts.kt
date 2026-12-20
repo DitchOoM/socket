@@ -14,6 +14,7 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 import kotlin.jvm.JvmInline
+import com.ditchoom.outcome.Value
 
 /**
  * What the memory of one connection tells the observer of its config ([TransportConfig.observe] with [Buffers]): what it took
@@ -118,8 +119,8 @@ class BufferCounts internal constructor(
  * is what it had not given back, and [mostOut] the most it held at once. A [Level.Warning] when anything is still out: the
  * connection ended and keeps buffers, or gives them back late.
  */
-@ConsistentCopyVisibility
-data class BuffersEnded internal constructor(
+@Value
+class BuffersEnded internal constructor(
     override val at: Where.Link,
     val took: BufferCounts,
     val gaveBack: BufferCounts,
@@ -141,8 +142,8 @@ data class BuffersEnded internal constructor(
  * The memory the connection [at] holds out reached [out] in [buffers] buffers, and doubled since it was last told (the first time
  * at [BufferSeat.GROWTH_FLOOR]): memory that keeps growing, and whose it is. A [Level.Warning] fact.
  */
-@ConsistentCopyVisibility
-data class BuffersGrowing internal constructor(
+@Value
+class BuffersGrowing internal constructor(
     override val at: Where.Link,
     val out: ByteCount,
     val buffers: Long,
@@ -157,8 +158,8 @@ data class BuffersGrowing internal constructor(
 }
 
 /** The connection [at] replaced a buffer of [from] bytes with one of [to]: its read or send room grew. */
-@ConsistentCopyVisibility
-data class BufferGrew internal constructor(
+@Value
+class BufferGrew internal constructor(
     override val at: Where.Link,
     val from: ByteCount,
     val to: ByteCount,
@@ -173,8 +174,8 @@ data class BufferGrew internal constructor(
 }
 
 /** The connection [at] asked its factory for [size] and did not get it, because of [cause]. */
-@ConsistentCopyVisibility
-data class BufferNotAllocated internal constructor(
+@Value
+class BufferNotAllocated internal constructor(
     override val at: Where.Link,
     val size: ByteCount,
     val cause: Throwable,
@@ -189,8 +190,8 @@ data class BufferNotAllocated internal constructor(
 }
 
 /** The connection [at] took a buffer of [size]. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class BufferTaken internal constructor(
+@Value
+class BufferTaken internal constructor(
     override val at: Where.Link,
     val size: ByteCount,
 ) : Fact(),
@@ -201,8 +202,8 @@ data class BufferTaken internal constructor(
 }
 
 /** The connection [at] gave back a buffer of [size]. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class BufferGivenBack internal constructor(
+@Value
+class BufferGivenBack internal constructor(
     override val at: Where.Link,
     val size: ByteCount,
 ) : Fact(),

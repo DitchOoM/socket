@@ -11,6 +11,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.outcome.Value
 
 /**
  * What opens [DatagramLink]s on one platform: one engine per platform, behind the one seam QUIC and plain UDP both run
@@ -32,14 +33,16 @@ sealed interface Opened {
      * address the socket is bound to (the port the system chose, when [LinkSpec.local] asked for port 0), and [granted] is
      * what the system gave for the buffer sizes [LinkSpec.buffers] asked for.
      */
-    data class Link(
+    @Value
+    class Link(
         val link: DatagramLink,
         val paths: LinkPaths,
         val local: PeerKey,
         val granted: GrantedSocketBuffers,
     ) : Opened
 
-    data class Refused(
+    @Value
+    class Refused(
         val refusal: DatagramRefusal,
     ) : Opened
 }
@@ -72,7 +75,8 @@ sealed interface Peering {
     data object Unconnected : Peering
 
     /** One [peer]: the kernel filters to it and reports its ICMP errors. */
-    data class Connected(
+    @Value
+    class Connected(
         val peer: PeerKey,
     ) : Peering
 }
@@ -94,7 +98,8 @@ sealed interface SocketBufferSizes {
     data object PlatformDefault : SocketBufferSizes
 
     /** [send] and [receive] bytes, which the kernel may round or cap. */
-    data class Sized(
+    @Value
+    class Sized(
         val send: ByteCount,
         val receive: ByteCount,
     ) : SocketBufferSizes
@@ -131,12 +136,14 @@ interface LinkPaths {
 @OptIn(InternalIoApi::class)
 sealed interface Beside {
     /** A second socket is bound to [local]; the carrying one is unchanged. */
-    data class Opened(
+    @Value
+    class Opened(
         val local: PeerKey,
     ) : Beside
 
     /** No socket could be opened: the carrying one is unchanged. */
-    data class Refused(
+    @Value
+    class Refused(
         val refusal: DatagramRefusal,
     ) : Beside
 
@@ -158,7 +165,8 @@ sealed interface Reopened {
     data object SameEndpoint : Reopened
 
     /** No socket could be opened there again: the old one is closed. */
-    data class Refused(
+    @Value
+    class Refused(
         val refusal: DatagramRefusal,
     ) : Reopened
 }

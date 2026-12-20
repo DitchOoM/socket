@@ -1,5 +1,7 @@
 package com.ditchoom.transport.tls
 
+import com.ditchoom.outcome.Value
+
 /** Whether the server certificate's name must cover the host the client connected to. */
 enum class HostnameCheck {
     /** The certificate must name the host (SAN, or the common name where no SAN is present). */
@@ -12,7 +14,8 @@ enum class HostnameCheck {
 /** How a TLS client checks the server's certificate. */
 sealed interface CertificateCheck {
     /** The chain must lead to a trusted root and be within its validity period; [hostname] says whether the name is checked too. */
-    data class Required(
+    @Value
+    class Required(
         val hostname: HostnameCheck = HostnameCheck.Required,
     ) : CertificateCheck
 

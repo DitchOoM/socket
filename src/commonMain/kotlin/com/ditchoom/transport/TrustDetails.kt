@@ -3,6 +3,7 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.ByteCount
 import kotlin.time.Duration
 import kotlin.time.Instant
+import com.ditchoom.outcome.Value
 
 // What a TLS peer's or a trust store's refusal says, as typed parts: the payloads of the TransportFailure.Tls leaves.
 
@@ -19,7 +20,8 @@ sealed interface PeerCertificateRejection {
     }
 
     /** One certificate was larger than the [maxBytes] this client reads. */
-    data class CertificateTooLarge(
+    @Value
+    class CertificateTooLarge(
         val sizeBytes: ByteCount,
         val maxBytes: ByteCount,
     ) : PeerCertificateRejection {
@@ -27,14 +29,16 @@ sealed interface PeerCertificateRejection {
     }
 
     /** The chain was longer than the [maxCertificates] this client reads. */
-    data class ChainTooLong(
+    @Value
+    class ChainTooLong(
         val maxCertificates: Int,
     ) : PeerCertificateRejection {
         override val description get() = "The server's certificate chain is longer than $maxCertificates certificates"
     }
 
     /** The platform trust store refused the chain for [serverName]. */
-    data class UntrustedBySystem(
+    @Value
+    class UntrustedBySystem(
         val serverName: String,
         val failure: SystemTrustFailure,
     ) : PeerCertificateRejection {
@@ -42,7 +46,8 @@ sealed interface PeerCertificateRejection {
     }
 
     /** The connection's `ServerCertVerifier` rejected the chain. */
-    data class RejectedByVerifier(
+    @Value
+    class RejectedByVerifier(
         val reason: String,
     ) : PeerCertificateRejection {
         override val description get() = "The server certificate verifier rejected the chain: $reason"
@@ -52,7 +57,8 @@ sealed interface PeerCertificateRejection {
      * The platform's chain verification refused the chain presented for [serverName]: [verdict] says why, [trustStore]
      * which roots it trusted, [chain] what the server sent.
      */
-    data class ChainNotVerified(
+    @Value
+    class ChainNotVerified(
         val serverName: String,
         val verdict: ChainVerdict,
         val trustStore: TrustStoreUsed,
@@ -105,7 +111,8 @@ sealed interface PlatformVerifyError {
     val description: String
 
     /** OpenSSL / BoringSSL: `SSL_get_verify_result`'s `X509_V_ERR_*` [code] and `X509_verify_cert_error_string`'s [text]. */
-    data class X509(
+    @Value
+    class X509(
         val code: Int,
         val text: String,
     ) : PlatformVerifyError {
@@ -113,7 +120,8 @@ sealed interface PlatformVerifyError {
     }
 
     /** Apple: Security.framework's status [code] (an `errSSL*` `OSStatus`) and its [text]. */
-    data class SecTrust(
+    @Value
+    class SecTrust(
         val code: Int,
         val text: String,
     ) : PlatformVerifyError {
@@ -121,7 +129,8 @@ sealed interface PlatformVerifyError {
     }
 
     /** The JVM's and Android's JSSE: the [reason] the certification path was refused (`CertPathValidatorException.Reason`, or the failing exception's name) and its [text]. */
-    data class CertPath(
+    @Value
+    class CertPath(
         val reason: String,
         val text: String,
     ) : PlatformVerifyError {
@@ -134,7 +143,8 @@ sealed interface TrustStoreUsed {
     val description: String
 
     /** A CA [file], loaded at once ([roots] certificates), and the hashed [directory] beside it, read on demand. */
-    data class CaFile(
+    @Value
+    class CaFile(
         val file: String,
         val directory: String,
         val roots: Int,
@@ -143,7 +153,8 @@ sealed interface TrustStoreUsed {
     }
 
     /** A Java key store [file] (`javax.net.ssl.trustStore`, or the JDK's `cacerts`), read at once: [roots] trusted certificates. */
-    data class KeyStoreFile(
+    @Value
+    class KeyStoreFile(
         val file: String,
         val roots: Int,
     ) : TrustStoreUsed {
@@ -151,14 +162,16 @@ sealed interface TrustStoreUsed {
     }
 
     /** A Java key store [file] that could not be read, so its roots were not counted. */
-    data class UnreadableKeyStoreFile(
+    @Value
+    class UnreadableKeyStoreFile(
         val file: String,
     ) : TrustStoreUsed {
         override val description get() = "$file (unreadable)"
     }
 
     /** The TLS library's compiled-in default paths, holding [roots] certificates once loaded. */
-    data class DefaultPaths(
+    @Value
+    class DefaultPaths(
         val roots: Int,
     ) : TrustStoreUsed {
         override val description get() = "the TLS library's default paths ($roots roots)"
@@ -185,7 +198,8 @@ sealed interface PresentedChain {
     val description: String
 
     /** The [certificates] the server sent, leaf first. */
-    data class Certificates(
+    @Value
+    class Certificates(
         val certificates: List<PresentedCertificate>,
     ) : PresentedChain {
         override val description get() = certificates.joinToString(prefix = "[", postfix = "]") { it.description }
@@ -216,28 +230,32 @@ sealed interface SystemTrustFailure {
     val description: String
 
     /** Certificate [index] could not be copied into platform memory. */
-    data class CopyFailed(
+    @Value
+    class CopyFailed(
         val index: Int,
     ) : SystemTrustFailure {
         override val description get() = "certificate $index could not be copied"
     }
 
     /** The platform could not take certificate [index] as a DER X.509 certificate. */
-    data class UnreadableCertificate(
+    @Value
+    class UnreadableCertificate(
         val index: Int,
     ) : SystemTrustFailure {
         override val description get() = "certificate $index is not a DER X.509 certificate"
     }
 
     /** The trust object could not be created; [osStatus] is the platform's status code. */
-    data class TrustCreationFailed(
+    @Value
+    class TrustCreationFailed(
         val osStatus: Int,
     ) : SystemTrustFailure {
         override val description get() = "trust evaluation could not start (OSStatus $osStatus)"
     }
 
     /** Evaluation refused the chain with platform error [code] (a `CFError` code); [platformDescription] is its text. */
-    data class Refused(
+    @Value
+    class Refused(
         val code: Long,
         val platformDescription: String,
     ) : SystemTrustFailure {
@@ -268,7 +286,8 @@ sealed interface CertificateHashPinningFailure {
      * pinned hashes. [computedLeafHash] is the algorithm-prefixed hex of the leaf the server actually
      * presented (e.g. `"sha-256:3e7b…"`) — the value to add to `serverCertificateHashes` to accept it.
      */
-    data class HashMismatch(
+    @Value
+    class HashMismatch(
         val pinnedCount: Int,
         val computedLeafHash: String,
     ) : CertificateHashPinningFailure {
@@ -280,7 +299,8 @@ sealed interface CertificateHashPinningFailure {
      * The peer's leaf certificate DER ([sizeBytes]) exceeded the maximum the backend will read
      * ([maxBytes]), so it could not be hashed. A fail-closed guard of the quiche backend.
      */
-    data class CertificateTooLarge(
+    @Value
+    class CertificateTooLarge(
         val sizeBytes: ByteCount,
         val maxBytes: ByteCount,
     ) : CertificateHashPinningFailure {
@@ -295,7 +315,8 @@ sealed interface CertificateHashPinningFailure {
      * The pinned leaf's validity period ([validity], notAfter − notBefore) exceeds the W3C
      * `serverCertificateHashes` maximum ([maxValidity], 14 days).
      */
-    data class ValidityPeriodTooLong(
+    @Value
+    class ValidityPeriodTooLong(
         val validity: Duration,
         val maxValidity: Duration,
     ) : CertificateHashPinningFailure {
@@ -307,7 +328,8 @@ sealed interface CertificateHashPinningFailure {
      * The current time [now] is outside the pinned leaf's validity window [notBefore]..[notAfter] — the
      * certificate is expired or not yet valid.
      */
-    data class NotTemporallyValid(
+    @Value
+    class NotTemporallyValid(
         val notBefore: Instant,
         val notAfter: Instant,
         val now: Instant,
@@ -319,7 +341,8 @@ sealed interface CertificateHashPinningFailure {
      * The pinned leaf's public key is not the W3C-required ECDSA P-256 (secp256r1). [detail] describes
      * what was found (e.g. the algorithm/curve OID).
      */
-    data class UnsupportedPublicKey(
+    @Value
+    class UnsupportedPublicKey(
         val detail: String,
     ) : CertificateHashPinningFailure {
         override val description get() = "Pinned leaf certificate public key is not ECDSA P-256: $detail"
@@ -331,7 +354,8 @@ sealed interface CertificateHashPinningFailure {
      * (the leaf was already read and hashed), but the verifier fails closed rather than skip the
      * constraints. [detail] describes the parse error.
      */
-    data class CertificateParseFailed(
+    @Value
+    class CertificateParseFailed(
         val detail: String,
     ) : CertificateHashPinningFailure {
         override val description get() = "Pinned leaf certificate matched a pin but could not be parsed to check W3C constraints: $detail"

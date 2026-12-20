@@ -20,6 +20,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * What an HTTP/3 connection's WebTransport sessions tell the observer of its config, beside [com.ditchoom.http.h3.Http3Observed]:
@@ -33,8 +34,8 @@ sealed interface WebTransportObserved : Observed
 object WebTransport : Layer<WebTransportObserved>("WebTransport", { it is WebTransportObserved })
 
 /** The session [at] is established: [role] opened it (the client sent the CONNECT, the server answered it 2xx) as [version], with [subprotocol] agreed. */
-@ConsistentCopyVisibility
-data class SessionOpened internal constructor(
+@Value
+class SessionOpened internal constructor(
     override val at: Where.Stream,
     val role: H3Role,
     val version: WebTransportVersion,
@@ -54,8 +55,8 @@ data class SessionOpened internal constructor(
 }
 
 /** The client sent no CONNECT, for [refusal]: a limit, a setting the server lacks, GOAWAY, or a connection that ended. */
-@ConsistentCopyVisibility
-data class SessionNotSent internal constructor(
+@Value
+class SessionNotSent internal constructor(
     override val at: Where.Link,
     val refusal: WebTransportRefusal,
 ) : Fact(),
@@ -66,8 +67,8 @@ data class SessionNotSent internal constructor(
 }
 
 /** The client's CONNECT was sent, and no session came of it, for [failure]: [at] its stream, or the connection when it was sent more than once. */
-@ConsistentCopyVisibility
-data class SessionRejected internal constructor(
+@Value
+class SessionRejected internal constructor(
     override val at: Where,
     val failure: WebTransportConnectFailure,
 ) : Fact(),
@@ -86,19 +87,21 @@ sealed interface WebTransportServerRefusal {
     data object ClientLacksSupport : WebTransportServerRefusal
 
     /** The connection already carried [limit] sessions. */
-    data class OverSessionLimit(
+    @Value
+    class OverSessionLimit(
         val limit: UInt,
     ) : WebTransportServerRefusal
 
     /** The application's handler answered [status], or none: 404 when it returned without answering, 500 when it threw. */
-    data class Answered(
+    @Value
+    class Answered(
         val status: Int,
     ) : WebTransportServerRefusal
 }
 
 /** This end, a server, refused the CONNECT [at] its stream, for [why]. */
-@ConsistentCopyVisibility
-data class SessionRefusedByUs internal constructor(
+@Value
+class SessionRefusedByUs internal constructor(
     override val at: Where.Stream,
     val why: WebTransportServerRefusal,
 ) : Fact(),
@@ -120,8 +123,8 @@ data class SessionRefusedByUs internal constructor(
 }
 
 /** [by] asked the session [at] to wind down: it goes on until its streams are done or it is closed. Told once, for the first ask. */
-@ConsistentCopyVisibility
-data class SessionDraining internal constructor(
+@Value
+class SessionDraining internal constructor(
     override val at: Where.Stream,
     val by: DrainBy,
 ) : Fact(),
@@ -136,8 +139,8 @@ data class SessionDraining internal constructor(
  * them with their receiving direction open: those keep what QUIC holds for them until read or swept
  * ([StreamsLeftUnread]). Told once, by the side that settled the end.
  */
-@ConsistentCopyVisibility
-data class SessionEnded internal constructor(
+@Value
+class SessionEnded internal constructor(
     override val at: Where.Stream,
     val end: WebTransportSessionEnd,
     val streams: Int,
@@ -166,8 +169,8 @@ data class SessionEnded internal constructor(
  * The app left the ended session [at] while [streams] of its streams (by id, [ids]) had their receiving direction open: what QUIC
  * held for them, bytes nobody read, was dropped, and each was stopped with `WT_SESSION_GONE`. Not told when there were none.
  */
-@ConsistentCopyVisibility
-data class StreamsLeftUnread internal constructor(
+@Value
+class StreamsLeftUnread internal constructor(
     override val at: Where.Stream,
     val streams: Int,
     val ids: List<QuicStreamId>,
@@ -191,8 +194,8 @@ data class StreamsLeftUnread internal constructor(
 }
 
 /** The stream [at], named for session [session] that is not known yet, waits up to [within] for it: its CONNECT may still be coming. */
-@ConsistentCopyVisibility
-data class StreamHeld internal constructor(
+@Value
+class StreamHeld internal constructor(
     override val at: Where.Stream,
     val session: WebTransportSessionId,
     val within: Duration,

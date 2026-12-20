@@ -22,12 +22,14 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
+import com.ditchoom.outcome.Value
 
 /** Whether a client's CONNECT named the page it came from. A browser always sends one. */
 sealed interface WebTransportOrigin {
     data object Absent : WebTransportOrigin
 
-    data class Present(
+    @Value
+    class Present(
         val value: String,
     ) : WebTransportOrigin
 }
@@ -45,7 +47,8 @@ class WebTransportAnswer(
 /** What [WebTransportOffer.accept] came to. */
 sealed interface WebTransportAccept<out R> {
     /** The session ran, as [end] says it ended, and its block returned [value]. */
-    data class Served<out R>(
+    @Value
+    class Served<out R>(
         val value: R,
         val end: WebTransportSessionEnd,
     ) : WebTransportAccept<R> {
@@ -59,17 +62,20 @@ sealed interface WebTransportAccept<out R> {
     data object AlreadyAnswered : NotServed
 
     /** The answer named [name], which the client did not offer; nothing was sent and the offer is still open. */
-    data class SubprotocolNotOffered(
+    @Value
+    class SubprotocolNotOffered(
         val name: String,
     ) : NotServed
 
     /** The answer's fields break HTTP/3's rules, as [violation] says; nothing was sent and the offer is still open. */
-    data class AnswerUnsendable(
+    @Value
+    class AnswerUnsendable(
         val violation: Http3Violation,
     ) : NotServed
 
     /** The 2xx could not be written, as [failure] says: the client reset the stream, or the connection ended. */
-    data class ClientGone(
+    @Value
+    class ClientGone(
         val failure: Http3TransportFailure,
     ) : NotServed
 }
@@ -83,12 +89,14 @@ sealed interface WebTransportReject {
     data object AlreadyAnswered : WebTransportReject
 
     /** [status] is not a 4xx or 5xx; nothing was sent and the offer is still open. */
-    data class NotAnErrorStatus(
+    @Value
+    class NotAnErrorStatus(
         val status: Int,
     ) : WebTransportReject
 
     /** The status could not be written, as [failure] says. */
-    data class ClientGone(
+    @Value
+    class ClientGone(
         val failure: Http3TransportFailure,
     ) : WebTransportReject
 }

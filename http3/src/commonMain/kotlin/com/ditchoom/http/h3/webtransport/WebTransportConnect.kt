@@ -8,6 +8,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import kotlin.jvm.JvmInline
+import com.ditchoom.outcome.Value
 
 /** A client's ask for one WebTransport session: the Extended CONNECT's target and what it offers. */
 class WebTransportRequest(
@@ -31,7 +32,8 @@ sealed interface WebTransportDatagramDelivery {
      * The datagram's bytes are the receiver's `this`, valid only while it runs; a use after, a later datagram's included,
      * throws [com.ditchoom.io.LentAfterScope]. The session's datagrams are then [SessionDatagrams.Direct], which only send.
      */
-    data class Direct(
+    @Value
+    class Direct(
         val receiver: WebTransportDatagramReceiver,
     ) : WebTransportDatagramDelivery
 }
@@ -64,7 +66,8 @@ class WebTransportFacts(
 /** What [Http3Connection.connectWebTransport] came to: the session (or its block's value), or why there is none. */
 sealed interface WebTransportConnect<out T> {
     /** The session was established, as [facts] says; [value] is the session, or what the block made of it. */
-    data class Established<out T>(
+    @Value
+    class Established<out T>(
         val value: T,
         val facts: WebTransportFacts,
     ) : WebTransportConnect<T> {
@@ -75,7 +78,8 @@ sealed interface WebTransportConnect<out T> {
     sealed interface NotEstablished : WebTransportConnect<Nothing>
 
     /** Nothing was sent, for [refusal]. */
-    data class Refused(
+    @Value
+    class Refused(
         val refusal: WebTransportRefusal,
     ) : NotEstablished
 
@@ -83,12 +87,14 @@ sealed interface WebTransportConnect<out T> {
      * An interceptor of the connection's config ([com.ditchoom.transport.TransportConfig.withInterceptor]) answered with [failure]
      * of its own: no CONNECT came of the call, and no session.
      */
-    data class Intercepted(
+    @Value
+    class Intercepted(
         val failure: Failure,
     ) : NotEstablished
 
     /** The CONNECT was sent and no session came of it, for [failure]. */
-    data class Failed(
+    @Value
+    class Failed(
         val failure: WebTransportConnectFailure,
     ) : NotEstablished
 }
@@ -99,12 +105,14 @@ sealed interface WebTransportRefusal {
     data object NotEnabledLocally : WebTransportRefusal
 
     /** The server's SETTINGS or transport parameters lack every one of [missing]. */
-    data class PeerLacks(
+    @Value
+    class PeerLacks(
         val missing: Set<WebTransportRequirement>,
     ) : WebTransportRefusal
 
     /** [open] sessions are open on the connection and neither end's limit allows another. */
-    data class SessionLimit(
+    @Value
+    class SessionLimit(
         val open: UInt,
     ) : WebTransportRefusal
 
@@ -115,12 +123,14 @@ sealed interface WebTransportRefusal {
     data object SettingsDeadlinePassed : WebTransportRefusal
 
     /** An offered subprotocol, [name], has a character a Structured Field String cannot carry. */
-    data class SubprotocolUnencodable(
+    @Value
+    class SubprotocolUnencodable(
         val name: String,
     ) : WebTransportRefusal
 
     /** The connection ended, as [end] says. */
-    data class ConnectionEnded(
+    @Value
+    class ConnectionEnded(
         val end: QuicConnectionEnd,
     ) : WebTransportRefusal
 }
@@ -128,18 +138,21 @@ sealed interface WebTransportRefusal {
 /** Why a CONNECT that was sent made no session. */
 sealed interface WebTransportConnectFailure {
     /** The server answered [status], not 2xx, with [headers]. */
-    data class Rejected(
+    @Value
+    class Rejected(
         val status: Int,
         val headers: List<QpackHeaderField>,
     ) : WebTransportConnectFailure
 
     /** The server chose [answered], which was not offered; the session was closed with `WT_ALPN_ERROR`. */
-    data class SubprotocolMismatch(
+    @Value
+    class SubprotocolMismatch(
         val answered: String,
     ) : WebTransportConnectFailure
 
     /** The server reset the CONNECT stream with the HTTP/3 error [code] before answering. */
-    data class StreamReset(
+    @Value
+    class StreamReset(
         val code: Long,
     ) : WebTransportConnectFailure
 
@@ -147,12 +160,14 @@ sealed interface WebTransportConnectFailure {
      * The server reset the CONNECT stream with `H3_REQUEST_REJECTED` on each of [attempts] CONNECTs, the last of them
      * after every session this connection ended had finished: the peer's session limit is reached.
      */
-    data class PeerSessionLimit(
+    @Value
+    class PeerSessionLimit(
         val attempts: Int,
     ) : WebTransportConnectFailure
 
     /** The server's answer broke HTTP/3's rules, as [violation] says. */
-    data class MalformedResponse(
+    @Value
+    class MalformedResponse(
         val violation: Http3Violation,
     ) : WebTransportConnectFailure
 
@@ -160,7 +175,8 @@ sealed interface WebTransportConnectFailure {
     data object DeadlinePassed : WebTransportConnectFailure
 
     /** The connection ended before the answer, as [end] says. */
-    data class ConnectionEnded(
+    @Value
+    class ConnectionEnded(
         val end: QuicConnectionEnd,
     ) : WebTransportConnectFailure
 }

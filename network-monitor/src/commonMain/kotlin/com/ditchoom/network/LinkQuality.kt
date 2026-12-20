@@ -1,5 +1,7 @@
 package com.ditchoom.network
 
+import com.ditchoom.outcome.Value
+
 /**
  * How good the current link is, as far as the platform will say — the value side of the
  * [NetworkMonitor.linkQuality] surface, gated by [MonitorCapability.linkQuality].
@@ -36,7 +38,8 @@ sealed interface LinkQuality {
      * the number is still monotone in quality — trend consumers are unaffected, absolute-threshold
      * consumers should calibrate per bearer.
      */
-    data class Rssi(
+    @Value
+    class Rssi(
         val dbm: Int,
     ) : LinkQuality
 }

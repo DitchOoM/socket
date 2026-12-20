@@ -5,6 +5,7 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamReadError
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * A QUIC operation HTTP/3 made for the caller did not complete, as [failure] says: the connection ended, the peer
@@ -23,14 +24,16 @@ sealed interface Http3TransportFailure {
     /** Stop: nothing more goes this way. */
     sealed interface Gone : Http3TransportFailure {
         /** The QUIC connection ended, as [end] says, before the operation completed. */
-        data class ConnectionEnded(
+        @Value
+        class ConnectionEnded(
             val end: QuicConnectionEnd,
         ) : Gone {
             override fun toString(): String = "ConnectionEnded($end)"
         }
 
         /** The peer asked this side to stop sending on [streamId], with [code] (STOP_SENDING). */
-        data class PeerStopped(
+        @Value
+        class PeerStopped(
             val streamId: Http3StreamId,
             val code: QuicAppErrorCode,
         ) : Gone {
@@ -41,7 +44,8 @@ sealed interface Http3TransportFailure {
          * A write on [streamId] passed its deadline after the QUIC stack took [bytesTaken] bytes of it; the sending
          * direction was reset, so the peer never reads the part as the whole.
          */
-        data class WriteDeadlinePassed(
+        @Value
+        class WriteDeadlinePassed(
             val streamId: Http3StreamId,
             val bytesTaken: Long,
         ) : Gone {
@@ -49,7 +53,8 @@ sealed interface Http3TransportFailure {
         }
 
         /** A read on [streamId] after this side stopped reading it (STOP_SENDING) or reset it: nothing more is read. */
-        data class ReadingStopped(
+        @Value
+        class ReadingStopped(
             val streamId: Http3StreamId,
         ) : Gone {
             override fun toString(): String = "ReadingStopped(${streamId.id})"
@@ -59,7 +64,8 @@ sealed interface Http3TransportFailure {
     /** Wait or retry: the stream or connection goes on. */
     sealed interface NotNow : Http3TransportFailure {
         /** No bytes arrived on [streamId] within [deadline]; the stream is still open. */
-        data class ReadDeadlinePassed(
+        @Value
+        class ReadDeadlinePassed(
             val streamId: Http3StreamId,
             val deadline: Duration,
         ) : NotNow {
@@ -67,7 +73,8 @@ sealed interface Http3TransportFailure {
         }
 
         /** QUIC refused a write on [streamId]: another call was sending on it, and a stream has one sender at a time. */
-        data class SenderBusy(
+        @Value
+        class SenderBusy(
             val streamId: Http3StreamId,
         ) : NotNow {
             override fun toString(): String = "SenderBusy(${streamId.id})"
@@ -80,7 +87,8 @@ sealed interface Http3TransportFailure {
     /** Never this value as it is. */
     sealed interface NeverThis : Http3TransportFailure {
         /** QUIC refused a value on [streamId] that needs [neededBytes], more than the [maxBytes] a stream takes for one value. */
-        data class TooLarge(
+        @Value
+        class TooLarge(
             val streamId: Http3StreamId,
             val neededBytes: ByteCount,
             val maxBytes: ByteCount,
@@ -93,7 +101,8 @@ sealed interface Http3TransportFailure {
      * QUIC refused a read on [streamId] as [error] says: another read was out on the stream (wait), or the stream is in
      * no state to read (stop). Ungrouped, because [error] decides which.
      */
-    data class ReadRefused(
+    @Value
+    class ReadRefused(
         val streamId: Http3StreamId,
         val error: QuicStreamReadError,
     ) : Http3TransportFailure {

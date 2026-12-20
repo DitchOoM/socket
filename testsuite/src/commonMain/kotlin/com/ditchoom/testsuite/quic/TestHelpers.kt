@@ -25,6 +25,7 @@ import kotlinx.coroutines.yield
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.testkit.testTimeScale as testkitTimeScale
+import com.ditchoom.outcome.Value
 
 /**
  * A QUIC test body on `Dispatchers.Default` with real time, bounded by [timeout] scaled by [testTimeScale]. It runs
@@ -342,7 +343,8 @@ sealed interface QuicHarnessAvailability {
      * This lane cannot open a QUIC connection to the harness, for [reason]. [gate] says whether a lane that must run every
      * test fails on it: the default does, as a lane that provisions the harness has no reason to skip.
      */
-    data class Unavailable(
+    @Value
+    class Unavailable(
         val reason: SkipReason,
         val gate: SkipGate = SkipGate.LaneMustRunEveryTest,
     ) : QuicHarnessAvailability

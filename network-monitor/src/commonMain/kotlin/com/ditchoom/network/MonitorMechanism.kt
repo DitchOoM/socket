@@ -1,6 +1,7 @@
 package com.ditchoom.network
 
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * *How* a [NetworkMonitor] learns about network changes — sealed, never a string, so a consumer can
@@ -32,7 +33,8 @@ sealed interface MonitorMechanism {
      * fallback where no event-driven API exists — desktop JVM below JDK 21, JVM on Windows, Node.js,
      * and Android with the App Startup initializer stripped.
      */
-    data class Polled(
+    @Value
+    class Polled(
         val interval: Duration,
     ) : MonitorMechanism
 

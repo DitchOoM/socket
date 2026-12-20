@@ -12,6 +12,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.SocketLayerFact
 import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.put
+import com.ditchoom.outcome.Value
 
 /**
  * The layer of a TCP or TLS connection's facts: `config.observe(Tcp.Info, logger)` tells connects, accepts, ends and
@@ -27,8 +28,8 @@ object Tcp : Layer<SocketObserved>("Tcp", { it is SocketObserved })
 sealed interface TcpFact : SocketLayerFact
 
 /** [bytes] arrived on the link [at] and went to its session. Their content is never in a fact. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class Received internal constructor(
+@Value
+class Received internal constructor(
     override val at: Where.Link,
     val bytes: ByteCount,
 ) : Fact(),
@@ -39,8 +40,8 @@ data class Received internal constructor(
 }
 
 /** [bytes] were written to the link [at]; the write returned. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class Sent internal constructor(
+@Value
+class Sent internal constructor(
     override val at: Where.Link,
     val bytes: ByteCount,
 ) : Fact(),
@@ -51,8 +52,8 @@ data class Sent internal constructor(
 }
 
 /** Our direction of the link [at] ended (a FIN); reads go on. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class HalfClosed internal constructor(
+@Value
+class HalfClosed internal constructor(
     override val at: Where.Link,
 ) : Fact(),
     TcpFact {

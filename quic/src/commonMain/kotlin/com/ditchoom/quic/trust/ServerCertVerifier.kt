@@ -5,6 +5,7 @@ package com.ditchoom.quic.trust
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicOptions
 import kotlin.time.Instant
+import com.ditchoom.outcome.Value
 
 /**
  * A client's own check of the server's certificate chain, run once the handshake completes and before the
@@ -41,7 +42,8 @@ sealed interface ServerCertVerdict {
     data object Trusted : ServerCertVerdict
 
     /** Not trusted, for [reason], which the connect's [ServerCertificateRejectedException] carries. */
-    data class Rejected(
+    @Value
+    class Rejected(
         val reason: String,
     ) : ServerCertVerdict
 }

@@ -2,6 +2,7 @@ package com.ditchoom.io
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.outcome.Value
 
 /**
  * Whether this process itself stalled (overload, a GC pause, CPU starvation) around a timeout, so a timeout that the
@@ -26,7 +27,8 @@ sealed interface LocalStall {
     /** The transport watched its own loop. */
     sealed interface Observed : LocalStall {
         /** The loop ran late: a deadline ran, or a pass has run, for [worst] longer than it should have. */
-        data class Seen(
+        @Value
+        class Seen(
             val worst: Duration,
         ) : Observed
 

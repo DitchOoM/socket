@@ -1,6 +1,7 @@
 package com.ditchoom.testkit.walk
 
 import kotlin.time.Duration
+import com.ditchoom.outcome.Value
 
 /**
  * Where one lane of the walk is, and since when. Each phase carries its own expectation of progress,
@@ -29,7 +30,8 @@ public sealed interface LanePhase {
     public val label: String get() = "phase=$name attempt=$attempt"
 
     /** Waiting out a known delay before the next attempt: the start stagger or a reconnect backoff. */
-    public data class Backoff(
+    @Value
+    public class Backoff(
         override val attempt: Int,
         override val since: Duration,
         val until: Duration,
@@ -41,7 +43,8 @@ public sealed interface LanePhase {
     }
 
     /** Attempt [attempt] has started and has neither connected nor failed. */
-    public data class Connecting(
+    @Value
+    public class Connecting(
         override val attempt: Int,
         override val since: Duration,
     ) : Watched {
@@ -60,7 +63,8 @@ public sealed interface LanePhase {
      * restarts after a failed connect, because the time with no network is the connect's to answer
      * for, not the echo loop's.
      */
-    public data class Echoing(
+    @Value
+    public class Echoing(
         override val attempt: Int,
         override val since: Duration,
         val loopTicks: Int,
@@ -73,7 +77,8 @@ public sealed interface LanePhase {
     }
 
     /** The walk's deadline has passed and the lane will not attempt again. Nothing is expected of it. */
-    public data class WalkOver(
+    @Value
+    public class WalkOver(
         override val attempt: Int,
         override val since: Duration,
     ) : LanePhase {

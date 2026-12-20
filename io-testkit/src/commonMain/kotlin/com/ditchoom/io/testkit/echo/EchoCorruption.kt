@@ -3,6 +3,7 @@ package com.ditchoom.io.testkit.echo
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import kotlin.text.CharacterCodingException
+import com.ditchoom.outcome.Value
 
 /**
  * Evidence capture for echo corruption: the peer returned bytes that were never sent.
@@ -115,7 +116,8 @@ public object EchoCorruption {
          * The bytes ARE another live payload, whole: a buffer reached the wrong reader.
          * Cross-connection or cross-stream leak — a different defect from a freed chunk.
          */
-        public data class AnotherPayloadWhole(
+        @Value
+        public class AnotherPayloadWhole(
             val payload: String,
         ) : Reading {
             override val summary: String =
@@ -124,7 +126,8 @@ public object EchoCorruption {
         }
 
         /** Another live payload spliced inside this one: one buffer handed to two owners. */
-        public data class ContainsAnotherPayload(
+        @Value
+        public class ContainsAnotherPayload(
             val payload: String,
         ) : Reading {
             override val summary: String =
@@ -151,7 +154,8 @@ public object EchoCorruption {
         }
 
         /** Non-text noise: the shape a freed allocator chunk has. */
-        public data class NonTextNoise(
+        @Value
+        public class NonTextNoise(
             val printableBytes: ByteCount,
             val totalBytes: ByteCount,
         ) : Reading {

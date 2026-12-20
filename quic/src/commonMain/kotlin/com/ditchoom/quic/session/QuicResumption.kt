@@ -15,6 +15,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.outcome.Value
 
 /**
  * A session a server issued to this client in a TLS 1.3 NewSessionTicket (RFC 8446 §4.6.1), together
@@ -76,7 +77,8 @@ sealed interface QuicSessionTicketState {
     data object NotIssued : QuicSessionTicketState
 
     /** The newest ticket the server has sent on this connection. */
-    data class Issued(
+    @Value
+    class Issued(
         val ticket: QuicSessionTicket,
     ) : QuicSessionTicketState
 }
@@ -108,7 +110,8 @@ sealed interface QuicResumption {
      * Resuming still skips the certificate exchange. The connection offers its connect's [com.ditchoom.quic.Alpn],
      * as any other connection does — nothing is written before the protocol is negotiated.
      */
-    data class Resume(
+    @Value
+    class Resume(
         val ticket: QuicSessionTicket,
     ) : QuicResumption
 
@@ -161,7 +164,8 @@ sealed interface QuicResumption {
      * This is the local half of the replay warning above: what is written here must be safe for the
      * server to act on more than once, and racing is one of the ways that happens.
      */
-    data class ResumeWithEarlyData(
+    @Value
+    class ResumeWithEarlyData(
         val ticket: QuicSessionTicket,
         val write: suspend QuicEarlyDataScope.() -> Unit,
     ) : QuicResumption
@@ -188,7 +192,8 @@ sealed interface QuicEarlyDataOutcome {
     data object Accepted : QuicEarlyDataOutcome
 
     /** 0-RTT was not accepted, for [reason]. Early data, if any was written, was replayed in 1-RTT. */
-    data class NotAccepted(
+    @Value
+    class NotAccepted(
         val reason: QuicEarlyDataRejection,
     ) : QuicEarlyDataOutcome
 }
@@ -223,7 +228,8 @@ sealed interface QuicEarlyDataRejection {
     data object TransportParametersChanged : QuicEarlyDataRejection
 
     /** A reason this library does not model; [code] is TLS's value for it. */
-    data class Unrecognized(
+    @Value
+    class Unrecognized(
         val code: Int,
     ) : QuicEarlyDataRejection
 }
@@ -234,27 +240,31 @@ sealed interface QuicEarlyDataRejection {
  */
 sealed interface QuicEarlyDataChange {
     /** The server negotiated [negotiated], not the [remembered] protocol the bytes were written for. */
-    data class ApplicationProtocol(
+    @Value
+    class ApplicationProtocol(
         val remembered: com.ditchoom.transport.tls.ApplicationProtocol,
         val negotiated: com.ditchoom.transport.tls.ApplicationProtocol,
     ) : QuicEarlyDataChange
 
     /** The server grants [granted] bidirectional streams; the early bytes were written on [opened]. */
-    data class BidirectionalStreams(
+    @Value
+    class BidirectionalStreams(
         val remembered: Long,
         val granted: Long,
         val opened: Long,
     ) : QuicEarlyDataChange
 
     /** The server grants [granted] unidirectional streams; the early bytes were written on [opened]. */
-    data class UnidirectionalStreams(
+    @Value
+    class UnidirectionalStreams(
         val remembered: Long,
         val granted: Long,
         val opened: Long,
     ) : QuicEarlyDataChange
 
     /** The server takes DATAGRAM frames of at most [granted] bytes, fewer than the [remembered]; 0 is none (RFC 9221 §3). */
-    data class DatagramFrameSize(
+    @Value
+    class DatagramFrameSize(
         val remembered: Long,
         val granted: Long,
     ) : QuicEarlyDataChange

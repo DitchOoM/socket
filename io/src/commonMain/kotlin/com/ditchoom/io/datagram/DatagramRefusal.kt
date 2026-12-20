@@ -2,6 +2,7 @@ package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Value
 
 /**
  * Why a datagram engine refused a call, in one vocabulary for every platform: an engine maps its own error once (a
@@ -30,7 +31,8 @@ sealed interface DatagramRefusal {
         data object LimitUnknown : TooLarge
 
         /** The path takes at most [limit] per datagram. */
-        data class Over(
+        @Value
+        class Over(
             val limit: ByteCount,
         ) : TooLarge
     }
@@ -72,7 +74,8 @@ sealed interface DatagramRefusal {
         data object Unpinnable : Pin
 
         /** The platform refused the pin (the network is gone, or is not this app's); [cause] is what it said. */
-        data class Refused(
+        @Value
+        class Refused(
             val cause: DatagramRefusal,
         ) : Pin
     }
