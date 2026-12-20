@@ -11,7 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.FieldReserved
+import com.ditchoom.http.client.FieldReserved
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.client.Bodies
@@ -62,7 +62,7 @@ import com.ditchoom.sansio.Origin as RecordedOrigin
  * Not found, so not called scrubbed ([PeerScrub.CouldNotCheck]): a body in a coding the kit cannot read (a `content-encoding`, an image,
  * protobuf), and calls to more than one host (a scrub handles one).
  */
-@OptIn(ExperimentalHttpApi::class, ExperimentalSansIoApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@OptIn(ExperimentalHttpApi::class, ExperimentalSansIoApi::class, com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.http.client.HttpBindingApi::class)
 internal class HttpScrub(
     private val peer: HttpPeer,
     private val secrets: Secrets,

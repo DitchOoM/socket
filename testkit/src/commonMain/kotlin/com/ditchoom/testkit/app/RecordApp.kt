@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, RecordsRealBytes::class)
+@file:OptIn(ExperimentalSansIoApi::class, RecordsRealBytes::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.transport.InternalSocketApi::class)
 
 package com.ditchoom.testkit.app
 
@@ -23,10 +23,14 @@ import com.ditchoom.sansio.ReplayFact
 import com.ditchoom.sansio.Secrets
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
+import com.ditchoom.tcp.Reach
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.toReadBack
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.test.TestScope
 
 /**
  * Records an app's real session as a test file: [body] is the app's own code, run once on the real network with the settings its
@@ -57,6 +61,31 @@ suspend fun recordApp(
     files: AppFiles = AppFiles.Disk,
     memory: BufferFactory = BufferFactory.managed(),
     body: suspend AppRecording.() -> Unit,
+): AppRecorded = recordOn(Reach.Os, path, peers.toList(), secrets, config, files, memory, body)
+
+/**
+ * [recordApp] against a simulated network: the app's sockets are [net]'s (a canned server a test bound on it), and the clocks are its virtual
+ * ones, so the time the file says it began is the test's. The same scrub, the same files, the same answer.
+ */
+suspend fun TestScope.recordAppOn(
+    net: FakeNetwork,
+    path: String,
+    vararg peers: AppPeer,
+    secrets: Secrets = Secrets.None,
+    files: AppFiles = AppFiles.Disk,
+    memory: BufferFactory = BufferFactory.managed(),
+    body: suspend AppRecording.() -> Unit,
+): AppRecorded = recordOn(Reach.Through(net), path, peers.toList(), secrets, net.config(), files, memory, body)
+
+private suspend fun recordOn(
+    reach: Reach,
+    path: String,
+    peers: List<AppPeer>,
+    secrets: Secrets,
+    config: TransportConfig,
+    files: AppFiles,
+    memory: BufferFactory,
+    body: suspend AppRecording.() -> Unit,
 ): AppRecorded {
     val recorder = Recorder<FromStart>(16.MiB, WhenFull.Stop)
     try {
@@ -70,11 +99,15 @@ suspend fun recordApp(
     var dialed: List<String> = emptyList()
     try {
         coroutineScope {
-            val app = AppRecording(this, config, recorder)
-            app.body()
+            val app = AppRecording(this, config, recorder, reach)
+            try {
+                app.body()
+            } finally {
+                app.backgroundScope.cancel()
+            }
             dialed = app.dials()
         }
-        return AppScrub(path, peers.toList(), secrets, files, memory).run(recorder.recording(), began, dialed)
+        return AppScrub(path, peers, secrets, files, memory).run(recorder.recording(), began, dialed)
     } finally {
         recorder.release()
     }
@@ -88,7 +121,7 @@ private class AppScrub(
     private val files: AppFiles,
     private val memory: BufferFactory,
 ) {
-    fun run(
+    suspend fun run(
         recording: Recording<out Replayable>,
         began: Began,
         dialed: List<String>,

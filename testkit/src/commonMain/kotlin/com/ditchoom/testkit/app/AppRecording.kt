@@ -8,12 +8,15 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.Transport
 import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.Reach
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -25,9 +28,12 @@ class AppRecording internal constructor(
     scope: CoroutineScope,
     override val config: TransportConfig,
     recorder: Recorder<out Replayable>,
+    private val reach: Reach,
 ) : AppRun,
     CoroutineScope by scope {
     override val capture: Capture = Capture.Into(recorder)
+
+    override val backgroundScope: CoroutineScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
     private val dialed = AtomicReference<List<String>>(emptyList())
 
@@ -44,6 +50,6 @@ class AppRecording internal constructor(
             val was = dialed.load()
             if (address in was || dialed.compareAndSet(was, was + address)) break
         }
-        return TcpConnection.transport(to, config, tls, options)
+        return TcpConnection.transport(to, config, tls, options, reach)
     }
 }

@@ -38,6 +38,9 @@ interface AppRun : CoroutineScope {
     /** The configuration the app's connections take. */
     val config: TransportConfig
 
+    /** The scope of what outlives the body: the app's connection owners live in it, and it ends with the body. */
+    val backgroundScope: CoroutineScope
+
     /** What this run keeps of what the app's protocols do. */
     val capture: Capture
 

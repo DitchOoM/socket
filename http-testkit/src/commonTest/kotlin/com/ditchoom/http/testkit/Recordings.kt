@@ -61,15 +61,7 @@ suspend fun TestScope.recordShop(
     canned: Map<String, Canned>,
     calls: suspend (Shop) -> Unit,
 ): PlatformBuffer {
-    val net = FakeNetwork(this)
-    net.host(ShopOrigin.host.toString()) {
-        launch {
-            val _ =
-                net.bindTcp(BindTo.anyAddress(Port(ShopOrigin.port.number)), net.config()) {
-                    serve { cannedServer(canned) }
-                }
-        }
-    }
+    val net = cannedNetwork(canned)
     val recorder = Recorder(4.MiB, WhenFull.Stop)
     val owner = ConnectionScope(backgroundScope, net.config())
     val http: Http =
@@ -87,6 +79,20 @@ suspend fun TestScope.recordShop(
     val file = recording.encode(BufferFactory.managed(), connections, Began.At(1_700_000_000_000), RealBytesOnCi.Allow)
     recorder.release()
     return file
+}
+
+/** A [FakeNetwork] with the shop's host on it, whose server answers from [canned] (`"GET /orders?page=1"` keys) after each answer's wait. */
+fun TestScope.cannedNetwork(canned: Map<String, Canned>): FakeNetwork {
+    val net = FakeNetwork(this)
+    net.host(ShopOrigin.host.toString()) {
+        launch {
+            val _ =
+                net.bindTcp(BindTo.anyAddress(Port(ShopOrigin.port.number)), net.config()) {
+                    serve { cannedServer(canned) }
+                }
+        }
+    }
+    return net
 }
 
 private suspend fun com.ditchoom.tcp.TcpConnection.cannedServer(canned: Map<String, Canned>) {

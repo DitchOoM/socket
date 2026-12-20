@@ -122,7 +122,7 @@ private fun getHead(path: String): RequestHead {
  * A real HTTP/2 client connection to [H2_ADDRESS] saved as a file: `GET /items/7` answered `200 hello` (its `x-note` field `hi`) on stream 1,
  * then `GET /items/8` answered `200 world` on stream 3, each after the time the script gives.
  */
-fun recordedHttp2File(): PlatformBuffer {
+fun recordedHttp2File(note: String = "hi"): PlatformBuffer {
     val memory = BufferFactory.managed()
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
@@ -183,7 +183,7 @@ fun recordedHttp2File(): PlatformBuffer {
     link.feed(buffer(serverHello))
     call("/items/7")
     transport.advance(30_000_000)
-    link.feed(buffer(headersFrame(1, status200, literal("x-note", "hi"))))
+    link.feed(buffer(headersFrame(1, status200, literal("x-note", note))))
     transport.advance(500)
     link.feed(buffer(dataFrame(1, "hello")))
     transport.advance(500)

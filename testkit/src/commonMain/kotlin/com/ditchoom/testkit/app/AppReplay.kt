@@ -47,7 +47,7 @@ class AppReplay internal constructor(
     val testScheduler: TestCoroutineScheduler get() = test.testScheduler
 
     /** The scope of what outlives the body: peers and the network run in it. */
-    val backgroundScope: CoroutineScope get() = test.backgroundScope
+    override val backgroundScope: CoroutineScope get() = test.backgroundScope
 
     /** Moves virtual time on by [time], running what falls due. */
     fun advanceTimeBy(time: Duration) = test.testScheduler.advanceTimeBy(time)
