@@ -10,7 +10,7 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.AfterTest
 
 /**
@@ -22,7 +22,7 @@ private val rigs = ArrayList<QuicStreamContractRig>()
 private fun rig(): QuicStreamContractRig = QuicStreamContractRig().also { rigs += it }
 
 private fun closeRigs() {
-    runBlocking { for (rig in rigs.toList()) rig.close() }
+    recordedBlocking { for (rig in rigs.toList()) rig.close() }
     rigs.clear()
 }
 

@@ -24,6 +24,7 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.quic.session.QuicEarlyDataScope
 import com.ditchoom.quic.session.QuicResumption
@@ -54,7 +55,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.seconds
@@ -232,7 +232,7 @@ internal class QuicStreamContractRig {
         fun endConnection(end: End) {
             flight.complete(Unit)
             // The verb does not suspend, and the suites open and accept right after it: the close is done when it returns.
-            runBlocking(Dispatchers.Default) { client.await().close(Shutdown.Immediate) }
+            recordedBlocking { withContext(Dispatchers.Default) { client.await().close(Shutdown.Immediate) } }
         }
 
         val local: LocalEnd = LocalEnd()

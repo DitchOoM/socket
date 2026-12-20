@@ -69,7 +69,6 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import com.ditchoom.io.Arrival as IoArrival
 
 /**
  * This connection as the public [QuicConnection], once its handshake completed; a connection that ended since is handed
@@ -273,7 +272,7 @@ internal class CoreQuicConnection(
             }
         }
 
-    override suspend fun acceptEach(each: suspend (IoArrival<QuicStream>) -> Unit): End =
+    override suspend fun acceptEach(each: suspend (com.ditchoom.io.Arrival<QuicStream>) -> Unit): End =
         accepting(Handled.Bidirectional, StreamOnThrow.Inherit) { incoming ->
             when (incoming) {
                 is CoreBidiStream -> each(arrivalOf(incoming, incoming.receive))
@@ -281,7 +280,7 @@ internal class CoreQuicConnection(
             }
         }
 
-    override suspend fun acceptUniEach(each: suspend (IoArrival<QuicReceiveStream>) -> Unit): End =
+    override suspend fun acceptUniEach(each: suspend (com.ditchoom.io.Arrival<QuicReceiveStream>) -> Unit): End =
         accepting(Handled.Unidirectional, StreamOnThrow.Inherit) { incoming ->
             when (incoming) {
                 is CoreReceiveStream -> each(arrivalOf(incoming, incoming))
@@ -336,24 +335,11 @@ internal class CoreQuicConnection(
     private fun <S : CoreIncoming> arrivalOf(
         stream: S,
         receive: CoreReceiveStream,
-    ): IoArrival<S> =
+    ): com.ditchoom.io.Arrival<S> =
         when (receive.arrival) {
-            Arrival.Confirmed -> IoArrival.Confirmed(stream)
+            Arrival.Confirmed -> com.ditchoom.io.Arrival.Confirmed(stream)
             Arrival.Early -> CoreEarlyArrival(stream, core, receive)
         }
-
-    /** Returns once [stream], if it arrived early, can be read: its connection's handshake is confirmed, or the connection ended. */
-    private suspend fun confirmed(stream: CoreIncoming) {
-        val receive =
-            when (stream) {
-                is CoreBidiStream -> stream.receive
-                is CoreReceiveStream -> stream
-            }
-        when (receive.arrival) {
-            Arrival.Confirmed -> Unit
-            Arrival.Early -> core.established()
-        }
-    }
 
     override suspend fun close(how: Shutdown): ShutdownReport = closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
 
@@ -556,42 +542,6 @@ internal class CoreQuicConnection(
             is LaneEntry.Refused -> withContext(Dispatchers.Default) { block() }
         }
 }
-
-/**
- * Opens a bidirectional stream of [core] in its public shape, or answers why none was opened. Inline, as [openSending]
- * is: an open is one suspend frame, its caller's, and one boxed [StreamOpen].
- */
-internal suspend inline fun PublicStreams.openBoth(
-    core: CoreConnection,
-    wait: Deadline,
-): StreamOpen<CoreBidiStream> =
-    core.opening(StreamKind.Bidirectional, wait.toDuration(), kotlinx.coroutines.currentCoroutineContext()).settled(
-        { id -> StreamOpen.Opened(both(core.halves.openedSend(id), core.halves.openedReceive(id), Arrival.Confirmed)) },
-        { notOpened(it) },
-    )
-
-/** Opens a stream of [core] this side only sends on, in its public shape, or answers why none was opened. */
-internal suspend inline fun PublicStreams.openSending(
-    core: CoreConnection,
-    wait: Deadline,
-): StreamOpen<CoreSendStream> =
-    core.opening(StreamKind.Unidirectional, wait.toDuration(), kotlinx.coroutines.currentCoroutineContext()).settled(
-        { id -> StreamOpen.Opened(sending(core.halves.openedSendOnly(id))) },
-        { notOpened(it) },
-    )
-
-/** What a refused open is to its caller: the connection's end or a passed bound as a value, or a failure of the open's own, which raises. */
-internal fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
-    when (val failure = answer.failure) {
-        is OpFailure.DeadlinePassed -> StreamOpen.NotOpened.DeadlinePassed
-        is Raised.ConnEnded -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
-        is Raised.PastClose -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
-        is Raised.WriteRefused, is Raised.ReadRefused, is Raised.Thrown, is Raised.StreamClosed, is Raised.ReadInProgress,
-        is Raised.NoSuchDirection, is Raised.NotNative, is Raised.FactoryNotNative, is Raised.RouteUnresolved,
-        is Raised.LoopsClosed, is Raised.StreamsHandled, is Raised.SocketRefused,
-        is Raised.RadioUnavailable, is Raised.AccessDenied, is Raised.ChainRefused,
-        -> raise(failure, answer.during)
-    }
 
 /** The longest limit a graceful close is given: a longer one is this long. */
 private val LONGEST_LIMIT = 365.days

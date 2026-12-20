@@ -238,12 +238,8 @@ quic/src/commonMain/kotlin/com/ditchoom/quic/QuicOwned.kt|N|2|(b) closeAll runs 
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicOwned.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicPacketFacts.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamFacts.kt|Z:boolean-property|4|burn-down: predates the rule, not a measured performance exception
-quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamFacts.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamId.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/ScopedRead.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-quic/src/commonMain/kotlin/com/ditchoom/quic/StreamOpen.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-quic/src/commonMain/kotlin/com/ditchoom/quic/StreamOpenPolicy.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/trace/QuicTraceCapture.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception

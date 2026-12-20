@@ -20,7 +20,7 @@ internal class CoreEarlyArrival<S : CoreIncoming>(
 
     override fun acceptReplay(safe: ReplaySafe): S {
         when (safe) {
-            ReplaySafe.Idempotent -> receive.replaySafe()
+            is ReplaySafe.Idempotent -> receive.replaySafe()
         }
         return stream
     }

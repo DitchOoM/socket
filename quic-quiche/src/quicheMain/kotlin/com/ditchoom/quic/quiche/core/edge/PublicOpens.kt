@@ -1,0 +1,43 @@
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.quic.asEnd
+import com.ditchoom.quic.quiche.core.conn.Arrival
+import com.ditchoom.quic.quiche.core.stream.StreamKind
+
+/**
+ * Opens a bidirectional stream of [core] in its public shape, or answers why none was opened. Inline, as [openSending]
+ * is: an open is one suspend frame, its caller's, and one boxed [StreamOpen].
+ */
+internal suspend inline fun PublicStreams.openBoth(
+    core: CoreConnection,
+    wait: Deadline,
+): StreamOpen<CoreBidiStream> =
+    core.opening(StreamKind.Bidirectional, wait.toDuration(), kotlinx.coroutines.currentCoroutineContext()).settled(
+        { id -> StreamOpen.Opened(both(core.halves.openedSend(id), core.halves.openedReceive(id), Arrival.Confirmed)) },
+        { notOpened(it) },
+    )
+
+/** Opens a stream of [core] this side only sends on, in its public shape, or answers why none was opened. */
+internal suspend inline fun PublicStreams.openSending(
+    core: CoreConnection,
+    wait: Deadline,
+): StreamOpen<CoreSendStream> =
+    core.opening(StreamKind.Unidirectional, wait.toDuration(), kotlinx.coroutines.currentCoroutineContext()).settled(
+        { id -> StreamOpen.Opened(sending(core.halves.openedSendOnly(id))) },
+        { notOpened(it) },
+    )
+
+/** What a refused open is to its caller: the connection's end or a passed bound as a value, or a failure of the open's own, which raises. */
+internal fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
+    when (val failure = answer.failure) {
+        is OpFailure.DeadlinePassed -> StreamOpen.NotOpened.DeadlinePassed
+        is Raised.ConnEnded -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
+        is Raised.PastClose -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
+        is Raised.WriteRefused, is Raised.ReadRefused, is Raised.Thrown, is Raised.StreamClosed, is Raised.ReadInProgress,
+        is Raised.NoSuchDirection, is Raised.NotNative, is Raised.FactoryNotNative, is Raised.RouteUnresolved,
+        is Raised.LoopsClosed, is Raised.StreamsHandled, is Raised.SocketRefused,
+        is Raised.RadioUnavailable, is Raised.AccessDenied, is Raised.ChainRefused,
+        -> raise(failure, answer.during)
+    }
