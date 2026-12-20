@@ -77,6 +77,7 @@ internal class CoreServer(
 ) {
     private val closing = CloseCell(ShutServer(parts, stopped))
     private val refusing = AtomicReference(false)
+    private val refused = CompletableDeferred<Unit>()
 
     init {
         listForFailures(socket, QuicRole.Server)
@@ -100,11 +101,14 @@ internal class CoreServer(
 
     /**
      * Takes no new connection: an Initial that would start one is dropped, and [accept] and [next] answer what was offered
-     * already, then the end. The connections the server has go on, and the port stays bound until [close].
+     * already, then the end. The connections the server has go on, and the port stays bound until [close]. Returns once the
+     * loop has applied it, so an Initial that reaches the loop after this returns is dropped; one the loop took before may
+     * have started a connection already.
      */
-    fun stopAccepting() {
-        if (refusing.compareAndSet(false, true)) loop.port.submit(StopAdmitting(parts))
+    suspend fun stopAccepting() {
+        if (refusing.compareAndSet(false, true)) loop.port.submit(StopAdmitting(parts, refused))
         accepted.close()
+        refused.await()
     }
 
     /**
@@ -135,10 +139,17 @@ private class CloseCell(
 /** Loop work: the server starts no new connection. */
 private class StopAdmitting(
     private val demux: Demux,
+    private val applied: CompletableDeferred<Unit>,
 ) : LoopWork() {
-    override fun run(port: LoopPort<LoopWork, ConnEnd>) = demux.refuseNew()
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) {
+        demux.refuseNew()
+        applied.complete(Unit)
+    }
 
-    override fun gone(end: ConnEnd) = Unit
+    // The loop had stopped first: nothing is admitted any more.
+    override fun gone(end: ConnEnd) {
+        applied.complete(Unit)
+    }
 }
 
 /** Loop work: the server's owner closes it. */
