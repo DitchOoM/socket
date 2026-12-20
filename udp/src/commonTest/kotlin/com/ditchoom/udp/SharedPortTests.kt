@@ -315,7 +315,7 @@ class SharedPortTests {
             val factory = ProbingFactory()
             channel.deliver(0x00, from = peer)
             val refused =
-                channel.share(backgroundScope, factory = factory) {
+                channel.share(backgroundScope, bufferFactory = factory) {
                     claim(quic)
                     // TURN's 64..79 from the relay against plain QUIC's 64..79 from anyone: the relay is in both.
                     claim(Rfc9443Claims.turnChannel(setOf(relay)))
@@ -533,5 +533,5 @@ class SharedPortTests {
         }
 
     private fun failureOf(outcome: com.ditchoom.outcome.Outcome<*>): com.ditchoom.outcome.Failure =
-        outcome.fold({ throw AssertionError("expected a refusal, got $it") }, { it })
+        outcome.fold<com.ditchoom.outcome.Failure>({ throw AssertionError("expected a refusal, got $it") }, { it })
 }
