@@ -14,6 +14,14 @@ jvmRuntimeElements http-tunnel
 jvmRuntimeElements io-testkit
 jvmRuntimeElements org.jetbrains.kotlin:kotlin-test
 jvmRuntimeElements sans-io-testkit
+linuxArm64ApiElements http-tunnel
+linuxArm64ApiElements io-testkit
+linuxArm64ApiElements org.jetbrains.kotlin:kotlin-test
+linuxArm64ApiElements sans-io-testkit
+linuxX64ApiElements http-tunnel
+linuxX64ApiElements io-testkit
+linuxX64ApiElements org.jetbrains.kotlin:kotlin-test
+linuxX64ApiElements sans-io-testkit
 macosArm64ApiElements http-tunnel
 macosArm64ApiElements io-testkit
 macosArm64ApiElements org.jetbrains.kotlin:kotlin-test
