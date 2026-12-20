@@ -146,13 +146,13 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun bindMulticast(
-        port: Port,
+        port: LocalPort,
         family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         val v6 = family == IpFamily.V6
-        val local = LinuxEndpoint(if (v6) WILDCARD_V6 else WILDCARD_V4, port.number)
+        val local = LinuxEndpoint(if (v6) WILDCARD_V6 else WILDCARD_V4, port.number())
         val fd = openDatagramSocket(local.family)
         // SO_REUSEADDR + SO_REUSEPORT: several multicast listeners can share the group's well-known port.
         setReuseAddr(fd)
@@ -176,6 +176,12 @@ actual object UdpSocket {
         IoUringManager.onSocketOpened()
         return MulticastIoUringDatagramChannel(ipv6 = v6, base = base)
     }
+
+    private fun LocalPort.number(): Int =
+        when (this) {
+            LocalPort.Ephemeral -> 0
+            is LocalPort.At -> port.number
+        }
 
     actual suspend fun resolve(
         host: Host,

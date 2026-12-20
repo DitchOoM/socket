@@ -41,18 +41,10 @@ class MulticastNodeConformanceTests {
         opened.clear()
     }
 
-    /** A port nothing holds right now: multicast binds a named port, and a test that wants any asks for one first. */
-    private suspend fun freePort(): Port {
-        val probe = UdpSocket.bind(BindTo.loopback(LocalPort.Ephemeral))
-        val port = probe.localAddress.port
-        probe.close()
-        return port
-    }
-
     private suspend fun bindMc(
         port: Int,
         family: IpFamily = IpFamily.V4,
-    ): MulticastDatagramChannel = UdpSocket.bindMulticast(if (port == 0) freePort() else Port(port), family).also { opened.add(it) }
+    ): MulticastDatagramChannel = UdpSocket.bindMulticast(if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port)), family).also { opened.add(it) }
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()
