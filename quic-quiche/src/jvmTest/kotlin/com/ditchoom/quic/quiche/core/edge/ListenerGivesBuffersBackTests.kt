@@ -20,7 +20,9 @@ import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
@@ -46,10 +48,12 @@ import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -408,24 +412,33 @@ class ListenerGivesBuffersBackTests {
             step("listenerClosed")
         }
 
-    /** A lent channel whose receive ignores a cancel until the test opens [gate]: the pump's receiver cannot end before. */
+    /**
+     * A lent channel whose receive ignores a cancel until the test opens [gate]: the pump's receiver cannot end before.
+     * [cancelled] completes when the receive was told to stop, which is the pump closing.
+     */
     private class HeldReceive(
         private val delegate: AnyPeerDatagramChannel,
         private val gate: CompletableDeferred<Unit>,
+        val cancelled: CompletableDeferred<Unit> = CompletableDeferred(),
     ) : AnyPeerDatagramChannel by delegate {
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
-            withContext(NonCancellable) { gate.await() }
-            return delegate.receiveStep(handler)
+            try {
+                awaitCancellation()
+            } catch (stopped: CancellationException) {
+                cancelled.complete(Unit)
+                withContext(NonCancellable) { gate.await() }
+                throw stopped
+            }
         }
     }
 
     /**
-     * The order the scenarios above rely on, forced: a connect over a lent channel fails, its connection is released
-     * ([LiveConns]), and the io's slots are still out, because the pump ends only when its receiver does, on its own
-     * coroutine. They are back when the channel's claim lets go, and that is the event to await.
+     * The order the scenarios above rely on, forced: a connect over a lent channel fails and its connection is released
+     * ([LiveConns]) while the pump's receiver, on its own coroutine, is still held. The call is the pump's owner, so it
+     * has not returned and the claim and the io's slots are still out; both are back when it returns.
      */
     @Test
-    fun aLentChannelsSlotsAreBackOnlyWhenItsClaimLetsGo() =
+    fun aConnectOverReturnsOnlyWhenItsClaimHasLetGo() =
         scenario("lent-held-receive") { step ->
             val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
@@ -433,13 +446,74 @@ class ListenerGivesBuffersBackTests {
             val held = HeldReceive(socket, gate)
             val connectionsBefore = LiveConns.count
             try {
-                dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds)
+                val dialling = async { dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds) }
+                held.cancelled.await()
                 val released = withTimeoutOrNull(HANG_GUARD) { LiveConns.unreleased.first { it <= connectionsBefore } }
                 step("connectionReleased")
                 assertTrue(released != null, "the connection was never released")
+                assertTrue(!dialling.isCompleted, "the connect returned before the pump's receiver ended")
                 assertTrue(LentChannels.claimed.value.any { it === held }, "the claim let go before the pump's receiver ended")
                 assertTrue(out() > 0, "the io's slots were back before the pump's receiver ended")
+                gate.complete(Unit)
+                dialling.await()
+                assertTrue(LentChannels.claimed.value.none { it === held }, "the connect returned with its claim held")
             } finally {
+                gate.complete(Unit)
+                socket.close()
+                silent.close()
+                awaitChannelFree(held)
+                step("closed")
+            }
+        }
+
+    /**
+     * A connect over a caller's channel that timed out frees the channel before it returns, even while the pump's receiver
+     * is slow to end: the retry on the same channel is never answered InUse. The gate opens once the connect is over the
+     * receive being told to stop, so the call returns only after it.
+     */
+    @Test
+    fun aRetryRightAfterATimedOutConnectOverIsNotRefused() =
+        scenario("lent-retry-after-timeout") { step ->
+            val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val gate = CompletableDeferred<Unit>()
+            val held = HeldReceive(socket, gate)
+            val opener = launch { held.cancelled.await(); gate.complete(Unit) }
+            try {
+                val first = dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds)
+                step("first=${first.toString().take(60)}")
+                assertTrue(LentChannels.claimed.value.none { it === held }, "the first connect returned with its claim held")
+                val second = dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds)
+                step("second=${second.toString().take(60)}")
+                assertTrue(!(second is QuicConnect.Refused && second.refusal == QuicRefusal.InUse.Channel), "the retry was refused: $second")
+            } finally {
+                opener.cancel()
+                gate.complete(Unit)
+                socket.close()
+                silent.close()
+                awaitChannelFree(held)
+                step("closed")
+            }
+        }
+
+    /** A connect over a caller's channel that is cancelled has let go of the channel by the time the cancel is complete. */
+    @Test
+    fun aCancelledConnectOverHasLetGoOfItsChannelWhenItEnds() =
+        scenario("lent-cancel-frees") { step ->
+            val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val gate = CompletableDeferred<Unit>()
+            val held = HeldReceive(socket, gate)
+            val opener = launch { held.cancelled.await(); gate.complete(Unit) }
+            try {
+                val dialling = launch { dialOver(held, "127.0.0.1", silent.localAddress.port.number, 30.seconds) }
+                LiveConns.unreleased.first { it > 0 }
+                dialling.cancel()
+                dialling.join()
+                assertTrue(LentChannels.claimed.value.none { it === held }, "the cancelled connect ended with its claim held")
+                step("cancelled")
+            } finally {
+                opener.cancel()
                 gate.complete(Unit)
                 socket.close()
                 silent.close()
