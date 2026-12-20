@@ -13,7 +13,6 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,9 +25,7 @@ import kotlin.test.assertTrue
  * peer allows and a WINDOW_UPDATE is what lets the writer go on.
  */
 class Http2FlowControlTests {
-    private suspend fun CoroutineScope.open(
-        rigs: Http2TunnelRigs,
-    ): Triple<TunnelRig, TunnelStream, BidiStream> {
+    private suspend fun CoroutineScope.open(rigs: Http2TunnelRigs): Triple<TunnelRig, TunnelStream, BidiStream> {
         val rig = rigs.create()
         val opening = async { rig.opener.open(rig.request) }
         val server = rig.peer.accept()
@@ -89,4 +86,3 @@ class Http2FlowControlTests {
             rigs.dispose()
         }
 }
-

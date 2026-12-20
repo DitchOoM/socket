@@ -1,3 +1,21 @@
+public abstract interface class com/ditchoom/http/tunnel/testkit/ClientReset {
+}
+
+public final class com/ditchoom/http/tunnel/testkit/ClientReset$None : com/ditchoom/http/tunnel/testkit/ClientReset {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/testkit/ClientReset$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/ClientReset$Seen : com/ditchoom/http/tunnel/testkit/ClientReset {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/tunnel/testkit/ConnectSetting {
 }
 
@@ -31,10 +49,12 @@ public final class com/ditchoom/http/tunnel/testkit/Http1TunnelRigs : com/ditcho
 }
 
 public final class com/ditchoom/http/tunnel/testkit/Http2Peer : com/ditchoom/http/tunnel/testkit/TunnelPeer {
-	public fun <init> (Lcom/ditchoom/http/tunnel/testkit/ScriptedLink;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;)V
-	public synthetic fun <init> (Lcom/ditchoom/http/tunnel/testkit/ScriptedLink;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/http/tunnel/testkit/ScriptedLink;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;Lcom/ditchoom/http/tunnel/testkit/PeerWindow;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/tunnel/testkit/ScriptedLink;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;Lcom/ditchoom/http/tunnel/testkit/PeerWindow;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun accept (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun clientReset ()Lcom/ditchoom/http/tunnel/testkit/ClientReset;
 	public fun getRequest ()Ljava/lang/String;
+	public final fun grant (I)V
 	public fun lose ()V
 	public fun refuse (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun reset ()V
@@ -42,10 +62,46 @@ public final class com/ditchoom/http/tunnel/testkit/Http2Peer : com/ditchoom/htt
 
 public final class com/ditchoom/http/tunnel/testkit/Http2TunnelRigs : com/ditchoom/io/testkit/contract/ContractFactory {
 	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;)V
-	public synthetic fun <init> (Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;Lcom/ditchoom/http/tunnel/testkit/PeerWindow;Lcom/ditchoom/io/Deadline;Lcom/ditchoom/http/tunnel/testkit/RigScope;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;Lcom/ditchoom/http/tunnel/testkit/PeerWindow;Lcom/ditchoom/io/Deadline;Lcom/ditchoom/http/tunnel/testkit/RigScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/tunnel/testkit/PeerWindow {
+}
+
+public final class com/ditchoom/http/tunnel/testkit/PeerWindow$Default : com/ditchoom/http/tunnel/testkit/PeerWindow {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/testkit/PeerWindow$Default;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/PeerWindow$Initial : com/ditchoom/http/tunnel/testkit/PeerWindow {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/tunnel/testkit/RigScope {
+}
+
+public final class com/ditchoom/http/tunnel/testkit/RigScope$In : com/ditchoom/http/tunnel/testkit/RigScope {
+	public fun <init> (Lkotlinx/coroutines/CoroutineScope;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getScope ()Lkotlinx/coroutines/CoroutineScope;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/RigScope$Own : com/ditchoom/http/tunnel/testkit/RigScope {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/testkit/RigScope$Own;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/tunnel/testkit/ScriptedLink : com/ditchoom/io/ByteLink {

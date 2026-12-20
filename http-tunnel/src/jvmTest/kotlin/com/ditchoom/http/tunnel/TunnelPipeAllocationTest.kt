@@ -7,7 +7,6 @@
 package com.ditchoom.http.tunnel
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.RunRelease
@@ -96,7 +95,9 @@ class TunnelPipeAllocationTest {
                         skip()
                     }.fold({ }, { error("no bytes: $it") })
             }
-            println("[tunnel pipe read] deliver and read: $best B over $PIECES pieces; $lentSame of $reads reads lent the connection's buffer")
+            println(
+                "[tunnel pipe read] deliver and read: $best B over $PIECES pieces; $lentSame of $reads reads lent the connection's buffer",
+            )
             assertEquals(reads, lentSame, "a read was lent a copy of the piece, not the memory the connection received it in")
             assertEquals(0L, best, "a delivered and read piece allocates: a wrapper or a copy per piece")
         }
@@ -147,11 +148,15 @@ class TunnelPipeAllocationTest {
             assertEquals(PIECE_BYTES, payload.position(), "the write left the caller's position short of what it sent")
             lane.cancel()
             println(
-                "[tunnel pipe write] ${best.toDouble() / PIECES} B a write on the writer's thread (a call that suspends); the lane's step " +
+                "[tunnel pipe write] ${best.toDouble() / PIECES} B a write on the writer's thread (a call that suspends); " +
+                    "the lane's step " +
                     "(take, let go) allocates $laneBytes B at best; $taken pieces taken",
             )
             assertEquals(taken, sameMemory, "a piece the lane took was not the caller's own buffer: the write copied")
-            assertTrue(best <= WRITE_CALL_MAX_BYTES * PIECES, "a write allocates ${best.toDouble() / PIECES} B, over the $WRITE_CALL_MAX_BYTES B a suspended call needs")
+            assertTrue(
+                best <= WRITE_CALL_MAX_BYTES * PIECES,
+                "a write allocates ${best.toDouble() / PIECES} B, over the $WRITE_CALL_MAX_BYTES B a suspended call needs",
+            )
         }
 
     private object NoEnder : StreamEnder {

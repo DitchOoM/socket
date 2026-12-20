@@ -312,6 +312,7 @@ internal class H2Tunnel(
         private set
 
     private val reset = AtomicReference<ResetAsk>(ResetAsk.None)
+
     // The lent segments the connection had no room for (their handle), offered again at the next flush.
     private var held = TunnelPipe.NONE
     private var finished = false

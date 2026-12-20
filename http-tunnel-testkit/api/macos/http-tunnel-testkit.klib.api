@@ -17,6 +17,25 @@ abstract interface com.ditchoom.http.tunnel.testkit/TunnelPeer { // com.ditchoom
     abstract suspend fun refuse(kotlin/Int) // com.ditchoom.http.tunnel.testkit/TunnelPeer.refuse|refuse(kotlin.Int){}[0]
 }
 
+sealed interface com.ditchoom.http.tunnel.testkit/ClientReset { // com.ditchoom.http.tunnel.testkit/ClientReset|null[0]
+    final class Seen : com.ditchoom.http.tunnel.testkit/ClientReset { // com.ditchoom.http.tunnel.testkit/ClientReset.Seen|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.http.tunnel.testkit/ClientReset.Seen.<init>|<init>(kotlin.Long){}[0]
+
+        final val code // com.ditchoom.http.tunnel.testkit/ClientReset.Seen.code|{}code[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.http.tunnel.testkit/ClientReset.Seen.code.<get-code>|<get-code>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel.testkit/ClientReset.Seen.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel.testkit/ClientReset.Seen.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel.testkit/ClientReset.Seen.toString|toString(){}[0]
+    }
+
+    final object None : com.ditchoom.http.tunnel.testkit/ClientReset { // com.ditchoom.http.tunnel.testkit/ClientReset.None|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel.testkit/ClientReset.None.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel.testkit/ClientReset.None.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel.testkit/ClientReset.None.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.tunnel.testkit/ConnectSetting { // com.ditchoom.http.tunnel.testkit/ConnectSetting|null[0]
     final object Advertised : com.ditchoom.http.tunnel.testkit/ConnectSetting { // com.ditchoom.http.tunnel.testkit/ConnectSetting.Advertised|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel.testkit/ConnectSetting.Advertised.equals|equals(kotlin.Any?){}[0]
@@ -28,6 +47,44 @@ sealed interface com.ditchoom.http.tunnel.testkit/ConnectSetting { // com.ditcho
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel.testkit/ConnectSetting.Withheld.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel.testkit/ConnectSetting.Withheld.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.tunnel.testkit/ConnectSetting.Withheld.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.tunnel.testkit/PeerWindow { // com.ditchoom.http.tunnel.testkit/PeerWindow|null[0]
+    final class Initial : com.ditchoom.http.tunnel.testkit/PeerWindow { // com.ditchoom.http.tunnel.testkit/PeerWindow.Initial|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.http.tunnel.testkit/PeerWindow.Initial.<init>|<init>(kotlin.Int){}[0]
+
+        final val bytes // com.ditchoom.http.tunnel.testkit/PeerWindow.Initial.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/Int // com.ditchoom.http.tunnel.testkit/PeerWindow.Initial.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel.testkit/PeerWindow.Initial.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel.testkit/PeerWindow.Initial.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel.testkit/PeerWindow.Initial.toString|toString(){}[0]
+    }
+
+    final object Default : com.ditchoom.http.tunnel.testkit/PeerWindow { // com.ditchoom.http.tunnel.testkit/PeerWindow.Default|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel.testkit/PeerWindow.Default.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel.testkit/PeerWindow.Default.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel.testkit/PeerWindow.Default.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.tunnel.testkit/RigScope { // com.ditchoom.http.tunnel.testkit/RigScope|null[0]
+    final class In : com.ditchoom.http.tunnel.testkit/RigScope { // com.ditchoom.http.tunnel.testkit/RigScope.In|null[0]
+        constructor <init>(kotlinx.coroutines/CoroutineScope) // com.ditchoom.http.tunnel.testkit/RigScope.In.<init>|<init>(kotlinx.coroutines.CoroutineScope){}[0]
+
+        final val scope // com.ditchoom.http.tunnel.testkit/RigScope.In.scope|{}scope[0]
+            final fun <get-scope>(): kotlinx.coroutines/CoroutineScope // com.ditchoom.http.tunnel.testkit/RigScope.In.scope.<get-scope>|<get-scope>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel.testkit/RigScope.In.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel.testkit/RigScope.In.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel.testkit/RigScope.In.toString|toString(){}[0]
+    }
+
+    final object Own : com.ditchoom.http.tunnel.testkit/RigScope { // com.ditchoom.http.tunnel.testkit/RigScope.Own|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel.testkit/RigScope.Own.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel.testkit/RigScope.Own.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel.testkit/RigScope.Own.toString|toString(){}[0]
     }
 }
 
@@ -85,11 +142,13 @@ final class com.ditchoom.http.tunnel.testkit/Http1TunnelRigs : com.ditchoom.io.t
 }
 
 final class com.ditchoom.http.tunnel.testkit/Http2Peer : com.ditchoom.http.tunnel.testkit/TunnelPeer { // com.ditchoom.http.tunnel.testkit/Http2Peer|null[0]
-    constructor <init>(com.ditchoom.http.tunnel.testkit/ScriptedLink, kotlinx.coroutines/CoroutineScope, com.ditchoom.http.tunnel.testkit/ConnectSetting = ...) // com.ditchoom.http.tunnel.testkit/Http2Peer.<init>|<init>(com.ditchoom.http.tunnel.testkit.ScriptedLink;kotlinx.coroutines.CoroutineScope;com.ditchoom.http.tunnel.testkit.ConnectSetting){}[0]
+    constructor <init>(com.ditchoom.http.tunnel.testkit/ScriptedLink, kotlinx.coroutines/CoroutineScope, com.ditchoom.http.tunnel.testkit/ConnectSetting = ..., com.ditchoom.http.tunnel.testkit/PeerWindow = ...) // com.ditchoom.http.tunnel.testkit/Http2Peer.<init>|<init>(com.ditchoom.http.tunnel.testkit.ScriptedLink;kotlinx.coroutines.CoroutineScope;com.ditchoom.http.tunnel.testkit.ConnectSetting;com.ditchoom.http.tunnel.testkit.PeerWindow){}[0]
 
     final var request // com.ditchoom.http.tunnel.testkit/Http2Peer.request|{}request[0]
         final fun <get-request>(): kotlin/String // com.ditchoom.http.tunnel.testkit/Http2Peer.request.<get-request>|<get-request>(){}[0]
 
+    final fun clientReset(): com.ditchoom.http.tunnel.testkit/ClientReset // com.ditchoom.http.tunnel.testkit/Http2Peer.clientReset|clientReset(){}[0]
+    final fun grant(kotlin/Int) // com.ditchoom.http.tunnel.testkit/Http2Peer.grant|grant(kotlin.Int){}[0]
     final fun lose() // com.ditchoom.http.tunnel.testkit/Http2Peer.lose|lose(){}[0]
     final fun reset() // com.ditchoom.http.tunnel.testkit/Http2Peer.reset|reset(){}[0]
     final suspend fun accept(): com.ditchoom.io/BidiStream // com.ditchoom.http.tunnel.testkit/Http2Peer.accept|accept(){}[0]
@@ -97,7 +156,7 @@ final class com.ditchoom.http.tunnel.testkit/Http2Peer : com.ditchoom.http.tunne
 }
 
 final class com.ditchoom.http.tunnel.testkit/Http2TunnelRigs : com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.http.tunnel.testkit/TunnelRig> { // com.ditchoom.http.tunnel.testkit/Http2TunnelRigs|null[0]
-    constructor <init>(com.ditchoom.http.tunnel.testkit/ConnectSetting = ...) // com.ditchoom.http.tunnel.testkit/Http2TunnelRigs.<init>|<init>(com.ditchoom.http.tunnel.testkit.ConnectSetting){}[0]
+    constructor <init>(com.ditchoom.http.tunnel.testkit/ConnectSetting = ..., com.ditchoom.http.tunnel.testkit/PeerWindow = ..., com.ditchoom.io/Deadline = ..., com.ditchoom.http.tunnel.testkit/RigScope = ...) // com.ditchoom.http.tunnel.testkit/Http2TunnelRigs.<init>|<init>(com.ditchoom.http.tunnel.testkit.ConnectSetting;com.ditchoom.http.tunnel.testkit.PeerWindow;com.ditchoom.io.Deadline;com.ditchoom.http.tunnel.testkit.RigScope){}[0]
 
     final suspend fun create(): com.ditchoom.http.tunnel.testkit/TunnelRig // com.ditchoom.http.tunnel.testkit/Http2TunnelRigs.create|create(){}[0]
     final suspend fun dispose() // com.ditchoom.http.tunnel.testkit/Http2TunnelRigs.dispose|dispose(){}[0]
