@@ -1,30 +1,8 @@
 @file:OptIn(com.ditchoom.io.InternalIoApi::class)
 
-package com.ditchoom.webtransport
+package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.http.h3.webtransport.SessionDatagrams
-import com.ditchoom.http.h3.webtransport.WebTransportAbort
-import com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
-import com.ditchoom.http.h3.webtransport.WebTransportClose
-import com.ditchoom.http.h3.webtransport.WebTransportCloseOf
-import com.ditchoom.http.h3.webtransport.WebTransportDatagramReceive
-import com.ditchoom.http.h3.webtransport.WebTransportDatagramSend
-import com.ditchoom.http.h3.webtransport.WebTransportGone
-import com.ditchoom.http.h3.webtransport.WebTransportIncomingStream
-import com.ditchoom.http.h3.webtransport.WebTransportLife
-import com.ditchoom.http.h3.webtransport.WebTransportNeverThis
-import com.ditchoom.http.h3.webtransport.WebTransportNotNow
-import com.ditchoom.http.h3.webtransport.WebTransportRead
-import com.ditchoom.http.h3.webtransport.WebTransportReceiveStream
-import com.ditchoom.http.h3.webtransport.WebTransportSendStream
-import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
-import com.ditchoom.http.h3.webtransport.WebTransportStream
-import com.ditchoom.http.h3.webtransport.WebTransportStreamCode
-import com.ditchoom.http.h3.webtransport.WebTransportStreamOpen
-import com.ditchoom.http.h3.webtransport.WebTransportViolation
-import com.ditchoom.http.h3.webtransport.WebTransportWrite
-import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
 import com.ditchoom.io.WriteResult
@@ -38,6 +16,16 @@ import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.asEnd
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.webtransport.WebTransportBidi
+import com.ditchoom.webtransport.WebTransportCloseInfo
+import com.ditchoom.webtransport.WebTransportException
+import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.WebTransportIn
+import com.ditchoom.webtransport.WebTransportOut
+import com.ditchoom.webtransport.WebTransportSession
+import com.ditchoom.webtransport.WebTransportStreamAbortedWithoutCodeException
+import com.ditchoom.webtransport.WebTransportStreamException
+import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -51,7 +39,6 @@ import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
-import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
 
 /**
  * The neutral [WebTransportSession] over an http3 session. The peer's streams reach [incomingBidiStreams] and
@@ -59,7 +46,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
  * session ends. Reads lend QUIC's own bytes to the caller's block; nothing is copied unless the block asks.
  */
 @OptIn(InternalQuicApi::class)
-internal class NativeWebTransportSession(
+internal class NeutralWebTransportSession(
     private val session: Http3Session,
 ) : WebTransportSession {
     private val bidi = Channel<WebTransportBidi>(Channel.UNLIMITED)

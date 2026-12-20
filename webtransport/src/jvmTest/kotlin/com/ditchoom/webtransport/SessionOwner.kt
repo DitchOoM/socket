@@ -1,6 +1,9 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.http.h3.webtransport.connectWebTransport
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CoroutineScope
@@ -15,13 +18,14 @@ internal class SessionOwner {
 
     suspend fun connect(
         url: String,
-        config: Http3WebTransportConfig,
+        quicOptions: QuicOptions,
     ): WebTransportSession =
         owner
             .connectWebTransport(
+                Quiche,
                 com.ditchoom.http.Url
                     .Https(url),
-                config,
+                quicOptions = quicOptions,
             ).getOrElse { fail("no session to $url: $it") }
 
     suspend fun end() {

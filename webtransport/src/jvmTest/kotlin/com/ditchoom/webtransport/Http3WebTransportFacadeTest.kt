@@ -10,6 +10,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.webtransport.connectWebTransport
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.read
@@ -43,7 +44,7 @@ class Http3WebTransportFacadeTest {
     }
 
     private val tls = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
-    private val client = Http3WebTransportConfig(quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped))
+    private val client = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
     private val sessions = SessionOwner()
 
     @AfterTest
@@ -138,7 +139,7 @@ class Http3WebTransportFacadeTest {
             echoServer { port ->
                 var seen: WebTransportSession? = null
                 val outcome =
-                    connectWebTransport(Url.Https("https://localhost:$port/wt"), client) {
+                    connectWebTransport(Quiche, Url.Https("https://localhost:$port/wt"), quicOptions = client) {
                         seen = this
                         echo("block")
                     }
@@ -159,7 +160,7 @@ class Http3WebTransportFacadeTest {
     fun aServerThatRejectsTheConnectIsATypedConnectRejected() =
         recordedBlocking {
             echoServer(accepting = false) { port ->
-                val failed = sessions.owner.connectWebTransport(Url.Https("https://localhost:$port/wt"), client)
+                val failed = sessions.owner.connectWebTransport(Quiche, Url.Https("https://localhost:$port/wt"), quicOptions = client)
                 val why = failed.fold({ fail("a rejected CONNECT made a session") }, { it })
                 assertEquals(WebTransportFailure.ConnectRejected(403), assertIs<WebTransportRejected>(why).failure)
             }
@@ -168,7 +169,7 @@ class Http3WebTransportFacadeTest {
     @Test
     fun anUnreachableServerIsASessionFailureNotAHang() =
         recordedBlocking {
-            val failed = withTimeout(30.seconds) { sessions.owner.connectWebTransport(Url.Https("https://localhost:1/wt"), client) }
+            val failed = withTimeout(30.seconds) { sessions.owner.connectWebTransport(Quiche, Url.Https("https://localhost:1/wt"), quicOptions = client) }
             failed.fold({ fail("an unreachable server made a session") }, { it })
             Unit
         }

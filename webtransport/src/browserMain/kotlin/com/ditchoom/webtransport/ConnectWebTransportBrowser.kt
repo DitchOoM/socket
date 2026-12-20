@@ -3,6 +3,7 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.http.Url
+import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
@@ -15,6 +16,7 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -30,11 +32,9 @@ internal expect suspend fun openBrowserSession(
  * The browser dial: the platform's `WebTransport`, which is its own connection, so the session is what the owner holds. A connect
  * that failed holds nothing. [config] bounds nothing here: the browser decides when its connect gives up.
  */
-internal actual suspend fun ConnectionScope.dialWebTransport(
+private suspend fun ConnectionScope.dialBrowser(
     url: Url.Https,
     options: WebTransportOptions,
-    config: TransportConfig,
-    onThrow: OnThrow,
 ): Outcome<DialedWebTransport> {
     val session =
         try {
@@ -55,6 +55,48 @@ internal actual suspend fun ConnectionScope.dialWebTransport(
     }
     return Outcome.ok(DialedWebTransport(session) { })
 }
+
+/**
+ * Opens a WebTransport session to [url] (an `https://` URL; the path is the WebTransport resource) and answers it, or why there is
+ * none. The session belongs to this owner: its shutdown, graceful or not, ends it (a graceful end asks the peer to wind the session
+ * down with `WT_DRAIN_SESSION` and waits for the app to end it, within its limit), and a session that ended by itself leaves the owner.
+ * [config] and [onThrow] are this connect's; the connect is bounded by [TransportConfig.connectTimeout].
+ *
+ * This is the browser's: the platform's `WebTransport`, whose pooling [WebTransportOptions.allowPooling] asks for. On jvm, android
+ * and native the HTTP/3 module's `connectWebTransport(engine, url)` does the same on an HTTP/3 connection to the URL's authority.
+ *
+ * The [url] is a typed `https` URL, so there is no text to reject here: parse one with `Url.parse` or write `Url.Https("https://host/path")`.
+ */
+suspend fun ConnectionScope.connectWebTransport(
+    url: Url.Https,
+    options: WebTransportOptions = WebTransportOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+): Outcome<WebTransportSession> =
+    dialBrowser(url, options).fold({ dialed -> Outcome.ok(dialed.session) }, { Outcome.failed(it) })
+
+/**
+ * [connectWebTransport] on this owner, then [block] with the session as its receiver. When [block] ends the session is closed
+ * and so is the connection it was dialled on: gracefully after a return or a cancellation, as [onThrow] says after a throw (which
+ * goes on to the caller). The failure is only the connect's; [block] did not run then.
+ */
+suspend fun <R> ConnectionScope.connectWebTransport(
+    url: Url.Https,
+    options: WebTransportOptions = WebTransportOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    block: @IoDsl suspend WebTransportSession.() -> R,
+): Outcome<R> = dialBrowser(url, options).ran(onThrow, block)
+
+/** [connectWebTransport] with an owner of its own for [block]: the session and its connection end when [block] does. The owner's [config] and [onThrow] are the connect's. */
+suspend fun <R> connectWebTransport(
+    url: Url.Https,
+    options: WebTransportOptions = WebTransportOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    block: @IoDsl suspend WebTransportSession.() -> R,
+): Outcome<R> = connectionScope(config, onThrow) { connectWebTransport(url, options, config, onThrow, block) }
+
 
 /** A browser session as its owner holds it: ending it closes the `WebTransport`, which the browser answers with the peer's own end. */
 private class OwnedBrowserSession(

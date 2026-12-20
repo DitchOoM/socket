@@ -45,7 +45,7 @@ class NativeWebTransportStreamCutTest {
     }
 
     private val tls = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
-    private val client = Http3WebTransportConfig(quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped))
+    private val client = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
     private val sessions = SessionOwner()
 
     @AfterTest
