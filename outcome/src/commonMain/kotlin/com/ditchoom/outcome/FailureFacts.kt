@@ -146,25 +146,11 @@ public interface FailureFacts {
 }
 
 /**
- * How far what was sent got when a failure ended or interrupted it: the three words every protocol shares from [Delivery], closed
- * here so that a `when` is exhaustive.
+ * How far what was sent got when a failure ended or interrupted it: the three words that survive a failure, closed here so
+ * that a `when` is exhaustive. They are [Delivery.Undelivered.NotSent], [Delivery.Undelivered.SentNoAck] and
+ * [Delivery.Delivered.Acked].
  */
-public sealed interface DeliveryAtFailure : Delivery {
-    /** Nothing left the library; sending it again cannot duplicate it. */
-    public object NotSent : DeliveryAtFailure, Delivery.Undelivered.NotSent {
-        override fun toString(): String = "DeliveryAtFailure.NotSent"
-    }
-
-    /** It left, and may have arrived; sending it again may duplicate it. */
-    public object SentNoAck : DeliveryAtFailure, Delivery.Undelivered.SentNoAck {
-        override fun toString(): String = "DeliveryAtFailure.SentNoAck"
-    }
-
-    /** The peer's same layer acknowledged it. */
-    public object Acked : DeliveryAtFailure, Delivery.Delivered.Acked {
-        override fun toString(): String = "DeliveryAtFailure.Acked"
-    }
-}
+public sealed interface DeliveryAtFailure : Delivery
 
 /**
  * Whether a throwable is one of ours: a module's final exception that carries a [FailureFacts] failure. Implemented by every

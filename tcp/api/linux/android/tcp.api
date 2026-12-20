@@ -619,51 +619,51 @@ public final class com/ditchoom/tcp/TcpConnection$DefaultImpls {
 	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/tcp/TcpConnection;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/tcp/TcpDelivery : com/ditchoom/outcome/Delivery {
+public abstract interface class com/ditchoom/tcp/TcpDelivery {
 }
 
-public final class com/ditchoom/tcp/TcpDelivery$Acked : com/ditchoom/outcome/Delivery$Delivered$Acked, com/ditchoom/tcp/TcpDelivery$Delivered {
+public final class com/ditchoom/tcp/TcpDelivery$Acked : com/ditchoom/tcp/TcpDelivery$Delivered {
 	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$Acked;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/tcp/TcpDelivery$Delivered : com/ditchoom/outcome/Delivery$Delivered, com/ditchoom/tcp/TcpDelivery {
+public abstract interface class com/ditchoom/tcp/TcpDelivery$Delivered : com/ditchoom/tcp/TcpDelivery {
 }
 
-public final class com/ditchoom/tcp/TcpDelivery$NotSent : com/ditchoom/outcome/Delivery$Undelivered$NotSent, com/ditchoom/tcp/TcpDelivery$Undelivered {
+public final class com/ditchoom/tcp/TcpDelivery$NotSent : com/ditchoom/tcp/TcpDelivery$Undelivered {
 	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$NotSent;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/tcp/TcpDelivery$Pending : com/ditchoom/outcome/Delivery$Pending, com/ditchoom/tcp/TcpDelivery {
+public abstract interface class com/ditchoom/tcp/TcpDelivery$Pending : com/ditchoom/tcp/TcpDelivery {
 }
 
-public final class com/ditchoom/tcp/TcpDelivery$Queued : com/ditchoom/outcome/Delivery$Pending$Queued, com/ditchoom/tcp/TcpDelivery$Pending {
+public final class com/ditchoom/tcp/TcpDelivery$Queued : com/ditchoom/tcp/TcpDelivery$Pending {
 	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$Queued;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/tcp/TcpDelivery$Sent : com/ditchoom/outcome/Delivery$Pending$Sent, com/ditchoom/tcp/TcpDelivery$Pending {
+public final class com/ditchoom/tcp/TcpDelivery$Sent : com/ditchoom/tcp/TcpDelivery$Pending {
 	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$Sent;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/tcp/TcpDelivery$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered$SentNoAck, com/ditchoom/tcp/TcpDelivery$Undelivered {
+public final class com/ditchoom/tcp/TcpDelivery$SentNoAck : com/ditchoom/tcp/TcpDelivery$Undelivered {
 	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$SentNoAck;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/tcp/TcpDelivery$Undelivered : com/ditchoom/outcome/Delivery$Undelivered, com/ditchoom/tcp/TcpDelivery {
+public abstract interface class com/ditchoom/tcp/TcpDelivery$Undelivered : com/ditchoom/tcp/TcpDelivery {
 }
 
 public final class com/ditchoom/tcp/TcpException : java/lang/Exception, com/ditchoom/outcome/FailureException {

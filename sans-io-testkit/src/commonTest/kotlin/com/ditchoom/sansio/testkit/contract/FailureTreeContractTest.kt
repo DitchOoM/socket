@@ -1,6 +1,6 @@
 package com.ditchoom.sansio.testkit.contract
 
-import com.ditchoom.outcome.DeliveryAtFailure
+import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.FailureException
 import com.ditchoom.outcome.FailureFacts
 import kotlin.test.Test
@@ -19,14 +19,14 @@ class FailureTreeContractTest {
 
         data object Reset : Sample {
             override val text = "reset"
-            override val state = FailureFacts.State.Ended(DeliveryAtFailure.SentNoAck)
+            override val state = FailureFacts.State.Ended(Delivery.Undelivered.SentNoAck)
             override val cause = FailureFacts.Cause.Network
             override val retry = FailureFacts.Retry.OnNetworkChange
         }
 
         data object Misuse : Sample {
             override val text = "misuse"
-            override val state = FailureFacts.State.StillUsable(DeliveryAtFailure.NotSent)
+            override val state = FailureFacts.State.StillUsable(Delivery.Undelivered.NotSent)
             override val cause = FailureFacts.Cause.Caller
             override val retry = FailureFacts.Retry.NotAsIs
         }
@@ -52,7 +52,7 @@ class FailureTreeContractTest {
         }
 
     private data object RetriedCaller : FailureFacts {
-        override val state = FailureFacts.State.StillUsable(DeliveryAtFailure.NotSent)
+        override val state = FailureFacts.State.StillUsable(Delivery.Undelivered.NotSent)
         override val cause = FailureFacts.Cause.Caller
         override val retry = FailureFacts.Retry.Transient
     }

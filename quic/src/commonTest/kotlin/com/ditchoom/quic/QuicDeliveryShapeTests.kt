@@ -1,7 +1,6 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.outcome.Delivery
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -62,12 +61,10 @@ class QuicDeliveryShapeTests {
     }
 
     @Test
-    fun sendResultsUseTheSharedWords() {
+    fun sendResultsAreQueuedOrNotSent() {
         // The send call answers Queued (it entered our queue) or NotSent, never Sent: a send is not the wire.
-        assertTrue(widen(DatagramSend.Queued) is Delivery.Pending.Queued)
-        assertTrue(widen(Gone.NotNegotiated as DatagramSend) is Delivery.Undelivered.NotSent)
-        assertTrue(widen(NeverThis.TooLarge(ByteCount.ZERO, ByteCount.ZERO) as DatagramSend) is Delivery.Undelivered.NotSent)
+        assertTrue(DatagramSend.Queued is DatagramSend)
+        assertTrue((Gone.NotNegotiated as DatagramSend) is DatagramSend.NotSent)
+        assertTrue((NeverThis.TooLarge(ByteCount.ZERO, ByteCount.ZERO) as DatagramSend) is DatagramSend.NotSent)
     }
-
-    private fun widen(d: Delivery): Delivery = d
 }

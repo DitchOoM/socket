@@ -1728,10 +1728,10 @@ sealed interface com.ditchoom.quic/DatagramOverflow { // com.ditchoom.quic/Datag
     }
 }
 
-sealed interface com.ditchoom.quic/DatagramSend : com.ditchoom.outcome/Delivery { // com.ditchoom.quic/DatagramSend|null[0]
-    sealed interface NotSent : com.ditchoom.outcome/Delivery.Undelivered.NotSent, com.ditchoom.quic/DatagramSend // com.ditchoom.quic/DatagramSend.NotSent|null[0]
+sealed interface com.ditchoom.quic/DatagramSend { // com.ditchoom.quic/DatagramSend|null[0]
+    sealed interface NotSent : com.ditchoom.quic/DatagramSend // com.ditchoom.quic/DatagramSend.NotSent|null[0]
 
-    final object Queued : com.ditchoom.outcome/Delivery.Pending.Queued, com.ditchoom.quic/DatagramSend { // com.ditchoom.quic/DatagramSend.Queued|null[0]
+    final object Queued : com.ditchoom.quic/DatagramSend { // com.ditchoom.quic/DatagramSend.Queued|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/DatagramSend.Queued.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/DatagramSend.Queued.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/DatagramSend.Queued.toString|toString(){}[0]
@@ -2651,24 +2651,24 @@ sealed interface com.ditchoom.quic/QuicConnectionLife { // com.ditchoom.quic/Qui
     }
 }
 
-sealed interface com.ditchoom.quic/QuicDatagramDelivery : com.ditchoom.outcome/Delivery { // com.ditchoom.quic/QuicDatagramDelivery|null[0]
-    sealed interface Pending : com.ditchoom.outcome/Delivery.Pending, com.ditchoom.quic/QuicDatagramDelivery // com.ditchoom.quic/QuicDatagramDelivery.Pending|null[0]
+sealed interface com.ditchoom.quic/QuicDatagramDelivery { // com.ditchoom.quic/QuicDatagramDelivery|null[0]
+    sealed interface Pending : com.ditchoom.quic/QuicDatagramDelivery // com.ditchoom.quic/QuicDatagramDelivery.Pending|null[0]
 
-    sealed interface Undelivered : com.ditchoom.outcome/Delivery.Undelivered, com.ditchoom.quic/QuicDatagramDelivery // com.ditchoom.quic/QuicDatagramDelivery.Undelivered|null[0]
+    sealed interface Undelivered : com.ditchoom.quic/QuicDatagramDelivery // com.ditchoom.quic/QuicDatagramDelivery.Undelivered|null[0]
 
-    final object NotSent : com.ditchoom.outcome/Delivery.Undelivered.NotSent, com.ditchoom.quic/QuicDatagramDelivery.Undelivered { // com.ditchoom.quic/QuicDatagramDelivery.NotSent|null[0]
+    final object NotSent : com.ditchoom.quic/QuicDatagramDelivery.Undelivered { // com.ditchoom.quic/QuicDatagramDelivery.NotSent|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicDatagramDelivery.NotSent.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicDatagramDelivery.NotSent.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicDatagramDelivery.NotSent.toString|toString(){}[0]
     }
 
-    final object Queued : com.ditchoom.outcome/Delivery.Pending.Queued, com.ditchoom.quic/QuicDatagramDelivery.Pending { // com.ditchoom.quic/QuicDatagramDelivery.Queued|null[0]
+    final object Queued : com.ditchoom.quic/QuicDatagramDelivery.Pending { // com.ditchoom.quic/QuicDatagramDelivery.Queued|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicDatagramDelivery.Queued.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicDatagramDelivery.Queued.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicDatagramDelivery.Queued.toString|toString(){}[0]
     }
 
-    final object Sent : com.ditchoom.outcome/Delivery.Pending.Sent, com.ditchoom.quic/QuicDatagramDelivery.Pending { // com.ditchoom.quic/QuicDatagramDelivery.Sent|null[0]
+    final object Sent : com.ditchoom.quic/QuicDatagramDelivery.Pending { // com.ditchoom.quic/QuicDatagramDelivery.Sent|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicDatagramDelivery.Sent.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicDatagramDelivery.Sent.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicDatagramDelivery.Sent.toString|toString(){}[0]
@@ -3538,38 +3538,38 @@ sealed interface com.ditchoom.quic/QuicStreamAbort { // com.ditchoom.quic/QuicSt
     }
 }
 
-sealed interface com.ditchoom.quic/QuicStreamDelivery : com.ditchoom.outcome/Delivery { // com.ditchoom.quic/QuicStreamDelivery|null[0]
-    sealed interface Delivered : com.ditchoom.outcome/Delivery.Delivered, com.ditchoom.quic/QuicStreamDelivery // com.ditchoom.quic/QuicStreamDelivery.Delivered|null[0]
+sealed interface com.ditchoom.quic/QuicStreamDelivery { // com.ditchoom.quic/QuicStreamDelivery|null[0]
+    sealed interface Delivered : com.ditchoom.quic/QuicStreamDelivery // com.ditchoom.quic/QuicStreamDelivery.Delivered|null[0]
 
-    sealed interface Pending : com.ditchoom.outcome/Delivery.Pending, com.ditchoom.quic/QuicStreamDelivery // com.ditchoom.quic/QuicStreamDelivery.Pending|null[0]
+    sealed interface Pending : com.ditchoom.quic/QuicStreamDelivery // com.ditchoom.quic/QuicStreamDelivery.Pending|null[0]
 
-    sealed interface Undelivered : com.ditchoom.outcome/Delivery.Undelivered, com.ditchoom.quic/QuicStreamDelivery // com.ditchoom.quic/QuicStreamDelivery.Undelivered|null[0]
+    sealed interface Undelivered : com.ditchoom.quic/QuicStreamDelivery // com.ditchoom.quic/QuicStreamDelivery.Undelivered|null[0]
 
-    final object Acked : com.ditchoom.outcome/Delivery.Delivered.Acked, com.ditchoom.quic/QuicStreamDelivery.Delivered { // com.ditchoom.quic/QuicStreamDelivery.Acked|null[0]
+    final object Acked : com.ditchoom.quic/QuicStreamDelivery.Delivered { // com.ditchoom.quic/QuicStreamDelivery.Acked|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicStreamDelivery.Acked.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicStreamDelivery.Acked.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicStreamDelivery.Acked.toString|toString(){}[0]
     }
 
-    final object NotSent : com.ditchoom.outcome/Delivery.Undelivered.NotSent, com.ditchoom.quic/QuicStreamDelivery.Undelivered { // com.ditchoom.quic/QuicStreamDelivery.NotSent|null[0]
+    final object NotSent : com.ditchoom.quic/QuicStreamDelivery.Undelivered { // com.ditchoom.quic/QuicStreamDelivery.NotSent|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicStreamDelivery.NotSent.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicStreamDelivery.NotSent.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicStreamDelivery.NotSent.toString|toString(){}[0]
     }
 
-    final object Queued : com.ditchoom.outcome/Delivery.Pending.Queued, com.ditchoom.quic/QuicStreamDelivery.Pending { // com.ditchoom.quic/QuicStreamDelivery.Queued|null[0]
+    final object Queued : com.ditchoom.quic/QuicStreamDelivery.Pending { // com.ditchoom.quic/QuicStreamDelivery.Queued|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicStreamDelivery.Queued.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicStreamDelivery.Queued.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicStreamDelivery.Queued.toString|toString(){}[0]
     }
 
-    final object Sent : com.ditchoom.outcome/Delivery.Pending.Sent, com.ditchoom.quic/QuicStreamDelivery.Pending { // com.ditchoom.quic/QuicStreamDelivery.Sent|null[0]
+    final object Sent : com.ditchoom.quic/QuicStreamDelivery.Pending { // com.ditchoom.quic/QuicStreamDelivery.Sent|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicStreamDelivery.Sent.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicStreamDelivery.Sent.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicStreamDelivery.Sent.toString|toString(){}[0]
     }
 
-    final object SentNoAck : com.ditchoom.outcome/Delivery.Undelivered.SentNoAck, com.ditchoom.quic/QuicStreamDelivery.Undelivered { // com.ditchoom.quic/QuicStreamDelivery.SentNoAck|null[0]
+    final object SentNoAck : com.ditchoom.quic/QuicStreamDelivery.Undelivered { // com.ditchoom.quic/QuicStreamDelivery.SentNoAck|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicStreamDelivery.SentNoAck.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicStreamDelivery.SentNoAck.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicStreamDelivery.SentNoAck.toString|toString(){}[0]
@@ -3884,10 +3884,10 @@ sealed interface com.ditchoom.quic/StreamRoom { // com.ditchoom.quic/StreamRoom|
     }
 }
 
-sealed interface com.ditchoom.quic/StreamSend : com.ditchoom.outcome/Delivery { // com.ditchoom.quic/StreamSend|null[0]
-    sealed interface NotSent : com.ditchoom.outcome/Delivery.Undelivered.NotSent, com.ditchoom.quic/StreamSend // com.ditchoom.quic/StreamSend.NotSent|null[0]
+sealed interface com.ditchoom.quic/StreamSend { // com.ditchoom.quic/StreamSend|null[0]
+    sealed interface NotSent : com.ditchoom.quic/StreamSend // com.ditchoom.quic/StreamSend.NotSent|null[0]
 
-    final object Queued : com.ditchoom.outcome/Delivery.Pending.Queued, com.ditchoom.quic/StreamSend { // com.ditchoom.quic/StreamSend.Queued|null[0]
+    final object Queued : com.ditchoom.quic/StreamSend { // com.ditchoom.quic/StreamSend.Queued|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/StreamSend.Queued.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/StreamSend.Queued.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/StreamSend.Queued.toString|toString(){}[0]

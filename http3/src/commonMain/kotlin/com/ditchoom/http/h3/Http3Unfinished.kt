@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -14,21 +13,19 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 
 /**
- * Where an HTTP/3 request stands when its connection ends, in the shared [Delivery] words. A request has no peer refusal at
+ * Where an HTTP/3 request stands when its connection ends, in the words every protocol shares (see `Delivery`). A request has no peer refusal at
  * this layer (a refused one is reset with `H3_REQUEST_REJECTED`, which the request's own read says) and no `Acked`: the peer's
  * QUIC acknowledging bytes says nothing of its application having acted on the request.
  */
-sealed interface Http3RequestDelivery : Delivery {
+sealed interface Http3RequestDelivery {
     /** [NotSent] or [SentNoAck]. */
-    sealed interface Undelivered :
-        Http3RequestDelivery,
-        Delivery.Undelivered
+    sealed interface Undelivered : Http3RequestDelivery
 
     /** No byte of the request went out (or the peer's GOAWAY names it unprocessed): safe to send again, also if it is not idempotent. */
-    data object NotSent : Undelivered, Delivery.Undelivered.NotSent
+    data object NotSent : Undelivered
 
     /** The request started to reach the peer and its end is unknown: the peer may have acted on it. */
-    data object SentNoAck : Undelivered, Delivery.Undelivered.SentNoAck
+    data object SentNoAck : Undelivered
 }
 
 /** One request that had not ended when its connection did: its stream, and where it stood. */
