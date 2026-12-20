@@ -567,27 +567,27 @@ abstract interface com.ditchoom.io/StreamCode { // com.ditchoom.io/StreamCode|nu
         abstract fun <get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.io/StreamCode.end.<get-end>|<get-end>(){}[0]
 }
 
-sealed interface <#A: out kotlin/Any?> com.ditchoom.io.datagram/DatagramReceiveResult { // com.ditchoom.io.datagram/DatagramReceiveResult|null[0]
-    final class <#A1: out kotlin/Any?> Received : com.ditchoom.io.datagram/DatagramReceiveResult<#A1> { // com.ditchoom.io.datagram/DatagramReceiveResult.Received|null[0]
-        constructor <init>(#A1) // com.ditchoom.io.datagram/DatagramReceiveResult.Received.<init>|<init>(1:0){}[0]
+sealed interface <#A: out kotlin/Any?> com.ditchoom.io.datagram/DatagramReceipt { // com.ditchoom.io.datagram/DatagramReceipt|null[0]
+    final class <#A1: out kotlin/Any?> Received : com.ditchoom.io.datagram/DatagramReceipt<#A1> { // com.ditchoom.io.datagram/DatagramReceipt.Received|null[0]
+        constructor <init>(#A1) // com.ditchoom.io.datagram/DatagramReceipt.Received.<init>|<init>(1:0){}[0]
 
-        final val value // com.ditchoom.io.datagram/DatagramReceiveResult.Received.value|{}value[0]
-            final fun <get-value>(): #A1 // com.ditchoom.io.datagram/DatagramReceiveResult.Received.value.<get-value>|<get-value>(){}[0]
+        final val value // com.ditchoom.io.datagram/DatagramReceipt.Received.value|{}value[0]
+            final fun <get-value>(): #A1 // com.ditchoom.io.datagram/DatagramReceipt.Received.value.<get-value>|<get-value>(){}[0]
 
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramReceiveResult.Received.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramReceiveResult.Received.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramReceiveResult.Received.toString|toString(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramReceipt.Received.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramReceipt.Received.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramReceipt.Received.toString|toString(){}[0]
     }
 
-    final class Closed : com.ditchoom.io.datagram/DatagramReceiveResult<kotlin/Nothing>, com.ditchoom.io.datagram/ReceiveStep { // com.ditchoom.io.datagram/DatagramReceiveResult.Closed|null[0]
-        constructor <init>(com.ditchoom.io.datagram/DatagramCloseReason = ...) // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.<init>|<init>(com.ditchoom.io.datagram.DatagramCloseReason){}[0]
+    final class Closed : com.ditchoom.io.datagram/DatagramReceipt<kotlin/Nothing>, com.ditchoom.io.datagram/ReceiveStep { // com.ditchoom.io.datagram/DatagramReceipt.Closed|null[0]
+        constructor <init>(com.ditchoom.io.datagram/DatagramCloseReason = ...) // com.ditchoom.io.datagram/DatagramReceipt.Closed.<init>|<init>(com.ditchoom.io.datagram.DatagramCloseReason){}[0]
 
-        final val reason // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.reason|{}reason[0]
-            final fun <get-reason>(): com.ditchoom.io.datagram/DatagramCloseReason // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.reason.<get-reason>|<get-reason>(){}[0]
+        final val reason // com.ditchoom.io.datagram/DatagramReceipt.Closed.reason|{}reason[0]
+            final fun <get-reason>(): com.ditchoom.io.datagram/DatagramCloseReason // com.ditchoom.io.datagram/DatagramReceipt.Closed.reason.<get-reason>|<get-reason>(){}[0]
 
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.toString|toString(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramReceipt.Closed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramReceipt.Closed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramReceipt.Closed.toString|toString(){}[0]
     }
 }
 
@@ -2702,8 +2702,8 @@ final suspend fun <#A: kotlin/Any?> (com.ditchoom.io.message/ReceivedMessage<#A>
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/readAll(com.ditchoom.buffer/ByteCount, kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Gathered, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.io/readAll|readAll@com.ditchoom.io.ByteIn(com.ditchoom.buffer.ByteCount;kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Gathered,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun com.ditchoom.io/copy(com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.io/Extent = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ByteCount> // com.ditchoom.io/copy|copy(com.ditchoom.io.ByteIn;com.ditchoom.io.ByteOut;com.ditchoom.io.Extent;com.ditchoom.io.Deadline){}[0]
 final suspend fun com.ditchoom.io/drive(com.ditchoom.io/ByteLink, com.ditchoom.sansio/Driven, com.ditchoom.sansio/Clock, com.ditchoom.sansio/Limits, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.outcome/End // com.ditchoom.io/drive|drive(com.ditchoom.io.ByteLink;com.ditchoom.sansio.Driven;com.ditchoom.sansio.Clock;com.ditchoom.sansio.Limits;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
-final suspend inline fun (com.ditchoom.io.datagram/DatagramReceiver).com.ditchoom.io.datagram/receiveEach(crossinline kotlin/Function1<com.ditchoom.io.datagram/ReceivedDatagram, kotlin/Unit>): com.ditchoom.io.datagram/DatagramReceiveResult.Closed // com.ditchoom.io.datagram/receiveEach|receiveEach@com.ditchoom.io.datagram.DatagramReceiver(kotlin.Function1<com.ditchoom.io.datagram.ReceivedDatagram,kotlin.Unit>){}[0]
-final suspend inline fun (com.ditchoom.io.message/LossyChannel).com.ditchoom.io.message/receiveEach(crossinline kotlin/Function1<com.ditchoom.io.message/ReceivedLossy, kotlin/Unit>): com.ditchoom.io.datagram/DatagramReceiveResult.Closed // com.ditchoom.io.message/receiveEach|receiveEach@com.ditchoom.io.message.LossyChannel(kotlin.Function1<com.ditchoom.io.message.ReceivedLossy,kotlin.Unit>){}[0]
+final suspend inline fun (com.ditchoom.io.datagram/DatagramReceiver).com.ditchoom.io.datagram/receiveEach(crossinline kotlin/Function1<com.ditchoom.io.datagram/ReceivedDatagram, kotlin/Unit>): com.ditchoom.io.datagram/DatagramReceipt.Closed // com.ditchoom.io.datagram/receiveEach|receiveEach@com.ditchoom.io.datagram.DatagramReceiver(kotlin.Function1<com.ditchoom.io.datagram.ReceivedDatagram,kotlin.Unit>){}[0]
+final suspend inline fun (com.ditchoom.io.message/LossyChannel).com.ditchoom.io.message/receiveEach(crossinline kotlin/Function1<com.ditchoom.io.message/ReceivedLossy, kotlin/Unit>): com.ditchoom.io.datagram/DatagramReceipt.Closed // com.ditchoom.io.message/receiveEach|receiveEach@com.ditchoom.io.message.LossyChannel(kotlin.Function1<com.ditchoom.io.message.ReceivedLossy,kotlin.Unit>){}[0]
 final suspend inline fun (com.ditchoom.io/ByteIn).com.ditchoom.io/forwardTo(com.ditchoom.io/ByteOut, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/forwardTo|forwardTo@com.ditchoom.io.ByteIn(com.ditchoom.io.ByteOut;com.ditchoom.io.Deadline){}[0]
 final suspend inline fun (com.ditchoom.io/ByteIn).com.ditchoom.io/readEach(com.ditchoom.io/Deadline = ..., kotlin/Function1<com.ditchoom.io/Lent, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io/readEach|readEach@com.ditchoom.io.ByteIn(com.ditchoom.io.Deadline;kotlin.Function1<com.ditchoom.io.Lent,kotlin.Unit>){}[0]
 final suspend inline fun (com.ditchoom.io/ByteOut).com.ditchoom.io/flush(com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/flush|flush@com.ditchoom.io.ByteOut(com.ditchoom.io.Deadline){}[0]
@@ -2711,8 +2711,8 @@ final suspend inline fun (com.ditchoom.io/ByteOut).com.ditchoom.io/write(com.dit
 final suspend inline fun (com.ditchoom.io/ByteOut).com.ditchoom.io/write(com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
 final suspend inline fun (com.ditchoom.io/ByteOut).com.ditchoom.io/write(com.ditchoom.io/Deadline = ..., kotlin/Function1<com.ditchoom.buffer/WriteBuffer, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(com.ditchoom.io.Deadline;kotlin.Function1<com.ditchoom.buffer.WriteBuffer,kotlin.Unit>){}[0]
 final suspend inline fun (com.ditchoom.io/ByteOut).com.ditchoom.io/write(com.ditchoom.io/Lent, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(com.ditchoom.io.Lent;com.ditchoom.io.Deadline){}[0]
-final suspend inline fun <#A: kotlin/Any> (com.ditchoom.io.datagram/DatagramReceiver).com.ditchoom.io.datagram/receive(crossinline kotlin/Function1<com.ditchoom.io.datagram/ReceivedDatagram, #A>): com.ditchoom.io.datagram/DatagramReceiveResult<#A> // com.ditchoom.io.datagram/receive|receive@com.ditchoom.io.datagram.DatagramReceiver(kotlin.Function1<com.ditchoom.io.datagram.ReceivedDatagram,0:0>){0§<kotlin.Any>}[0]
-final suspend inline fun <#A: kotlin/Any> (com.ditchoom.io.message/LossyChannel).com.ditchoom.io.message/receive(crossinline kotlin/Function1<com.ditchoom.io.message/ReceivedLossy, #A>): com.ditchoom.io.datagram/DatagramReceiveResult<#A> // com.ditchoom.io.message/receive|receive@com.ditchoom.io.message.LossyChannel(kotlin.Function1<com.ditchoom.io.message.ReceivedLossy,0:0>){0§<kotlin.Any>}[0]
+final suspend inline fun <#A: kotlin/Any> (com.ditchoom.io.datagram/DatagramReceiver).com.ditchoom.io.datagram/receive(crossinline kotlin/Function1<com.ditchoom.io.datagram/ReceivedDatagram, #A>): com.ditchoom.io.datagram/DatagramReceipt<#A> // com.ditchoom.io.datagram/receive|receive@com.ditchoom.io.datagram.DatagramReceiver(kotlin.Function1<com.ditchoom.io.datagram.ReceivedDatagram,0:0>){0§<kotlin.Any>}[0]
+final suspend inline fun <#A: kotlin/Any> (com.ditchoom.io.message/LossyChannel).com.ditchoom.io.message/receive(crossinline kotlin/Function1<com.ditchoom.io.message/ReceivedLossy, #A>): com.ditchoom.io.datagram/DatagramReceipt<#A> // com.ditchoom.io.message/receive|receive@com.ditchoom.io.message.LossyChannel(kotlin.Function1<com.ditchoom.io.message.ReceivedLossy,0:0>){0§<kotlin.Any>}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector, #C: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/read(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.io/Deadline = ..., kotlin/Function1<#A, #C>): com.ditchoom.outcome/Outcome<#C> // com.ditchoom.io/read|read@com.ditchoom.io.ByteIn(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline;kotlin.Function1<0:0,0:2>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>;2§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.io/ByteIn).com.ditchoom.io/readEach(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.io/Deadline = ..., kotlin/Function1<#A, kotlin/Unit>): com.ditchoom.outcome/Failure // com.ditchoom.io/readEach|readEach@com.ditchoom.io.ByteIn(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline;kotlin.Function1<0:0,kotlin.Unit>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.io.message/MessageIn<#A>).com.ditchoom.io.message/receive(com.ditchoom.io/Deadline = ..., kotlin/Function1<com.ditchoom.io.message/ReceivedMessage<#A>, #B>): com.ditchoom.outcome/Outcome<#B> // com.ditchoom.io.message/receive|receive@com.ditchoom.io.message.MessageIn<0:0>(com.ditchoom.io.Deadline;kotlin.Function1<com.ditchoom.io.message.ReceivedMessage<0:0>,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]

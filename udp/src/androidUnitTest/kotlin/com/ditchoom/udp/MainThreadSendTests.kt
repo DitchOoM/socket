@@ -11,7 +11,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.receive
@@ -99,7 +99,7 @@ class MainThreadSendTests {
                 assertSame(DatagramSend.Sent, answer)
                 assertEquals(5, payload.remaining(), "the caller's buffer is borrowed, not consumed")
                 val size = withTimeout(20.seconds) { receiver.receive { it.payload.remaining } }
-                assertEquals(5, (size as DatagramReceiveResult.Received).value)
+                assertEquals(5, (size as DatagramReceipt.Received).value)
             } finally {
                 sender.close()
                 receiver.close()

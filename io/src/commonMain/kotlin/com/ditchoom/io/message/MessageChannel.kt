@@ -71,7 +71,7 @@ interface LossyChannel {
 
     /**
      * The member behind the [receive] and [receiveEach] extensions: suspends until a message arrived, runs [handler] once on it (lent for
-     * the call) and answers [ReceiveStep.Delivered], or answers [com.ditchoom.io.datagram.DatagramReceiveResult.Closed] once the channel
+     * the call) and answers [ReceiveStep.Delivered], or answers [com.ditchoom.io.datagram.DatagramReceipt.Closed] once the channel
      * ends. Allocates nothing per message. One receive at a time.
      */
     @InternalIoApi

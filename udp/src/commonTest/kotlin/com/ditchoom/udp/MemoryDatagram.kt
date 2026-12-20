@@ -12,7 +12,7 @@ import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
@@ -105,7 +105,7 @@ internal class MemoryDatagramCore(
 
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         val result = inbound.receiveCatching()
-        if (!result.isSuccess) return DatagramReceiveResult.Closed(closeReason)
+        if (!result.isSuccess) return DatagramReceipt.Closed(closeReason)
         val datagram = result.getOrThrow()
         try {
             return lender.lend(datagram.payload, datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit, handler)

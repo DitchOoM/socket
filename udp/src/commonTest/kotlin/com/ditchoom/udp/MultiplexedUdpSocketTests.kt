@@ -16,7 +16,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.testkit.udp.CopiedDatagram
@@ -99,7 +99,7 @@ class MultiplexedUdpSocketTests {
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val took = inbound.receiveCatching()
-            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceiveResult.Closed()
+            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceipt.Closed()
         }
 
         override fun send(

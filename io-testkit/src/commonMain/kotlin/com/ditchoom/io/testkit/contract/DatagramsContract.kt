@@ -12,7 +12,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.ReceivedDatagram
@@ -245,8 +245,8 @@ abstract class DatagramsContract {
         withContext(kotlinx.coroutines.Dispatchers.Default) {
             val result = withTimeoutOrNull(RECEIVE_TIMEOUT_MS) { rig.receiver.receive { block(it) } } ?: fail("no datagram arrived")
             when (result) {
-                is DatagramReceiveResult.Received -> result.value
-                is DatagramReceiveResult.Closed -> fail("the receiver closed before the datagram arrived: ${result.reason}")
+                is DatagramReceipt.Received -> result.value
+                is DatagramReceipt.Closed -> fail("the receiver closed before the datagram arrived: ${result.reason}")
             }
         }
 

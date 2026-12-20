@@ -10,7 +10,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramDelivery
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.message.Boundary
@@ -260,7 +260,7 @@ class MemoryLossyChannel internal constructor(
     @InternalIoApi
     override suspend fun receiveStep(handler: LossyHandler): ReceiveStep {
         val got = incoming.receiveCatching()
-        val bytes = got.getOrNull() ?: return DatagramReceiveResult.Closed()
+        val bytes = got.getOrNull() ?: return DatagramReceipt.Closed()
         return lender.lend(bytes, handler)
     }
 }

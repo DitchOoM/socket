@@ -10,7 +10,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.StreamCode
 import com.ditchoom.io.datagram.DatagramDrop
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.message.Boundary
 import com.ditchoom.io.message.LossyChannel
@@ -502,7 +502,7 @@ abstract class LossyChannelContract(
             val pair = factory.create()
             assertSame(DatagramSend.Sent, pair.left.send(text("lossy")))
             val got = pair.right.receive { it.payload.readString() }
-            assertEquals("lossy", assertIs<DatagramReceiveResult.Received<String>>(got).value)
+            assertEquals("lossy", assertIs<DatagramReceipt.Received<String>>(got).value)
         }
 
     @Test
@@ -556,7 +556,7 @@ abstract class LossyChannelContract(
             val pair = factory.create()
             pair.left.close()
             assertEquals(DatagramDrop.Closed, assertIs<DatagramSend.Dropped>(pair.left.send(text("late"))).reason)
-            assertIs<DatagramReceiveResult.Closed>(pair.right.receive { Unit })
+            assertIs<DatagramReceipt.Closed>(pair.right.receive { Unit })
         }
 
     @Test

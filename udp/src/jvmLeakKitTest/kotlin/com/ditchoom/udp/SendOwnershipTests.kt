@@ -7,7 +7,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.leakkit.CallerPayloads
@@ -41,7 +41,7 @@ class SendOwnershipTests {
             try {
                 val payload = payloads.payload(SMALL)
                 assertSame(DatagramSend.Sent, sender.send(receiver.localAddress, payload))
-                val got = assertIs<DatagramReceiveResult.Received<*>>(withTimeout(WAIT) { receiver.receive { it.copy() } }).value
+                val got = assertIs<DatagramReceipt.Received<*>>(withTimeout(WAIT) { receiver.receive { it.copy() } }).value
                 assertIs<com.ditchoom.buffer.PlatformBuffer>(got)
                 assertEquals(SMALL, got.remaining(), "the datagram that arrived")
                 got.freeIfNeeded()

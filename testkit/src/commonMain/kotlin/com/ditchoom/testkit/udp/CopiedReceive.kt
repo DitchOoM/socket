@@ -12,7 +12,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramReceiver
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
@@ -73,7 +73,7 @@ fun CopiedReceive.lendTo(
 ): ReceiveStep =
     when (this) {
         is CopiedReceive.Received -> lender.lendAndFree(datagram, handler)
-        is CopiedReceive.Closed -> DatagramReceiveResult.Closed(reason)
+        is CopiedReceive.Closed -> DatagramReceipt.Closed(reason)
     }
 
 /** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
@@ -85,6 +85,6 @@ suspend fun DatagramReceiver.receiveCopied(factory: BufferFactory = BufferFactor
                 CopiedDatagram(datagram.copy(factory), datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit)
             }
     ) {
-        is DatagramReceiveResult.Received -> CopiedReceive.Received(got.value)
-        is DatagramReceiveResult.Closed -> CopiedReceive.Closed(got.reason)
+        is DatagramReceipt.Received -> CopiedReceive.Received(got.value)
+        is DatagramReceipt.Closed -> CopiedReceive.Closed(got.reason)
     }

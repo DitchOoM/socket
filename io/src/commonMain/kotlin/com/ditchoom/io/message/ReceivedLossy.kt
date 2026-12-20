@@ -14,7 +14,7 @@ import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.datagram.ConcurrentReceiveException
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.ReceiveOnce
 import com.ditchoom.io.datagram.ReceiveStep
 
@@ -99,28 +99,28 @@ class LossyLender {
 }
 
 /**
- * Suspends until a message arrived, runs [block] once on it, and answers what it made, or [DatagramReceiveResult.Closed] once the channel
+ * Suspends until a message arrived, runs [block] once on it, and answers what it made, or [DatagramReceipt.Closed] once the channel
  * ends. The message is valid only inside [block]. Confine receives to one coroutine.
  */
 @OptIn(InternalIoApi::class)
-suspend inline fun <R : Any> LossyChannel.receive(crossinline block: (ReceivedLossy) -> R): DatagramReceiveResult<R> {
+suspend inline fun <R : Any> LossyChannel.receive(crossinline block: (ReceivedLossy) -> R): DatagramReceipt<R> {
     val once = ReceiveOnce<R>()
     val handler = LossyHandler { message -> once.put(block(message)) }
     return when (val step = receiveStep(handler)) {
-        ReceiveStep.Delivered -> DatagramReceiveResult.Received(once.take())
-        is DatagramReceiveResult.Closed -> step
+        ReceiveStep.Delivered -> DatagramReceipt.Received(once.take())
+        is DatagramReceipt.Closed -> step
         ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
     }
 }
 
 /** Receives message after message until the channel ends and answers why: [each] runs on each, in order. Allocates nothing per message. */
 @OptIn(InternalIoApi::class)
-suspend inline fun LossyChannel.receiveEach(crossinline each: (ReceivedLossy) -> Unit): DatagramReceiveResult.Closed {
+suspend inline fun LossyChannel.receiveEach(crossinline each: (ReceivedLossy) -> Unit): DatagramReceipt.Closed {
     val handler = LossyHandler { message -> each(message) }
     while (true) {
         when (val step = receiveStep(handler)) {
             ReceiveStep.Delivered -> Unit
-            is DatagramReceiveResult.Closed -> return step
+            is DatagramReceipt.Closed -> return step
             ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
         }
     }
