@@ -23,7 +23,7 @@ import com.ditchoom.http.h3.varint
 import com.ditchoom.io.Lent
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicDatagrams
+import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
@@ -127,7 +127,7 @@ internal suspend fun TestScope.clientRig(
     config: TransportConfig = TransportConfig.Default.leaked(),
     holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
     bidi: List<QuicStream> = emptyList(),
-    datagrams: QuicDatagrams = NoDatagrams,
+    datagrams: FakeDatagrams = NoDatagrams,
 ): Pair<WebTransportRig, Http3Connection> {
     val peerStreams = Channel<QuicIncomingStream>(Channel.UNLIMITED)
     val outgoing = ArrayDeque<QuicSendStream>(listOf(2L, 6L, 10L).map { FakeSend(it, StalledStream(emptyList())) })
