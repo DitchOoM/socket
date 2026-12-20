@@ -1,8 +1,8 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.BufferUnderflowException
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
-import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.Interleaving
@@ -212,7 +212,7 @@ class PriorityFieldTests {
     @Test
     fun anUpdateThatEndsInsideItsElementIdIsAnError() {
         // Length 1, but the element id is a two-byte varint (0x40 0x04).
-        assertFailsWith<DecodeException> {
+        assertFailsWith<BufferUnderflowException> {
             Http3FrameCodec.decode(buffer(byteArrayOf(0x80.toByte(), 0x0F, 0x07, 0x00, 0x01, 0x40)), DecodeContext.Empty)
         }
     }
