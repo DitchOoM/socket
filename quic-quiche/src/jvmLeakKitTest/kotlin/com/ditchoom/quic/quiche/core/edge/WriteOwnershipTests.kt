@@ -26,6 +26,7 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.Shutdown
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -56,7 +57,7 @@ class WriteOwnershipTests {
     @AfterTest
     fun closeLoops() = loops.close()
 
-    private fun withStream(body: suspend (QuicConnection, QuicSendStream) -> Unit) =
+    private fun withStream(body: suspend CoroutineScope.(QuicConnection, QuicSendStream) -> Unit) =
         recordedBlocking {
             skipOnMissingNativeLib(WriteOwnershipTests::class) {
                 withCoreServer(onConnection = { }) { server ->
