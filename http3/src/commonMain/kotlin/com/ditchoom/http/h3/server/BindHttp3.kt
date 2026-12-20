@@ -2,10 +2,10 @@
 
 package com.ditchoom.http.h3.server
 
-import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3ReplaySafety
 import com.ditchoom.http.h3.QuicLink
@@ -28,7 +28,6 @@ import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -20,7 +20,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** A TLS client's ALPN offer against a real loopback TLS server ([startAlpnTlsServer]) on every platform. */
 class TlsAlpnTests {
-    private val h2AndHttp11 = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")))
+    private val h2AndHttp11 =
+        TlsConfig.Insecure.withApplicationProtocols(
+            listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")),
+        )
 
     @Test
     fun serverPicksH2AndTheSocketCarriesBytes() =

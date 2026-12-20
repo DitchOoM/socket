@@ -6,9 +6,9 @@
 
 package com.ditchoom.http.h3.client
 
-import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.address.Dialed
 import com.ditchoom.http.Origin
+import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QuicLink
