@@ -1,0 +1,174 @@
+// Klib ABI Dump
+// Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:http-tunnel>
+abstract interface com.ditchoom.http.tunnel/TunnelOpener { // com.ditchoom.http.tunnel/TunnelOpener|null[0]
+    abstract suspend fun close() // com.ditchoom.http.tunnel/TunnelOpener.close|close(){}[0]
+    abstract suspend fun open(com.ditchoom.http.tunnel/TunnelRequest): com.ditchoom.http.tunnel/TunnelOpen // com.ditchoom.http.tunnel/TunnelOpener.open|open(com.ditchoom.http.tunnel.TunnelRequest){}[0]
+}
+
+abstract interface com.ditchoom.http.tunnel/TunnelStream : com.ditchoom.io/BidiStream { // com.ditchoom.http.tunnel/TunnelStream|null[0]
+    abstract fun abort() // com.ditchoom.http.tunnel/TunnelStream.abort|abort(){}[0]
+    abstract suspend fun close() // com.ditchoom.http.tunnel/TunnelStream.close|close(){}[0]
+}
+
+sealed interface com.ditchoom.http.tunnel/TunnelOpen { // com.ditchoom.http.tunnel/TunnelOpen|null[0]
+    final class Opened : com.ditchoom.http.tunnel/TunnelOpen { // com.ditchoom.http.tunnel/TunnelOpen.Opened|null[0]
+        constructor <init>(com.ditchoom.http.tunnel/TunnelStream) // com.ditchoom.http.tunnel/TunnelOpen.Opened.<init>|<init>(com.ditchoom.http.tunnel.TunnelStream){}[0]
+
+        final val stream // com.ditchoom.http.tunnel/TunnelOpen.Opened.stream|{}stream[0]
+            final fun <get-stream>(): com.ditchoom.http.tunnel/TunnelStream // com.ditchoom.http.tunnel/TunnelOpen.Opened.stream.<get-stream>|<get-stream>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelOpen.Opened.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelOpen.Opened.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelOpen.Opened.toString|toString(){}[0]
+    }
+
+    final class Refused : com.ditchoom.http.tunnel/TunnelOpen { // com.ditchoom.http.tunnel/TunnelOpen.Refused|null[0]
+        constructor <init>(com.ditchoom.http.tunnel/TunnelRefusal) // com.ditchoom.http.tunnel/TunnelOpen.Refused.<init>|<init>(com.ditchoom.http.tunnel.TunnelRefusal){}[0]
+
+        final val why // com.ditchoom.http.tunnel/TunnelOpen.Refused.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.http.tunnel/TunnelRefusal // com.ditchoom.http.tunnel/TunnelOpen.Refused.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelOpen.Refused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelOpen.Refused.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelOpen.Refused.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.tunnel/TunnelRefusal { // com.ditchoom.http.tunnel/TunnelRefusal|null[0]
+    final class Declined : com.ditchoom.http.tunnel/TunnelRefusal { // com.ditchoom.http.tunnel/TunnelRefusal.Declined|null[0]
+        constructor <init>(com.ditchoom.http/ResponseHead) // com.ditchoom.http.tunnel/TunnelRefusal.Declined.<init>|<init>(com.ditchoom.http.ResponseHead){}[0]
+
+        final val head // com.ditchoom.http.tunnel/TunnelRefusal.Declined.head|{}head[0]
+            final fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.tunnel/TunnelRefusal.Declined.head.<get-head>|<get-head>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelRefusal.Declined.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelRefusal.Declined.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelRefusal.Declined.toString|toString(){}[0]
+    }
+
+    final class Unavailable : com.ditchoom.http.tunnel/TunnelRefusal { // com.ditchoom.http.tunnel/TunnelRefusal.Unavailable|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.http.tunnel/TunnelRefusal.Unavailable.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val failure // com.ditchoom.http.tunnel/TunnelRefusal.Unavailable.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.http.tunnel/TunnelRefusal.Unavailable.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelRefusal.Unavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelRefusal.Unavailable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelRefusal.Unavailable.toString|toString(){}[0]
+    }
+
+    final class WrongProtocol : com.ditchoom.http.tunnel/TunnelRefusal { // com.ditchoom.http.tunnel/TunnelRefusal.WrongProtocol|null[0]
+        constructor <init>(com.ditchoom.http/ResponseHead) // com.ditchoom.http.tunnel/TunnelRefusal.WrongProtocol.<init>|<init>(com.ditchoom.http.ResponseHead){}[0]
+
+        final val head // com.ditchoom.http.tunnel/TunnelRefusal.WrongProtocol.head|{}head[0]
+            final fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.tunnel/TunnelRefusal.WrongProtocol.head.<get-head>|<get-head>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelRefusal.WrongProtocol.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelRefusal.WrongProtocol.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelRefusal.WrongProtocol.toString|toString(){}[0]
+    }
+
+    final object Busy : com.ditchoom.http.tunnel/TunnelRefusal { // com.ditchoom.http.tunnel/TunnelRefusal.Busy|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelRefusal.Busy.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelRefusal.Busy.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelRefusal.Busy.toString|toString(){}[0]
+    }
+
+    final object ExtendedConnectNotEnabled : com.ditchoom.http.tunnel/TunnelRefusal { // com.ditchoom.http.tunnel/TunnelRefusal.ExtendedConnectNotEnabled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelRefusal.ExtendedConnectNotEnabled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelRefusal.ExtendedConnectNotEnabled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelRefusal.ExtendedConnectNotEnabled.toString|toString(){}[0]
+    }
+
+    final object NotSupported : com.ditchoom.http.tunnel/TunnelRefusal { // com.ditchoom.http.tunnel/TunnelRefusal.NotSupported|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelRefusal.NotSupported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelRefusal.NotSupported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelRefusal.NotSupported.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.tunnel/TunnelRequest { // com.ditchoom.http.tunnel/TunnelRequest|null[0]
+    abstract val authority // com.ditchoom.http.tunnel/TunnelRequest.authority|{}authority[0]
+        abstract fun <get-authority>(): com.ditchoom.http/Authority // com.ditchoom.http.tunnel/TunnelRequest.authority.<get-authority>|<get-authority>(){}[0]
+
+    final class Connect : com.ditchoom.http.tunnel/TunnelRequest { // com.ditchoom.http.tunnel/TunnelRequest.Connect|null[0]
+        constructor <init>(com.ditchoom.http/Authority) // com.ditchoom.http.tunnel/TunnelRequest.Connect.<init>|<init>(com.ditchoom.http.Authority){}[0]
+
+        final val authority // com.ditchoom.http.tunnel/TunnelRequest.Connect.authority|{}authority[0]
+            final fun <get-authority>(): com.ditchoom.http/Authority // com.ditchoom.http.tunnel/TunnelRequest.Connect.authority.<get-authority>|<get-authority>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelRequest.Connect.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelRequest.Connect.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelRequest.Connect.toString|toString(){}[0]
+    }
+
+    final class Upgrade : com.ditchoom.http.tunnel/TunnelRequest { // com.ditchoom.http.tunnel/TunnelRequest.Upgrade|null[0]
+        constructor <init>(com.ditchoom.http/Authority, com.ditchoom.http/RequestTarget, com.ditchoom.http/ProtocolName, com.ditchoom.http/Scheme = ..., com.ditchoom.sansio/Fields = ...) // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.<init>|<init>(com.ditchoom.http.Authority;com.ditchoom.http.RequestTarget;com.ditchoom.http.ProtocolName;com.ditchoom.http.Scheme;com.ditchoom.sansio.Fields){}[0]
+
+        final val authority // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.authority|{}authority[0]
+            final fun <get-authority>(): com.ditchoom.http/Authority // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.authority.<get-authority>|<get-authority>(){}[0]
+        final val fields // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.fields|{}fields[0]
+            final fun <get-fields>(): com.ditchoom.sansio/Fields // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.fields.<get-fields>|<get-fields>(){}[0]
+        final val path // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.http/RequestTarget // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.path.<get-path>|<get-path>(){}[0]
+        final val protocol // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.protocol|{}protocol[0]
+            final fun <get-protocol>(): com.ditchoom.http/ProtocolName // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.protocol.<get-protocol>|<get-protocol>(){}[0]
+        final val scheme // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.scheme|{}scheme[0]
+            final fun <get-scheme>(): com.ditchoom.http/Scheme // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.scheme.<get-scheme>|<get-scheme>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelRequest.Upgrade.toString|toString(){}[0]
+    }
+}
+
+final class com.ditchoom.http.tunnel/H2PipeStream : com.ditchoom.http.tunnel/TunnelStream, com.ditchoom.io/ResettableSendStream<com.ditchoom.http.tunnel/H2StreamCode> { // com.ditchoom.http.tunnel/H2PipeStream|null[0]
+    final val maxFrameBytes // com.ditchoom.http.tunnel/H2PipeStream.maxFrameBytes|{}maxFrameBytes[0]
+        final fun <get-maxFrameBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.tunnel/H2PipeStream.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
+    final val memory // com.ditchoom.http.tunnel/H2PipeStream.memory|{}memory[0]
+        final fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.http.tunnel/H2PipeStream.memory.<get-memory>|<get-memory>(){}[0]
+    final val readPolicy // com.ditchoom.http.tunnel/H2PipeStream.readPolicy|{}readPolicy[0]
+        final fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.http.tunnel/H2PipeStream.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+    final val scopedReads // com.ditchoom.http.tunnel/H2PipeStream.scopedReads|{}scopedReads[0]
+        final fun <get-scopedReads>(): com.ditchoom.io/ScopedReads // com.ditchoom.http.tunnel/H2PipeStream.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
+    final val scopedSends // com.ditchoom.http.tunnel/H2PipeStream.scopedSends|{}scopedSends[0]
+        final fun <get-scopedSends>(): com.ditchoom.io/ScopedSends // com.ditchoom.http.tunnel/H2PipeStream.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+    final val writePolicy // com.ditchoom.http.tunnel/H2PipeStream.writePolicy|{}writePolicy[0]
+        final fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.http.tunnel/H2PipeStream.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+
+    final fun abort() // com.ditchoom.http.tunnel/H2PipeStream.abort|abort(){}[0]
+    final fun reset(com.ditchoom.http.tunnel/H2StreamCode) // com.ditchoom.http.tunnel/H2PipeStream.reset|reset(com.ditchoom.http.tunnel.H2StreamCode){}[0]
+    final suspend fun close() // com.ditchoom.http.tunnel/H2PipeStream.close|close(){}[0]
+    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.tunnel/H2PipeStream.closeWrite|closeWrite(){}[0]
+}
+
+final class com.ditchoom.http.tunnel/H2StreamCode : com.ditchoom.io/StreamCode { // com.ditchoom.http.tunnel/H2StreamCode|null[0]
+    constructor <init>(com.ditchoom.http.h2/H2Code) // com.ditchoom.http.tunnel/H2StreamCode.<init>|<init>(com.ditchoom.http.h2.H2Code){}[0]
+
+    final val code // com.ditchoom.http.tunnel/H2StreamCode.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.http.h2/H2Code // com.ditchoom.http.tunnel/H2StreamCode.code.<get-code>|<get-code>(){}[0]
+    final val end // com.ditchoom.http.tunnel/H2StreamCode.end|{}end[0]
+        final fun <get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.http.tunnel/H2StreamCode.end.<get-end>|<get-end>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.tunnel/H2StreamCode.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.tunnel/Http1Tunnels : com.ditchoom.http.tunnel/TunnelOpener { // com.ditchoom.http.tunnel/Http1Tunnels|null[0]
+    constructor <init>(com.ditchoom.sansio/Transport, kotlinx.coroutines/CoroutineScope, com.ditchoom.http.h1/H1Settings = ...) // com.ditchoom.http.tunnel/Http1Tunnels.<init>|<init>(com.ditchoom.sansio.Transport;kotlinx.coroutines.CoroutineScope;com.ditchoom.http.h1.H1Settings){}[0]
+
+    final suspend fun close() // com.ditchoom.http.tunnel/Http1Tunnels.close|close(){}[0]
+    final suspend fun open(com.ditchoom.http.tunnel/TunnelRequest): com.ditchoom.http.tunnel/TunnelOpen // com.ditchoom.http.tunnel/Http1Tunnels.open|open(com.ditchoom.http.tunnel.TunnelRequest){}[0]
+}
+
+final class com.ditchoom.http.tunnel/Http2Tunnels : com.ditchoom.http.tunnel/TunnelOpener { // com.ditchoom.http.tunnel/Http2Tunnels|null[0]
+    constructor <init>(com.ditchoom.sansio/Transport, kotlinx.coroutines/CoroutineScope, com.ditchoom.http.h2/H2Settings = ...) // com.ditchoom.http.tunnel/Http2Tunnels.<init>|<init>(com.ditchoom.sansio.Transport;kotlinx.coroutines.CoroutineScope;com.ditchoom.http.h2.H2Settings){}[0]
+
+    final suspend fun close() // com.ditchoom.http.tunnel/Http2Tunnels.close|close(){}[0]
+    final suspend fun open(com.ditchoom.http.tunnel/TunnelRequest): com.ditchoom.http.tunnel/TunnelOpen // com.ditchoom.http.tunnel/Http2Tunnels.open|open(com.ditchoom.http.tunnel.TunnelRequest){}[0]
+}
