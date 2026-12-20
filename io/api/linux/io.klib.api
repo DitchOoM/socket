@@ -233,6 +233,24 @@ abstract fun interface com.ditchoom.io/ThrownFailures { // com.ditchoom.io/Throw
     abstract fun failure(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.io/ThrownFailures.failure|failure(kotlin.Throwable){}[0]
 }
 
+abstract interface <#A: in com.ditchoom.io/StreamCode> com.ditchoom.io/ResettableSendStream : com.ditchoom.io/SendStream { // com.ditchoom.io/ResettableSendStream|null[0]
+    abstract fun reset(#A) // com.ditchoom.io/ResettableSendStream.reset|reset(1:0){}[0]
+}
+
+abstract interface <#A: in com.ditchoom.io/StreamCode> com.ditchoom.io/StoppableReceiveStream : com.ditchoom.io/ReceiveStream { // com.ditchoom.io/StoppableReceiveStream|null[0]
+    abstract fun stop(#A) // com.ditchoom.io/StoppableReceiveStream.stop|stop(1:0){}[0]
+}
+
+abstract interface <#A: out com.ditchoom.io/SendStream, #B: out com.ditchoom.io/ReceiveStream> com.ditchoom.io/UniStreams { // com.ditchoom.io/UniStreams|null[0]
+    abstract suspend fun acceptUniEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<#B>, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io/UniStreams.acceptUniEach|acceptUniEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<1:1>,kotlin.Unit>){}[0]
+    abstract suspend fun openUni(com.ditchoom.io/Deadline = ...): com.ditchoom.io/StreamOpen<#A> // com.ditchoom.io/UniStreams.openUni|openUni(com.ditchoom.io.Deadline){}[0]
+}
+
+abstract interface <#A: out kotlin/Any?> com.ditchoom.io/BidiStreams { // com.ditchoom.io/BidiStreams|null[0]
+    abstract suspend fun acceptEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<#A>, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io/BidiStreams.acceptEach|acceptEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<1:0>,kotlin.Unit>){}[0]
+    abstract suspend fun open(com.ditchoom.io/Deadline = ...): com.ditchoom.io/StreamOpen<#A> // com.ditchoom.io/BidiStreams.open|open(com.ditchoom.io.Deadline){}[0]
+}
+
 abstract interface com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.chunk/ChunkReads|null[0]
     open val placesFrames // com.ditchoom.io.chunk/ChunkReads.placesFrames|{}placesFrames[0]
         open fun <get-placesFrames>(): kotlin/Boolean // com.ditchoom.io.chunk/ChunkReads.placesFrames.<get-placesFrames>|<get-placesFrames>(){}[0]
@@ -376,6 +394,8 @@ abstract interface com.ditchoom.io.decode/DeclaresDecodeCost { // com.ditchoom.i
         abstract fun <get-decodeCost>(): com.ditchoom.io.decode/DecodeCost // com.ditchoom.io.decode/DeclaresDecodeCost.decodeCost.<get-decodeCost>|<get-decodeCost>(){}[0]
 }
 
+abstract interface com.ditchoom.io/BidiStream : com.ditchoom.io/ReceiveStream, com.ditchoom.io/SendStream // com.ditchoom.io/BidiStream|null[0]
+
 abstract interface com.ditchoom.io/ByteIn { // com.ditchoom.io/ByteIn|null[0]
     abstract val readPolicy // com.ditchoom.io/ByteIn.readPolicy|{}readPolicy[0]
         abstract fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.io/ByteIn.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
@@ -447,8 +467,19 @@ abstract interface com.ditchoom.io/LoopGauge { // com.ditchoom.io/LoopGauge|null
     abstract fun passes(): kotlin/Long // com.ditchoom.io/LoopGauge.passes|passes(){}[0]
 }
 
+abstract interface com.ditchoom.io/ReceiveStream : com.ditchoom.io/ByteIn // com.ditchoom.io/ReceiveStream|null[0]
+
 abstract interface com.ditchoom.io/Resettable { // com.ditchoom.io/Resettable|null[0]
     abstract suspend fun reset(kotlin/Long) // com.ditchoom.io/Resettable.reset|reset(kotlin.Long){}[0]
+}
+
+abstract interface com.ditchoom.io/SendStream : com.ditchoom.io/ByteOut { // com.ditchoom.io/SendStream|null[0]
+    abstract suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/SendStream.closeWrite|closeWrite(){}[0]
+}
+
+abstract interface com.ditchoom.io/StreamCode { // com.ditchoom.io/StreamCode|null[0]
+    abstract val end // com.ditchoom.io/StreamCode.end|{}end[0]
+        abstract fun <get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.io/StreamCode.end.<get-end>|<get-end>(){}[0]
 }
 
 sealed interface <#A: out kotlin/Any?> com.ditchoom.io.datagram/DatagramReceiveResult { // com.ditchoom.io.datagram/DatagramReceiveResult|null[0]
@@ -458,8 +489,6 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io.datagram/DatagramReceiveR
         final val value // com.ditchoom.io.datagram/DatagramReceiveResult.Received.value|{}value[0]
             final fun <get-value>(): #A1 // com.ditchoom.io.datagram/DatagramReceiveResult.Received.value.<get-value>|<get-value>(){}[0]
 
-        final fun component1(): #A1 // com.ditchoom.io.datagram/DatagramReceiveResult.Received.component1|component1(){}[0]
-        final fun copy(#A1 = ...): com.ditchoom.io.datagram/DatagramReceiveResult.Received<#A1> // com.ditchoom.io.datagram/DatagramReceiveResult.Received.copy|copy(1:0){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramReceiveResult.Received.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramReceiveResult.Received.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramReceiveResult.Received.toString|toString(){}[0]
@@ -471,11 +500,74 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io.datagram/DatagramReceiveR
         final val reason // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.io.datagram/DatagramCloseReason // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.reason.<get-reason>|<get-reason>(){}[0]
 
-        final fun component1(): com.ditchoom.io.datagram/DatagramCloseReason // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.io.datagram/DatagramCloseReason = ...): com.ditchoom.io.datagram/DatagramReceiveResult.Closed // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.copy|copy(com.ditchoom.io.datagram.DatagramCloseReason){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramReceiveResult.Closed.toString|toString(){}[0]
+    }
+}
+
+sealed interface <#A: out kotlin/Any?> com.ditchoom.io/Arrival { // com.ditchoom.io/Arrival|null[0]
+    abstract class <#A1: out kotlin/Any?> Early : com.ditchoom.io/Arrival<#A1> { // com.ditchoom.io/Arrival.Early|null[0]
+        constructor <init>() // com.ditchoom.io/Arrival.Early.<init>|<init>(){}[0]
+
+        abstract fun acceptReplay(com.ditchoom.io/ReplaySafe): #A1 // com.ditchoom.io/Arrival.Early.acceptReplay|acceptReplay(com.ditchoom.io.ReplaySafe){}[0]
+        abstract suspend fun confirmed(): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.io/Arrival.Early.confirmed|confirmed(){}[0]
+    }
+
+    final value class <#A1: out kotlin/Any?> Confirmed : com.ditchoom.io/Arrival<#A1> { // com.ditchoom.io/Arrival.Confirmed|null[0]
+        constructor <init>(#A1) // com.ditchoom.io/Arrival.Confirmed.<init>|<init>(1:0){}[0]
+
+        final val stream // com.ditchoom.io/Arrival.Confirmed.stream|{}stream[0]
+            final fun <get-stream>(): #A1 // com.ditchoom.io/Arrival.Confirmed.stream.<get-stream>|<get-stream>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/Arrival.Confirmed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/Arrival.Confirmed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/Arrival.Confirmed.toString|toString(){}[0]
+    }
+}
+
+sealed interface <#A: out kotlin/Any?> com.ditchoom.io/StreamOpen { // com.ditchoom.io/StreamOpen|null[0]
+    open fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.io/StreamOpen.NotOpened, #A1>): #A1 // com.ditchoom.io/StreamOpen.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.io.StreamOpen.NotOpened,0:0>){0§<kotlin.Any?>}[0]
+
+    sealed interface NotOpened : com.ditchoom.io/StreamOpen<kotlin/Nothing> { // com.ditchoom.io/StreamOpen.NotOpened|null[0]
+        final value class ConnectionEnded : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded|null[0]
+            constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.<init>|<init>(com.ditchoom.outcome.End){}[0]
+
+            final val end // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.end|{}end[0]
+                final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.end.<get-end>|<get-end>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.toString|toString(){}[0]
+        }
+
+        final value class Intercepted : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.Intercepted|null[0]
+            constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+            final val failure // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.failure|{}failure[0]
+                final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.failure.<get-failure>|<get-failure>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.toString|toString(){}[0]
+        }
+
+        final object DeadlinePassed : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.DeadlinePassed|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.NotOpened.DeadlinePassed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.NotOpened.DeadlinePassed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.NotOpened.DeadlinePassed.toString|toString(){}[0]
+        }
+    }
+
+    final value class <#A1: out kotlin/Any?> Opened : com.ditchoom.io/StreamOpen<#A1> { // com.ditchoom.io/StreamOpen.Opened|null[0]
+        constructor <init>(#A1) // com.ditchoom.io/StreamOpen.Opened.<init>|<init>(1:0){}[0]
+
+        final val stream // com.ditchoom.io/StreamOpen.Opened.stream|{}stream[0]
+            final fun <get-stream>(): #A1 // com.ditchoom.io/StreamOpen.Opened.stream.<get-stream>|<get-stream>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.Opened.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.Opened.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.Opened.toString|toString(){}[0]
     }
 }
 
@@ -594,8 +686,6 @@ sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.d
             final val cause // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.cause|{}cause[0]
                 final fun <get-cause>(): com.ditchoom.io.datagram/DatagramRefusal // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.cause.<get-cause>|<get-cause>(){}[0]
 
-            final fun component1(): com.ditchoom.io.datagram/DatagramRefusal // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.component1|component1(){}[0]
-            final fun copy(com.ditchoom.io.datagram/DatagramRefusal = ...): com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.copy|copy(com.ditchoom.io.datagram.DatagramRefusal){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.toString|toString(){}[0]
@@ -615,8 +705,6 @@ sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.d
             final val limit // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.limit|{}limit[0]
                 final fun <get-limit>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.limit.<get-limit>|<get-limit>(){}[0]
 
-            final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.component1|component1(){}[0]
-            final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.toString|toString(){}[0]
@@ -1055,8 +1143,6 @@ sealed interface com.ditchoom.io/Deadline { // com.ditchoom.io/Deadline|null[0]
         final val duration // com.ditchoom.io/Deadline.Within.duration|{}duration[0]
             final fun <get-duration>(): kotlin.time/Duration // com.ditchoom.io/Deadline.Within.duration.<get-duration>|<get-duration>(){}[0]
 
-        final fun component1(): kotlin.time/Duration // com.ditchoom.io/Deadline.Within.component1|component1(){}[0]
-        final fun copy(kotlin.time/Duration = ...): com.ditchoom.io/Deadline.Within // com.ditchoom.io/Deadline.Within.copy|copy(kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/Deadline.Within.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/Deadline.Within.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/Deadline.Within.toString|toString(){}[0]
@@ -1076,8 +1162,6 @@ sealed interface com.ditchoom.io/DescriptorCeiling { // com.ditchoom.io/Descript
         final val descriptors // com.ditchoom.io/DescriptorCeiling.Bounded.descriptors|{}descriptors[0]
             final fun <get-descriptors>(): kotlin/Long // com.ditchoom.io/DescriptorCeiling.Bounded.descriptors.<get-descriptors>|<get-descriptors>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.io/DescriptorCeiling.Bounded.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.io/DescriptorCeiling.Bounded // com.ditchoom.io/DescriptorCeiling.Bounded.copy|copy(kotlin.Long){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/DescriptorCeiling.Bounded.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/DescriptorCeiling.Bounded.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/DescriptorCeiling.Bounded.toString|toString(){}[0]
@@ -1129,8 +1213,6 @@ sealed interface com.ditchoom.io/DescriptorLimit { // com.ditchoom.io/Descriptor
         final val descriptors // com.ditchoom.io/DescriptorLimit.Soft.descriptors|{}descriptors[0]
             final fun <get-descriptors>(): kotlin/Long // com.ditchoom.io/DescriptorLimit.Soft.descriptors.<get-descriptors>|<get-descriptors>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.io/DescriptorLimit.Soft.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.io/DescriptorLimit.Soft // com.ditchoom.io/DescriptorLimit.Soft.copy|copy(kotlin.Long){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/DescriptorLimit.Soft.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/DescriptorLimit.Soft.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/DescriptorLimit.Soft.toString|toString(){}[0]
@@ -1153,8 +1235,6 @@ sealed interface com.ditchoom.io/DescriptorRaise { // com.ditchoom.io/Descriptor
         final val descriptors // com.ditchoom.io/DescriptorRaise.AtCeiling.descriptors|{}descriptors[0]
             final fun <get-descriptors>(): kotlin/Long // com.ditchoom.io/DescriptorRaise.AtCeiling.descriptors.<get-descriptors>|<get-descriptors>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.io/DescriptorRaise.AtCeiling.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.io/DescriptorRaise.AtCeiling // com.ditchoom.io/DescriptorRaise.AtCeiling.copy|copy(kotlin.Long){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/DescriptorRaise.AtCeiling.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/DescriptorRaise.AtCeiling.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/DescriptorRaise.AtCeiling.toString|toString(){}[0]
@@ -1168,9 +1248,6 @@ sealed interface com.ditchoom.io/DescriptorRaise { // com.ditchoom.io/Descriptor
         final val to // com.ditchoom.io/DescriptorRaise.Raised.to|{}to[0]
             final fun <get-to>(): kotlin/Long // com.ditchoom.io/DescriptorRaise.Raised.to.<get-to>|<get-to>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.io/DescriptorRaise.Raised.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.io/DescriptorRaise.Raised.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.io/DescriptorRaise.Raised // com.ditchoom.io/DescriptorRaise.Raised.copy|copy(kotlin.Long;kotlin.Long){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/DescriptorRaise.Raised.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/DescriptorRaise.Raised.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/DescriptorRaise.Raised.toString|toString(){}[0]
@@ -1182,8 +1259,6 @@ sealed interface com.ditchoom.io/DescriptorRaise { // com.ditchoom.io/Descriptor
         final val errno // com.ditchoom.io/DescriptorRaise.Refused.errno|{}errno[0]
             final fun <get-errno>(): kotlin/Int // com.ditchoom.io/DescriptorRaise.Refused.errno.<get-errno>|<get-errno>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.io/DescriptorRaise.Refused.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.io/DescriptorRaise.Refused // com.ditchoom.io/DescriptorRaise.Refused.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/DescriptorRaise.Refused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/DescriptorRaise.Refused.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/DescriptorRaise.Refused.toString|toString(){}[0]
@@ -1209,8 +1284,6 @@ sealed interface com.ditchoom.io/Extent { // com.ditchoom.io/Extent|null[0]
         final val count // com.ditchoom.io/Extent.Bytes.count|{}count[0]
             final fun <get-count>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io/Extent.Bytes.count.<get-count>|<get-count>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.io/Extent.Bytes.component1|component1(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.io/Extent.Bytes // com.ditchoom.io/Extent.Bytes.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/Extent.Bytes.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/Extent.Bytes.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/Extent.Bytes.toString|toString(){}[0]
@@ -1231,8 +1304,6 @@ sealed interface com.ditchoom.io/LocalStall { // com.ditchoom.io/LocalStall|null
             final val worst // com.ditchoom.io/LocalStall.Observed.Seen.worst|{}worst[0]
                 final fun <get-worst>(): kotlin.time/Duration // com.ditchoom.io/LocalStall.Observed.Seen.worst.<get-worst>|<get-worst>(){}[0]
 
-            final fun component1(): kotlin.time/Duration // com.ditchoom.io/LocalStall.Observed.Seen.component1|component1(){}[0]
-            final fun copy(kotlin.time/Duration = ...): com.ditchoom.io/LocalStall.Observed.Seen // com.ditchoom.io/LocalStall.Observed.Seen.copy|copy(kotlin.time.Duration){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/LocalStall.Observed.Seen.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.io/LocalStall.Observed.Seen.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.io/LocalStall.Observed.Seen.toString|toString(){}[0]
@@ -1252,6 +1323,14 @@ sealed interface com.ditchoom.io/LocalStall { // com.ditchoom.io/LocalStall|null
     }
 }
 
+sealed interface com.ditchoom.io/ReplaySafe { // com.ditchoom.io/ReplaySafe|null[0]
+    final object Idempotent : com.ditchoom.io/ReplaySafe { // com.ditchoom.io/ReplaySafe.Idempotent|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/ReplaySafe.Idempotent.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/ReplaySafe.Idempotent.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/ReplaySafe.Idempotent.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io/WriteResult { // com.ditchoom.io/WriteResult|null[0]
     final class Ended : com.ditchoom.io/WriteResult { // com.ditchoom.io/WriteResult.Ended|null[0]
         constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.io/WriteResult.Ended.<init>|<init>(com.ditchoom.outcome.End){}[0]
@@ -1259,8 +1338,6 @@ sealed interface com.ditchoom.io/WriteResult { // com.ditchoom.io/WriteResult|nu
         final val end // com.ditchoom.io/WriteResult.Ended.end|{}end[0]
             final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.io/WriteResult.Ended.end.<get-end>|<get-end>(){}[0]
 
-        final fun component1(): com.ditchoom.outcome/End // com.ditchoom.io/WriteResult.Ended.component1|component1(){}[0]
-        final fun copy(com.ditchoom.outcome/End = ...): com.ditchoom.io/WriteResult.Ended // com.ditchoom.io/WriteResult.Ended.copy|copy(com.ditchoom.outcome.End){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/WriteResult.Ended.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/WriteResult.Ended.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/WriteResult.Ended.toString|toString(){}[0]
@@ -1272,8 +1349,6 @@ sealed interface com.ditchoom.io/WriteResult { // com.ditchoom.io/WriteResult|nu
         final val pending // com.ditchoom.io/WriteResult.TimedOut.pending|{}pending[0]
             final fun <get-pending>(): kotlin/Int // com.ditchoom.io/WriteResult.TimedOut.pending.<get-pending>|<get-pending>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.io/WriteResult.TimedOut.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.io/WriteResult.TimedOut // com.ditchoom.io/WriteResult.TimedOut.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/WriteResult.TimedOut.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/WriteResult.TimedOut.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/WriteResult.TimedOut.toString|toString(){}[0]
@@ -1283,7 +1358,6 @@ sealed interface com.ditchoom.io/WriteResult { // com.ditchoom.io/WriteResult|nu
         final val count // com.ditchoom.io/WriteResult.Wrote.count|{}count[0]
             final fun <get-count>(): kotlin/Int // com.ditchoom.io/WriteResult.Wrote.count.<get-count>|<get-count>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.io/WriteResult.Wrote.component1|component1(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/WriteResult.Wrote.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/WriteResult.Wrote.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/WriteResult.Wrote.toString|toString(){}[0]
@@ -2366,6 +2440,15 @@ final object com.ditchoom.io/LinkFailures { // com.ditchoom.io/LinkFailures|null
 final object com.ditchoom.io/MonotonicClock : com.ditchoom.sansio/Clock { // com.ditchoom.io/MonotonicClock|null[0]
     final fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.io/MonotonicClock.now|now(){}[0]
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.io/MonotonicClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
+}
+
+final object com.ditchoom.io/NoCode : com.ditchoom.io/StreamCode { // com.ditchoom.io/NoCode|null[0]
+    final val end // com.ditchoom.io/NoCode.end|{}end[0]
+        final fun <get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.io/NoCode.end.<get-end>|<get-end>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/NoCode.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io/NoCode.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io/NoCode.toString|toString(){}[0]
 }
 
 final const val com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW // com.ditchoom.io.datagram/HOP_LIMIT_UNKNOWN_RAW|{}HOP_LIMIT_UNKNOWN_RAW[0]

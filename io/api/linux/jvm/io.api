@@ -1404,9 +1404,6 @@ public final class com/ditchoom/io/datagram/DatagramReceiveResult$Closed : com/d
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/io/datagram/DatagramCloseReason;
-	public final fun copy (Lcom/ditchoom/io/datagram/DatagramCloseReason;)Lcom/ditchoom/io/datagram/DatagramReceiveResult$Closed;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/datagram/DatagramReceiveResult$Closed;Lcom/ditchoom/io/datagram/DatagramCloseReason;ILjava/lang/Object;)Lcom/ditchoom/io/datagram/DatagramReceiveResult$Closed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Lcom/ditchoom/io/datagram/DatagramCloseReason;
 	public fun hashCode ()I
@@ -1415,9 +1412,6 @@ public final class com/ditchoom/io/datagram/DatagramReceiveResult$Closed : com/d
 
 public final class com/ditchoom/io/datagram/DatagramReceiveResult$Received : com/ditchoom/io/datagram/DatagramReceiveResult {
 	public fun <init> (Ljava/lang/Object;)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun copy (Ljava/lang/Object;)Lcom/ditchoom/io/datagram/DatagramReceiveResult$Received;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/datagram/DatagramReceiveResult$Received;Ljava/lang/Object;ILjava/lang/Object;)Lcom/ditchoom/io/datagram/DatagramReceiveResult$Received;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/Object;
 	public fun hashCode ()I
