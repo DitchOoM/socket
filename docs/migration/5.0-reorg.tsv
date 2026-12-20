@@ -1210,7 +1210,7 @@ type	com.ditchoom.socket.udp.DatagramCapabilities	com.ditchoom.udp.DatagramCapab
 type	com.ditchoom.socket.udp.DatagramChannel	com.ditchoom.udp.DatagramChannel
 type	com.ditchoom.socket.udp.DatagramCloseReason	com.ditchoom.transport.DatagramCloseReason
 type	com.ditchoom.socket.udp.DatagramReadResult	(deleted in alpha10: channel.receive { datagram -> ... } answers UdpReceive.Received or UdpReceive.Closed, and channel.receiveEach { datagram -> ... } loops until the close)
-type	com.ditchoom.socket.udp.DatagramSendAttempt	com.ditchoom.udp.DatagramSendAttempt
+type	com.ditchoom.socket.udp.DatagramSendAttempt	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
 type	com.ditchoom.socket.udp.DatagramSendError	com.ditchoom.udp.DatagramSendError
 type	com.ditchoom.socket.udp.DatagramSendException	com.ditchoom.udp.DatagramSendException
 type	com.ditchoom.socket.udp.DatagramSendOptions	com.ditchoom.udp.DatagramSendOptions
@@ -1233,8 +1233,8 @@ type	com.ditchoom.socket.udp.MultiplexedDatagram	com.ditchoom.udp.MultiplexedDat
 type	com.ditchoom.socket.udp.MultiplexedDropCounts	com.ditchoom.udp.MultiplexedDropCounts
 type	com.ditchoom.socket.udp.MultiplexedProtocol	com.ditchoom.udp.MultiplexedProtocol
 type	com.ditchoom.socket.udp.MultiplexedUdpSocket	com.ditchoom.udp.MultiplexedUdpSocket
-type	com.ditchoom.socket.udp.NonSuspendingAddressedSend	com.ditchoom.udp.NonSuspendingAddressedSend
-type	com.ditchoom.socket.udp.NonSuspendingConnectedSend	com.ditchoom.udp.NonSuspendingConnectedSend
+type	com.ditchoom.socket.udp.NonSuspendingAddressedSend	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
+type	com.ditchoom.socket.udp.NonSuspendingConnectedSend	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
 type	com.ditchoom.socket.udp.NwRequiredInterface	com.ditchoom.udp.NwRequiredInterface
 type	com.ditchoom.socket.udp.OutboundDatagram	com.ditchoom.udp.OutboundDatagram
 type	com.ditchoom.socket.udp.SockAddrLayout	com.ditchoom.udp.SockAddrLayout

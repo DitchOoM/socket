@@ -50,7 +50,7 @@ class CoreDatagramRoomTests {
                         tooBig.resetForRead()
                         val refusal =
                             try {
-                                assertFailsWith<QuicDatagramTooLarge>("$max bytes were said to fit") { channel.send(tooBig) }
+                                assertFailsWith<QuicDatagramTooLarge>("$max bytes were said to fit") { channel.sendRaising(tooBig) }
                             } finally {
                                 tooBig.freeIfNeeded()
                             }
