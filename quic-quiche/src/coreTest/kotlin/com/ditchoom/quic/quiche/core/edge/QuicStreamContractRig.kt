@@ -146,15 +146,21 @@ internal class QuicStreamContractRig {
     private suspend fun streamPairOnTheClock(): Pair<QuicStream, QuicStream> {
         val both = connected()
         val arrivals = kotlinx.coroutines.channels.Channel<QuicStream>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-        scope.async {
-            both.server.acceptEach { arrival ->
-                when (arrival) {
-                    is com.ditchoom.io.Arrival.Confirmed -> arrivals.send(arrival.stream)
-                    is com.ditchoom.io.Arrival.Early -> arrivals.send(arrival.acceptReplay(com.ditchoom.io.ReplaySafe.Idempotent))
+        val accepting =
+            scope.async {
+                both.server.acceptEach { arrival ->
+                    when (arrival) {
+                        is com.ditchoom.io.Arrival.Confirmed -> arrivals.send(arrival.stream)
+                        is com.ditchoom.io.Arrival.Early -> arrivals.send(arrival.acceptReplay(com.ditchoom.io.ReplaySafe.Idempotent))
+                    }
+                    // The stream lives as long as its handler: hold it until the connection ends.
+                    both.server.awaitEnd()
                 }
-                // The stream lives as long as its handler: hold it until the connection ends.
-                both.server.awaitEnd()
             }
+        // The server's end of the connection, and the handler that holds the accepted stream, end with the fixture.
+        closing += {
+            both.server.close(Shutdown.Immediate)
+            accepting.await()
         }
         val left = (both.client.open() as StreamOpen.Opened).stream
         left.write { writeText(PRIME) }.fold({ }, { error("priming write failed: $it") })
@@ -212,6 +218,7 @@ internal class QuicStreamContractRig {
             }
         val server =
             scope.async { withTimeout(WAIT) { (listener.accept() as com.ditchoom.quic.QuicAccept.Accepted).connection } }
+        closing += { server.await().close(Shutdown.Immediate) }
         return Early(hold, flight, scopes, connection, server)
     }
 
