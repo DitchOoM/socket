@@ -255,8 +255,7 @@ class LinuxUdpControlPlaneTests {
                     sender.send(
                         SocketAddress(IpAddress("255.255.255.255"), Port(9)),
                         payload("broadcast"),
-                        // A source this host really does hold,
-                        so nothing about it is in question.
+                        // A source this host really does hold, so nothing about it is in question.
                         options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("127.0.0.1"), Port(1)))))
                 }
             assertIs<DatagramSendError.NotPermitted>(thrown.error)
