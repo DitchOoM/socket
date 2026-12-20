@@ -39,15 +39,14 @@ import kotlin.time.Duration.Companion.seconds
 class WriteOwnershipTests {
     private val payloads = CallerPayloads()
 
-    private fun config(
-        write: Deadline = Deadline.UntilClosed,
-    ) = TcpConfig.client(
-        TransportConfig.Default
-            .leaked()
-            .withWritePolicy(write)
-            .withConnectTimeout(5.seconds),
-        options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes),
-    )
+    private fun config(write: Deadline = Deadline.UntilClosed) =
+        TcpConfig.client(
+            TransportConfig.Default
+                .leaked()
+                .withWritePolicy(write)
+                .withConnectTimeout(5.seconds),
+            options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes),
+        )
 
     private suspend fun withClient(
         write: Deadline = Deadline.UntilClosed,
@@ -166,8 +165,8 @@ class WriteOwnershipTests {
     private suspend fun writeUntilRefused(
         client: TcpConnection,
         payload: PlatformBuffer,
-    ): Any? {
-        return withTimeoutOrNull(GUARD) {
+    ): Any? =
+        withTimeoutOrNull(GUARD) {
             var refusal: Any? = null
             while (refusal == null) {
                 payload.position(0)
@@ -175,7 +174,6 @@ class WriteOwnershipTests {
             }
             refusal
         }
-    }
 
     private fun Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })
 

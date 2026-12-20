@@ -2,8 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.CallerPayloads
@@ -15,7 +13,6 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream

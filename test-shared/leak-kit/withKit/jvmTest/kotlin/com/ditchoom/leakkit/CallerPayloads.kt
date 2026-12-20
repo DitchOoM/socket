@@ -3,13 +3,13 @@
 package com.ditchoom.leakkit
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.openSegmentCount
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.testkit.Capture
 import com.ditchoom.buffer.testkit.TrackingBufferFactory
 import com.ditchoom.buffer.testkit.tracked
@@ -57,7 +57,11 @@ class CallerPayloads {
         size: Int,
         seed: Int = 0,
     ) {
-        assertEquals(1, factory.outstanding().handleCount, "$why: the caller's payload is out of the pool exactly once: ${factory.outstanding().describe()}")
+        assertEquals(
+            1,
+            factory.outstanding().handleCount,
+            "$why: the caller's payload is out of the pool exactly once: ${factory.outstanding().describe()}",
+        )
         assertEquals(emptyList(), factory.misuse().map { it::class.simpleName }, "$why: the pool saw a misuse of the payload")
         val at = buffer.position()
         buffer.position(0)
