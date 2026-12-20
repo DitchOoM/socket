@@ -1988,8 +1988,15 @@ allprojects {
 // the kernel's OOM lines and the binary. Evidence lands in <module>/build/test-results/native-exit/<task>/, which
 // every CI failure upload of **/build/test-results/ already carries. Build code only; the binary under test and
 // every published artifact are untouched. Off with -PnativeExitCapture=false (and on Windows hosts, which have no sh).
-val nativeExitCapture = providers.gradleProperty("nativeExitCapture").map { it != "false" }.getOrElse(true)
-val nativeTestLauncher = rootProject.layout.projectDirectory.file(".github/scripts/native-test-launcher.sh").asFile
+val nativeExitCapture =
+    providers
+        .gradleProperty("nativeExitCapture")
+        .map { it != "false" }
+        .getOrElse(true)
+val nativeTestLauncher =
+    rootProject.layout.projectDirectory
+        .file(".github/scripts/native-test-launcher.sh")
+        .asFile
 if (nativeExitCapture && nativeTestLauncher.isFile && !org.gradle.internal.os.OperatingSystem.current().isWindows) {
     allprojects {
         tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
