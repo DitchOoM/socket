@@ -17,4 +17,5 @@ internal fun OurDirection.sendFailure(
     }
 
 /** Whether a send that failed with [failure] ends the link: a closed one does, but not a write after our own FIN (reads go on). */
-internal fun endsTheLink(failure: TransportException): Boolean = failure.failure is TransportFailure.Closed && failure.failure !== ClosedFault.WriteFinished
+internal fun endsTheLink(failure: TransportException): Boolean =
+    failure.failure is TransportFailure.Closed && failure.failure !== ClosedFault.WriteFinished
