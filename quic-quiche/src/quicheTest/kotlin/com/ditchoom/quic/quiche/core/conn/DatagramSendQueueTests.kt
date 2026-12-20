@@ -128,6 +128,18 @@ class DatagramSendQueueTests {
     }
 
     @Test
+    fun aPlaceIsFreeAsQuicheWritesItsDatagramNotAtTheNextFeed() {
+        val sender = sender(depth = 4)
+        repeat(4) { assertEquals(Offered.Queued, sender.offer(it)) }
+        sender.feed(clock.now())
+        assertEquals(Offered.Full, sender.offer(9), "all four hold their places in quiche's queue")
+        sender.written(1)
+        // The packet goes out of the host after this write: a peer that receives its datagram finds the place free.
+        assertEquals(Offered.Queued, sender.offer(4), "the written datagram's place is free before the connection feeds again")
+        assertEquals(Offered.Full, sender.offer(5), "and only that one")
+    }
+
+    @Test
     fun aBurstBeforeTheConnectionFeedsIsTakenUpToTheWholeDepth() {
         val sender = sender(depth = 8)
         repeat(8) { assertEquals(Offered.Queued, sender.offer(it), "nothing is in quiche's queue or at the door: datagram $it has room") }
