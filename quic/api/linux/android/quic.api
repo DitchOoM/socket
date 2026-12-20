@@ -679,15 +679,6 @@ public final class com/ditchoom/quic/InvalidQuicOption$InitialCongestionWindowNo
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/InvalidQuicOption$KeepAliveNotBelowIdleTimeout : com/ditchoom/quic/InvalidQuicOption {
-	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getIdleTimeout-UwyO8pc ()J
-	public final fun getInterval-UwyO8pc ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/quic/InvalidQuicOption$KeepAliveNotPositive : com/ditchoom/quic/InvalidQuicOption {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -2784,6 +2775,18 @@ public final class com/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOff
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOffered ()Ljava/util/List;
 	public final fun getSessionProtocol ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/quic/QuicRefusal$Option$KeepAlive : com/ditchoom/quic/QuicRefusal$Option {
+}
+
+public final class com/ditchoom/quic/QuicRefusal$Option$KeepAlive$NotBelowIdleTimeout : com/ditchoom/quic/QuicRefusal$Option$KeepAlive {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIdleTimeout-UwyO8pc ()J
+	public final fun getInterval-UwyO8pc ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
