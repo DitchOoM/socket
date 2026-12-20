@@ -6,10 +6,12 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LateLoops
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.concurrent.atomics.incrementAndFetch
 
 /**
  * What the first late loop of a test leaves behind: every thread's stack taken at once (monitors and synchronizers
@@ -66,11 +68,16 @@ internal expect fun startLateLoopWatch(report: LateLoopSink)
 internal object LateLoopCapture {
     private val current = AtomicReference<TestName?>(null)
     private val claimed = AtomicInt(1)
-    private val taken = AtomicInt(0)
+    private val taken = MutableStateFlow(0)
     private val installed = AtomicInt(0)
 
     /** Captures taken by this process, for a test that proves there was exactly one, or none. */
-    val captures: Int get() = taken.load()
+    val captures: Int get() = taken.value
+
+    /** Suspends until this process has taken [count] captures: the capture is written before it is counted, so a count seen is a capture on disk. */
+    suspend fun awaitCaptures(count: Int) {
+        taken.first { it >= count }
+    }
 
     /** The path of the last capture's summary file, or empty. */
     private val last = AtomicReference("")
@@ -99,7 +106,7 @@ internal object LateLoopCapture {
         if (claimed.load() != 0 || !claimed.compareAndSet(0, 1)) return
         val test = current.load() ?: TestName("unnamed", "late-loop")
         val written = write(test, report, takeLateStacks(report))
-        taken.incrementAndFetch()
+        taken.update { it + 1 }
         last.store(written)
         println("core-flight: ${test.testClass}.${test.method} had a late loop ($report); evidence: $written")
     }

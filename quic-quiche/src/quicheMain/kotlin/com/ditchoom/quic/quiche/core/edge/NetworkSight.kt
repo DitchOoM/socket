@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalAtomicApi::class)
-
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.Nanos
@@ -10,9 +8,9 @@ import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -34,17 +32,25 @@ internal sealed interface NetworkSight {
         first: NetworkObservation,
         private val clock: LoopClock,
     ) : NetworkSight {
-        private val last = AtomicReference(Sight(first, clock.now()))
+        private val last = MutableStateFlow(Sight(first, clock.now()))
 
         /** The collector's only: [observation] is the monitor's latest. */
         fun observed(observation: NetworkObservation) {
-            val was = last.load()
+            val was = last.value
             val since = if (was.observation.state == observation.state) was.since else clock.now()
-            last.store(Sight(observation, since))
+            last.value = Sight(observation, since)
         }
 
+        /**
+         * Suspends until the collector has taken an observation that [seen] accepts, as the last one or any later: the
+         * event for a caller that needs the sight to have caught up with its monitor, where a wait by the clock or a
+         * count of yields is no proof. Each observation is a new value, so none is merged into the one before it.
+         */
+        suspend fun awaitObserved(seen: (NetworkObservation) -> Boolean) {
+            last.first { seen(it.observation) }
+        }
         fun now(): NetworkAtClose {
-            val now = last.load()
+            val now = last.value
             return NetworkAtClose.Observed(now.observation, (clock.now() - now.since).nanoseconds)
         }
     }

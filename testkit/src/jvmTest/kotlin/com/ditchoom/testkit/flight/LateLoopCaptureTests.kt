@@ -8,6 +8,9 @@ import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoops
 import com.ditchoom.io.LoopGauge
 import com.ditchoom.io.LoopWaitedOn
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -64,12 +67,12 @@ class LateLoopCaptureTests {
             it.name
         }
 
+    /** The capture is awaited as the library's own event; the timeout is the test's hang guard, never a pace. */
     private fun awaitCaptures(
         count: Int,
         from: Int,
     ) {
-        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
-        while (LateLoopCapture.captures < from + count && System.nanoTime() < until) Thread.sleep(5)
+        runBlocking { withTimeout(HANG_GUARD) { LateLoopCapture.awaitCaptures(from + count) } }
         assertEquals(from + count, LateLoopCapture.captures, "the capture was not taken")
     }
 
@@ -144,15 +147,18 @@ class LateLoopCaptureTests {
         val listed = LateLoops.register(calm)
         try {
             TestFlights.begin(TestName("LateLoopCaptureTests", "calm"))
-            val looked = lateLoopWatchLooks.get()
-            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
-            while (lateLoopWatchLooks.get() < looked + 5 && System.nanoTime() < until) Thread.sleep(5)
-            assertTrue(lateLoopWatchLooks.get() >= looked + 5, "the watch did not look")
+            val looked = lateLoopWatchLooks.value
+            // Five looks of the watch, each told by the watch itself; the timeout is the hang guard.
+            runBlocking { withTimeout(HANG_GUARD) { lateLoopWatchLooks.first { it >= looked + 5 } } }
             assertEquals(started, LateLoopCapture.captures, "a capture was taken though no loop was late")
             assertTrue(filesOf("calm").isEmpty(), "files were written: ${filesOf("calm").map { it.name }}")
         } finally {
             listed.stopped()
             TestFlights.passed()
         }
+    }
+
+    private companion object {
+        val HANG_GUARD = 60.seconds
     }
 }
