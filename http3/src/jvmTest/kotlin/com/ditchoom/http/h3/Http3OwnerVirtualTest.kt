@@ -41,7 +41,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -68,7 +67,7 @@ import kotlin.time.Duration.Companion.seconds
 class Http3OwnerVirtualTest {
     private val options =
         QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            applicationProtocols = listOf(Http3Alpn),
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(120.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,

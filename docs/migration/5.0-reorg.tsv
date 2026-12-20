@@ -1999,3 +1999,6 @@ type	com.ditchoom.transport.TlsIdentityException	com.ditchoom.transport.Transpor
 type	com.ditchoom.transport.LinkLost	com.ditchoom.transport.TransportFailure.Closed.LinkLost
 type	com.ditchoom.tcp.ListenerNotBound	com.ditchoom.tcp.TcpFailure.ListenerNotBound (thrown inside com.ditchoom.tcp.TcpException)
 type	com.ditchoom.socket.SocketConnectionException.Other	com.ditchoom.transport.TransportFailure.Connect.Unclassified (and the other Connect leaves: ResetWhileConnecting, AccessDenied, OutOfMemory, DescriptorsExhausted)
+member	com.ditchoom.transport.tls.ApplicationProtocol.Http3	com.ditchoom.http.h3.Http3Alpn (in http3; elsewhere write ApplicationProtocol("h3"))
+member	com.ditchoom.transport.tls.ApplicationProtocol.Http2	com.ditchoom.http.client.Http2Alpn (in http; elsewhere write ApplicationProtocol("h2"))
+member	com.ditchoom.transport.tls.ApplicationProtocol.Http1	com.ditchoom.http.client.Http1Alpn (in http; elsewhere write ApplicationProtocol("http/1.1"))

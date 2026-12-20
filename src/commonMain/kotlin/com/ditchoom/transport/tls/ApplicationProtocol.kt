@@ -3,7 +3,7 @@ package com.ditchoom.transport.tls
 import com.ditchoom.transport.InternalSocketApi
 
 /**
- * An application protocol a TLS or QUIC handshake negotiates (RFC 7301 ALPN), such as [Http2] or [Http1].
+ * An application protocol a TLS or QUIC handshake negotiates (RFC 7301 ALPN), such as `ApplicationProtocol("h2")`.
  *
  * [name] goes on the wire as its UTF-8 octets, which must number 1 to 255; any other name throws
  * [InvalidApplicationProtocolException] at construction, so every value that exists can be offered.
@@ -61,15 +61,6 @@ class ApplicationProtocol(
     }
 
     companion object {
-        /** HTTP/2 over TLS (RFC 9113 §3.2). */
-        val Http2: ApplicationProtocol = ApplicationProtocol("h2")
-
-        /** HTTP/1.1 (RFC 7301 §6); its ALPN name is "http/1.1". */
-        val Http1: ApplicationProtocol = ApplicationProtocol("http/1.1")
-
-        /** HTTP/3 over QUIC (RFC 9114 §3.1). */
-        val Http3: ApplicationProtocol = ApplicationProtocol("h3")
-
         /** The most octets one name may occupy (RFC 7301 §3.1). */
         const val MAX_OCTETS: Int = 255
 

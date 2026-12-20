@@ -146,7 +146,7 @@ class LinuxQuicAddressMarshallingTest {
         val factory = BufferFactory.deterministic()
         val config = quiche_config_new(QUICHE_PROTOCOL_VERSION.convert())!!
         try {
-            val alpnBuf = encodeAlpnList(listOf(ApplicationProtocol.Http3), factory)
+            val alpnBuf = encodeAlpnList(listOf(ApplicationProtocol("h3")), factory)
             val alpnPtr = alpnBuf.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!
             quiche_config_set_application_protos(config, alpnPtr, alpnBuf.remaining().convert())
             alpnBuf.freeNativeMemory()

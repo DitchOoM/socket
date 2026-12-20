@@ -117,6 +117,10 @@ public final class com/ditchoom/http/h3/Http3 : com/ditchoom/sansio/Layer {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3;
 }
 
+public final class com/ditchoom/http/h3/Http3AlpnKt {
+	public static final fun getHttp3Alpn ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
+}
+
 public final class com/ditchoom/http/h3/Http3ErrorCode {
 	public static final field CLOSED_CRITICAL_STREAM J
 	public static final field CONNECT_ERROR J

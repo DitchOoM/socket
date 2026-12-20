@@ -43,7 +43,7 @@ data class TlsConfig private constructor(
      */
     fun withClientIdentity(identity: TlsIdentity): TlsConfig = TlsConfig(certificateCheck, applicationProtocols, identity)
 
-    /** This config offering [protocols], most preferred first: `withApplicationProtocols(Http2, Http1)`. */
+    /** This config offering [protocols], most preferred first: `withApplicationProtocols(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1"))`. */
     fun withApplicationProtocols(vararg protocols: ApplicationProtocol): TlsConfig = withApplicationProtocols(protocols.asList())
 
     /**

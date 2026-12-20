@@ -5,6 +5,7 @@ package com.ditchoom.http.h3.server
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3ReplaySafety
 import com.ditchoom.http.h3.QuicLink
@@ -27,7 +28,6 @@ import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -288,10 +288,10 @@ internal class LiveHttp3Connections {
  * ALPN, say, and share one UDP port between HTTP/3 and other QUIC protocols:
  *
  * ```kotlin
- * bindQuic(engine, BindTo.anyAddress(Port(443)), Alpn(ApplicationProtocol.Http3, listOf(ApplicationProtocol("my-proto"))), tls) {
+ * bindQuic(engine, BindTo.anyAddress(Port(443)), Alpn(Http3Alpn, listOf(ApplicationProtocol("my-proto"))), tls) {
  *     serve {
  *         when (handshake.applicationProtocol) {
- *             ApplicationProtocol.Http3 -> serveHttp3(onRequest = { /* … */ })
+ *             Http3Alpn -> serveHttp3(onRequest = { /* … */ })
  *             else -> { /* raw QUIC streams/datagrams */ }
  *         }
  *     }
@@ -301,7 +301,7 @@ internal class LiveHttp3Connections {
  * Bootstraps the server control + (optionally) QPACK streams and hands each request stream to [onRequest].
  * HTTP/3 handles every stream the client opens, so the connection is HTTP/3's from here. Returns how the
  * connection ended, once it has and every request handler has returned. Because the caller binds the
- * listener, keep [ApplicationProtocol.Http3] in its [com.ditchoom.quic.Alpn] and let the client open unidirectional streams;
+ * listener, keep [Http3Alpn] in its [com.ditchoom.quic.Alpn] and let the client open unidirectional streams;
  * with [WebTransportUse.On], also turn the listener's datagrams on, or every session is refused for want of them.
  * [onWebTransport] answers each WebTransport CONNECT when [webTransport] is on.
  *

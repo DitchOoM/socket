@@ -7,6 +7,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
@@ -21,7 +22,6 @@ import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -45,7 +45,7 @@ class WebTransportSweepVirtualTest {
 
     private val options =
         QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            applicationProtocols = listOf(Http3Alpn),
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(120.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,

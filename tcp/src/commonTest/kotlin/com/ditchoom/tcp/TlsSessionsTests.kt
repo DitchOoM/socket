@@ -49,7 +49,7 @@ class TlsSessionsTests {
 
     @Test
     fun theProtocolsOfferedAreNoPartOfAPeer() =
-        assertEquals(peer(), peer(config = TlsConfig.Default.withApplicationProtocols(listOf(ApplicationProtocol.Http2))))
+        assertEquals(peer(), peer(config = TlsConfig.Default.withApplicationProtocols(listOf(ApplicationProtocol("h2")))))
 
     @Test
     fun aPeersOldestGoesWhenItHasTooMany() {

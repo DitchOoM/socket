@@ -17,8 +17,8 @@ class ReplayRuleTests {
 
     private fun facts(
         granted: TicketParams = remembered,
-        negotiated: ApplicationProtocol = ApplicationProtocol.Http3,
-    ) = EarlyFacts(ApplicationProtocol.Http3, remembered, negotiated, granted, use)
+        negotiated: ApplicationProtocol = ApplicationProtocol("h3"),
+    ) = EarlyFacts(ApplicationProtocol("h3"), remembered, negotiated, granted, use)
 
     private fun only(condition: ReplayCondition) = listOf(condition)
 
@@ -37,7 +37,7 @@ class ReplayRuleTests {
     @Test
     fun anotherProtocolIsRefused() {
         val refused = assertIs<ReplayVerdict.Refuse>(judge(only(ReplayCondition.Protocol), facts(negotiated = ApplicationProtocol("h4"))))
-        assertEquals(QuicEarlyDataChange.ApplicationProtocol(ApplicationProtocol.Http3, ApplicationProtocol("h4")), refused.change)
+        assertEquals(QuicEarlyDataChange.ApplicationProtocol(ApplicationProtocol("h3"), ApplicationProtocol("h4")), refused.change)
     }
 
     @Test

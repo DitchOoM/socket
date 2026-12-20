@@ -232,5 +232,10 @@ final object com.ditchoom.http.client/HttpBusy { // com.ditchoom.http.client/Htt
         final fun <get-Connections>(): com.ditchoom.outcome/BusyKind // com.ditchoom.http.client/HttpBusy.Connections.<get-Connections>|<get-Connections>(){}[0]
 }
 
+final val com.ditchoom.http.client/Http1Alpn // com.ditchoom.http.client/Http1Alpn|{}Http1Alpn[0]
+    final fun <get-Http1Alpn>(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.http.client/Http1Alpn.<get-Http1Alpn>|<get-Http1Alpn>(){}[0]
+final val com.ditchoom.http.client/Http2Alpn // com.ditchoom.http.client/Http2Alpn|{}Http2Alpn[0]
+    final fun <get-Http2Alpn>(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.http.client/Http2Alpn.<get-Http2Alpn>|<get-Http2Alpn>(){}[0]
+
 final fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.client/http(com.ditchoom.sansio/Transport, com.ditchoom.http/Origin, com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/Http // com.ditchoom.http.client/http|http@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.http.Origin;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.client.HttpSettings){}[0]
 final fun <#A: kotlin/Any> (com.ditchoom.outcome/Evidence).com.ditchoom.http.client/body(com.ditchoom.http.client/BodyDecoder<#A>, com.ditchoom.buffer/BufferFactory): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.client/body|body@com.ditchoom.outcome.Evidence(com.ditchoom.http.client.BodyDecoder<0:0>;com.ditchoom.buffer.BufferFactory){0§<kotlin.Any>}[0]

@@ -85,7 +85,7 @@ class SessionMemoryTests {
         assertNotEquals(key, QuicSessionKey.of(Host("other.test"), Port(443), options))
         assertNotEquals(
             key,
-            QuicSessionKey.of(Host("example.test"), Port(443), options.copy(applicationProtocols = listOf(ApplicationProtocol.Http3))),
+            QuicSessionKey.of(Host("example.test"), Port(443), options.copy(applicationProtocols = listOf(ApplicationProtocol("h3")))),
         )
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
         assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.copy(peerVerification = PeerVerification.Skipped)))

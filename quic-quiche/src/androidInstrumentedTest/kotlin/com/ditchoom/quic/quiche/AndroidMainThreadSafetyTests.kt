@@ -107,7 +107,7 @@ import kotlin.time.Duration.Companion.seconds
 class AndroidMainThreadSafetyTests {
     private val h3Options =
         QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            applicationProtocols = listOf(ApplicationProtocol("h3")),
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(10.seconds),
         )

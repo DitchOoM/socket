@@ -4793,6 +4793,8 @@ final const val com.ditchoom.http.h3/DEFAULT_MAX_FIELD_SECTION_SIZE // com.ditch
 final const val com.ditchoom.http.h3/MAX_RECEIVED_FRAME_BYTES // com.ditchoom.http.h3/MAX_RECEIVED_FRAME_BYTES|{}MAX_RECEIVED_FRAME_BYTES[0]
     final fun <get-MAX_RECEIVED_FRAME_BYTES>(): kotlin/Int // com.ditchoom.http.h3/MAX_RECEIVED_FRAME_BYTES.<get-MAX_RECEIVED_FRAME_BYTES>|<get-MAX_RECEIVED_FRAME_BYTES>(){}[0]
 
+final val com.ditchoom.http.h3/Http3Alpn // com.ditchoom.http.h3/Http3Alpn|{}Http3Alpn[0]
+    final fun <get-Http3Alpn>(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.http.h3/Http3Alpn.<get-Http3Alpn>|<get-Http3Alpn>(){}[0]
 final val com.ditchoom.http.h3/wireType // com.ditchoom.http.h3/wireType|@com.ditchoom.http.h3.Http3Frame{}wireType[0]
     final fun (com.ditchoom.http.h3/Http3Frame).<get-wireType>(): kotlin/Long // com.ditchoom.http.h3/wireType.<get-wireType>|<get-wireType>@com.ditchoom.http.h3.Http3Frame(){}[0]
 

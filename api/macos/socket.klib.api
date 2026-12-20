@@ -3088,13 +3088,6 @@ final class com.ditchoom.transport.tls/ApplicationProtocol { // com.ditchoom.tra
         final const val MAX_OFFER_OCTETS // com.ditchoom.transport.tls/ApplicationProtocol.Companion.MAX_OFFER_OCTETS|{}MAX_OFFER_OCTETS[0]
             final fun <get-MAX_OFFER_OCTETS>(): kotlin/Int // com.ditchoom.transport.tls/ApplicationProtocol.Companion.MAX_OFFER_OCTETS.<get-MAX_OFFER_OCTETS>|<get-MAX_OFFER_OCTETS>(){}[0]
 
-        final val Http1 // com.ditchoom.transport.tls/ApplicationProtocol.Companion.Http1|{}Http1[0]
-            final fun <get-Http1>(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.transport.tls/ApplicationProtocol.Companion.Http1.<get-Http1>|<get-Http1>(){}[0]
-        final val Http2 // com.ditchoom.transport.tls/ApplicationProtocol.Companion.Http2|{}Http2[0]
-            final fun <get-Http2>(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.transport.tls/ApplicationProtocol.Companion.Http2.<get-Http2>|<get-Http2>(){}[0]
-        final val Http3 // com.ditchoom.transport.tls/ApplicationProtocol.Companion.Http3|{}Http3[0]
-            final fun <get-Http3>(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.transport.tls/ApplicationProtocol.Companion.Http3.<get-Http3>|<get-Http3>(){}[0]
-
         final fun checkedOffer(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol>): kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> // com.ditchoom.transport.tls/ApplicationProtocol.Companion.checkedOffer|checkedOffer(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>){}[0]
     }
 }

@@ -7,6 +7,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.ManualClock
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.forHttp3Server
@@ -30,7 +31,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -54,7 +54,7 @@ import kotlin.time.Duration.Companion.seconds
 class WebTransportOwnerVirtualTest {
     private val options =
         QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            applicationProtocols = listOf(Http3Alpn),
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(120.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,

@@ -20,14 +20,17 @@ import kotlin.time.Duration.Companion.seconds
 
 /** A TLS client's ALPN offer against a real loopback TLS server ([startAlpnTlsServer]) on every platform. */
 class TlsAlpnTests {
-    private val h2AndHttp11 = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1))
+    private val h2AndHttp11 =
+        TlsConfig.Insecure.withApplicationProtocols(
+            listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")),
+        )
 
     @Test
     fun serverPicksH2AndTheSocketCarriesBytes() =
         alpnTest(ServerAlpn.Supports(listOf("h2", "http/1.1"))) { port ->
             connectTcp(Dial(LOOPBACK, port), config(), tls = h2AndHttp11) {
                 val socket = this
-                assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), socket.negotiated.alpn)
+                assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol("h2")), socket.negotiated.alpn)
                 assertEquals(TlsVersion.Tls13, socket.negotiated.version)
                 socket.write { writeText("ping") }.orThrow()
                 assertEquals("ping", socket.readString(deadline = 5.seconds))
@@ -39,7 +42,7 @@ class TlsAlpnTests {
         alpnTest(ServerAlpn.Supports(listOf("http/1.1"))) { port ->
             connectTcp(Dial(LOOPBACK, port), config(), tls = h2AndHttp11) {
                 val socket = this
-                assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http1), socket.negotiated.alpn)
+                assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol("http/1.1")), socket.negotiated.alpn)
             }.orReturn { error("no connection: $it") }
         }
 
@@ -70,7 +73,7 @@ class TlsAlpnTests {
                 connectTcp(Dial(LOOPBACK, port), config(), tls = h2AndHttp11) { fail("connected with no protocol agreed") }
                     .fold({ fail("connected with no protocol agreed") }, { it })
             assertIs<NoCommonProtocol>(refused)
-            assertEquals(listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1), refused.offered)
+            assertEquals(listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")), refused.offered)
         }
 
     @Test

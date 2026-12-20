@@ -232,7 +232,7 @@ class NodeServerTlsTests {
     fun aClientOfferingNoProtocolTheServerPicksIsRefusedWithTheAlpnAlert() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
-            val config = tls().withApplicationProtocols(ApplicationProtocol.Http2)
+            val config = tls().withApplicationProtocols(ApplicationProtocol("h2"))
             withTlsServer(me, config, TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer)) { port ->
                 val offering =
                     TcpConfig.client(
@@ -241,7 +241,7 @@ class NodeServerTlsTests {
                             .withConnectTimeout(
                                 10.seconds,
                             ),
-                        tls = TlsConfig.Insecure.withApplicationProtocols(ApplicationProtocol.Http1),
+                        tls = TlsConfig.Insecure.withApplicationProtocols(ApplicationProtocol("http/1.1")),
                     )
                 assertFails { connectTcp(Dial("127.0.0.1", port), offering) { echoOnce("x") }.orReturn { error("$it") } }
                 assertIs<TransportFailure.Tls.NoApplicationProtocol>(
@@ -254,10 +254,10 @@ class NodeServerTlsTests {
                             .withConnectTimeout(
                                 10.seconds,
                             ),
-                        tls = TlsConfig.Insecure.withApplicationProtocols(ApplicationProtocol.Http2),
+                        tls = TlsConfig.Insecure.withApplicationProtocols(ApplicationProtocol("h2")),
                     )
                 connectTcp(Dial("127.0.0.1", port), offeringIt) {
-                    assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), (tls as Tls.Negotiated).alpn)
+                    assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol("h2")), (tls as Tls.Negotiated).alpn)
                     echoOnce("h2")
                 }.orReturn { error("$it") }
             }

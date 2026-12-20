@@ -36,7 +36,7 @@ internal class TlsAlertTable : ConformanceTable<AlertOutcome>("tls-alerts") {
     )
 
     private val dialed = Dialed.Target(Dial("example.test", 443))
-    private val offered = listOf(ApplicationProtocol.Http3, ApplicationProtocol("hq-interop"))
+    private val offered = listOf(ApplicationProtocol("h3"), ApplicationProtocol("hq-interop"))
 
     private val handshake = "Failure/Unavailable/Socket/Unreachable(HandshakeFailed(detail=None) at example.test:443)"
 

@@ -76,6 +76,11 @@ public final class com/ditchoom/http/client/Http {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/client/HttpAlpnKt {
+	public static final fun getHttp1Alpn ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
+	public static final fun getHttp2Alpn ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
+}
+
 public abstract interface annotation class com/ditchoom/http/client/HttpBindingApi : java/lang/annotation/Annotation {
 }
 
