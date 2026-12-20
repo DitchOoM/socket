@@ -6,7 +6,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -48,7 +47,7 @@ class DatagramsQueuedAtCloseGiveRunsBackTests {
             // The loop does not run while the test sends, so nothing drains the queue it fills.
             repeat(queued) {
                 payload.resetForRead()
-                assertSame(DatagramSend.Queued, channel.send(payload), "send $it")
+                assertSame(DatagramAnswer.Queued, channel.offer(payload), "send $it")
             }
             payload.freeIfNeeded()
             // The loops run: the datagrams reach the server, whose application never reads them.

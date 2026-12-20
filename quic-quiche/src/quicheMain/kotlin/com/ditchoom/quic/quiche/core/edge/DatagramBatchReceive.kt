@@ -1,17 +1,26 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.quic.DatagramReceive
-import com.ditchoom.quic.QuicDatagramBatch
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.loop.CallerSide
+import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.Datagrams
 import com.ditchoom.quic.quiche.core.conn.HeldDatagrams
-import com.ditchoom.quic.quiche.core.conn.LEND_WINDOW
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A connection's datagram receiver is free; [RECEIVER_TAKEN] while one receive runs. */
@@ -19,119 +28,133 @@ internal const val RECEIVER_FREE = 0
 internal const val RECEIVER_TAKEN = 1
 
 /**
- * The batch receives of one connection's datagrams: each takes the receiver ([receiving]) and gives it back when it
- * returns, and is lent into the one [LentBatch] the receiver reuses. A receive awaits its answer in its own frame, so a
- * receive that suspends makes one frame, one [BatchOp] and its answer word. Once the connection ended a receive takes
- * the datagrams held at the end, [LEND_WINDOW] at most a batch, and once none is left answers with the end.
+ * The receives of one connection's datagrams, one datagram a step. A step takes the receiver ([receiving]) and gives it back when
+ * it returns. The connection lends every datagram it holds as one batch ([LentBatch]); the steps that follow are answered from the
+ * batch, one datagram each, without suspending, allocating or going back to the connection, and between two steps the receiver
+ * holds nothing: a receiver that never comes back leaks no memory. Only a step that finds the batch read out asks the connection
+ * for the next, and parks when it holds none (one operation and its answer word per park). Once the connection ended a step takes
+ * the datagrams held at the end, one at a time, and once none is left answers with the end.
  */
+@CallerSide
 internal class BatchReceives(
     private val connection: CoreConnection,
     private val conn: Conn,
     private val receiving: AtomicInt,
+    private val peer: SocketAddress,
 ) {
     private val batch = LentBatch()
+    private val lender = DatagramLender()
+    private val parked = AtomicReference<ParkedReceive>(ParkedReceive.None)
+    private val closedNormally = DatagramReceipt.Closed()
 
-    /** One batch, [block] run on it once it was lent. */
-    suspend fun <R> once(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {
-        when (val claim = claimed()) {
-            is Claim.Refused -> return claim.why
-            is Claim.Taken -> Unit
+    private val flow = AtomicReference<Flow>(Flow.Open)
+
+    /** Whether the datagram flow was closed by its owner. */
+    fun flowClosed(): Boolean =
+        when (flow.load()) {
+            Flow.Open -> false
+            Flow.Closed -> true
         }
+
+    /** The datagram flow's owner closed it: a parked receive answers [DatagramReceipt.Closed], and so does every later one. */
+    fun close() {
+        flow.store(Flow.Closed)
+        when (val held = parked.load()) {
+            is BatchOp -> held.flowClosed()
+            is ParkedReceive.None -> Unit
+        }
+    }
+
+    /**
+     * The next datagram of the batch the connection already lent, to [handler], without suspending: false when the batch holds
+     * none (or the receiver, the flow or the datagrams are not in the plain state), and [step] then decides. A step answered here
+     * makes no continuation, no operation and no answer word.
+     */
+    fun deliverHeld(handler: DatagramHandler): Boolean {
+        when (conn.datagrams()) {
+            is Datagrams.Off -> return false
+            is Datagrams.On -> Unit
+        }
+        if (batch.unread() == 0) return false
+        if (!receiving.compareAndSet(RECEIVER_FREE, RECEIVER_TAKEN)) return false
         try {
+            if (flowClosed() || batch.unread() == 0 || !batch.resume()) return false
+            deliver(handler)
+            return true
+        } finally {
+            receiving.store(RECEIVER_FREE)
+        }
+    }
+
+    /** One datagram, [handler] run on it, or why none comes. */
+    suspend fun step(handler: DatagramHandler): ReceiveStep {
+        when (conn.datagrams()) {
+            is Datagrams.Off -> return closedNormally
+            is Datagrams.On -> Unit
+        }
+        if (!receiving.compareAndSet(RECEIVER_FREE, RECEIVER_TAKEN)) return ReceiveStep.Overlapped
+        try {
+            if (flowClosed()) return closedNormally
+            if (batch.unread() > 0) {
+                if (batch.resume()) return deliver(handler) else Unit
+            }
             when (val now = connection.edge.end()) {
-                is EdgeEnd.Ended -> return heldBatch(now.held.datagrams, now.end, block)
+                is EdgeEnd.Ended -> return heldStep(now.held.datagrams, now.end, handler)
                 is EdgeEnd.Open -> Unit
             }
             val context = currentCoroutineContext()
             val op = BatchOp(batch, conn)
-            conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
-            return when (val answer = op.hand.await(context) { op.cancelled() }.also { conn.ops.took(op.mark, it) }) {
-                is BatchAnswer.Taken -> {
-                    val count = batch.show()
-                    try {
-                        DatagramReceive.Batch(block(batch), count)
-                    } finally {
-                        batch.hide()
-                    }
+            parked.store(op)
+            if (flowClosed()) op.flowClosed()
+            val answer =
+                try {
+                    conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
+                    op.hand.await(context) { op.cancelled() }.also { conn.ops.took(op.mark, it) }
+                } finally {
+                    parked.store(ParkedReceive.None)
                 }
-                is BatchAnswer.Ended -> heldBatch(heldAtEnd(), answer.end, block)
+            return when (answer) {
+                is BatchAnswer.Taken -> {
+                    batch.show()
+                    deliver(handler)
+                }
+                is BatchAnswer.Ended -> heldStep(heldAtEnd(), answer.end, handler)
                 is BatchAnswer.Failed -> raiseFailure(answer.failure, answer.during)
                 is BatchAnswer.Cancelled -> raiseCancelled(context)
+                is BatchAnswer.FlowClosed -> closedNormally
             }
         } finally {
             receiving.store(RECEIVER_FREE)
         }
     }
 
-    /** Batch after batch, [each] datagram in turn, in one frame, until no datagram will arrive. */
-    suspend fun each(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived {
-        when (val claim = claimed()) {
-            is Claim.Refused -> return claim.why
-            is Claim.Taken -> Unit
-        }
+    /** The next datagram of the batch to [handler]; what is left of the batch waits, or is let go if [handler] throws. */
+    private fun deliver(handler: DatagramHandler): ReceiveStep {
+        var returned = false
         try {
-            when (val now = connection.edge.end()) {
-                is EdgeEnd.Ended -> return eachHeld(now.held.datagrams, now.end, each)
-                is EdgeEnd.Open -> Unit
-            }
-            val context = currentCoroutineContext()
-            while (true) {
-                val op = BatchOp(batch, conn)
-                conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
-                when (val answer = op.hand.await(context) { op.cancelled() }.also { conn.ops.took(op.mark, it) }) {
-                    is BatchAnswer.Taken -> {
-                        val count = batch.show()
-                        try {
-                            for (at in 0 until count) each(batch[at])
-                        } finally {
-                            batch.hide()
-                        }
-                    }
-                    is BatchAnswer.Ended -> return eachHeld(heldAtEnd(), answer.end, each)
-                    is BatchAnswer.Failed -> raiseFailure(answer.failure, answer.during)
-                    is BatchAnswer.Cancelled -> raiseCancelled(context)
-                }
-            }
+            val step = lender.lend(batch.takeNext(), peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+            returned = true
+            return step
         } finally {
-            receiving.store(RECEIVER_FREE)
+            if (!returned || batch.unread() == 0) batch.hide() else batch.pause()
         }
     }
 
-    /** The oldest datagrams [held] at the [end], [block] run on them, or the end once none is left. */
-    private fun <R> heldBatch(
+    /** The oldest datagram [held] at the [end] to [handler], or the end once none is left. */
+    private fun heldStep(
         held: HeldDatagrams,
         end: ConnEnd,
-        block: (QuicDatagramBatch) -> R,
-    ): DatagramReceive<R> {
+        handler: DatagramHandler,
+    ): ReceiveStep {
         batch.clear()
-        val count = held.takeUpTo(LEND_WINDOW, batch::add)
-        if (count == 0) return DatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(end))
+        val count = held.takeUpTo(1, batch::add)
+        if (count == 0) return DatagramReceipt.Closed(publicEndOf(end).quicError)
         batch.show()
         try {
-            return DatagramReceive.Batch(block(batch), count)
+            return lender.lend(batch.takeNext(), peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
         } finally {
             batch.hide()
             batch.freeTaken()
-        }
-    }
-
-    /** [each] datagram [held] at the [end], oldest first, then the end. */
-    private fun eachHeld(
-        held: HeldDatagrams,
-        end: ConnEnd,
-        each: (ReadBuffer) -> Unit,
-    ): DatagramReceive.NotReceived {
-        while (true) {
-            batch.clear()
-            val count = held.takeUpTo(LEND_WINDOW, batch::add)
-            if (count == 0) return DatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(end))
-            batch.show()
-            try {
-                for (at in 0 until count) each(batch[at])
-            } finally {
-                batch.hide()
-                batch.freeTaken()
-            }
         }
     }
 
@@ -141,25 +164,11 @@ internal class BatchReceives(
             is EdgeEnd.Ended -> now.held.datagrams
             is EdgeEnd.Open -> HeldDatagrams.None
         }
-
-    /** The receiver taken for this receive, or why not. */
-    private fun claimed(): Claim {
-        when (conn.datagrams()) {
-            is Datagrams.Off -> return NOT_NEGOTIATED
-            is Datagrams.On -> Unit
-        }
-        return if (receiving.compareAndSet(RECEIVER_FREE, RECEIVER_TAKEN)) Claim.Taken else BUSY
-    }
 }
 
-/** Whether a receive took the receiver, or [Refused] with the receive's answer of why not. */
-private sealed interface Claim {
-    data object Taken : Claim
+/** Whether the flow's owner closed the datagram flow. */
+private sealed interface Flow {
+    data object Open : Flow
 
-    class Refused(
-        val why: DatagramReceive.NotReceived,
-    ) : Claim
+    data object Closed : Flow
 }
-
-private val NOT_NEGOTIATED = Claim.Refused(DatagramReceive.NotReceived.Unavailable.NotNegotiated)
-private val BUSY = Claim.Refused(DatagramReceive.NotReceived.ReceiverBusy)

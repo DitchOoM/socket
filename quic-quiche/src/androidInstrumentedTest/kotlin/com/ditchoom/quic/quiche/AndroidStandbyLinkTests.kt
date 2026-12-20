@@ -17,7 +17,6 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StandbyLink
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.quiche.core.edge.LinkSocketRefused
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.OptionVerdict
@@ -42,8 +41,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.handleOf
 import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.quic.quiche.link.ReceiveSlab
-import com.ditchoom.quic.receive
-import com.ditchoom.quic.send
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.skip.SkipGate

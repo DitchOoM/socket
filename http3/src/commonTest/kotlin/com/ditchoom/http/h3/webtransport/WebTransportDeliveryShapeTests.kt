@@ -1,12 +1,10 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.webtransport.WebTransportDatagramSendDelivery
 import com.ditchoom.webtransport.WebTransportStreamDelivery
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
-/** WebTransport streams report five words, datagrams three. No `when` has an `else`. */
+/** WebTransport streams report five words. No `when` has an `else`. */
 class WebTransportDeliveryShapeTests {
     private fun coarse(d: WebTransportStreamDelivery): String =
         when (d) {
@@ -24,19 +22,6 @@ class WebTransportDeliveryShapeTests {
             WebTransportStreamDelivery.SentNoAck -> "sentNoAck"
         }
 
-    private fun coarse(d: WebTransportDatagramSendDelivery): String =
-        when (d) {
-            is WebTransportDatagramSendDelivery.Pending -> "pending"
-            is WebTransportDatagramSendDelivery.Undelivered -> "undelivered"
-        }
-
-    private fun fine(d: WebTransportDatagramSendDelivery): String =
-        when (d) {
-            WebTransportDatagramSendDelivery.Queued -> "queued"
-            WebTransportDatagramSendDelivery.Sent -> "sent"
-            WebTransportDatagramSendDelivery.NotSent -> "notSent"
-        }
-
     @Test
     fun streamMatchesAtBothLevels() {
         val all =
@@ -49,20 +34,5 @@ class WebTransportDeliveryShapeTests {
             )
         assertEquals(listOf("pending", "pending", "delivered", "undelivered", "undelivered"), all.map { coarse(it) })
         assertEquals(listOf("queued", "sent", "acked", "notSent", "sentNoAck"), all.map { fine(it) })
-    }
-
-    @Test
-    fun datagramMatchesAtBothLevels() {
-        val all =
-            listOf(WebTransportDatagramSendDelivery.Queued, WebTransportDatagramSendDelivery.Sent, WebTransportDatagramSendDelivery.NotSent)
-        assertEquals(listOf("pending", "pending", "undelivered"), all.map { coarse(it) })
-        assertEquals(listOf("queued", "sent", "notSent"), all.map { fine(it) })
-    }
-
-    @Test
-    fun sendResultsAreQueuedOrNotSent() {
-        assertTrue(WebTransportSend.Queued is WebTransportSend)
-        assertTrue(WebTransportDatagramSend.Queued is WebTransportDatagramSend)
-        assertTrue((WebTransportGone.NotNegotiated as WebTransportDatagramSend) is WebTransportDatagramSend.NotSent)
     }
 }

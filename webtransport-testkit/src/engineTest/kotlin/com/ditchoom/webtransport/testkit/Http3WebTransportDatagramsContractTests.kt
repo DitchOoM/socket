@@ -1,0 +1,49 @@
+@file:OptIn(ExperimentalIoApi::class)
+
+package com.ditchoom.webtransport.testkit
+
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.testkit.contract.DatagramsContract
+import com.ditchoom.io.testkit.contract.DatagramsRig
+import com.ditchoom.io.testkit.contract.FullQueue
+import com.ditchoom.testkit.flight.recordedBlocking
+import kotlin.test.AfterTest
+
+/**
+ * The `Datagrams` contract on a WebTransport session's datagrams, over the real HTTP/3 engine on quiche: the client session sends
+ * as a one-peer endpoint behind its Quarter Stream ID, the server session receives. The connection's send queue has a fixed bound
+ * a sender can outrun, so the contract forces the full queue.
+ */
+class Http3WebTransportDatagramsContractTests : DatagramsContract() {
+    private val rigs = ArrayList<Http3WebTransportRig>()
+
+    override suspend fun rig(): DatagramsRig {
+        val rig = Http3WebTransportRig().also { rigs += it }
+        val sessions = rig.sessions()
+        val client = sessions.client.datagrams
+        val server = sessions.server.datagrams
+        return object : DatagramsRig {
+            override val sender: Datagrams.OnePeer = client
+            override val receiver: Datagrams.OnePeer = server
+            override val senderAsSeenByReceiver: SocketAddress = server.peer
+            override val fullQueue: FullQueue = FullQueue.CanBeForced
+
+            override fun send(payload: ReadBuffer): DatagramSend = client.send(payload)
+
+            override fun close() {
+                client.close()
+                server.close()
+            }
+        }
+    }
+
+    @AfterTest
+    fun closeSessions() {
+        recordedBlocking { for (rig in rigs.toList()) rig.close() }
+        rigs.clear()
+    }
+}

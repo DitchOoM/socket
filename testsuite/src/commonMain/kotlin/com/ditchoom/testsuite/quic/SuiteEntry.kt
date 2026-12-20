@@ -36,8 +36,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.receive
-import com.ditchoom.quic.send
 import com.ditchoom.quic.write
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope

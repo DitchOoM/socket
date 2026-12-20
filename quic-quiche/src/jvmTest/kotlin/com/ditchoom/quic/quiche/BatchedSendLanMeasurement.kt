@@ -22,7 +22,6 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.fold
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig

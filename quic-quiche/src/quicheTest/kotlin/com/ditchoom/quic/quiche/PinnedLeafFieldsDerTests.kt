@@ -8,7 +8,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.fold
-import com.ditchoom.quic.forEach
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

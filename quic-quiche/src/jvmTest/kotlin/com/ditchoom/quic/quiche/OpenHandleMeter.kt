@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.forEach
 import com.sun.management.UnixOperatingSystemMXBean
 import java.io.File
 import java.lang.management.ManagementFactory

@@ -7,8 +7,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ManagedMemoryStaged
 import com.ditchoom.quic.ObservableQuicLink
@@ -18,7 +20,6 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicConnectionLife
-import com.ditchoom.quic.QuicDatagrams
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
@@ -159,7 +160,10 @@ internal class CoreQuicConnection(
 
     override val identity: QuicConnectionIdentity get() = core.identity
     override val bufferFactory: BufferFactory get() = core.bufferFactory
-    override val datagrams: QuicDatagrams get() = core.coreDatagrams
+    override val datagrams: Datagrams.OnePeer get() = core.coreDatagrams
+
+    @InternalQuicApi
+    override val encodedDatagrams: EncodedDatagrams get() = core.coreDatagrams
     override val dispatcher: CoroutineDispatcher get() = core.handlers.dispatcher()
 
     /** What a throw out of one of this connection's stream blocks cuts when the block does not say: its owner's [OnThrow]. */

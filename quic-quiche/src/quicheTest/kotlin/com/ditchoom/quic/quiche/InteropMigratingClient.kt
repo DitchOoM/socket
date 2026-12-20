@@ -4,7 +4,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.describe
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.quiche.core.edge.CoreClient
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.read

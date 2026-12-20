@@ -6,6 +6,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
@@ -19,8 +20,6 @@ import com.ditchoom.quic.quiche.core.testing.cleanWindow
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.serveQuicOnCore
-import com.ditchoom.quic.receiveEach
-import com.ditchoom.quic.send
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -60,7 +59,7 @@ class CoreLentServerPeersAllocationTests {
                         launch(Dispatchers.Default) {
                             listener.serve {
                                 val c = this
-                                c.datagrams.receiveEach { c.datagrams.send(this) }
+                                c.datagrams.receiveEach { c.datagrams.send(it.unguarded()) }
                             }
                         }
                     val loops = LoopSet(1, stack = testNetStack)

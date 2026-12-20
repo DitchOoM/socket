@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class, InternalSocketApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalIoApi::class, InternalIoApi::class, InternalQuicApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -8,42 +8,22 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
-import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceipt
-import com.ditchoom.io.datagram.DatagramReceiver
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.Published
-import com.ditchoom.quic.DatagramReceive
-import com.ditchoom.quic.DatagramRoomWait
-import com.ditchoom.quic.DatagramSend
-import com.ditchoom.quic.Gone
+import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.InternalQuicApi
-import com.ditchoom.quic.NeverThis
-import com.ditchoom.quic.NotNow
-import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicDatagramBatch
-import com.ditchoom.quic.QuicDatagrams
-import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quicError
-import com.ditchoom.quic.quiche.DatagramRefusal
-import com.ditchoom.quic.quiche.QuicDatagramRefused
-import com.ditchoom.quic.quiche.QuicDatagramTooLarge
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
-import com.ditchoom.quic.quiche.core.conn.DATAGRAM_ROOM
 import com.ditchoom.quic.quiche.core.conn.DatagramSender
-import com.ditchoom.quic.quiche.core.conn.Datagrams
 import com.ditchoom.quic.quiche.core.conn.EndWork
 import com.ditchoom.quic.quiche.core.conn.Feed
-import com.ditchoom.quic.quiche.core.conn.HeldDatagram
-import com.ditchoom.quic.quiche.core.conn.HeldDatagrams
 import com.ditchoom.quic.quiche.core.conn.Negotiation
 import com.ditchoom.quic.quiche.core.conn.Offered
 import com.ditchoom.quic.quiche.core.conn.QueueLife
@@ -54,26 +34,25 @@ import com.ditchoom.quic.quiche.core.conn.maxBytes
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.endOf
-import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.udp.BufferMemory
-import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramCapability
-import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * A core connection's RFC 9221 datagrams. [send] never suspends and never throws a refusal: it copies the datagram into
- * the connection's send queue, from native memory by address and from any other memory through the buffer, or encodes a
- * value straight into it, or answers why not, as a [DatagramSend]. [receiveDatagram] takes the next datagram that arrived, after the end those held at it
- * until none is left; a connection's datagrams have one receiver at a time. The transport channel's calls are kept on top of these, with the typed exceptions they raised.
+ * A core connection's RFC 9221 datagrams, as the one datagram endpoint every transport shares ([Datagrams.OnePeer], one peer: the
+ * connection's remote end). [send] never suspends and never throws a refusal: it copies the datagram into the connection's send
+ * queue, from native memory by address and from any other memory through the buffer, or answers why not as a
+ * [DatagramSend.Dropped]. [EncodedDatagrams.send] encode a value straight into the queue. Receives are one datagram
+ * a step ([BatchReceives]); a connection's datagrams have one receiver at a time.
+ *
+ * Why a send is dropped, from where quiche says it (`quiche_conn_dgram_send`, as [DatagramSender] hands a datagram over): the
+ * queue's own bound, or quiche's `QUICHE_ERR_DONE` (its send queue is full), is [DatagramSend.Dropped.Full]; a datagram over
+ * `quiche_conn_dgram_max_writable_len`, or `QUICHE_ERR_BUFFER_TOO_SHORT`, is [DatagramSend.Dropped.TooBig]; a connection that ended,
+ * or passed its close point, is [DatagramSend.Dropped.Closed]. Datagrams that are not negotiated (`QUICHE_ERR_INVALID_STATE`,
+ * `quiche_conn_dgram_max_writable_len` answering -1) have no room: [maxPayload] is zero and every send is
+ * [DatagramSend.Dropped.TooBig].
  */
 @Published
 internal class CoreDatagramChannel(
@@ -81,57 +60,76 @@ internal class CoreDatagramChannel(
     private val conn: Conn,
     private val edge: EdgeState,
     private val factory: BufferFactory,
-    val peer: SocketAddress,
-) : DatagramReceiver,
-    QuicDatagrams {
+    override val peer: SocketAddress,
+) : Datagrams.OnePeer,
+    EncodedDatagrams {
     private val receiving = AtomicInt(RECEIVER_FREE)
-    private val full = NotNow.QueueFull(DatagramRoomWait { awaitRoom() })
+    private val receives = BatchReceives(connection, conn, receiving, peer)
+    private val full = DatagramAnswer.QueueFull { awaitRoom() }
 
     /** A datagram queued is recorded with the bytes queued, and the connection handed the queue's feed if it must be. */
     private val queuing = Queuing.Recorded(conn)
 
-    val isOpen: Boolean get() = edge.end() is EdgeEnd.Open
+    override val isOpen: Boolean get() = edge.end() is EdgeEnd.Open && !receives.flowClosed()
 
-    val localAddress: LocalAddress = LocalAddress.Unknown
+    override val delivery: DatagramDelivery get() = DatagramDelivery.Deduplicated
 
-    /** quiche reads a datagram's raw address: a buffer handed to [write] must expose one. */
-    val capabilities: DatagramCapabilities = DatagramCapabilities { set(DatagramCapability.SendBuffers, BufferMemory.NativeOnly) }
+    override val maxPayload: ByteCount get() = conn.datagrams().maxBytes().bytes
 
-    val maxWritableSize: ByteCount get() = conn.datagrams().maxBytes().bytes
-
-    override fun send(payload: ReadBuffer): DatagramSend =
-        opened { out, max ->
-            val length = payload.remaining()
-            if (length > max) return@opened NeverThis.TooLarge(length.bytes, max.bytes)
-            if (payload.nativeMemoryAccess == null) factory.copiedAcross(length)
-            answer(out, out.queue.offer(payload, length, queuing), max)
-        }
+    override fun send(payload: ReadBuffer): DatagramSend = dropOrSent(offer(payload))
 
     override fun <T> send(
         value: T,
         encoder: Encoder<T>,
-    ): DatagramSend =
+    ): DatagramSend = dropOrSent(offer(value, encoder))
+
+    /** [send] in the detail the core's tests read. */
+    fun offer(payload: ReadBuffer): DatagramAnswer =
         opened { out, max ->
-            encoder.stated(value).fold({ bytes -> if (bytes > max) return@opened NeverThis.TooLarge(bytes.bytes, max.bytes) }, {})
+            val length = payload.remaining()
+            if (length > max) return@opened DatagramAnswer.TooLarge(length.bytes, max.bytes)
+            if (payload.nativeMemoryAccess == null) factory.copiedAcross(length)
+            answer(out, out.queue.offer(payload, length, queuing), max)
+        }
+
+    /** [EncodedDatagrams.send] in the detail the core's tests read. */
+    fun <T> offer(
+        value: T,
+        encoder: Encoder<T>,
+    ): DatagramAnswer =
+        opened { out, max ->
+            encoder.stated(value).fold({ bytes -> if (bytes > max) return@opened DatagramAnswer.TooLarge(bytes.bytes, max.bytes) }, {})
             answer(out, out.queue.offer(value, encoder, max, queuing), max)
         }
 
+    private fun dropOrSent(answer: DatagramAnswer): DatagramSend =
+        when (answer) {
+            is DatagramAnswer.Queued -> DatagramSend.Sent
+            is DatagramAnswer.QueueFull -> DatagramSend.Dropped.Full
+            is DatagramAnswer.TooLarge -> DatagramSend.Dropped.TooBig
+            is DatagramAnswer.NotNegotiated -> DatagramSend.Dropped.TooBig
+            is DatagramAnswer.ConnectionEnded -> DatagramSend.Dropped.Closed
+            is DatagramAnswer.ClosePassed -> DatagramSend.Dropped.Closed
+            is DatagramAnswer.FlowClosed -> DatagramSend.Dropped.Closed
+        }
+
     /** [open] with the send queue and the largest datagram it takes now, or why the channel takes none. */
-    private inline fun opened(open: (DatagramSender, Int) -> DatagramSend): DatagramSend {
+    private inline fun opened(open: (DatagramSender, Int) -> DatagramAnswer): DatagramAnswer {
+        if (receives.flowClosed()) return DatagramAnswer.FlowClosed
         val out =
             when (val datagrams = conn.datagrams()) {
-                is Datagrams.Off -> return Gone.NotNegotiated
-                is Datagrams.On -> datagrams.out
+                is com.ditchoom.quic.quiche.core.conn.Datagrams.Off -> return DatagramAnswer.NotNegotiated
+                is com.ditchoom.quic.quiche.core.conn.Datagrams.On -> datagrams.out
             }
         when (val life = conn.life()) {
             is Life.Running -> Unit
-            is Life.Closing -> return ended(endOf(life))
+            is Life.Closing -> return DatagramAnswer.ClosePassed(endOf(life))
             is Life.Over -> return ended(endOf(life))
         }
         val room = out.room()
         return when (room.negotiation()) {
             Negotiation.Negotiated -> open(out, room.maxBytes())
-            Negotiation.None -> Gone.NotNegotiated
+            Negotiation.None -> DatagramAnswer.NotNegotiated
         }
     }
 
@@ -140,10 +138,10 @@ internal class CoreDatagramChannel(
         out: DatagramSender,
         offered: Offered,
         max: Int,
-    ): DatagramSend =
+    ): DatagramAnswer =
         when (offered) {
-            is Offered.Queued -> DatagramSend.Queued
-            is Offered.TooLarge -> NeverThis.TooLarge(offered.needed.bytes, max.bytes)
+            is Offered.Queued -> DatagramAnswer.Queued
+            is Offered.TooLarge -> DatagramAnswer.TooLarge(offered.needed.bytes, max.bytes)
             is Offered.Full -> {
                 conn.counts.datagramRefusedQueueFull()
                 full
@@ -163,14 +161,14 @@ internal class CoreDatagramChannel(
             }
         }
 
-    private fun ended(end: ConnEnd): DatagramSend = Gone.ConnectionEnded(publicEndOf(end))
+    private fun ended(end: ConnEnd): DatagramAnswer = DatagramAnswer.ConnectionEnded(publicEndOf(end))
 
     /** Suspends until the send queue is at its low-water mark or the channel became unavailable; allocates only to wait. */
     suspend fun awaitRoom() {
         val out =
             when (val datagrams = conn.datagrams()) {
-                is Datagrams.Off -> return
-                is Datagrams.On -> datagrams.out
+                is com.ditchoom.quic.quiche.core.conn.Datagrams.Off -> return
+                is com.ditchoom.quic.quiche.core.conn.Datagrams.On -> datagrams.out
             }
         if (out.queue.size() <= out.queue.lowWater || out.queue.life() is QueueLife.Closed) return
         val place = connection.placeOf(currentCoroutineContext())
@@ -181,113 +179,14 @@ internal class CoreDatagramChannel(
         }
     }
 
-    /**
-     * [send] in the exception form udp's channel had: a datagram that is not queued raises the typed refusal, and one past the close
-     * point or on an ended connection raises how the connection ended. The one-peer UDP channel's `send` before it answered
-     * `DatagramSend`; kept for the callers that want the raise (the core's own tests), until the QUIC datagram channel is reconciled
-     * with the shared one.
-     */
-    suspend fun sendRaising(
-        payload: ReadBuffer,
-        options: DatagramSendOptions = DatagramSendOptions.Default,
-    ) {
-        when (val sent = send(payload)) {
-            is DatagramSend.Queued -> Unit
-            is NotNow.QueueFull -> refused(QuicDatagramRefused(DatagramRefusal.QueueFull))
-            is NeverThis.TooLarge -> refused(QuicDatagramTooLarge(payload.remaining(), sent.maxBytes.toIntClamped()))
-            is Gone.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
-            is Gone.ConnectionEnded ->
-                when (val life = conn.life()) {
-                    // Past the close point nothing more is sent, datagrams included.
-                    is Life.Closing -> raise(Raised.PastClose(endOf(life)), QuicCloseCircumstance.Ended)
-                    is Life.Running, is Life.Over -> raiseEnded(sent.end, QuicCloseCircumstance.Ended)
-                }
-        }
+    @InternalIoApi
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        // A datagram the connection already lent is answered without suspending: the step then makes no continuation. The one
+        // suspension left is the last thing this function does, so it makes none either.
+        if (receives.deliverHeld(handler)) return ReceiveStep.Delivered
+        return receives.step(handler)
     }
 
-    private fun refused(why: Exception): Nothing = raise(Raised.Thrown(why), QuicCloseCircumstance.Ended)
-
-    /** The next datagram, or why none comes; a second receive while one is under way is [SingleDatagramReceive.NotReceived.ReceiverBusy]. */
-    suspend fun receiveDatagram(): SingleDatagramReceive {
-        when (conn.datagrams()) {
-            is Datagrams.Off -> return SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated
-            is Datagrams.On -> Unit
-        }
-        if (!receiving.compareAndSet(RECEIVER_FREE, RECEIVER_TAKEN)) return SingleDatagramReceive.NotReceived.ReceiverBusy
-        try {
-            return received()
-        } finally {
-            receiving.store(RECEIVER_FREE)
-        }
-    }
-
-    private val batches = BatchReceives(connection, conn, receiving)
-
-    @InternalQuicApi
-    override suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R> = batches.once(block)
-
-    @InternalQuicApi
-    override suspend fun receiveBuffers(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived = batches.each(each)
-
-    private suspend fun received(): SingleDatagramReceive {
-        when (val now = edge.end()) {
-            is EdgeEnd.Ended -> return heldOne(now.held.datagrams, now.end)
-            is EdgeEnd.Open -> Unit
-        }
-        val context = currentCoroutineContext()
-        val buffer = factory.allocate(DATAGRAM_ROOM.bytes)
-        buffer.position(0)
-        buffer.setLimit(DATAGRAM_ROOM)
-        val address =
-            when (val at = NativeBytes.addressOf(buffer)) {
-                is ReadAddress.At -> at.address
-                is ReadAddress.NotAddressable -> {
-                    buffer.freeNativeMemory()
-                    raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)
-                }
-            }
-        val op = DatagramReceiveOp(ReceiveAnswer.Arrived(buffer), address, conn, context)
-        conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
-        return when (val answer = op.answer()) {
-            is ReceiveAnswer.Arrived -> SingleDatagramReceive.Received(answer.buffer)
-            is ReceiveAnswer.Ended ->
-                when (val now = edge.end()) {
-                    is EdgeEnd.Ended -> heldOne(now.held.datagrams, answer.end)
-                    is EdgeEnd.Open -> heldOne(HeldDatagrams.None, answer.end)
-                }
-            is ReceiveAnswer.Failed -> raiseFailure(answer.failure, answer.during)
-            is ReceiveAnswer.Cancelled -> raiseCancelled(context)
-        }
-    }
-
-    /** The oldest datagram [held] at the [end], or the end once none is left. */
-    private fun heldOne(
-        held: HeldDatagrams,
-        end: ConnEnd,
-    ): SingleDatagramReceive =
-        when (val taken = held.takeOne()) {
-            is HeldDatagram.Taken -> SingleDatagramReceive.Received(taken.buffer)
-            is HeldDatagram.NoneLeft -> SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded(publicEndOf(end))
-        }
-
-    private val lender = DatagramLender()
-
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep =
-        when (val received = receiveDatagram()) {
-            is SingleDatagramReceive.Received ->
-                try {
-                    lender.lend(received.buffer, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
-                } finally {
-                    received.buffer.freeIfNeeded()
-                }
-            is SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded -> DatagramReceipt.Closed(closedBy(received.end))
-            is SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
-            is SingleDatagramReceive.NotReceived.ReceiverBusy -> refused(QuicDatagramRefused(DatagramRefusal.ReceiverBusy))
-        }
-
-    /** How [end] reads as the error a closed datagram flow reports: a close with no error of its own is [QuicError.NoError]. */
-    private fun closedBy(end: QuicConnectionEnd): QuicError = end.quicError
-
-    /** The connection owns the datagram flow's lifecycle; closing the channel alone does nothing. */
-    fun close() = Unit
+    /** Ends the datagram flow only: later sends answer `Dropped.Closed`, and a receive under way and every later one answers `Closed`. The connection goes on. */
+    override fun close() = receives.close()
 }

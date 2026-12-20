@@ -67,11 +67,8 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.fold
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.read
-import com.ditchoom.quic.receive
-import com.ditchoom.quic.send
 import com.ditchoom.quic.trace.QlogBudget
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogDirectory

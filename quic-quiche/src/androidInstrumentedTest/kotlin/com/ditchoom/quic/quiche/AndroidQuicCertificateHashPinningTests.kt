@@ -4,7 +4,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.testsuite.quic.QuicCertificateHashPinningTestSuite
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib

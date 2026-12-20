@@ -338,50 +338,6 @@ public final class com/ditchoom/quic/DatagramOverflow$RefuseNew : com/ditchoom/q
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/quic/DatagramReceive {
-}
-
-public final class com/ditchoom/quic/DatagramReceive$Batch : com/ditchoom/quic/DatagramReceive {
-	public fun <init> (Ljava/lang/Object;I)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCount ()I
-	public final fun getValue ()Ljava/lang/Object;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/quic/DatagramReceive$NotReceived : com/ditchoom/quic/DatagramReceive {
-}
-
-public final class com/ditchoom/quic/DatagramReceive$NotReceived$ReceiverBusy : com/ditchoom/quic/DatagramReceive$NotReceived {
-	public static final field INSTANCE Lcom/ditchoom/quic/DatagramReceive$NotReceived$ReceiverBusy;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/quic/DatagramReceive$NotReceived$Unavailable : com/ditchoom/quic/DatagramReceive$NotReceived {
-}
-
-public final class com/ditchoom/quic/DatagramReceive$NotReceived$Unavailable$ConnectionEnded : com/ditchoom/quic/DatagramReceive$NotReceived$Unavailable {
-	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/DatagramReceive$NotReceived$Unavailable$NotNegotiated : com/ditchoom/quic/DatagramReceive$NotReceived$Unavailable {
-	public static final field INSTANCE Lcom/ditchoom/quic/DatagramReceive$NotReceived$Unavailable$NotNegotiated;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/DatagramReceiveKt {
-	public static final fun forEach (Lcom/ditchoom/quic/QuicDatagramBatch;Lkotlin/jvm/functions/Function1;)V
-}
-
 public final class com/ditchoom/quic/DatagramReceived : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Link;JLcom/ditchoom/quic/PathLabel;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
@@ -397,23 +353,6 @@ public final class com/ditchoom/quic/DatagramReceived : com/ditchoom/sansio/Fact
 	public final fun getSize-6dmygjs ()J
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
-public abstract interface class com/ditchoom/quic/DatagramRoomWait {
-	public abstract fun awaitRoom (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/quic/DatagramSend {
-}
-
-public abstract interface class com/ditchoom/quic/DatagramSend$NotSent : com/ditchoom/quic/DatagramSend {
-}
-
-public final class com/ditchoom/quic/DatagramSend$Queued : com/ditchoom/quic/DatagramSend {
-	public static final field INSTANCE Lcom/ditchoom/quic/DatagramSend$Queued;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/DatagramSent : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
@@ -528,6 +467,10 @@ public final class com/ditchoom/quic/EarlyDataRefused : com/ditchoom/outcome/Una
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/quic/EncodedDatagrams {
+	public abstract fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
 public final class com/ditchoom/quic/FrameCallbacksKt {
 	public static final fun receiveFrames-4LXO5EI (Lcom/ditchoom/quic/QuicStream;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/quic/QuicFrameCallback;)Lcom/ditchoom/quic/StreamReceive;
 	public static synthetic fun receiveFrames-4LXO5EI$default (Lcom/ditchoom/quic/QuicStream;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/quic/QuicFrameCallback;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamReceive;
@@ -542,7 +485,7 @@ public class com/ditchoom/quic/FrameSlot : com/ditchoom/quic/ReceivedFrame {
 public abstract interface class com/ditchoom/quic/Gone {
 }
 
-public final class com/ditchoom/quic/Gone$ConnectionEnded : com/ditchoom/quic/DatagramSend$NotSent, com/ditchoom/quic/Gone$Over {
+public final class com/ditchoom/quic/Gone$ConnectionEnded : com/ditchoom/quic/Gone$Over {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
@@ -561,13 +504,6 @@ public final class com/ditchoom/quic/Gone$DeadlinePassed : com/ditchoom/quic/Gon
 
 public final class com/ditchoom/quic/Gone$Finished : com/ditchoom/quic/Gone$Over {
 	public static final field INSTANCE Lcom/ditchoom/quic/Gone$Finished;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/Gone$NotNegotiated : com/ditchoom/quic/DatagramSend$NotSent, com/ditchoom/quic/Gone {
-	public static final field INSTANCE Lcom/ditchoom/quic/Gone$NotNegotiated;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -798,22 +734,6 @@ public final class com/ditchoom/quic/KeyMaterialPart : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/KeyMaterialPart;
 }
 
-public final class com/ditchoom/quic/LentBatch {
-	public static final fun at-impl (Lcom/ditchoom/quic/QuicDatagramBatch;ILkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public static final synthetic fun box-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)Lcom/ditchoom/quic/LentBatch;
-	public static fun constructor-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)Lcom/ditchoom/quic/QuicDatagramBatch;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Lcom/ditchoom/quic/QuicDatagramBatch;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Lcom/ditchoom/quic/QuicDatagramBatch;Lcom/ditchoom/quic/QuicDatagramBatch;)Z
-	public static final fun forEach-impl (Lcom/ditchoom/quic/QuicDatagramBatch;Lkotlin/jvm/functions/Function1;)V
-	public static final fun getSize-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)I
-	public fun hashCode ()I
-	public static fun hashCode-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Lcom/ditchoom/quic/QuicDatagramBatch;
-}
-
 public final class com/ditchoom/quic/LinkClass : java/lang/Enum {
 	public static final field Cellular Lcom/ditchoom/quic/LinkClass;
 	public static final field Ethernet Lcom/ditchoom/quic/LinkClass;
@@ -955,7 +875,7 @@ public final class com/ditchoom/quic/NetworkTold : com/ditchoom/sansio/Fact, com
 public abstract interface class com/ditchoom/quic/NeverThis {
 }
 
-public final class com/ditchoom/quic/NeverThis$TooLarge : com/ditchoom/quic/DatagramSend$NotSent, com/ditchoom/quic/NeverThis, com/ditchoom/quic/StreamSend$NotSent, com/ditchoom/quic/StreamWrite$NotWritten {
+public final class com/ditchoom/quic/NeverThis$TooLarge : com/ditchoom/quic/NeverThis, com/ditchoom/quic/StreamSend$NotSent, com/ditchoom/quic/StreamWrite$NotWritten {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxBytes-6dmygjs ()J
@@ -973,14 +893,6 @@ public final class com/ditchoom/quic/NoTrustAnchorsException : java/lang/Illegal
 }
 
 public abstract interface class com/ditchoom/quic/NotNow {
-}
-
-public final class com/ditchoom/quic/NotNow$QueueFull : com/ditchoom/quic/DatagramSend$NotSent, com/ditchoom/quic/NotNow {
-	public fun <init> (Lcom/ditchoom/quic/DatagramRoomWait;)V
-	public final fun awaitRoom (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/NotNow$SenderBusy : com/ditchoom/quic/NotNow, com/ditchoom/quic/StreamSend$NotSent, com/ditchoom/quic/StreamWrite$NotWritten {
@@ -1719,8 +1631,9 @@ public abstract interface class com/ditchoom/quic/QuicConnection : com/ditchoom/
 	public static synthetic fun close$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun closeAs (Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
-	public abstract fun getDatagrams ()Lcom/ditchoom/quic/QuicDatagrams;
+	public abstract fun getDatagrams ()Lcom/ditchoom/io/datagram/Datagrams$OnePeer;
 	public abstract fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public abstract fun getEncodedDatagrams ()Lcom/ditchoom/quic/EncodedDatagrams;
 	public abstract fun getHandshake ()Lcom/ditchoom/quic/QuicHandshakeFacts;
 	public abstract fun getIdentity ()Lcom/ditchoom/quic/QuicConnectionIdentity;
 	public abstract fun handleStreamsBlock (Lcom/ditchoom/transport/StreamOnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1971,10 +1884,6 @@ public final class com/ditchoom/quic/QuicConnectionKt {
 	public static synthetic fun openSendStream$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/io/Deadline;Lcom/ditchoom/transport/StreamOnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun openStream (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/io/Deadline;Lcom/ditchoom/transport/StreamOnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun openStream$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/io/Deadline;Lcom/ditchoom/transport/StreamOnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun receive (Lcom/ditchoom/quic/QuicDatagrams;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun receiveEach (Lcom/ditchoom/quic/QuicDatagrams;Lcom/ditchoom/buffer/codec/Decoder;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun receiveEach (Lcom/ditchoom/quic/QuicDatagrams;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun send-uIW9g6c (Lcom/ditchoom/quic/QuicDatagramSender;J)Lcom/ditchoom/quic/DatagramSend;
 }
 
 public abstract interface class com/ditchoom/quic/QuicConnectionLife {
@@ -2017,41 +1926,6 @@ public final class com/ditchoom/quic/QuicConnectionStats {
 	public final fun getStreamBytesRetransmitted ()J
 }
 
-public abstract interface class com/ditchoom/quic/QuicDatagramBatch {
-	public abstract fun get (I)Lcom/ditchoom/buffer/ReadBuffer;
-	public abstract fun getSize ()I
-}
-
-public abstract interface class com/ditchoom/quic/QuicDatagramDelivery {
-}
-
-public final class com/ditchoom/quic/QuicDatagramDelivery$NotSent : com/ditchoom/quic/QuicDatagramDelivery$Undelivered {
-	public static final field INSTANCE Lcom/ditchoom/quic/QuicDatagramDelivery$NotSent;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/quic/QuicDatagramDelivery$Pending : com/ditchoom/quic/QuicDatagramDelivery {
-}
-
-public final class com/ditchoom/quic/QuicDatagramDelivery$Queued : com/ditchoom/quic/QuicDatagramDelivery$Pending {
-	public static final field INSTANCE Lcom/ditchoom/quic/QuicDatagramDelivery$Queued;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/QuicDatagramDelivery$Sent : com/ditchoom/quic/QuicDatagramDelivery$Pending {
-	public static final field INSTANCE Lcom/ditchoom/quic/QuicDatagramDelivery$Sent;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/quic/QuicDatagramDelivery$Undelivered : com/ditchoom/quic/QuicDatagramDelivery {
-}
-
 public final class com/ditchoom/quic/QuicDatagramDrops {
 	public fun <init> (JJJJJJJ)V
 	public final fun getAtClose ()J
@@ -2061,20 +1935,6 @@ public final class com/ditchoom/quic/QuicDatagramDrops {
 	public final fun getReceiveQueue ()J
 	public final fun getRefusedQueueFull ()J
 	public final fun getUnsendable ()J
-}
-
-public abstract interface class com/ditchoom/quic/QuicDatagramSender {
-	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/quic/DatagramSend;
-	public abstract fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/quic/DatagramSend;
-}
-
-public abstract interface class com/ditchoom/quic/QuicDatagrams : com/ditchoom/quic/QuicDatagramSender {
-	public abstract fun receiveBatch (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun receiveBuffers (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/quic/QuicDatagrams$DefaultImpls {
-	public static fun receiveBuffers (Lcom/ditchoom/quic/QuicDatagrams;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/QuicDefect : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {

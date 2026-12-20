@@ -28,14 +28,6 @@ class ResultTaxonomyTests {
             is NeverThis -> SPLIT
         }
 
-    private fun next(sent: DatagramSend): String =
-        when (sent) {
-            DatagramSend.Queued -> GO
-            is Gone -> STOP
-            is NotNow -> WAIT
-            is NeverThis -> SPLIT
-        }
-
     private fun next(room: StreamRoom): String =
         when (room) {
             StreamRoom.Room -> GO
@@ -66,19 +58,16 @@ class ResultTaxonomyTests {
         val ended = Gone.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported))
         assertEquals(STOP, next(ended as StreamWrite))
         assertEquals(STOP, next(ended as StreamSend))
-        assertEquals(STOP, next(ended as DatagramSend))
         assertEquals(STOP, next(ended as StreamRoom))
 
         val tooLarge = NeverThis.TooLarge(neededBytes = 1201.bytes, maxBytes = 1200.bytes)
         assertEquals(SPLIT, next(tooLarge as StreamWrite))
         assertEquals(SPLIT, next(tooLarge as StreamSend))
-        assertEquals(SPLIT, next(tooLarge as DatagramSend))
 
         assertEquals(WAIT, next(NotNow.SenderBusy as StreamWrite))
         assertEquals(WAIT, next(NotNow.SenderBusy as StreamSend))
         assertEquals(STOP, next(Gone.Finished as StreamWrite))
         assertEquals(STOP, next(Gone.Finished as StreamSend))
-        assertEquals(STOP, next(Gone.NotNegotiated))
         assertEquals(STOP, next(Gone.DeadlinePassed(7)))
         assertSame<Any>(Gone.Finished, assertIs<StreamRoom>(Gone.Finished), "a singleton stays one object in every role")
     }

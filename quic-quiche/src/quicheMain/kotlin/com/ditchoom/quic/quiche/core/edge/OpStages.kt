@@ -122,20 +122,6 @@ private fun OpLog.tookEnd(
     is ScopedRead.End.ConnectionEnded -> ended(mark, stream, OpEndWhy.ConnectionEnded)
 }
 
-/** The caller of the datagram receive [mark] runs on with [answer]. */
-internal fun OpLog.took(
-    mark: OpMark,
-    answer: ReceiveAnswer,
-) {
-    resumed(mark, 0L)
-    when (answer) {
-        is ReceiveAnswer.Arrived -> completed(mark, 0L, OpOutcome.Received, answer.buffer.remaining().toLong())
-        is ReceiveAnswer.Ended -> ended(mark, 0L, OpEndWhy.ConnectionEnded)
-        is ReceiveAnswer.Failed -> ended(mark, 0L, whyEnded(answer.failure))
-        is ReceiveAnswer.Cancelled -> ended(mark, 0L, OpEndWhy.Cancelled)
-    }
-}
-
 /** The caller of the datagram batch [mark] runs on with [answer]. */
 internal fun OpLog.took(
     mark: OpMark,
@@ -147,5 +133,6 @@ internal fun OpLog.took(
         is BatchAnswer.Ended -> ended(mark, 0L, OpEndWhy.ConnectionEnded)
         is BatchAnswer.Failed -> ended(mark, 0L, whyEnded(answer.failure))
         is BatchAnswer.Cancelled -> ended(mark, 0L, OpEndWhy.Cancelled)
+        is BatchAnswer.FlowClosed -> ended(mark, 0L, OpEndWhy.FlowClosed)
     }
 }

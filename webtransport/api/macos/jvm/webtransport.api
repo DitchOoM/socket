@@ -75,36 +75,6 @@ public final class com/ditchoom/webtransport/WebTransportCloseInfo {
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/webtransport/WebTransportDatagramSendDelivery {
-}
-
-public final class com/ditchoom/webtransport/WebTransportDatagramSendDelivery$NotSent : com/ditchoom/webtransport/WebTransportDatagramSendDelivery$Undelivered {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportDatagramSendDelivery$NotSent;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/webtransport/WebTransportDatagramSendDelivery$Pending : com/ditchoom/webtransport/WebTransportDatagramSendDelivery {
-}
-
-public final class com/ditchoom/webtransport/WebTransportDatagramSendDelivery$Queued : com/ditchoom/webtransport/WebTransportDatagramSendDelivery$Pending {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportDatagramSendDelivery$Queued;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportDatagramSendDelivery$Sent : com/ditchoom/webtransport/WebTransportDatagramSendDelivery$Pending {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportDatagramSendDelivery$Sent;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/webtransport/WebTransportDatagramSendDelivery$Undelivered : com/ditchoom/webtransport/WebTransportDatagramSendDelivery {
-}
-
 public final class com/ditchoom/webtransport/WebTransportErrorCodes {
 	public static final field BUFFERED_STREAM_REJECTED J
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportErrorCodes;
@@ -353,17 +323,12 @@ public abstract interface class com/ditchoom/webtransport/WebTransportSession : 
 	public abstract fun close-OzbTU-A (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun close-OzbTU-A$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getCloseInfo ()Lcom/ditchoom/webtransport/WebTransportCloseInfo;
+	public abstract fun getDatagrams ()Lcom/ditchoom/io/datagram/Datagrams$OnePeer;
 	public abstract fun isClosed ()Z
-	public abstract fun receiveDatagram-ogkYw7w (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun sendDatagram (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/webtransport/WebTransportSession$DefaultImpls {
 	public static synthetic fun close-OzbTU-A$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/webtransport/WebTransportSessionKt {
-	public static final fun receiveEachDatagram (Lcom/ditchoom/webtransport/WebTransportSession;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/webtransport/WebTransportStream : com/ditchoom/io/BidiStream, com/ditchoom/io/ResettableSendStream, com/ditchoom/io/StoppableReceiveStream {

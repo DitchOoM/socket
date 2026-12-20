@@ -28,7 +28,6 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.read
-import com.ditchoom.quic.send
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope

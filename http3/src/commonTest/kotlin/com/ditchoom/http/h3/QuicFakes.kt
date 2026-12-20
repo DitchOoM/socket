@@ -18,12 +18,14 @@ import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
-import com.ditchoom.quic.DatagramReceive
-import com.ditchoom.quic.DatagramSend
+import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.Gone
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
@@ -32,8 +34,6 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicConnectionLife
-import com.ditchoom.quic.QuicDatagramBatch
-import com.ditchoom.quic.QuicDatagrams
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicFullHandshakeReason
@@ -482,8 +482,13 @@ internal class FakeQuicConnection(
     /** What every open answers instead of a stream, for a connection that ended before the endpoint opened any. */
     private val opens: Opens = Opens.Scripted,
     /** The connection's datagrams: a [FakeDatagrams] a test scripts, or none, which throws on any use. */
-    override val datagrams: QuicDatagrams = NoDatagrams,
+    datagrams: FakeDatagrams = NoDatagrams,
 ) : QuicConnection {
+    override val datagrams: Datagrams.OnePeer = datagrams
+
+    @InternalQuicApi
+    override val encodedDatagrams: EncodedDatagrams = datagrams
+
     /** How the fake answers an open. */
     sealed interface Opens {
         /** From [outgoing] and [bidi]. */
@@ -500,7 +505,7 @@ internal class FakeQuicConnection(
         incoming: List<QuicIncomingStream>,
         bidi: ArrayDeque<QuicStream> = ArrayDeque(),
         bufferFactory: BufferFactory = BufferFactory.managed(),
-        datagrams: QuicDatagrams = NoDatagrams,
+        datagrams: FakeDatagrams = NoDatagrams,
     ) : this(outgoing, incoming.asFlow(), bidi, bufferFactory, Opens.Scripted, datagrams)
 
     override val identity: QuicConnectionIdentity = QuicConnectionIdentity(QuicSessionId("fake"), QuicWireConnectionId.Known("fake"))
@@ -653,18 +658,9 @@ internal class FakeQuicConnection(
     }
 }
 
-/** The datagrams of a connection made without them, answering as the core does when this end turned them off. */
-internal object NoDatagrams : QuicDatagrams {
-    override fun send(payload: ReadBuffer): DatagramSend = Gone.NotNegotiated
-
-    override fun <T> send(
-        value: T,
-        encoder: Encoder<T>,
-    ): DatagramSend = Gone.NotNegotiated
-
-    override suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R> =
-        DatagramReceive.NotReceived.Unavailable.NotNegotiated
-}
+/** The datagrams of a connection made without them: nothing fits, and a receive finds the flow closed. */
+internal val NoDatagrams: FakeDatagrams =
+    FakeDatagrams(nextSend = DatagramSend.Dropped.TooBig, maxPayload = ByteCount.ZERO).also { it.close() }
 
 /** The client role bootstrapped over [connection] in [scope], as a connect does, without the block's close. */
 internal suspend fun bootstrapClient(

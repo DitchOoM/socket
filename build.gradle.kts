@@ -1309,7 +1309,6 @@ project(":quic-quiche") {
     // names but stays in coreAllocationTest: an allocation gate runs without the CI-only recv_info guard.
     val timingSensitive =
         listOf(
-            "com.ditchoom.quic.quiche.core.edge.DatagramBatchReceiveCountsTests",
             // Measures the process's native footprint across ten thousand reads against the wall clock.
             "com.ditchoom.quic.quiche.core.edge.CoreStreamReadMemorySoakTests",
             // The stall probe's own tests time a sleep, a spin and full collections against its 1 ms sampler.

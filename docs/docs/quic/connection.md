@@ -169,32 +169,31 @@ Unreliable datagrams are off by default: enable them by setting `QuicOptions.dat
 buffer is one datagram; there is no retransmission, and a datagram larger than the path allows is
 refused.
 
-```kotlin
+```kotlin given="ping: ReadBuffer"
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.receiveEach
+
 val opts = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())
 
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), opts) {
-    // Send: never suspends and never throws; the answer says whether it was queued.
-    val sent: DatagramSend = datagrams.send(Ping(1), PingEncoder)
+    // Send: never suspends and never throws; the answer says what became of the datagram.
+    val sent: DatagramSend = datagrams.send(ping)
 
     // Receive: your block sees each datagram in place, valid only during the call.
-    datagrams.receiveEach { println(readString()) }
+    datagrams.receiveEach { println(it.payload.readString()) }
 }
 ```
 
-A send answers `DatagramSend.Queued` when the datagram entered the send queue (it can still be dropped by `DatagramOverflow.EvictOldest`
-or `DatagramMaxAge` before it leaves) or a `DatagramSend.NotSent` reason. The shared delivery words are in `com.ditchoom.outcome.Delivery`
-(`Pending`, `Delivered`, `Undelivered`); a datagram can only be `Queued`, `Sent` or `NotSent` (`QuicDatagramDelivery`), because QUIC never
-tells the sender a datagram arrived, while a stream (`QuicStreamDelivery`) can also be `Acked` or `SentNoAck`.
+`connection.datagrams` is the same `Datagrams.OnePeer` every datagram transport gives (a connected UDP socket, WebTransport, the
+lossy data channel's shape): `send(payload)` never suspends and answers `DatagramSend.Sent` when the datagram entered the send
+queue (it can still be dropped by `DatagramOverflow.EvictOldest` or `DatagramMaxAge` before it leaves), or `DatagramSend.Dropped`
+with the reason: `Full` (the send queue has no room: send again later or drop it), `TooBig` (past `datagrams.maxPayload`, which is
+zero when the connection did not negotiate datagrams) or `Closed` (the connection ended, or `datagrams.close()` ended the datagram
+flow). A drop is a fact to read, never an exception. A datagram never has an acknowledgement the sender sees, so there is no
+`Acked`: a stream (`QuicStreamDelivery`) can also be `Acked` or `SentNoAck`, a datagram cannot.
 
-```kotlin given="d: QuicDatagramDelivery"
-val where =
-    when (d) {
-        is QuicDatagramDelivery.Pending -> "on its way"
-        is QuicDatagramDelivery.Undelivered -> "dropped before any packet"
-    }
-```
-
-To send a buffer you own, free it yourself, and allocate it from the connection's `bufferFactory`:
+To send a buffer you own, free it yourself, and allocate it from the connection's `bufferFactory`; a send borrows the buffer, so the
+caller's position is where it was and the same buffer can go again:
 
 ```kotlin given="connection: QuicConnection"
 val datagram = connection.bufferFactory.allocate(4.bytes)
@@ -207,13 +206,10 @@ try {
 }
 ```
 
-`datagrams.send(value, encoder)` encodes a value as one datagram on your thread. A value larger than a datagram carries
-answers `NeverThis.TooLarge(neededBytes, maxBytes)`; no refusal is an exception, and what your encoder throws
-is rethrown unchanged. `datagrams.receiveEach(decoder) { value -> … }` decodes each datagram in place.
-
-`datagrams.receive { forEach { … } }` hands your block every datagram the connection holds at once. Each datagram is lent guarded, as
-a stream read's bytes are: it is valid only inside its `forEach { }` (or `at(index) { }`) block, and a use after throws
-`LentAfterScope`. `copy()` what must outlive it.
+`datagrams.receive { it.payload.readString() }` receives one datagram and answers `DatagramReceipt.Received(value)`, or
+`DatagramReceipt.Closed(reason)` once the datagram flow or the connection ended (the reason is the connection's `QuicError`).
+The datagram is lent to the block: it is valid only inside it, and a use after throws `LentAfterScope`. `it.copy()` keeps the bytes.
+A second receive at the same time is a `ConcurrentReceiveException`.
 
 ## Buffers: `BufferPool.io`
 

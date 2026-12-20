@@ -3,15 +3,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.CallerPayloads
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.Gone
-import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.getOrElse
@@ -28,6 +26,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
+import kotlin.test.assertSame
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -194,7 +193,7 @@ class WriteOwnershipTests {
     fun aQueuedDatagramLeavesThePayloadWithTheCaller() =
         withDatagrams(negotiated = true) { connection ->
             val payload = payloads.payload(SMALL)
-            assertIs<DatagramSend.Queued>(connection.datagrams.send(payload))
+            assertSame(DatagramSend.Sent, connection.datagrams.send(payload))
             payloads.assertStillTheCallers("queued datagram", payload, SMALL)
             payloads.giveBack(payload)
             payloads.assertAllBack("queued datagram")
@@ -204,7 +203,7 @@ class WriteOwnershipTests {
     fun aDatagramTooLargeIsRefusedAndThePayloadStaysWithTheCaller() =
         withDatagrams(negotiated = true) { connection ->
             val payload = payloads.payload(TOO_LARGE)
-            assertIs<NeverThis.TooLarge>(connection.datagrams.send(payload))
+            assertSame(DatagramSend.Dropped.TooBig, connection.datagrams.send(payload))
             payloads.assertStillTheCallers("too large datagram", payload, TOO_LARGE)
             payloads.giveBack(payload)
             payloads.assertAllBack("too large datagram")
@@ -214,7 +213,7 @@ class WriteOwnershipTests {
     fun aDatagramNobodyNegotiatedIsRefusedAndThePayloadStaysWithTheCaller() =
         withDatagrams(negotiated = false) { connection ->
             val payload = payloads.payload(SMALL)
-            assertIs<Gone.NotNegotiated>(connection.datagrams.send(payload))
+            assertSame(DatagramSend.Dropped.TooBig, connection.datagrams.send(payload))
             payloads.assertStillTheCallers("not negotiated datagram", payload, SMALL)
             payloads.giveBack(payload)
             payloads.assertAllBack("not negotiated datagram")
@@ -225,7 +224,7 @@ class WriteOwnershipTests {
         withDatagrams(negotiated = true) { connection ->
             connection.close(Shutdown.Immediate)
             val payload = payloads.payload(SMALL)
-            assertIs<Gone.ConnectionEnded>(connection.datagrams.send(payload))
+            assertSame(DatagramSend.Dropped.Closed, connection.datagrams.send(payload))
             payloads.assertStillTheCallers("ended connection datagram", payload, SMALL)
             payloads.giveBack(payload)
             payloads.assertAllBack("ended connection datagram")

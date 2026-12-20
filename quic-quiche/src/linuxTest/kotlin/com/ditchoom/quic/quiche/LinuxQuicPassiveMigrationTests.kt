@@ -6,8 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.receive
-import com.ditchoom.quic.send
 import com.ditchoom.testsuite.quic.QuicPassiveMigrationTestSuite
 import com.ditchoom.testsuite.quic.RebindingProxy
 import kotlinx.cinterop.alloc

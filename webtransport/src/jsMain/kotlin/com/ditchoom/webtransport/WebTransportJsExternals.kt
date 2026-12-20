@@ -52,6 +52,9 @@ external interface WebTransportBidirectionalStreamJs {
 external interface WebTransportDatagramDuplexStream {
     val readable: ReadableStreamJs
     val writable: WritableStreamJs
+
+    /** The most bytes one datagram carries now. */
+    val maxDatagramSize: Number
 }
 
 external interface ReadableStreamJs {
@@ -76,6 +79,9 @@ external interface WritableStreamJs {
 
 external interface WritableStreamDefaultWriterJs {
     fun write(chunk: dynamic): Promise<Unit>
+
+    /** The room the stream has left before it pushes back: at most zero when full, null once the stream errored or closed. */
+    val desiredSize: dynamic
 
     fun close(): Promise<Unit>
 

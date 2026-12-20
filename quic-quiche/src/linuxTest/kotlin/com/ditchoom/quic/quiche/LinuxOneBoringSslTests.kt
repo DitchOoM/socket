@@ -10,7 +10,6 @@ import com.ditchoom.buffer.crypto.Salt
 import com.ditchoom.buffer.crypto.sha256
 import com.ditchoom.buffer.toHexString
 import com.ditchoom.quic.P256_MAX_SIGNATURE_BYTES
-import com.ditchoom.quic.forEach
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

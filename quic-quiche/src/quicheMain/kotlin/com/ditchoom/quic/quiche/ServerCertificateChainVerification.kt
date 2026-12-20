@@ -11,7 +11,6 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.PeerCertificateChain
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier

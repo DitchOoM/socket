@@ -180,7 +180,7 @@ internal class CoreConnection(
     /** The deadlines of this connection's operations that park with a bound, lent from inside. */
     internal val deadlines = OpDeadlines(conn)
 
-    /** The connection's datagrams as the core's own channel, whose send answers a [com.ditchoom.quic.DatagramSend]. */
+    /** The connection's datagrams as the core's own channel, which is the public [com.ditchoom.io.datagram.Datagrams.OnePeer]. */
     internal val coreDatagrams = CoreDatagramChannel(this, conn, edge, bufferFactory, remoteAddress)
 
     @OptIn(ExperimentalDatagramApi::class)

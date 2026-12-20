@@ -88,6 +88,7 @@ internal enum class OpEndWhy(
     Cancelled("cancelled"),
     ConnectionEnded("connection ended"),
     StreamClosed("stream closed"),
+    FlowClosed("datagram flow closed"),
     Failed("failed"),
 }
 

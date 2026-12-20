@@ -4,12 +4,12 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.DatagramRule
 import com.ditchoom.quic.quiche.core.conn.quicheHandOff
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
+import com.ditchoom.quic.quiche.core.edge.DatagramAnswer
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.datagramRuleOf
@@ -32,7 +33,6 @@ import com.ditchoom.quic.quiche.core.testing.CrossingCount
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
-import com.ditchoom.quic.receiveEach
 import com.ditchoom.sansio.testkit.CountLaw
 import com.ditchoom.sansio.testkit.CountLaws
 import com.ditchoom.sansio.testkit.violations
@@ -151,8 +151,8 @@ class CoreNativeCrossingTests {
                         val from = delivered.get()
                         var sent = 0
                         while (sent < datagrams) {
-                            when (channel.send(payload)) {
-                                is DatagramSend.Queued -> sent++
+                            when (channel.offer(payload)) {
+                                is DatagramAnswer.Queued -> sent++
                                 else -> delay(1)
                             }
                         }

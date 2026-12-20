@@ -7,7 +7,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.X509PinFields
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.pem
 import java.io.File
 import java.util.Base64

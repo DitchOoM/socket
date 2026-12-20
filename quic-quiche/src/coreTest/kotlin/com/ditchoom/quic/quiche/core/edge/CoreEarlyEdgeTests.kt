@@ -11,7 +11,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
-import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
@@ -27,7 +26,6 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamReceive
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeHold
 import com.ditchoom.quic.quiche.HandshakeHoldApi
@@ -108,24 +106,7 @@ class CoreEarlyEdgeTests {
             earlyDatagramWaitsForTheHandshake { hold ->
                 when (val received = coreDatagrams.receiveDatagram()) {
                     is SingleDatagramReceive.Received -> SeenDatagram(textOf(received.buffer), hold.holding, state.value)
-                    is SingleDatagramReceive.NotReceived -> null
-                }
-            }
-        }
-
-    @Test
-    fun aDatagramSentAs0RttReachesABatchReceiveOnlyOnceTheHandshakeCompleted() =
-        recordedBlocking {
-            earlyDatagramWaitsForTheHandshake { hold ->
-                val received =
-                    coreDatagrams.receiveBatch { batch ->
-                        val payload = StringBuilder()
-                        batch.forEach { payload.append(it.readText(it.remaining())) }
-                        SeenDatagram(payload.toString(), hold.holding, state.value)
-                    }
-                when (received) {
-                    is DatagramReceive.Batch -> received.value
-                    is DatagramReceive.NotReceived -> null
+                    is SingleDatagramReceive.Closed, SingleDatagramReceive.Overlapped -> null
                 }
             }
         }

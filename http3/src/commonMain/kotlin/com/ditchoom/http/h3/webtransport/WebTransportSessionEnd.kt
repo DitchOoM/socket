@@ -7,6 +7,7 @@ import com.ditchoom.http.h3.Framing
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
@@ -62,7 +63,7 @@ sealed interface WebTransportCloseOf {
 }
 
 /** How a WebTransport session ended. Set once: the first end wins and every later call answers it. */
-sealed interface WebTransportSessionEnd {
+sealed interface WebTransportSessionEnd : DatagramCloseReason {
     /** The peer sent WT_CLOSE_SESSION, or finished the CONNECT stream with none ([WebTransportClose.Clean]). */
     @Value
     class ByPeer(

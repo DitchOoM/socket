@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trace.QlogBudget
 import com.ditchoom.quic.trace.QlogDirectory

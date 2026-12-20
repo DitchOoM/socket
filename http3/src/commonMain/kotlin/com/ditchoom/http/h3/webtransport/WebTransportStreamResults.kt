@@ -39,8 +39,7 @@ sealed interface WebTransportGone {
     @Value
     class SessionEnded(
         val end: WebTransportSessionEnd,
-    ) : Over,
-        WebTransportDatagramSend.NotSent
+    ) : Over
 
     /**
      * The peer's flow control held the bytes past the write's deadline, after QUIC took [bytesTaken] of them: the
@@ -52,12 +51,6 @@ sealed interface WebTransportGone {
         val bytesTaken: Long,
     ) : WebTransportGone,
         WebTransportWrite.NotWritten
-
-    /** The session's CONNECT was refused: it never was, so no datagram goes for it. */
-    data object SessionNotEstablished : WebTransportGone, WebTransportDatagramSend.NotSent
-
-    /** The connection carries no datagrams: they are off on this endpoint, or the peer did not advertise them. */
-    data object NotNegotiated : WebTransportGone, WebTransportDatagramSend.NotSent
 }
 
 /** Wait or retry: nothing was taken, and the direction goes on. */
@@ -82,17 +75,6 @@ sealed interface WebTransportNotNow {
 
         override fun toString(): String = "WindowFull"
     }
-
-    /** The connection's datagram send queue is full: wait with [awaitRoom] and send again, or drop. */
-    @Value
-    class QueueFull(
-        /** The core's own answer. */
-        val full: NotNow.QueueFull,
-    ) : WebTransportNotNow,
-        WebTransportDatagramSend.NotSent {
-        /** Suspends until the queue has room again. */
-        suspend fun awaitRoom() = full.awaitRoom()
-    }
 }
 
 /** Never this value as it is: split it, then send again. The direction goes on. */
@@ -107,8 +89,7 @@ sealed interface WebTransportNeverThis {
         val maxBytes: ByteCount,
     ) : WebTransportNeverThis,
         WebTransportSend.NotSent,
-        WebTransportWrite.NotWritten,
-        WebTransportDatagramSend.NotSent
+        WebTransportWrite.NotWritten
 }
 
 /**

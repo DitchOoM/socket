@@ -80,8 +80,7 @@ sealed interface Datagrams : DatagramReceiver {
 
 /**
  * The receiving half of a datagram endpoint: what [receive] and [receiveEach] stand on. Every [Datagrams] is one. It is a type
- * of its own for the endpoint that receives datagrams but does not yet send them the [Datagrams] way: QUIC's datagram channel,
- * whose `send` answers its own result type until the two meet.
+ * of its own so a receive-only endpoint can stand on it; every datagram transport (QUIC, WebTransport, UDP) shares it.
  */
 @ExperimentalIoApi
 interface DatagramReceiver {

@@ -25,7 +25,6 @@ com.ditchoom.tcp.internal.seat.LoopBuffersTest
 com.ditchoom.tcp.internal.seat.SeatReaderUnreadTest
 com.ditchoom.quic.quiche.core.edge.CoreDatagramFlowTests
 com.ditchoom.quic.quiche.core.edge.CoreDatagramSendTests
-com.ditchoom.quic.quiche.core.edge.DatagramBatchReceiveCountsTests
 com.ditchoom.quic.quiche.RecvInfoLifecycleGuardTests
 com.ditchoom.quic.quiche.core.conn.PromotionFactTests
 

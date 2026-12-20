@@ -6,7 +6,6 @@ import com.ditchoom.quic.quiche.netctrl.NetCtrlCommandCodec
 import com.ditchoom.quic.quiche.netctrl.NetCtrlFraming
 import com.ditchoom.quic.quiche.netctrl.NetCtrlResponse
 import com.ditchoom.quic.quiche.netctrl.NetCtrlResponseCodec
-import com.ditchoom.quic.send
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream

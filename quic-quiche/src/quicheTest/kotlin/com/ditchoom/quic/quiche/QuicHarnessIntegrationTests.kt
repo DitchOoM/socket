@@ -8,9 +8,10 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.quic.DatagramReceive
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -30,8 +31,6 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.harness.QuicHarnessConfig
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.receive
-import com.ditchoom.quic.send
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.skip.SkipGate
@@ -272,14 +271,14 @@ class QuicHarnessIntegrationTests {
             withContext(Dispatchers.Default) {
                 withHarnessDatagrams { connection ->
                     val payload = "hello dgram"
-                    assertEquals<DatagramSend>(DatagramSend.Queued, connection.datagrams.send(text(connection, payload)))
+                    assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(text(connection, payload)))
                     val received =
                         withTimeoutOrNull(opTimeout) {
-                            connection.datagrams.receive { at(0) { readString(remaining) } }
+                            connection.datagrams.receive { it.unguarded().let { bytes -> bytes.readText(bytes.remaining()) } }
                         } ?: throw AssertionError("datagram echo timed out")
                     when (received) {
-                        is DatagramReceive.Batch -> assertEquals(payload, received.value)
-                        is DatagramReceive.NotReceived -> throw AssertionError("no datagram echo: $received")
+                        is DatagramReceipt.Received -> assertEquals(payload, received.value)
+                        is DatagramReceipt.Closed -> throw AssertionError("no datagram echo: $received")
                     }
                 }
             }

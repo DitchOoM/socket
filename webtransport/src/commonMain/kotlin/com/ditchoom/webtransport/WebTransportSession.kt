@@ -1,12 +1,11 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.Lent
 import com.ditchoom.io.UniStreams
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Outcome
 
 /**
  * Why a WebTransport session ended: the application [code] and human-readable [reason]. [code] is the
@@ -47,7 +46,7 @@ open class WebTransportException(
  * exists only after its CONNECT was answered, which a server does once the handshake is confirmed.
  *
  * Reads lend the bytes to a block ([com.ditchoom.io.ReceiveStream]'s `read`, `readEach`): valid only while it runs, `copy()` keeps
- * them. Datagrams are read the same way ([receiveDatagram]).
+ * them. Datagrams are read the same way (`datagrams.receive { }`).
  */
 @ExperimentalIoApi
 interface WebTransportSession :
@@ -73,23 +72,16 @@ interface WebTransportSession :
     suspend fun awaitEnd(): End
 
     /**
-     * Send a WebTransport datagram (draft §4.4) carrying [payload]'s remaining bytes (zero-copy; the
-     * caller retains ownership). Unreliable, like the underlying QUIC DATAGRAM frame.
+     * The session's datagrams (draft §4.4) as the one datagram endpoint every transport shares: one peer (the server or client at the
+     * other end), a send that never waits and answers [Datagrams.OnePeer.send]'s `DatagramSend`, and block-scoped receives
+     * (`datagrams.receiveEach { }`). Unreliable, like the underlying QUIC DATAGRAM frame: [DatagramDelivery.Deduplicated], and the
+     * oldest queued datagram is dropped under pressure. Closing it ends the datagram flow only; the session goes on.
      *
-     * Available on every platform with a WebTransport backing — JVM/Android, Linux, macOS and iOS
-     * (quiche carries datagrams and HTTP/3's inbound streams together), and the browser — provided
-     * QUIC datagrams are enabled on the connection. tvOS/watchOS have no QUIC engine, so a session
-     * never opens there.
+     * Available on every platform with a WebTransport backing: JVM/Android, Linux, macOS and iOS (quiche carries datagrams and
+     * HTTP/3's inbound streams together), and the browser, provided QUIC datagrams are enabled on the connection. tvOS/watchOS
+     * have no QUIC engine, so a session never opens there.
      */
-    suspend fun sendDatagram(payload: ReadBuffer)
-
-    /**
-     * Waits for the next inbound WebTransport datagram (draft §4.4) and runs [block] on its payload, answering its value. The
-     * payload is lent: valid only while [block] runs ([Lent.copy] keeps it). Unreliable: the oldest queued datagram is dropped
-     * under pressure. The failure is the [com.ditchoom.outcome.End] the session came to; a session with one datagram reader at
-     * a time throws [WebTransportException] to a second.
-     */
-    suspend fun <R> receiveDatagram(block: Lent.() -> R): Outcome<R>
+    val datagrams: Datagrams.OnePeer
 
     /**
      * Close the session gracefully with an application [code] + [reason] (draft §6). Idempotent.
@@ -98,12 +90,4 @@ interface WebTransportSession :
         code: UInt = 0u,
         reason: String = "",
     )
-}
-
-/**
- * [WebTransportSession.receiveDatagram] again and again until the session ends, and answers how: [each] runs on every datagram
- * in turn, lent as [WebTransportSession.receiveDatagram] lends it.
- */
-suspend fun WebTransportSession.receiveEachDatagram(each: Lent.() -> Unit): com.ditchoom.outcome.Failure {
-    while (true) receiveDatagram(each).fold({ }, { return it })
 }

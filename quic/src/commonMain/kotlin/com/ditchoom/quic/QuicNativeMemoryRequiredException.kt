@@ -17,7 +17,7 @@ sealed interface QuicWriteTarget {
         val streamId: Long,
     ) : QuicWriteTarget
 
-    /** A `datagramChannel().send` (RFC 9221) on the connection. */
+    /** A `datagrams.send` (RFC 9221) on the connection. */
     data object Datagram : QuicWriteTarget
 }
 
@@ -60,7 +60,7 @@ class QuicNativeMemoryRequiredException(
             val where =
                 when (target) {
                     is QuicWriteTarget.Stream -> "a write on stream ${target.streamId}"
-                    is QuicWriteTarget.Datagram -> "datagramChannel().send"
+                    is QuicWriteTarget.Datagram -> "datagrams.send"
                 }
             val situation =
                 when (buffer) {

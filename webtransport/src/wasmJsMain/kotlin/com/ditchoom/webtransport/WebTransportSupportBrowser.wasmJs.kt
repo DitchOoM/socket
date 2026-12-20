@@ -2,14 +2,13 @@
 
 package com.ditchoom.webtransport
 
-import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.address.Port
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.Lent
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.transport.PlatformDetail
@@ -49,7 +48,7 @@ internal actual suspend fun openBrowserSession(
     } catch (t: Throwable) {
         throw WebTransportException(WebTransportFailure.PlatformFailed(PlatformDetail.Text("connect to $url failed: ${t.message}")), t)
     }
-    return BrowserWebTransportSession(wt)
+    return BrowserWebTransportSession(wt, url)
 }
 
 /**
@@ -59,6 +58,7 @@ internal actual suspend fun openBrowserSession(
  */
 internal class BrowserWebTransportSession(
     private val wt: WebTransportJs,
+    url: String,
 ) : WebTransportSession {
     // wasmJs runs on the single JS event loop, so plain vars are safe here.
     private val scope = CoroutineScope(SupervisorJob())
@@ -66,8 +66,7 @@ internal class BrowserWebTransportSession(
     private var _closeInfo: WebTransportCloseInfo? = null
     private val ended = CompletableDeferred<End>()
 
-    // One writer for the session's outbound datagrams (getWriter locks the stream, so reuse it).
-    private val datagramWriter by lazy { wt.datagrams.writable.getWriter() }
+    override val datagrams: Datagrams.OnePeer = BrowserDatagrams(wt, urlPort(url))
 
     init {
         // Watch the peer/transport close so isClosed/closeInfo reflect it even without an awaitClosed caller.
@@ -171,29 +170,6 @@ internal class BrowserWebTransportSession(
         }
     }
 
-    override suspend fun sendDatagram(payload: ReadBuffer) {
-        val n = payload.remaining()
-        val chunk = payload.toJsUint8Array(n)
-        datagramWriter.write(chunk).await()
-        payload.position(payload.position() + n)
-    }
-
-    // One reader for the session's inbound datagrams (getReader locks the stream, so reuse it).
-    private val datagramReader by lazy { wt.datagrams.readable.getReader() }
-
-    override suspend fun <R> receiveDatagram(block: Lent.() -> R): Outcome<R> {
-        val chunk =
-            try {
-                datagramReader.read().await()
-            } catch (c: CancellationException) {
-                throw c
-            } catch (_: Throwable) {
-                return Outcome.failed(End.Lost(LossKind.Other))
-            }
-        if (chunk.done) return Outcome.failed(End.PeerFinished)
-        return Outcome.ok(chunk.value!!.uint8ArrayToReadBuffer().lentTo(block))
-    }
-
     override suspend fun close(
         code: UInt,
         reason: String,
@@ -219,4 +195,11 @@ internal class BrowserWebTransportSession(
         closedSignal.complete(info)
         scope.cancel()
     }
+}
+
+/** The port [url] names, or the one `https` defaults to. */
+internal fun urlPort(url: String): Port {
+    val authority = url.substringAfter("://").substringBefore('/').substringBefore('?')
+    val named = authority.substringAfterLast(':', "").takeIf { it.all(Char::isDigit) }
+    return named?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { Port(it) } ?: Port(443)
 }

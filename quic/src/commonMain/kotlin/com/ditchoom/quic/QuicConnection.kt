@@ -1,21 +1,18 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, ExperimentalIoApi::class)
 
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.DecodeContext
-import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
-import com.ditchoom.io.Lent
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.UniStreams
-import com.ditchoom.io.chunk.Leases
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.trust.CertificateHash
@@ -197,8 +194,18 @@ interface QuicConnection :
     /** The connection's counters and its active path's estimates. Nothing is counted for it while nobody asks. */
     suspend fun stats(): QuicStatsRead
 
-    /** The connection's RFC 9221 datagrams, both ways. */
-    val datagrams: QuicDatagrams
+    /**
+     * The connection's RFC 9221 datagrams, both ways, as the one datagram endpoint every transport shares: one peer (the connection's
+     * remote end), a send that never waits and answers [com.ditchoom.io.datagram.DatagramSend], and block-scoped receives. A datagram is
+     * never retransmitted ([com.ditchoom.io.datagram.DatagramDelivery.Deduplicated]). When datagrams were not negotiated
+     * [com.ditchoom.io.datagram.Datagrams.maxPayload] is zero and every send answers `Dropped.TooBig`, and a receive answers
+     * [com.ditchoom.io.datagram.DatagramReceipt.Closed]. Closing it ends the datagram flow only; the connection goes on.
+     */
+    val datagrams: Datagrams.OnePeer
+
+    /** The same datagram queue as [datagrams], for a protocol on top that encodes its own framing straight into a send slot. */
+    @InternalQuicApi
+    val encodedDatagrams: EncodedDatagrams
 
     /**
      * Changes the connection's [StandbyLink] while it runs: never suspends or blocks, and is safe from a main thread.
@@ -262,18 +269,6 @@ suspend fun QuicConnection.handleStreams(
     return handleStreamsBlock(onThrow, handler)
 }
 
-/**
- * Suspends until a datagram arrived, then runs [block] once with every datagram the connection holds, each lent guarded:
- * `receive { forEach { handle(readInt()) } }`. The batch and each datagram's bytes are valid only inside [block]; a use after
- * throws [com.ditchoom.io.LentAfterScope]. One receive runs at a time: another while it runs answers
- * [DatagramReceive.NotReceived.ReceiverBusy]. A receive cancelled before the batch is taken takes nothing.
- */
-@OptIn(ExperimentalContracts::class, InternalQuicApi::class)
-suspend inline fun <R> QuicDatagrams.receive(crossinline block: LentBatch.() -> R): DatagramReceive<R> {
-    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return receiveBatch { raw -> LentBatch(raw).block() }
-}
-
 /** What [QuicConnection.changeStandbyLink] answered. */
 sealed interface StandbyLinkChange {
     /** The connection takes the change up on its own thread. */
@@ -290,99 +285,21 @@ sealed interface StandbyLinkChange {
 }
 
 /**
- * Sends a connection's RFC 9221 datagrams. A send never suspends and never throws a refusal: it puts the datagram in the
- * connection's send queue, or answers why not. A datagram is never retransmitted.
+ * A connection's datagram send queue, for a protocol that frames its own datagrams (WebTransport's Quarter Stream ID): the same
+ * queue [QuicConnection.datagrams] sends to, with the datagram encoded in place. Like every datagram send it never waits.
  */
-interface QuicDatagramSender {
+@InternalQuicApi
+interface EncodedDatagrams {
     /**
-     * Queues [payload]'s remaining bytes as one datagram. [payload] is read and never moved, so one buffer may be sent by
-     * several threads at once. The bytes are copied into the send queue: [payload] is borrowed for the call and never freed or kept,
-     * so the caller frees it, whatever the answer ([DatagramSend.Queued] or any refusal).
-     */
-    fun send(payload: ReadBuffer): DatagramSend
-
-    /**
-     * Encodes [value] with [encoder] on the caller's thread straight into the send queue, as one datagram. [value] is
-     * read and never moved, so one value may be sent by several threads at once. A value whose encoding is larger than one datagram carries is [NeverThis.TooLarge], and nothing is
-     * queued; no refusal is an exception. [encoder] must not suspend or block. An exception [encoder] throws is rethrown
-     * unchanged, with nothing queued.
+     * Encodes [value] with [encoder] on the caller's thread straight into the send queue, as one datagram. [value] is read and never
+     * moved. A value whose encoding is larger than [Datagrams.maxPayload] is `Dropped.TooBig` and nothing is queued. [encoder] must not
+     * suspend or block. An exception [encoder] throws is rethrown unchanged, with nothing queued.
      */
     fun <T> send(
         value: T,
         encoder: Encoder<T>,
     ): DatagramSend
 }
-
-/**
- * A connection's RFC 9221 datagrams: [send] as [QuicDatagramSender] says, and [receive] in batches of guarded [Lent] datagrams. A datagram is never
- * retransmitted, and one that arrives while the receive queue is full is dropped and counted.
- */
-interface QuicDatagrams : QuicDatagramSender {
-    /**
-     * The member behind the [receive] extension: suspends until a datagram arrived, then runs [block] once with every
-     * datagram the connection holds, read in place in its receive queue, and answers what it made of them. One receive runs
-     * at a time: another while it runs answers [DatagramReceive.NotReceived.ReceiverBusy]. The raw batch is valid only inside
-     * [block] and nothing guards a use of it after; the public [receive] lends each datagram guarded. A receive cancelled
-     * before the batch is taken takes nothing. The datagrams received before the connection ended are still received after
-     * it, oldest first, then the end; those no receive took are freed when the connection is closed.
-     */
-    @InternalQuicApi
-    suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R>
-
-    /**
-     * Receives batch after batch, [each] datagram's buffer in turn on the thread the receive resumed on, until no datagram
-     * will arrive, and answers why; it holds the receiver throughout. The buffer [each] sees is valid only during that call
-     * and nothing guards a use of it after: the public verb is [receiveEach], which lends each datagram guarded.
-     */
-    @InternalQuicApi
-    suspend fun receiveBuffers(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived {
-        val take: (QuicDatagramBatch) -> Unit = { batch -> batch.forEach(each) }
-        while (true) {
-            when (val received = receiveBatch(take)) {
-                is DatagramReceive.Batch -> Unit
-                is DatagramReceive.NotReceived -> return received
-            }
-        }
-    }
-}
-
-/**
- * Receives datagram after datagram until none will arrive, and answers why: [each] runs on each, in order, with the datagram's
- * bytes as its receiver (`receiveEach { handle(readInt()) }`), on the thread the receive resumed on. The bytes are lent, as a
- * stream read's are: valid only while [each] runs, and a use after it, a later datagram's included, throws
- * [com.ditchoom.io.LentAfterScope]. [com.ditchoom.io.Lent.copy] what must outlive it. One receive runs at a time, as for
- * [QuicDatagrams.receive].
- *
- * ```
- * connection.datagrams.receiveEach { connection.datagrams.send(unguarded()) }   // an echo
- * ```
- */
-@OptIn(InternalIoApi::class, InternalQuicApi::class)
-suspend inline fun QuicDatagrams.receiveEach(crossinline each: Lent.() -> Unit): DatagramReceive.NotReceived {
-    val stripe = Leases.stripe()
-    return receiveBuffers { datagram ->
-        val lease = Leases.lend(datagram, stripe)
-        try {
-            Lent(lease).each()
-        } finally {
-            Leases.end(lease)
-        }
-    }
-}
-
-/** Queues the lent bytes of a datagram receive as one datagram, in place: an echo is `receiveEach { datagrams.send(this) }`. */
-@OptIn(InternalIoApi::class)
-fun QuicDatagramSender.send(lent: Lent): DatagramSend = send(lent.unguarded())
-
-/**
- * [QuicDatagrams.receiveEach], each datagram decoded with [decoder] in place and its value handed to [each]; a value that
- * is a view of the datagram is valid only during that call. What [decoder] or [each] throws ends the receive and is
- * rethrown.
- */
-suspend inline fun <T> QuicDatagrams.receiveEach(
-    decoder: Decoder<T>,
-    crossinline each: (T) -> Unit,
-): DatagramReceive.NotReceived = receiveBuffers { datagram -> each(decoder.decode(datagram, DecodeContext.Empty)) }
 
 /** What a connection's completed handshake settled. */
 class QuicHandshakeFacts(

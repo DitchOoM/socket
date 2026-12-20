@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.quic.DatagramOptions
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -30,9 +29,9 @@ class DatagramOpTrailTests {
     private fun sentCounts(encoder: Filler) =
         VirtualPair.with(options) { pair ->
             pair.accept()
-            assertIs<DatagramSend.Queued>(
+            assertIs<DatagramAnswer.Queued>(
                 pair.client.connection.coreDatagrams
-                    .send(Unit, encoder),
+                    .offer(Unit, encoder),
             )
             val completed =
                 pair.client.parts.conn.ops.trail

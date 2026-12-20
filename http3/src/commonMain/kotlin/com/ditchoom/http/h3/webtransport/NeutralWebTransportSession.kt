@@ -7,10 +7,10 @@ import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.Lent
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -24,7 +24,6 @@ import com.ditchoom.outcome.TooLarge
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportCloseInfo
 import com.ditchoom.webtransport.WebTransportException
@@ -150,40 +149,7 @@ internal class NeutralWebTransportSession(
         return session.awaitEnd().toEnd()
     }
 
-    override suspend fun sendDatagram(payload: ReadBuffer) {
-        while (true) {
-            when (val sent = session.datagrams.send(payload)) {
-                WebTransportDatagramSend.Queued -> return
-                is WebTransportNotNow.QueueFull -> sent.awaitRoom()
-                is WebTransportNeverThis.TooLarge -> throw WebTransportException(
-                    WebTransportFailure.PayloadTooLarge(sent.neededBytes, sent.maxBytes),
-                )
-                is WebTransportGone.SessionEnded -> throw WebTransportException(
-                    WebTransportFailure.SessionEnded(PlatformDetail.Text(sent.end.toString())),
-                )
-                WebTransportGone.SessionNotEstablished -> throw WebTransportException(WebTransportFailure.SessionNotEstablished)
-                WebTransportGone.NotNegotiated -> throw WebTransportException(WebTransportFailure.DatagramsNotEnabled)
-            }
-        }
-    }
-
-    override suspend fun <R> receiveDatagram(block: Lent.() -> R): Outcome<R> =
-        when (val received = session.datagrams) {
-            is SessionDatagrams.Queued ->
-                received.receive(block).fold(
-                    received = { Outcome.ok(it) },
-                    notReceived = {
-                        when (it) {
-                            is WebTransportDatagramReceive.SessionEnded -> Outcome.failed(it.end.toEnd())
-                            WebTransportDatagramReceive.ReceiverBusy -> throw WebTransportException(
-                                WebTransportFailure.DatagramReceiverBusy,
-                            )
-                        }
-                    },
-                )
-            // Datagrams a handler takes as they arrive are never queued for a receive: there is none to wait for.
-            is SessionDatagrams.Direct -> Outcome.failed(End.PeerFinished)
-        }
+    override val datagrams: Datagrams.OnePeer get() = session.datagrams
 
     override suspend fun close(
         code: UInt,

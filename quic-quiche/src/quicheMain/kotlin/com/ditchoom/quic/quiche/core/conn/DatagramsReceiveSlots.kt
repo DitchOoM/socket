@@ -164,6 +164,18 @@ internal class BatchLease {
         }
     }
 
+    /**
+     * The receiver, between two datagrams of one batch: takes its hold again unless the connection ended while it held none,
+     * in which case the connection freed what the batch was lent and the receiver must not read it.
+     */
+    fun reacquire(): Boolean {
+        while (true) {
+            val now = word.load()
+            if (now and ENDED != 0) return false
+            if (word.compareAndSet(now, now or LENT)) return true
+        }
+    }
+
     /** Sets [bit]; the word as it was. */
     private fun set(bit: Int): Int {
         while (true) {

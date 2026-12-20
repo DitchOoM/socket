@@ -9,8 +9,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.quiche.OwnedStream
-import com.ditchoom.quic.receive
-import com.ditchoom.quic.send
 import com.ditchoom.quic.write
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportConfig

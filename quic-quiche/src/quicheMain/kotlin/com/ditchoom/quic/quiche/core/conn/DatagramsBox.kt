@@ -36,6 +36,10 @@ internal class DatagramBox(
     private val waiting = ArrayDeque<DatagramWaiter>()
     private var reader: BatchReader = BatchReader.Away
 
+    /** The pass time at which the batch reader was told datagrams arrived. */
+    var toldAt = Nanos(0L)
+        private set
+
     /** The lease of the receiver [lentOut] was last lent to. */
     private var lessee = BatchLease()
     private val arrivals = arrivalsOf(incoming)
@@ -65,10 +69,24 @@ internal class DatagramBox(
     }
 
     /**
-     * Gives back what the last batch was lent, then lends [into] the oldest datagrams quiche holds that are still fresh at
-     * [now], at most [LEND_WINDOW], else parks it until one arrives.
+     * Gives back what the last batch was lent, then lends [into] the oldest datagrams quiche holds that are still fresh, at
+     * most [LEND_WINDOW], else parks it until one arrives. A batch told datagrams arrived is lent them at the pass's time
+     * that told it, so the second run reads no clock; any other lend reads [clock] once.
      */
-    fun lend(
+    inline fun lend(
+        into: BatchWaiter,
+        clock: () -> Nanos,
+    ): Receipt = lendAt(into, if (isTold()) toldAt else clock())
+
+    /** Whether the batch reader was told datagrams arrived and has not taken them. */
+    fun isTold(): Boolean =
+        when (reader) {
+            is BatchReader.Told -> true
+            is BatchReader.Away, is BatchReader.Parked -> false
+        }
+
+    /** What [lend] does at [now]. */
+    fun lendAt(
         into: BatchWaiter,
         now: Nanos,
     ): Receipt {
@@ -124,7 +142,7 @@ internal class DatagramBox(
             pressure.lent(lentOut.size)
             return Receipt.Delivered
         }
-        reader = BatchReader.Parked(into)
+        reader = into.parking
         return Receipt.Parked
     }
 
@@ -158,6 +176,7 @@ internal class DatagramBox(
             is BatchReader.Parked ->
                 if (q.api.hasReadableDgram(q.handle)) {
                     reader = BatchReader.Told
+                    toldAt = now
                     parked.waiter.arrived()
                 }
             is BatchReader.Away, is BatchReader.Told -> Unit

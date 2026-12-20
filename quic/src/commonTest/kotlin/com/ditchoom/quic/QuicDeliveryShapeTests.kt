@@ -1,12 +1,10 @@
 package com.ditchoom.quic
 
-import com.ditchoom.buffer.ByteCount
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
- * A QUIC stream reports five words and a datagram three: no datagram `Acked`, and neither has `Completed` or `Refused`.
+ * A QUIC stream reports five words: no `Completed`, no `Refused`.
  * No `when` has an `else`.
  */
 class QuicDeliveryShapeTests {
@@ -26,19 +24,6 @@ class QuicDeliveryShapeTests {
             QuicStreamDelivery.SentNoAck -> "sentNoAck"
         }
 
-    private fun coarse(d: QuicDatagramDelivery): String =
-        when (d) {
-            is QuicDatagramDelivery.Pending -> "pending"
-            is QuicDatagramDelivery.Undelivered -> "undelivered"
-        }
-
-    private fun fine(d: QuicDatagramDelivery): String =
-        when (d) {
-            QuicDatagramDelivery.Queued -> "queued"
-            QuicDatagramDelivery.Sent -> "sent"
-            QuicDatagramDelivery.NotSent -> "notSent"
-        }
-
     @Test
     fun streamMatchesAtBothLevels() {
         val all =
@@ -51,20 +36,5 @@ class QuicDeliveryShapeTests {
             )
         assertEquals(listOf("pending", "pending", "delivered", "undelivered", "undelivered"), all.map { coarse(it) })
         assertEquals(listOf("queued", "sent", "acked", "notSent", "sentNoAck"), all.map { fine(it) })
-    }
-
-    @Test
-    fun datagramMatchesAtBothLevels() {
-        val all = listOf(QuicDatagramDelivery.Queued, QuicDatagramDelivery.Sent, QuicDatagramDelivery.NotSent)
-        assertEquals(listOf("pending", "pending", "undelivered"), all.map { coarse(it) })
-        assertEquals(listOf("queued", "sent", "notSent"), all.map { fine(it) })
-    }
-
-    @Test
-    fun sendResultsAreQueuedOrNotSent() {
-        // The send call answers Queued (it entered our queue) or NotSent, never Sent: a send is not the wire.
-        assertTrue(DatagramSend.Queued is DatagramSend)
-        assertTrue((Gone.NotNegotiated as DatagramSend) is DatagramSend.NotSent)
-        assertTrue((NeverThis.TooLarge(ByteCount.ZERO, ByteCount.ZERO) as DatagramSend) is DatagramSend.NotSent)
     }
 }

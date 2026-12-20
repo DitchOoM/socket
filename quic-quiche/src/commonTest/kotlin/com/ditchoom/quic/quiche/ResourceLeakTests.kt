@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.use
-import com.ditchoom.quic.forEach
 import kotlin.test.Test
 
 /**

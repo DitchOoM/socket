@@ -10,7 +10,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.tls.ApplicationProtocol

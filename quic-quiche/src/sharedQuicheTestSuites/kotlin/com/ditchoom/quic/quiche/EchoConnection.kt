@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -14,8 +15,6 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.receiveEach
-import com.ditchoom.quic.send
 import com.ditchoom.quic.write
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -31,7 +30,7 @@ import kotlinx.coroutines.launch
  */
 suspend fun echoConnection(connection: QuicConnection) {
     coroutineScope {
-        val datagrams = launch { connection.datagrams.receiveEach { connection.datagrams.send(this) } }
+        val datagrams = launch { connection.datagrams.receiveEach { connection.datagrams.send(it.unguarded()) } }
         // A server-initiated stream toward the client with a fixed greeting, for clients that handle the peer's streams
         // (an HTTP/3 client's control and QPACK streams arrive this way). At a client's stream limit of zero it waits
         // until the connection ends.

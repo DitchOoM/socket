@@ -6,7 +6,6 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.quic.receive
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.lendTo
 import com.ditchoom.testkit.udp.receiveCopied

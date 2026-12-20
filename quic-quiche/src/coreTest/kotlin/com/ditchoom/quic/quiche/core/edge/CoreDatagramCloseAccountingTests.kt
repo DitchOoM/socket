@@ -5,7 +5,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -47,9 +46,9 @@ class CoreDatagramCloseAccountingTests {
             val payload = payloadOf(LARGE)
             var accepted = 0L
             // The first round fills quiche's queue; less than a round trip later, no ACK has opened the window.
-            repeat(QUEUED) { if (channel.send(payload) === DatagramSend.Queued) accepted++ }
+            repeat(QUEUED) { if (channel.offer(payload) === DatagramAnswer.Queued) accepted++ }
             pair.runFor(2.milliseconds)
-            repeat(QUEUED) { if (channel.send(payload) === DatagramSend.Queued) accepted++ }
+            repeat(QUEUED) { if (channel.offer(payload) === DatagramAnswer.Queued) accepted++ }
             val before = statsOf(pair, connection)
             assertTrue(before.datagramsSent in 1 until accepted - QUEUED, "the window held some in quiche's queue: $before")
             connection.closeNow(QuicError.NoError)

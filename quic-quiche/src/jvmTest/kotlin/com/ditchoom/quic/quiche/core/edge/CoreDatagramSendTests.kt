@@ -12,16 +12,13 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.ConcurrentReceiveException
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.NeverThis
-import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicCloseException
@@ -30,8 +27,6 @@ import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.quiche.DatagramRefusal
-import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -69,21 +64,21 @@ class CoreDatagramSendTests {
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
             // The loop does not run while the test sends, so the queue fills to its depth exactly.
-            repeat(QUEUED) { assertSame(DatagramSend.Queued, channel.send(payload), "send $it") }
-            val full = assertIs<NotNow.QueueFull>(channel.send(payload))
-            assertSame(full, channel.send(payload), "a channel's QueueFull is made once")
-            val max = channel.maxWritableSize.toIntOrThrow()
-            assertEquals(NeverThis.TooLarge((max + 1).bytes, max.bytes), channel.send(payloadOf(max + 1)))
+            repeat(QUEUED) { assertSame(DatagramAnswer.Queued, channel.offer(payload), "send $it") }
+            val full = assertIs<DatagramAnswer.QueueFull>(channel.offer(payload))
+            assertSame(full, channel.offer(payload), "a channel's QueueFull is made once")
+            val max = channel.maxPayload.toIntOrThrow()
+            assertEquals(DatagramAnswer.TooLarge((max + 1).bytes, max.bytes), channel.offer(payloadOf(max + 1)))
             pair.runFor(100.milliseconds)
-            assertSame(DatagramSend.Queued, channel.send(payload), "the queue drained into quiche")
+            assertSame(DatagramAnswer.Queued, channel.offer(payload), "the queue drained into quiche")
             pair.client.connection.closeNow(QuicError.NoError)
             pair.runFor(1.milliseconds)
-            assertIs<Gone.ConnectionEnded>(
-                channel.send(payload),
+            assertIs<DatagramAnswer.ConnectionEnded>(
+                channel.offer(payload),
                 "a send after the close point is refused, not queued to never leave",
             )
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
-            val ended = assertIs<Gone.ConnectionEnded>(channel.send(payload))
+            val ended = assertIs<DatagramAnswer.ConnectionEnded>(channel.offer(payload))
             assertIs<QuicConnectionEnd.ByASide.ByLocal>(ended.end)
             assertFailsWith<QuicCloseException>("the exception form of send still raises the close") {
                 channel.sendRaising(payload)
@@ -97,13 +92,13 @@ class CoreDatagramSendTests {
             val serverSide = pair.accept()
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
-            repeat(QUEUED) { assertSame(DatagramSend.Queued, channel.send(payload)) }
+            repeat(QUEUED) { assertSame(DatagramAnswer.Queued, channel.offer(payload)) }
             // The close joins the connection's work behind the sends, before any of them was fed to quiche.
             pair.client.connection.closeNow(QuicError.NoError)
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
             assertEquals(QUEUED.toLong(), pair.client.connection.counts.datagramsDroppedAtClose, "dropped at the close point, counted")
             assertEquals(0L, serverSide.counts.datagramsOverflowed + received(pair, serverSide), "none of them left")
-            assertIs<Gone.ConnectionEnded>(channel.send(payload))
+            assertIs<DatagramAnswer.ConnectionEnded>(channel.offer(payload))
             payload.freeIfNeeded()
         }
 
@@ -125,8 +120,8 @@ class CoreDatagramSendTests {
         VirtualPair.with(options(DatagramOptions.Default).copy(datagrams = DatagramSupport.Disabled)) { pair ->
             pair.accept()
             val channel = pair.client.connection.coreDatagrams
-            assertSame(Gone.NotNegotiated, channel.send(payloadOf(SMALL)))
-            assertSame(SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated, channel.receiveDatagram())
+            assertSame(DatagramAnswer.NotNegotiated, channel.offer(payloadOf(SMALL)))
+            assertIs<SingleDatagramReceive.Closed>(channel.receiveDatagram())
         }
 
     /**
@@ -158,8 +153,8 @@ class CoreDatagramSendTests {
         val channel = pair.client.connection.coreDatagrams
         // Every cell is given its memory, and every path through a send is run once.
         repeat(WARM_ROUNDS) {
-            while (channel.send(payload) === DatagramSend.Queued) Unit
-            repeat(REFUSED) { channel.send(payload) }
+            while (channel.offer(payload) === DatagramAnswer.Queued) Unit
+            repeat(REFUSED) { channel.offer(payload) }
             pair.runFor(100.milliseconds)
         }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -170,9 +165,9 @@ class CoreDatagramSendTests {
         repeat(MEASURED_ROUNDS) { round ->
             var sent = 0
             val before = threads.getThreadAllocatedBytes(self)
-            while (channel.send(payload) === DatagramSend.Queued) sent++
+            while (channel.offer(payload) === DatagramAnswer.Queued) sent++
             val full = threads.getThreadAllocatedBytes(self)
-            repeat(REFUSED) { if (channel.send(payload) !is NotNow.QueueFull) answeredOtherwise++ }
+            repeat(REFUSED) { if (channel.offer(payload) !is DatagramAnswer.QueueFull) answeredOtherwise++ }
             val after = threads.getThreadAllocatedBytes(self)
             assertEquals(QUEUED, sent, "round $round: the queue was empty when the measured sends began")
             queued[round] = full - before
@@ -196,20 +191,19 @@ class CoreDatagramSendTests {
             val serverSide = pair.accept()
             val server = serverSide.coreDatagrams
             val first = async(start = CoroutineStart.UNDISPATCHED) { server.receiveDatagram() }
-            assertSame(SingleDatagramReceive.NotReceived.ReceiverBusy, server.receiveDatagram())
-            val refusal = assertFailsWith<QuicDatagramRefused> { serverSide.datagramChannel().receiveCopied() }
-            assertIs<DatagramRefusal.ReceiverBusy>(refusal.refusal)
+            assertSame(SingleDatagramReceive.Overlapped, server.receiveDatagram())
+            assertFailsWith<ConcurrentReceiveException> { serverSide.datagramChannel().receiveCopied() }
             assertSame(
-                DatagramSend.Queued,
+                DatagramAnswer.Queued,
                 pair.client.connection.coreDatagrams
-                    .send(payloadOf(SMALL)),
+                    .offer(payloadOf(SMALL)),
             )
             pair.runUntil { first.isCompleted }
             assertIs<SingleDatagramReceive.Received>(first.await()).buffer.freeIfNeeded()
             val next = async(start = CoroutineStart.UNDISPATCHED) { server.receiveDatagram() }
             assertTrue(next.isActive, "once the first receive returned, another may wait")
             pair.client.connection.coreDatagrams
-                .send(payloadOf(SMALL))
+                .offer(payloadOf(SMALL))
             pair.runUntil { next.isCompleted }
             assertIs<SingleDatagramReceive.Received>(next.await()).buffer.freeIfNeeded()
         }
@@ -219,9 +213,9 @@ class CoreDatagramSendTests {
         VirtualPair.with(options(DatagramOptions.Default.withIncomingMaxAge(DatagramMaxAge.Within(AGE)))) { pair ->
             val serverSide = pair.accept()
             val client = pair.client.connection.coreDatagrams
-            repeat(STALE) { client.send(payloadOf(SMALL, seed = it)) }
+            repeat(STALE) { client.offer(payloadOf(SMALL, seed = it)) }
             pair.runFor(AGE * 3)
-            client.send(payloadOf(SMALL, seed = FRESH))
+            client.offer(payloadOf(SMALL, seed = FRESH))
             pair.runFor(pair.oneWay * 2)
             val got = async(start = CoroutineStart.UNDISPATCHED) { serverSide.coreDatagrams.receiveDatagram() }
             pair.runUntil { got.isCompleted }
@@ -243,7 +237,7 @@ class CoreDatagramSendTests {
             val serverSide = pair.accept()
             val client = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL, seed = 1)
-            assertSame(DatagramSend.Queued, client.send(payload, PrefixedBytes))
+            assertSame(DatagramAnswer.Queued, client.offer(payload, PrefixedBytes))
             pair.runFor(pair.oneWay * 2)
             val got = async(start = CoroutineStart.UNDISPATCHED) { serverSide.coreDatagrams.receiveDatagram() }
             pair.runUntil { got.isCompleted }
@@ -298,10 +292,10 @@ class CoreDatagramSendTests {
             var refused = 0L
             repeat(BURSTS) {
                 repeat(BURST) {
-                    when (client.send(payload)) {
-                        is DatagramSend.Queued -> accepted++
-                        is NotNow.QueueFull -> refused++
-                        is NeverThis.TooLarge, is Gone -> error("unexpected")
+                    when (client.offer(payload)) {
+                        is DatagramAnswer.Queued -> accepted++
+                        is DatagramAnswer.QueueFull -> refused++
+                        is DatagramAnswer.TooLarge, is DatagramAnswer.NotQueued -> error("unexpected")
                     }
                 }
                 pair.runFor(AGE / 2)

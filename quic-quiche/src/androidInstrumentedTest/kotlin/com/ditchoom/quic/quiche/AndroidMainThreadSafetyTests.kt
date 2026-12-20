@@ -41,7 +41,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.read
-import com.ditchoom.quic.send
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.write
 import com.ditchoom.tcp.TcpListener

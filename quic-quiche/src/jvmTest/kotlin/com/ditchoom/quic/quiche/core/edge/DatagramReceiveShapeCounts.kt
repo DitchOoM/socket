@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -6,10 +6,9 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
@@ -32,7 +31,6 @@ import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.scaled
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -98,7 +96,7 @@ class DatagramReceiveShapeCounts {
                     received.buffer.freeIfNeeded()
                     1
                 }
-                is SingleDatagramReceive.NotReceived -> 0
+                is SingleDatagramReceive.Closed, SingleDatagramReceive.Overlapped -> 0
             }
     }
 
@@ -130,7 +128,7 @@ class DatagramReceiveShapeCounts {
 
                                     suspend fun once() {
                                         payload.position(0)
-                                        assertIs<DatagramSend.Queued>(channel.send(payload))
+                                        assertIs<DatagramAnswer.Queued>(channel.offer(payload))
                                         if (shape.receive() != 1) fail("the echo ended early")
                                         echoed.incrementAndGet()
                                     }
@@ -244,10 +242,10 @@ class DatagramReceiveShapeCounts {
         val until = System.nanoTime() + millis * 1_000_000
         while (System.nanoTime() < until) {
             payload.position(0)
-            when (channel.send(payload)) {
-                is DatagramSend.Queued -> Unit
-                is NotNow.QueueFull -> channel.awaitRoom()
-                is DatagramSend.NotSent -> fail("the flood's send was refused")
+            when (channel.offer(payload)) {
+                is DatagramAnswer.Queued -> Unit
+                is DatagramAnswer.QueueFull -> channel.awaitRoom()
+                else -> fail("the flood's send was refused")
             }
         }
         yield()
@@ -343,10 +341,10 @@ class DatagramReceiveShapeCounts {
         while (true) {
             when (val received = channel.receiveDatagram()) {
                 is SingleDatagramReceive.Received -> {
-                    if (++number != losing) channel.send(received.buffer)
+                    if (++number != losing) channel.offer(received.buffer)
                     received.buffer.freeIfNeeded()
                 }
-                is SingleDatagramReceive.NotReceived -> return
+                is SingleDatagramReceive.Closed, SingleDatagramReceive.Overlapped -> return
             }
         }
     }
@@ -370,7 +368,7 @@ class DatagramReceiveShapeCounts {
                     val now = echoed.get()
                     if (now == seen) {
                         spare.position(0)
-                        if (channel.send(spare) is DatagramSend.Queued) resent.incrementAndGet()
+                        if (channel.offer(spare) is DatagramAnswer.Queued) resent.incrementAndGet()
                     }
                     seen = now
                 }

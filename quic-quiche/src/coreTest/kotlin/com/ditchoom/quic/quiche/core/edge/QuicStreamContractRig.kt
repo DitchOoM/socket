@@ -110,10 +110,10 @@ internal class QuicStreamContractRig {
         val server: QuicConnection,
     )
 
-    private suspend fun connected(): Connected {
+    private suspend fun connected(connectionOptions: QuicOptions = options): Connected {
         val hold = HandshakeHoldApi(platformQuicheApi())
-        val listener = listener(hold, options)
-        val client = dial(listener.port.number, options)
+        val listener = listener(hold, connectionOptions)
+        val client = dial(listener.port.number, connectionOptions)
         val server = withTimeout(WAIT) { (listener.accept() as com.ditchoom.quic.QuicAccept.Accepted).connection }
         return Connected(client, server)
     }
@@ -221,6 +221,23 @@ internal class QuicStreamContractRig {
 
     suspend fun stoppablePair(): StoppablePair<QuicAppErrorCode, QuicStream> =
         streamPair().let { (left, right) -> StoppablePair(left, right, ::QuicAppErrorCode) }
+
+    // ---- one pair of connections, datagrams negotiated -------------------------------------------------------
+
+    /** A connected client and the server's end of its connection, both carrying RFC 9221 datagrams, handshake complete. */
+    suspend fun datagramPair(): Pair<QuicConnection, QuicConnection> =
+        withContext(Dispatchers.Default) {
+            val both =
+                connected(
+                    options.copy(
+                        datagrams =
+                            com.ditchoom.quic.DatagramSupport
+                                .Enabled(),
+                    ),
+                )
+            closing += { both.server.close(Shutdown.Graceful()) }
+            both.client to both.server
+        }
 
     // ---- one connection, before its handshake completes ---------------------------------------------------------
 

@@ -4,9 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -24,7 +22,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The sender of [DatagramBatchReceiveCountsTests]' flood, in a JVM of its own, so the reader under test is not also
+ * The sender of the datagram flood tests' flood, in a JVM of its own, so the reader under test is not also
  * paying for the sender's CPU and allocations. It connects to the port it is given and prints [READY]; each `flood <ms>`
  * line on its stdin floods 1000-byte datagrams as fast as the send queue takes them for that long, then prints
  * [FLOODED]. End of stdin (the test closing it, or the test JVM dying) closes the connection and exits.
@@ -71,10 +69,10 @@ internal object DatagramFloodChild {
         val until = System.nanoTime() + millis * 1_000_000
         while (System.nanoTime() < until) {
             payload.position(0)
-            when (channel.send(payload)) {
-                is DatagramSend.Queued -> Unit
-                is NotNow.QueueFull -> channel.awaitRoom()
-                is DatagramSend.NotSent -> error("the flood's send was refused")
+            when (channel.offer(payload)) {
+                is DatagramAnswer.Queued -> Unit
+                is DatagramAnswer.QueueFull -> channel.awaitRoom()
+                else -> error("the flood's send was refused")
             }
         }
         yield()
