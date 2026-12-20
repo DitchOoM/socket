@@ -11,11 +11,16 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.h1.Http1Protocol
 import com.ditchoom.http.h2.Http2Protocol
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Origin
 import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.RecordedConnection
+import com.ditchoom.sansio.Secrets
+import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.app.AppFileRefused
 import com.ditchoom.testkit.app.AppPeer
 import com.ditchoom.testkit.app.AppReplay
 import com.ditchoom.testkit.app.FileProblem
+import com.ditchoom.testkit.app.PeerScrub
 import com.ditchoom.testkit.net.bindTcp
 import kotlinx.coroutines.launch
 
@@ -52,6 +57,18 @@ internal sealed interface Unnamed {
     ) : Unnamed
 }
 
+/** Which exchanges a peer serves: those of its file, or (a scrub's second run) the ones it is given. */
+@ExperimentalHttpApi
+internal sealed interface Served {
+    /** The file's own, decoded when the peer starts. The default. */
+    data object FromFile : Served
+
+    /** These, whatever the file says: the file only names the connections. */
+    class These(
+        val exchanges: List<HttpExchange>,
+    ) : Served
+}
+
 /**
  * The recorded other side of an app's HTTP calls, for `appReplayTest`: what the app's calls were answered when the file was recorded
  * (HTTP/1.1 or HTTP/2), served again to the app's own client on the test's network, on virtual time. The answers are matched to the
@@ -75,24 +92,25 @@ class HttpPeer private constructor(
     private val repeats: Repeats,
     private val order: CallOrder,
     private val unnamed: Unnamed,
+    private val served: Served = Served.FromFile,
 ) : AppPeer {
     /** This peer leaving the query parameters [names] out of what makes two calls the same (a timestamp, a nonce). */
-    fun withIgnoredQuery(vararg names: String): HttpPeer = HttpPeer(ignoredQuery + names, ignoredJson, repeats, order, unnamed)
+    fun withIgnoredQuery(vararg names: String): HttpPeer = HttpPeer(ignoredQuery + names, ignoredJson, repeats, order, unnamed, served)
 
     /** This peer leaving the JSON fields [names] out of the comparison of bodies, at any depth (a request id, a sent-at time). */
-    fun withIgnoredJson(vararg names: String): HttpPeer = HttpPeer(ignoredQuery, ignoredJson + names, repeats, order, unnamed)
+    fun withIgnoredJson(vararg names: String): HttpPeer = HttpPeer(ignoredQuery, ignoredJson + names, repeats, order, unnamed, served)
 
     /** This peer answering a call made more often than recorded as [repeats] says. */
-    fun withRepeats(repeats: Repeats): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, order, unnamed)
+    fun withRepeats(repeats: Repeats): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, order, unnamed, served)
 
     /** This peer insisting on the order of the recording: a call that skips an earlier one not yet made fails the test. */
-    fun withRecordedOrder(): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, CallOrder.AsRecorded, unnamed)
+    fun withRecordedOrder(): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, CallOrder.AsRecorded, unnamed, served)
 
     /** This peer serving a connection whose file does not say where it went as [host] on [port]. */
     fun withOrigin(
         host: String,
         port: Int,
-    ): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, order, Unnamed.At(host, port))
+    ): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, order, Unnamed.At(host, port), served)
 
     override fun plays(protocol: String): Boolean =
         protocol == Http1Protocol(BufferFactory.managed()).name || protocol == Http2Protocol(BufferFactory.managed()).name
@@ -103,7 +121,11 @@ class HttpPeer private constructor(
         run: AppReplay,
     ) {
         val memory = BufferFactory.managed()
-        val all = HttpExchanges.of(file, memory).all
+        val all =
+            when (val s = served) {
+                Served.FromFile -> HttpExchanges.of(file, memory).all
+                is Served.These -> s.exchanges
+            }
         val matching = HttpMatching(ignoredQuery, ignoredJson)
         val byAuthority = all.groupBy { named(it.request.authority) }
         for ((authority, exchanges) in byAuthority) {
@@ -121,8 +143,11 @@ class HttpPeer private constructor(
         }
     }
 
+    internal fun serving(exchanges: List<HttpExchange>): HttpPeer =
+        HttpPeer(ignoredQuery, ignoredJson, repeats, order, unnamed, Served.These(exchanges))
+
     /** [authority] as `host:port`: the file's own, or the one this peer was told for a connection the file does not place. */
-    private fun named(authority: String): String =
+    internal fun named(authority: String): String =
         when {
             authority.isEmpty() ->
                 when (unnamed) {
@@ -134,6 +159,43 @@ class HttpPeer private constructor(
             else -> "$authority:80"
         }
 
+    override fun claim(
+        sessions: List<Where.Session>,
+        dialed: List<String>,
+    ): List<RecordedConnection> {
+        // `Http` speaks HTTP/1.1 and names its sessions `session#N`; where the app dialled one address, that is where they went.
+        val origin = if (dialed.size == 1) Origin.At(dialed[0]) else Origin.Unknown
+        return sessions
+            .filter { it.name.startsWith("session#") }
+            .map { RecordedConnection(it, Http1Protocol(BufferFactory.managed()).name, origin) }
+    }
+
+    override suspend fun scrub(
+        file: ReadBack.Replayable,
+        secrets: Secrets,
+        memory: BufferFactory,
+    ): PeerScrub = HttpScrub(this, secrets, memory).run(file)
+
+    override fun describe(
+        file: ReadBack.Replayable,
+        memory: BufferFactory,
+    ): List<String> {
+        val exchanges =
+            try {
+                HttpExchanges.of(file, memory).all
+            } catch (e: NotAnHttpConnection) {
+                return super.describe(file, memory)
+            }
+        return exchanges.map { e ->
+            val size =
+                when (val body = e.response.body) {
+                    HttpBody.Empty -> 0
+                    is HttpBody.Held -> body.size
+                }
+            "  ${e.request.method.padEnd(6)} ${e.request.target}  ${e.response.status}  ${sizeText(size)}  ${e.took.inWholeMilliseconds} ms"
+        }
+    }
+
     override fun toString(): String = "HttpPeer(ignoredQuery=$ignoredQuery, ignoredJson=$ignoredJson, $repeats, $order)"
 
     companion object {
@@ -141,3 +203,5 @@ class HttpPeer private constructor(
         val Default: HttpPeer = HttpPeer(emptySet(), emptySet(), Repeats.Recorded, CallOrder.Free, Unnamed.Refuse)
     }
 }
+
+private fun sizeText(bytes: Int): String = if (bytes < 1024) "$bytes B" else "${bytes / 1024}.${bytes % 1024 * 10 / 1024} KB"
