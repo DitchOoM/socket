@@ -428,6 +428,9 @@ public final class com/ditchoom/outcome/FrameKind$Companion {
 	public final fun getNone-Sj986dQ ()I
 }
 
+public abstract interface annotation class com/ditchoom/outcome/Handle : java/lang/annotation/Annotation {
+}
+
 public final class com/ditchoom/outcome/Limit {
 	public static final field Companion Lcom/ditchoom/outcome/Limit$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/outcome/Limit;
@@ -588,6 +591,9 @@ public final class com/ditchoom/outcome/TooLarge : com/ditchoom/outcome/Rejected
 }
 
 public abstract interface class com/ditchoom/outcome/Unavailable : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface annotation class com/ditchoom/outcome/Value : java/lang/annotation/Annotation {
 }
 
 public abstract interface class com/ditchoom/outcome/WireCode : com/ditchoom/outcome/EndCode {
