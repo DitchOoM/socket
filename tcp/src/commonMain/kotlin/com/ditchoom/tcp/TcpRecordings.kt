@@ -4,6 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.outcome.Handle
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -74,8 +75,11 @@ public sealed interface ConnectionEnd {
     /** The peer reset the connection (RST). A peer plays it as a reset. */
     public data object PeerReset : ConnectionEnd
 
-    /** The link was lost (the network went, a timeout of the link). A peer plays it as a lost link. */
-    public data object Lost : ConnectionEnd
+    /** The link was lost for [why] (the network went, an idle timeout). A peer plays it as a lost link with the same reason. */
+    @Value
+    public class Lost(
+        public val why: LossKind,
+    ) : ConnectionEnd
 
     /** Our side closed the connection: nothing for a peer to play, the app closes again. */
     public data object WeClosed : ConnectionEnd
@@ -84,11 +88,14 @@ public sealed interface ConnectionEnd {
     public data object Other : ConnectionEnd
 
     public companion object {
-        internal fun of(code: Long): ConnectionEnd =
+        internal fun of(
+            code: Long,
+            detail: Long,
+        ): ConnectionEnd =
             when (code) {
                 0L -> PeerFinished
                 1L -> PeerReset
-                2L -> Lost
+                2L -> Lost(LossKind(detail.toInt()))
                 3L -> WeClosed
                 else -> Other
             }
@@ -169,7 +176,7 @@ public object TcpRecordings {
                 TcpWire.READ -> steps += TcpStep.BytesRead(at, call.number(0).toInt(), call)
                 TcpWire.WRITE -> steps += TcpStep.BytesWritten(at, call.number(0))
                 TcpWire.FIN -> steps += TcpStep.OurDirectionEnded(at)
-                TcpWire.END -> steps += TcpStep.ConnectionEnded(at, ConnectionEnd.of(call.number(0)))
+                TcpWire.END -> steps += TcpStep.ConnectionEnded(at, ConnectionEnd.of(call.number(0), call.number(1)))
             }
         }
         return steps
@@ -186,12 +193,15 @@ internal val ConnectAnswer.code: Long
             ConnectAnswer.OtherFailure -> 4L
         }
 
+internal val ConnectionEnd.detail: Long
+    get() = if (this is ConnectionEnd.Lost) why.id.toLong() else 0L
+
 internal val ConnectionEnd.code: Long
     get() =
         when (this) {
             ConnectionEnd.PeerFinished -> 0L
             ConnectionEnd.PeerReset -> 1L
-            ConnectionEnd.Lost -> 2L
+            is ConnectionEnd.Lost -> 2L
             ConnectionEnd.WeClosed -> 3L
             ConnectionEnd.Other -> 4L
         }

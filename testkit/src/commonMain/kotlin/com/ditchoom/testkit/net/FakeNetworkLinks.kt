@@ -138,6 +138,8 @@ internal class Link(
     init {
         client.wire.leg.store(up)
         server.wire.leg.store(down)
+        client.whole.store(this)
+        server.whole.store(this)
     }
 
     val isLive: Boolean get() = live.load()
@@ -178,6 +180,9 @@ internal class NetSocket private constructor(
 
     var local: Int = 0
     var remote: Int = 0
+
+    /** The stream this socket is one end of, once it has one: what a test's peer ends with a reset or a loss. */
+    internal val whole = AtomicReference<Link?>(null)
 
     override suspend fun open(to: DialTo) {
         net.dial(this, currentHost(), to, config)
