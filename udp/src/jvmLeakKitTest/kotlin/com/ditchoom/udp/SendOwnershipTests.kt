@@ -97,7 +97,7 @@ class SendOwnershipTests {
                 val payload = payloads.payload(SMALL)
                 val caller = Job().apply { cancel() }
                 // Whether the send ran (it never waits) or was cut short by the cancellation, the payload was only lent.
-                runCatching { withContext(caller) { sender.send(receiver.localAddress, payload) } }
+                runCatching { withContext(caller) { sender.send(receiver.localAddress, payload) } }.exceptionOrNull()
                 payloads.assertStillTheCallers("cancelled caller", payload, SMALL)
                 payloads.giveBack(payload)
                 payloads.assertAllBack("cancelled caller")
