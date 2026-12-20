@@ -489,7 +489,8 @@ class ListenerGivesBuffersBackTests {
                 assertTrue(LentChannels.claimed.value.none { it === held }, "the first connect returned with its claim held")
                 val second = dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds)
                 step("second=${second.toString().take(60)}")
-                assertTrue(!(second is QuicConnect.Refused && second.refusal == QuicRefusal.InUse.Channel), "the retry was refused: $second")
+                val refused = second is QuicConnect.Refused && second.refusal == QuicRefusal.InUse.Channel
+                assertTrue(!refused, "the retry was refused: $second")
             } finally {
                 opener.cancel()
                 gate.complete(Unit)
