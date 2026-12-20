@@ -41,13 +41,13 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -212,10 +212,7 @@ class NeutralWebTransportReadAllocationTest {
         }
     }
 
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
-    // Of the test's one thread: reading it allocates nothing.
-    private fun allocated(): Long = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+    private fun allocated(): Long = AllocationWindows.allocatedBytes()
 
     private fun tlsConfig(): QuicTlsConfig {
         fun path(name: String) =

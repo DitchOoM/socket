@@ -8,7 +8,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InPlaceReads
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.MonotonicClock
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
@@ -42,7 +41,7 @@ internal class NeutralReads(
     private var waited: Duration = Duration.INFINITE
     private var policy: Deadline = Deadline.UntilClosed
 
-    override val clock: Clock get() = MonotonicClock
+    override val clock: Clock get() = rich.live.session.table.link.clock
 
     override val mostBytes: ByteCount get() = ReadAtLeast.MAX_BYTES
 
@@ -73,7 +72,8 @@ internal class NeutralReads(
             is WebTransportRead.End.SessionEnded -> ended(asked.end.toEnd())
             WebTransportRead.DeadlinePassed -> DEADLINE_PASSED
             is WebTransportRead.Broken -> ended(End.Lost(LossKind.Other))
-            else -> error("a stream's read answers bytes or why there are none, not $asked")
+            // A stream's read answers bytes or why there are none: nothing else is its answer.
+            else -> ended(End.Lost(LossKind.Other))
         }
 
     override fun giveBack(

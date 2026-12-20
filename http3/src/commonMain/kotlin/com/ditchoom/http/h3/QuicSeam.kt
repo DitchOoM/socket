@@ -94,6 +94,9 @@ internal class QuicLink(
     /** The connection's factory, handed to applications that write request and response bodies. */
     val bufferFactory: BufferFactory get() = connection.bufferFactory
 
+    /** The clock the connection's config measures its waits on: a simulation's virtual time moves it. */
+    val clock: com.ditchoom.sansio.Clock get() = config.clocks.monotonic
+
     /** Opens a bidirectional stream, or raises the connection's end or the open's passed deadline. */
     suspend fun openStream(): H3Stream =
         when (val opened = connection.open()) {
