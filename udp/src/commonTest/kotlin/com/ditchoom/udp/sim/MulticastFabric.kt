@@ -31,7 +31,7 @@ import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -118,7 +118,7 @@ class MulticastFabric(
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val took = inbound.receiveCatching()
-            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceive.Closed()
+            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceiveResult.Closed()
         }
 
         override suspend fun send(

@@ -3,7 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -97,7 +97,7 @@ internal class MemoryDatagramCore(
 
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         val result = inbound.receiveCatching()
-        if (!result.isSuccess) return DatagramReceive.Closed(closeReason)
+        if (!result.isSuccess) return DatagramReceiveResult.Closed(closeReason)
         val datagram = result.getOrThrow()
         try {
             return lender.lend(datagram.payload, datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit, handler)

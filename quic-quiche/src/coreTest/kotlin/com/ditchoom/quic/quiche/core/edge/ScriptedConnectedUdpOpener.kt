@@ -22,7 +22,7 @@ import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MAX_UDP_DATAGRAM_SIZE
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import kotlin.test.fail
 
 /** What [ScriptedConnectedUdpOpener] does with the route probe. The real socket is always served. */
@@ -109,7 +109,7 @@ internal class ScriptedProbeChannel(
     override val capabilities: DatagramCapabilities = DatagramCapabilities.None
     override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceive.Closed()
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceiveResult.Closed()
 
     override suspend fun send(
         payload: ReadBuffer,

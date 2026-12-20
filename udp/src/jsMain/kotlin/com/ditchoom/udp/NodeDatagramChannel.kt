@@ -5,7 +5,7 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -59,7 +59,7 @@ internal abstract class NodeDatagramChannelCore(
     private val incoming = Channel<Arrival>(Channel.UNLIMITED)
 
     private val lender = DatagramLender()
-    private val closedResult = DatagramReceive.Closed()
+    private val closedResult = DatagramReceiveResult.Closed()
 
     val isOpen: Boolean get() = !closed
 

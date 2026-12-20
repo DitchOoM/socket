@@ -24,7 +24,7 @@ import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 
@@ -57,7 +57,7 @@ internal class FakeDatagramChannel private constructor(
                 bytes.freeNativeMemory()
             }
         } catch (_: ClosedReceiveChannelException) {
-            DatagramReceive.Closed()
+            DatagramReceiveResult.Closed()
         }
 
     override suspend fun send(

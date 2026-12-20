@@ -2017,7 +2017,7 @@ type	com.ditchoom.udp.ReceiveStep	com.ditchoom.io.datagram.ReceiveStep (alpha10,
 type	com.ditchoom.udp.DatagramHandler	com.ditchoom.io.datagram.DatagramHandler (alpha10, DS8: the shared receive moves into io)
 type	com.ditchoom.udp.DatagramLender	com.ditchoom.io.datagram.DatagramLender (alpha10, DS8: the shared receive moves into io)
 type	com.ditchoom.udp.ConcurrentReceiveException	com.ditchoom.io.datagram.ConcurrentReceiveException (alpha10, DS8: the shared receive moves into io)
-type	com.ditchoom.udp.UdpReceive	com.ditchoom.io.datagram.DatagramReceive (alpha10, DS8)
+type	com.ditchoom.udp.UdpReceive	com.ditchoom.io.datagram.DatagramReceiveResult (alpha10, DS8: not DatagramReceive, which quic already names)
 function	com.ditchoom.udp.receive	com.ditchoom.io.datagram.receive (alpha10, DS8: now an extension of Datagrams)
 function	com.ditchoom.udp.receiveEach	com.ditchoom.io.datagram.receiveEach (alpha10, DS8: now an extension of Datagrams)
 type	com.ditchoom.transport.LocalAddress	com.ditchoom.io.datagram.LocalAddress (alpha10, DS8: io sits below root; its datagram types need it)

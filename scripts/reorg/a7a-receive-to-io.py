@@ -2,7 +2,7 @@
 """A7a / DS8, script 2 of 2: the datagram receive types move from udp (and root) into io, where `Datagrams` shares them.
 
   com.ditchoom.udp.{ReceivedDatagram, ReceiveStep, DatagramHandler, DatagramLender, ConcurrentReceiveException, receive, receiveEach}
-  com.ditchoom.udp.UdpReceive                  -> com.ditchoom.io.datagram.DatagramReceive
+  com.ditchoom.udp.UdpReceive                  -> com.ditchoom.io.datagram.DatagramReceiveResult (the script first wrote DatagramReceive, which quic also names; a later hand edit renamed it)
   com.ditchoom.transport.{LocalAddress, DatagramCloseReason} -> com.ditchoom.io.datagram.*
   (all become @ExperimentalIoApi / @InternalIoApi; the old annotations stay for what remains in udp)
 

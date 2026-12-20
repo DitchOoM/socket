@@ -44,7 +44,6 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.OnePeerDatagramChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -137,7 +136,7 @@ internal class CoreConnection(
     internal val coreDatagrams = CoreDatagramChannel(this, conn, edge, bufferFactory, remoteAddress)
 
     @OptIn(ExperimentalDatagramApi::class)
-    fun datagramChannel(): OnePeerDatagramChannel = coreDatagrams
+    fun datagramChannel(): CoreDatagramChannel = coreDatagrams
 
     /** What the connection counted, any thread: the datagrams it dropped or refused among them. */
     override val counts: ConnCounts get() = conn.counts

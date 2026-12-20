@@ -9,7 +9,7 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -377,7 +377,7 @@ internal abstract class IoUringDatagramChannelCore(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one (the idle re-arm included), freed at close. */
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
-    private val closedResult = DatagramReceive.Closed()
+    private val closedResult = DatagramReceiveResult.Closed()
 
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         when (scratch.acquire()) {
@@ -455,7 +455,7 @@ internal abstract class IoUringDatagramChannelCore(
                                 // Idle re-arm — the deadline fired with no data; loop and re-submit.
                                 n == -ETIMEDOUT || n == -ETIME -> null
                                 // Socket closed underneath us (EBADF / ECANCELED) or a hard error.
-                                else -> DatagramReceive.Closed(DatagramCloseReason.OsError(n))
+                                else -> DatagramReceiveResult.Closed(DatagramCloseReason.OsError(n))
                             }
                         }
                     } finally {

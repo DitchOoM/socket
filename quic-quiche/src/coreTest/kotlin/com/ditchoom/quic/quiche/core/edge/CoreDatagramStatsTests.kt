@@ -21,7 +21,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -198,7 +197,7 @@ class CoreDatagramStatsTests {
         }
     }
 
-    private suspend fun send(channel: OnePeerDatagramChannel) {
+    private suspend fun send(channel: CoreDatagramChannel) {
         val buffer = BufferPool.io.allocate(PAYLOAD.bytes)
         repeat(PAYLOAD) { buffer.writeByte(it.toByte()) }
         buffer.resetForRead()

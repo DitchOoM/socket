@@ -17,6 +17,8 @@ import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.io.datagram.DatagramDrop
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceivedDatagram
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -200,7 +202,7 @@ internal class LentPump(
                 val buffer = outbox.head().owner
                 buffer.position(0)
                 buffer.setLimit(outbox.headLength())
-                sendContained(refused = ::refused) { channel.send(buffer, outbox.headAddress()) }
+                sendContained(refused = ::refused) { taken(channel.send(buffer, outbox.headAddress())) }
                 outbox.pop()
                 if (blocked.compareAndSet(Blocked.Waiting, Blocked.Flowing)) wake()
                 if (!channel.isOpen()) {
@@ -215,9 +217,17 @@ internal class LentPump(
         }
     }
 
-    /** A send the channel refused: counted by its kind while the channel is open; a closed one ends the pump instead. */
+    /** A send the channel refused for a reason that is no drop (a source it cannot leave from, a permission, an OS error): counted while the channel is open. */
     private fun refused(error: DatagramSendError) {
-        if (channel.isOpen()) drops.dropped(dropOf(error))
+        if (channel.isOpen()) drops.dropped(LentDrop.SendRefused)
+    }
+
+    /** What the channel made of a send: a datagram it did not take is counted by its kind while the channel is open; a closed one ends the pump instead. */
+    private fun taken(sent: DatagramSend) {
+        when (sent) {
+            DatagramSend.Sent -> Unit
+            is DatagramSend.Dropped -> if (channel.isOpen()) drops.dropped(dropOf(sent.reason))
+        }
     }
 
     private fun settled(): Boolean = !outbox.isEmpty() || pumping.load() == Pumping.Closing
@@ -230,15 +240,13 @@ internal class LentPump(
     }
 }
 
-/** The kind of drop a send refused for [error] is. */
-private fun dropOf(error: DatagramSendError): LentDrop =
-    when (error) {
-        is DatagramSendError.TooLarge -> LentDrop.SendTooLarge
-        is DatagramSendError.Unreachable, is DatagramSendError.PortUnreachable -> LentDrop.SendUnreachable
-        is DatagramSendError.WouldBlock -> LentDrop.SendWouldBlock
-        is DatagramSendError.NotPermitted, is DatagramSendError.SourceAddressUnavailable, is DatagramSendError.OsError,
-        is DatagramSendError.PlatformError, is DatagramSendError.Transport,
-        -> LentDrop.SendRefused
+/** The kind of drop a send the channel did not take for [reason] is; a closed channel is the pump's end, not a drop. */
+private fun dropOf(reason: DatagramDrop): LentDrop =
+    when (reason) {
+        DatagramDrop.TooBig -> LentDrop.SendTooLarge
+        DatagramDrop.PathGone -> LentDrop.SendUnreachable
+        DatagramDrop.Full -> LentDrop.SendWouldBlock
+        DatagramDrop.Closed -> LentDrop.SendRefused
     }
 
 /** The form a lent client's receiver found its peer in, beyond the two its setup made. */

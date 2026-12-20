@@ -18,7 +18,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.io.datagram.ReceivedDatagram
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.receiveEach
 
 /**
@@ -40,12 +40,13 @@ internal class LentChannel(
     fun isOpen(): Boolean = channel.isOpen
 
     /** Receives datagram after datagram, each lent to [each], until the caller's channel ends. */
-    suspend fun receiveEach(each: (ReceivedDatagram) -> Unit): DatagramReceive.Closed = channel.receiveEach { each(it) }
+    suspend fun receiveEach(each: (ReceivedDatagram) -> Unit): DatagramReceiveResult.Closed = channel.receiveEach { each(it) }
 
-    suspend fun send(
+    /** Hands [payload] to the caller's channel for [to]: it never waits, and a datagram it does not take is dropped, as the network may. */
+    fun send(
         payload: ReadBuffer,
         to: SocketAddress,
-    ) = channel.send(payload, to)
+    ): DatagramSend = channel.send(to, payload)
 }
 
 /** Whose datagrams a lent channel's io hands its loop, and where a reply goes. */

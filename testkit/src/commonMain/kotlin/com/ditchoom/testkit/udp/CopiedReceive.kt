@@ -16,10 +16,10 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.DatagramReceiver
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.receive
 
 /**
@@ -70,18 +70,18 @@ fun CopiedReceive.lendTo(
 ): ReceiveStep =
     when (this) {
         is CopiedReceive.Received -> lender.lendAndFree(datagram, handler)
-        is CopiedReceive.Closed -> DatagramReceive.Closed(reason)
+        is CopiedReceive.Closed -> DatagramReceiveResult.Closed(reason)
     }
 
 /** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
 @ExperimentalDatagramApi
-suspend fun Datagrams.receiveCopied(factory: BufferFactory = BufferFactory.Default): CopiedReceive =
+suspend fun DatagramReceiver.receiveCopied(factory: BufferFactory = BufferFactory.Default): CopiedReceive =
     when (
         val got =
             receive { datagram ->
                 CopiedDatagram(datagram.copy(factory), datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit)
             }
     ) {
-        is DatagramReceive.Received -> CopiedReceive.Received(got.value)
-        is DatagramReceive.Closed -> CopiedReceive.Closed(got.reason)
+        is DatagramReceiveResult.Received -> CopiedReceive.Received(got.value)
+        is DatagramReceiveResult.Closed -> CopiedReceive.Closed(got.reason)
     }

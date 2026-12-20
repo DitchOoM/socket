@@ -28,7 +28,6 @@ import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
@@ -139,7 +138,7 @@ class CoreLentChannelAllocationTests {
     /** On the caller's thread: warms up, then counts what the client's loop, and the threads of the lent io, allocate per echo. */
     private suspend fun measure(
         client: CoreClient,
-        channel: OnePeerDatagramChannel,
+        channel: CoreDatagramChannel,
     ): Pair<Double, Double> {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         DatagramEchoes(channel, PAYLOAD).use { echoes ->
@@ -225,7 +224,7 @@ class CoreLentChannelAllocationTests {
     /** Whether an allocation's innermost frame is the lent io's own code, not the channel's or the coroutine library's. */
     private fun ours(frameClass: String): Boolean = OWN_CLASSES.any { frameClass.startsWith(it) }
 
-    private suspend fun echoDatagrams(channel: OnePeerDatagramChannel) {
+    private suspend fun echoDatagrams(channel: CoreDatagramChannel) {
         while (true) {
             when (val result = channel.receiveCopied()) {
                 is CopiedReceive.Received -> {

@@ -2,7 +2,7 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -18,7 +18,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * drain loop after a channel hand-off *and* a poller iteration. A `close()` that closed the dispatcher
  * and the descriptor behind such a flag would let a receiver that has passed the flag meet a dead
  * single-thread dispatcher (`IllegalStateException: Dispatcher … was closed, attempted to schedule`
- * where the caller is owed `DatagramReceive.Closed`), or call `recvfrom`/`recvmsg` on a descriptor
+ * where the caller is owed `DatagramReceiveResult.Closed`), or call `recvfrom`/`recvmsg` on a descriptor
  * number the process has already recycled and read *another socket's* datagram. No ordering of
  * `close()`'s steps fixes either: whatever releases a resource has to know nobody can still reach it,
  * and a flag cannot say so — it records that closing began, not who is still inside. That is why this

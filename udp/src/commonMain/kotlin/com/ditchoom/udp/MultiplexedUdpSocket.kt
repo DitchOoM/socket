@@ -8,7 +8,7 @@ import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -320,7 +320,7 @@ private class DemultiplexingUdpSocket(
         override val isOpen: Boolean get() = !quicInbox.isClosedForSend && channel.isOpen
 
         private val lender = DatagramLender()
-        private val closed = DatagramReceive.Closed()
+        private val closed = DatagramReceiveResult.Closed()
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val took = quicInbox.receiveCatching()

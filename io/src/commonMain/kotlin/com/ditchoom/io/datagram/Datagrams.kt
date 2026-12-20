@@ -35,8 +35,8 @@ import com.ditchoom.io.InternalIoApi
  * **Threads.** Sends are confined to one coroutine or thread at a time, receives to one, as for every endpoint in this library.
  */
 @ExperimentalIoApi
-sealed interface Datagrams {
-    /** Whether the endpoint is open. Once it is not, [receive] answers [DatagramReceive.Closed] and a send answers [DatagramDrop.Closed]. */
+sealed interface Datagrams : DatagramReceiver {
+    /** Whether the endpoint is open. Once it is not, [receive] answers [DatagramReceiveResult.Closed] and a send answers [DatagramDrop.Closed]. */
     val isOpen: Boolean
 
     /** What the path may do to a datagram of this endpoint. */
@@ -45,16 +45,7 @@ sealed interface Datagrams {
     /** The most payload one send can carry: the link's limit for UDP, the negotiated maximum for QUIC and WebTransport datagrams. */
     val maxPayload: ByteCount
 
-    /**
-     * The member behind the [receive] and [receiveEach] extensions: suspends until a datagram arrived, runs [handler] once on it
-     * (lent for the call: see [ReceivedDatagram]) and answers [ReceiveStep.Delivered], or answers [DatagramReceive.Closed] once the
-     * endpoint ends. Allocates nothing per datagram. One receive at a time. A receive cancelled before the datagram is taken
-     * takes nothing.
-     */
-    @InternalIoApi
-    suspend fun receiveStep(handler: DatagramHandler): ReceiveStep
-
-    /** Closes the endpoint. Idempotent. A receive under way answers [DatagramReceive.Closed]. */
+    /** Closes the endpoint. Idempotent. A receive under way answers [DatagramReceiveResult.Closed]. */
     fun close()
 
     /**
@@ -84,6 +75,23 @@ sealed interface Datagrams {
             payload: ReadBuffer,
         ): DatagramSend
     }
+}
+
+/**
+ * The receiving half of a datagram endpoint: what [receive] and [receiveEach] stand on. Every [Datagrams] is one. It is a type
+ * of its own for the endpoint that receives datagrams but does not yet send them the [Datagrams] way: QUIC's datagram channel,
+ * whose `send` answers its own result type until the two meet.
+ */
+@ExperimentalIoApi
+interface DatagramReceiver {
+    /**
+     * The member behind the [receive] and [receiveEach] extensions: suspends until a datagram arrived, runs [handler] once on it
+     * (lent for the call: see [ReceivedDatagram]) and answers [ReceiveStep.Delivered], or answers [DatagramReceiveResult.Closed] once the
+     * endpoint ends. Allocates nothing per datagram. One receive at a time. A receive cancelled before the datagram is taken
+     * takes nothing.
+     */
+    @InternalIoApi
+    suspend fun receiveStep(handler: DatagramHandler): ReceiveStep
 }
 
 /**

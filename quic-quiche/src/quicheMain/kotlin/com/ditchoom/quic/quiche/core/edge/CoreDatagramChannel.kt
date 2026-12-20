@@ -55,7 +55,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.BufferMemory
-import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.io.datagram.DatagramHandler
@@ -63,7 +62,8 @@ import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceiver
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
@@ -81,8 +81,8 @@ internal class CoreDatagramChannel(
     private val conn: Conn,
     private val edge: EdgeState,
     private val factory: BufferFactory,
-    override val peer: SocketAddress,
-) : OnePeerDatagramChannel,
+    val peer: SocketAddress,
+) : DatagramReceiver,
     QuicDatagrams {
     private val receiving = AtomicInt(RECEIVER_FREE)
     private val full = NotNow.QueueFull(DatagramRoomWait { awaitRoom() })
@@ -90,14 +90,14 @@ internal class CoreDatagramChannel(
     /** A datagram queued is recorded with the bytes queued, and the connection handed the queue's feed if it must be. */
     private val queuing = Queuing.Recorded(conn)
 
-    override val isOpen: Boolean get() = edge.end() is EdgeEnd.Open
+    val isOpen: Boolean get() = edge.end() is EdgeEnd.Open
 
-    override val localAddress: LocalAddress = LocalAddress.Unknown
+    val localAddress: LocalAddress = LocalAddress.Unknown
 
     /** quiche reads a datagram's raw address: a buffer handed to [write] must expose one. */
-    override val capabilities: DatagramCapabilities = DatagramCapabilities { set(DatagramCapability.SendBuffers, BufferMemory.NativeOnly) }
+    val capabilities: DatagramCapabilities = DatagramCapabilities { set(DatagramCapability.SendBuffers, BufferMemory.NativeOnly) }
 
-    override val maxWritableSize: ByteCount get() = conn.datagrams().maxBytes().bytes
+    val maxWritableSize: ByteCount get() = conn.datagrams().maxBytes().bytes
 
     override fun send(payload: ReadBuffer): DatagramSend =
         opened { out, max ->
@@ -181,24 +181,6 @@ internal class CoreDatagramChannel(
         }
     }
 
-    override suspend fun send(
-        payload: ReadBuffer,
-        options: DatagramSendOptions,
-    ) {
-        when (val sent = send(payload)) {
-            is DatagramSend.Queued -> Unit
-            is NotNow.QueueFull -> refused(QuicDatagramRefused(DatagramRefusal.QueueFull))
-            is NeverThis.TooLarge -> refused(QuicDatagramTooLarge(payload.remaining(), sent.maxBytes.toIntClamped()))
-            is Gone.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
-            is Gone.ConnectionEnded ->
-                when (val life = conn.life()) {
-                    // Past the close point nothing more is sent, datagrams included.
-                    is Life.Closing -> raise(Raised.PastClose(endOf(life)), QuicCloseCircumstance.Ended)
-                    is Life.Running, is Life.Over -> raiseEnded(sent.end, QuicCloseCircumstance.Ended)
-                }
-        }
-    }
-
     private fun refused(why: Exception): Nothing = raise(Raised.Thrown(why), QuicCloseCircumstance.Ended)
 
     /** The next datagram, or why none comes; a second receive while one is under way is [SingleDatagramReceive.NotReceived.ReceiverBusy]. */
@@ -274,7 +256,7 @@ internal class CoreDatagramChannel(
                 } finally {
                     received.buffer.freeIfNeeded()
                 }
-            is SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded -> DatagramReceive.Closed(closedBy(received.end))
+            is SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded -> DatagramReceiveResult.Closed(closedBy(received.end))
             is SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
             is SingleDatagramReceive.NotReceived.ReceiverBusy -> refused(QuicDatagramRefused(DatagramRefusal.ReceiverBusy))
         }
@@ -283,5 +265,5 @@ internal class CoreDatagramChannel(
     private fun closedBy(end: QuicConnectionEnd): QuicError = end.quicError
 
     /** The connection owns the datagram flow's lifecycle; closing the channel alone does nothing. */
-    override fun close() = Unit
+    fun close() = Unit
 }

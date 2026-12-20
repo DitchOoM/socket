@@ -22,7 +22,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -247,7 +246,7 @@ class CoreDatagramTests {
         }
 
     private suspend fun send(
-        channel: OnePeerDatagramChannel,
+        channel: CoreDatagramChannel,
         bytes: ByteArray,
     ) {
         val buffer: PlatformBuffer = BufferPool.io.allocate((maxOf(bytes.size, 1)).bytes)
@@ -260,7 +259,7 @@ class CoreDatagramTests {
         }
     }
 
-    private suspend fun receive(channel: OnePeerDatagramChannel): ByteArray =
+    private suspend fun receive(channel: CoreDatagramChannel): ByteArray =
         withTimeout(WAIT) {
             val received = assertIs<CopiedReceive.Received>(channel.receiveCopied())
             val payload = received.datagram.payload
@@ -270,7 +269,7 @@ class CoreDatagramTests {
         }
 
     /** Echoes every datagram of [channel] back until the connection ends. */
-    private suspend fun echo(channel: OnePeerDatagramChannel) {
+    private suspend fun echo(channel: CoreDatagramChannel) {
         while (true) {
             when (val result = channel.receiveCopied()) {
                 is CopiedReceive.Received -> {

@@ -29,7 +29,7 @@ import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -149,7 +149,7 @@ class ImpairedDatagramPipe(
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val result = inbound.receiveCatching()
-            if (!result.isSuccess) return DatagramReceive.Closed()
+            if (!result.isSuccess) return DatagramReceiveResult.Closed()
             val payload = result.getOrThrow()
             try {
                 return lender.lend(payload, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)

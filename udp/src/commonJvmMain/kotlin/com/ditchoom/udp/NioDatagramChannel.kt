@@ -7,7 +7,7 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -254,16 +254,16 @@ internal abstract class NioDatagramChannelCore(
 
     /** Any thread, first call only: waits end, the loop lets go of the key, and the channel closes. */
     private fun end(reason: DatagramCloseReason) {
-        if (!life.compareAndSet(Life.Open, Life.Closed(DatagramReceive.Closed(reason)))) return
+        if (!life.compareAndSet(Life.Open, Life.Closed(DatagramReceiveResult.Closed(reason)))) return
         seat.close()
         socketCalls.close()
         scratch.retire()
     }
 
-    private fun closedResult(): DatagramReceive.Closed =
+    private fun closedResult(): DatagramReceiveResult.Closed =
         when (val now = life.get()) {
             is Life.Closed -> now.result
-            Life.Open -> DatagramReceive.Closed()
+            Life.Open -> DatagramReceiveResult.Closed()
         }
 
     /** Whether the channel is still open; a closed one keeps the one result every later receive returns. */
@@ -271,7 +271,7 @@ internal abstract class NioDatagramChannelCore(
         data object Open : Life
 
         class Closed(
-            val result: DatagramReceive.Closed,
+            val result: DatagramReceiveResult.Closed,
         ) : Life
     }
 }
