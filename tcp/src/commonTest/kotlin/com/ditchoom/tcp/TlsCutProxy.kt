@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.outcome.End
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +97,7 @@ internal class TlsCutProxy(
                             send(back, it)
                         }
                         note("client ended after $sent bytes up")
-                        back.closeWriteIfPossible()
+                        finish(back, "upstream")
                     }
                 down(front, back)
                 up.join()
@@ -108,6 +109,21 @@ internal class TlsCutProxy(
             note("relay closed")
             front.close()
             back.close()
+        }
+    }
+
+    /**
+     * The relay's FIN to one side. A side that already ended (the peer reset it, or it was closed) has no direction left to end:
+     * its typed answer is the truth and is noted. Any other answer fails the test.
+     */
+    private suspend fun finish(
+        side: TcpConnection,
+        name: String,
+    ) {
+        val answer = side.closeWrite().fold({ return }, { it })
+        when {
+            answer === HalfCloseNotOnTheWire || answer is End.ByPeer || answer is End.ByUs -> note("$name had already ended: $answer")
+            else -> throw AssertionError("closeWrite failed: $answer")
         }
     }
 
@@ -125,7 +141,7 @@ internal class TlsCutProxy(
                     record = HEADER + body
                     note("the record, ${HEADER + body} bytes")
                     left = cutAfter
-                    if (left == 0) front.closeWriteIfPossible()
+                    if (left == 0) finish(front, "client")
                 } else if (held.size >= HEADER + body) {
                     send(front, held.copyOf(HEADER + body))
                     held = held.copyOfRange(HEADER + body, held.size)
@@ -140,11 +156,11 @@ internal class TlsCutProxy(
                 held = ByteArray(0)
                 val was = left
                 left -= some
-                if (was > 0 && left == 0) front.closeWriteIfPossible()
+                if (was > 0 && left == 0) finish(front, "client")
             }
         }
         note("upstream ended; $seen bytes of the record on, ${held.size} held, left=$left")
-        if (left != 0) front.closeWriteIfPossible()
+        if (left != 0) finish(front, "client")
     }
 
     private suspend fun eachChunk(
