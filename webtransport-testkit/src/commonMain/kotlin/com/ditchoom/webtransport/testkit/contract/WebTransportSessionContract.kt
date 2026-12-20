@@ -4,7 +4,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.readEach
-import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -42,7 +41,7 @@ import kotlin.test.fail
  *   the session's own ends say the same;
  * - a close reason past the 1024 bytes the capsule allows is refused as a typed failure, and the session goes on.
  *
- * Runs under JUnit 4 and JUnit 5 alike, as the other contract kits.
+ * Runs on the JUnit Platform and on Kotlin/Native alike (kotlin.test).
  */
 abstract class WebTransportSessionContract(
     private val rigs: ContractFactory<WebTransportContractRig>,
@@ -91,7 +90,6 @@ abstract class WebTransportSessionContract(
         }
 
     @Test
-    @JupiterTest
     fun everyApplicationCodeReachesThePeerAsTheSameNumber() =
         run {
             val sessions = rigs.create().sessions()
@@ -107,7 +105,6 @@ abstract class WebTransportSessionContract(
         }
 
     @Test
-    @JupiterTest
     fun aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason() =
         run {
             val sessions = rigs.create().sessions()
@@ -129,7 +126,6 @@ abstract class WebTransportSessionContract(
         }
 
     @Test
-    @JupiterTest
     fun afterTheCloseEveryOpenAnswersTheEndOfItsSide() =
         run {
             val sessions = rigs.create().sessions()
@@ -143,7 +139,6 @@ abstract class WebTransportSessionContract(
         }
 
     @Test
-    @JupiterTest
     fun aCloseReasonPastTheCapsuleLimitIsRefusedAndTheSessionGoesOn() =
         run {
             val sessions = rigs.create().sessions()
