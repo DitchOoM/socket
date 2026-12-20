@@ -61,7 +61,10 @@ class IoUringDatagramWithoutWaitingTests {
                 val receiver = boundLoopbackIoUringChannel()
                 try {
                     // A send is not a suspend function: the answer is back when the call returns, with no hand-off to the ring.
-                    assertSame(DatagramSend.Sent, sender.channel.send(receiver.channel.localAddress, payload("now"), DatagramSendOptions.Default))
+                    assertSame(
+                        DatagramSend.Sent,
+                        sender.channel.send(receiver.channel.localAddress, payload("now"), DatagramSendOptions.Default),
+                    )
                     assertEquals("now", receiver.channel.receiveCopied().text())
                 } finally {
                     sender.channel.close()

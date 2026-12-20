@@ -226,7 +226,10 @@ class LinuxUdpControlPlaneTests {
                     sender.send(
                         receiver.localAddress,
                         payload("no such source"),
-                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("192.0.2.1"), Port(1)))),
+                        options =
+                            DatagramSendOptions.Default.withSource(
+                                SourceAddress.From(SocketAddress(IpAddress("192.0.2.1"), Port(1))),
+                            ),
                     )
                 }
             val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
@@ -259,7 +262,10 @@ class LinuxUdpControlPlaneTests {
                         SocketAddress(IpAddress("255.255.255.255"), Port(9)),
                         payload("broadcast"),
                         // A source this host really does hold, so nothing about it is in question.
-                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("127.0.0.1"), Port(1)))),
+                        options =
+                            DatagramSendOptions.Default.withSource(
+                                SourceAddress.From(SocketAddress(IpAddress("127.0.0.1"), Port(1))),
+                            ),
                     )
                 }
             assertIs<DatagramSendError.NotPermitted>(thrown.error)
@@ -559,7 +565,10 @@ class LinuxUdpControlPlaneTests {
                     sender.send(
                         receiver.localAddress,
                         payload("no such v6 source"),
-                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("2001:db8::1"), Port(1)))),
+                        options =
+                            DatagramSendOptions.Default.withSource(
+                                SourceAddress.From(SocketAddress(IpAddress("2001:db8::1"), Port(1))),
+                            ),
                     )
                 }
             val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
