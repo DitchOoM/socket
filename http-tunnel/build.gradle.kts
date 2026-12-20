@@ -215,6 +215,12 @@ mavenPublishing {
     }
 }
 
+// `-PallocTestJvmArgs="-XX:TieredStopAtLevel=1"` reruns the allocation gate without C2's escape analysis, so a gate that
+// only passes because C2 removed an allocation shows it.
+tasks.named<Test>("jvmTest") {
+    providers.gradleProperty("allocTestJvmArgs").orNull?.let { extra -> jvmArgs(extra.split(" ")) }
+}
+
 ktlint {
     verbose.set(true)
     outputToConsole.set(true)
