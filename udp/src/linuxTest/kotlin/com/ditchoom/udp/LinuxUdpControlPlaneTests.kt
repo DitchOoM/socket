@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
@@ -16,6 +15,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.udp.CopiedReceive

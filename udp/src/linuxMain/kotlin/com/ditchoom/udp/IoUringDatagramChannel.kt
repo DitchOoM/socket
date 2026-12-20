@@ -1,15 +1,11 @@
 @file:OptIn(
     kotlinx.coroutines.DelicateCoroutinesApi::class,
-    kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
+    kotlinx.cinterop.ExperimentalForeignApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+)
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.DatagramDelivery
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.io.datagram.DatagramHandler
-import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -22,8 +18,16 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_cancel64
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
@@ -31,9 +35,7 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
-import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT
 import com.ditchoom.udp.linux.IPV6_PKTINFO
@@ -177,9 +179,9 @@ private const val RECEIVE_BURST = 64
  * add only the mode-specific send arity, so the base type cannot express "send without knowing the
  * mode".
  *
- * Receive from one coroutine. Send from any number: each send's buffers and submission are its own, and the
- * socket-wide send options are put in force by a [SendOptionGate], which runs overlapping sends that want the
- * same options together and serializes those that want different ones.
+ * Receive from one coroutine. A send never waits: it is one non-blocking `sendmsg` on the caller's thread, and answers
+ * [com.ditchoom.io.datagram.DatagramSend.Sent] or a drop (a full socket buffer is `Full`). Sends are confined to one coroutine
+ * at a time, as the socket-wide send options are set before each one.
  */
 @ExperimentalDatagramApi
 internal abstract class IoUringDatagramChannelCore(

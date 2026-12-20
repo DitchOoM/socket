@@ -16,10 +16,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_connect
 import com.ditchoom.udp.linux.socket_getsockname
