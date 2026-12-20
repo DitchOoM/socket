@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.seconds
  * A connect answers its outcome as a value: the block runs only once the connection is established.
  */
 class QuicIntegrationTests {
-    private val quicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3))
+    private val quicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("h3")))
 
     @Test
     fun connectionTimeout_onUnreachableHost() =

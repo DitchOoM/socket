@@ -6,6 +6,7 @@
 
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.address.Dialed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -36,7 +37,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -218,4 +218,4 @@ internal suspend fun bootstrapped(
 }
 
 /** The one protocol an HTTP/3 endpoint offers. */
-internal val H3: Alpn = Alpn(ApplicationProtocol.Http3)
+internal val H3: Alpn = Alpn(Http3Alpn)

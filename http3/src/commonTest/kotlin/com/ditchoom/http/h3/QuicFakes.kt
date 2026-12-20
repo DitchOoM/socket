@@ -62,7 +62,6 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -499,7 +498,7 @@ internal class FakeQuicConnection(
     override val identity: QuicConnectionIdentity = QuicConnectionIdentity(QuicSessionId("fake"), QuicWireConnectionId.Known("fake"))
     override val handshake: QuicHandshakeFacts =
         QuicHandshakeFacts(
-            ApplicationProtocol.Http3,
+            Http3Alpn,
             QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
             QuicPeerLeaf.NotPresented,
         )

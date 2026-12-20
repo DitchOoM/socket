@@ -19,7 +19,7 @@ import com.ditchoom.transport.tls.TlsIdentity
  * bindTcp(BindTo.anyAddress(Port(8443)), tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem))) { serve { echo() } }
  *
  * // Overrides, each `with...` returning a copy:
- * val tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem)).withApplicationProtocols(Http2, Http1)
+ * val tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem)).withApplicationProtocols(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1"))
  * bindTcp(BindTo.anyAddress(Port(8443)), tls = tls) { serve { echo() } }
  * ```
  *
@@ -35,7 +35,7 @@ data class TlsServerConfig private constructor(
     /** The oldest TLS version the server negotiates. */
     val minimumVersion: MinimumTlsVersion,
 ) : ServerTls {
-    /** This config picking from [protocols], most preferred first: `withApplicationProtocols(Http2, Http1)`. */
+    /** This config picking from [protocols], most preferred first: `withApplicationProtocols(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1"))`. */
     fun withApplicationProtocols(vararg protocols: ApplicationProtocol): TlsServerConfig = withApplicationProtocols(protocols.asList())
 
     /** This config picking from [protocols], most preferred first. Throws [InvalidApplicationProtocolException] when the list cannot be encoded. */

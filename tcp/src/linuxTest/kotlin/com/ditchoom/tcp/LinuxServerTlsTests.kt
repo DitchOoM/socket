@@ -180,13 +180,13 @@ class LinuxServerTlsTests {
             val events = ServerEvents()
             withTlsServer(
                 LinuxServerTlsTests::class,
-                testServerTls().withApplicationProtocols(listOf(ApplicationProtocol.Http2)),
+                testServerTls().withApplicationProtocols(listOf(ApplicationProtocol("h2"))),
                 TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 val config =
                     TcpConfig.client(
                         connecting(null).transport,
-                        tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)),
+                        tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol("http/1.1"))),
                     )
                 assertFails { dial(port, config) { roundTrip("x") } }
                 assertIs<TransportFailure.Tls.NoApplicationProtocol>(

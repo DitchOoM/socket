@@ -682,13 +682,13 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                     port = 0,
                     tlsConfig = testTlsConfig(),
                     quicOptions = serverOptions,
-                    alpn = Alpn(ApplicationProtocol.Http3, listOf(ApplicationProtocol("raw-echo"))),
+                    alpn = Alpn(Http3Alpn, listOf(ApplicationProtocol("raw-echo"))),
                 ) {
                     val serverJob =
                         launch {
                             connections {
                                 when (handshake.applicationProtocol) {
-                                    ApplicationProtocol.Http3 -> {
+                                    Http3Alpn -> {
                                         events.send("h3-connection")
                                         serveHttp3(
                                             connectionOptions = connectionOptions,

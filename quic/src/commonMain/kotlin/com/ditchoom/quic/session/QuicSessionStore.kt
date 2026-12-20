@@ -30,11 +30,11 @@ import kotlin.time.TimeSource
  *
  * ```kotlin
  * // The default: tickets live in this process's memory.
- * QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3))
+ * QuicOptions(applicationProtocols = listOf(ApplicationProtocol("h3")))
  * // Never resume on its own.
- * QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3), sessionStore = QuicSessionStore.NotKept)
+ * QuicOptions(applicationProtocols = listOf(ApplicationProtocol("h3")), sessionStore = QuicSessionStore.NotKept)
  * // A store per signed-in account, so the accounts' connections cannot be linked through a ticket.
- * QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3), sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()))
+ * QuicOptions(applicationProtocols = listOf(ApplicationProtocol("h3")), sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()))
  * ```
  */
 sealed interface QuicSessionStore {

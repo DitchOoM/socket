@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -18,7 +19,6 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -37,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
 class WebTransportStreamFinBeforeCloseVirtualTest {
     private val options =
         QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            applicationProtocols = listOf(Http3Alpn),
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(120.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,

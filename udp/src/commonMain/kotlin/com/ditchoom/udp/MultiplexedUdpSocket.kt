@@ -142,10 +142,10 @@ interface MultiplexedUdpSocket {
  * val mux = socket.demultiplex(scope, relays = TurnRelays(setOf(turnServer)))
  *
  * launch { mux.datagrams.collect { iceAgent.onDatagram(it.protocol, it) } }
- * QuicListener.bind(Quiche, mux.quic, Alpn(ApplicationProtocol.Http3, listOf(myProtocol)), tls) {
+ * QuicListener.bind(Quiche, mux.quic, Alpn(ApplicationProtocol("h3"), listOf(myProtocol)), tls) {
  *     serve {
  *         when (handshake.applicationProtocol) {
- *             ApplicationProtocol.Http3 -> serveHttp3()
+ *             ApplicationProtocol("h3") -> serveHttp3()
  *             else -> serveMyProtocol(this)
  *         }
  *     }

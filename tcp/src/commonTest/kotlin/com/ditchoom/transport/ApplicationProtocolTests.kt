@@ -10,13 +10,6 @@ import kotlin.test.assertFailsWith
 
 class ApplicationProtocolTests {
     @Test
-    fun constantsAreTheRegisteredNames() {
-        assertEquals("h2", ApplicationProtocol.Http2.name)
-        assertEquals("http/1.1", ApplicationProtocol.Http1.name)
-        assertEquals("h3", ApplicationProtocol.Http3.name)
-    }
-
-    @Test
     fun anEmptyNameIsRefused() {
         assertEquals(InvalidApplicationProtocol.Empty, refusal { ApplicationProtocol("") })
     }
@@ -58,8 +51,8 @@ class ApplicationProtocolTests {
 
     @Test
     fun aConfigKeepsItsOfferInOrder() {
-        val config = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1))
-        assertEquals(listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1), config.applicationProtocols)
+        val config = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")))
+        assertEquals(listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")), config.applicationProtocols)
         assertEquals(true, config.isInsecure())
         assertEquals(emptyList(), TlsConfig.Default.applicationProtocols)
     }

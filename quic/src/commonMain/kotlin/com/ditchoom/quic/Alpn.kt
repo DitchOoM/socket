@@ -8,7 +8,7 @@ import com.ditchoom.transport.tls.ApplicationProtocol
  *
  * ```
  * QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) { … }
- * QuicConnection.connect(Quiche, "example.com", 443, Alpn(ApplicationProtocol.Http3)) { … }
+ * QuicConnection.connect(Quiche, "example.com", 443, Alpn(ApplicationProtocol("h3"))) { … }
  * ```
  */
 class Alpn private constructor(

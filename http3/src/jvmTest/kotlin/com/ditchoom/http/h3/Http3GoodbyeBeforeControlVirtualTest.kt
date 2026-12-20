@@ -21,7 +21,6 @@ import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -38,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
 class Http3GoodbyeBeforeControlVirtualTest {
     private val options =
         QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            applicationProtocols = listOf(Http3Alpn),
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(120.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,

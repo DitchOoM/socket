@@ -63,7 +63,7 @@ class NscChainRejection {
             connectTcp(
                 Dial(CompareTarget.NAME, target!!.port),
                 target.config(),
-                tls = target.tlsFor(ApplicationProtocol.Http1),
+                tls = target.tlsFor(ApplicationProtocol("http/1.1")),
                 options = target.options,
             ) {
             }.orReturn {
@@ -81,7 +81,7 @@ class NscChainRejection {
                 connectTcp(
                     Dial(CompareTarget.NAME, target!!.port),
                     target.config(),
-                    tls = target.tlsFor(ApplicationProtocol.Http1),
+                    tls = target.tlsFor(ApplicationProtocol("http/1.1")),
                     options = target.options,
                 ) {
                 }.fold({ null }, { it })
@@ -102,7 +102,7 @@ class NscChainRejection {
                 TcpConnection.transport(
                     Dial(CompareTarget.NAME, target!!.port),
                     target.config(),
-                    tls = target.tlsFor(ApplicationProtocol.Http1),
+                    tls = target.tlsFor(ApplicationProtocol("http/1.1")),
                     options = target.options,
                 ),
                 Origin.Http(CompareTarget.NAME, target.port),

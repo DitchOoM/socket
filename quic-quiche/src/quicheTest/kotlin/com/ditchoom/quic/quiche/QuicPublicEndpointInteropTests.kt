@@ -57,7 +57,7 @@ class QuicPublicEndpointInteropTests {
 
     private val quicOptions =
         QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            applicationProtocols = listOf(ApplicationProtocol("h3")),
             peerVerification = PeerVerification.Required, // exercise real CT-logged cert validation, the production path
             idleTimeout = IdleTimeout.After(10.seconds),
             // An h3 client lets the server open its control and QPACK streams (RFC 9114 §6.2); www.google.com closes the

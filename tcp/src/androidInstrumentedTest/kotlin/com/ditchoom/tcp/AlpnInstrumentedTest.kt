@@ -43,7 +43,7 @@ class AlpnInstrumentedTest {
                 recordSkip(AlpnInstrumentedTest::class, SkipReason.HarnessUnreachableFromDevice(detail))
                 throw AssumptionViolatedException("SKIPPED: $detail")
             }
-            val tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http2))
+            val tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol("h2")))
             val socket =
                 TcpConnection
                     .connect(
@@ -56,7 +56,7 @@ class AlpnInstrumentedTest {
             try {
                 assertEquals(
                     "API ${Build.VERSION.SDK_INT}",
-                    ProtocolNegotiation.Agreed(ApplicationProtocol.Http2),
+                    ProtocolNegotiation.Agreed(ApplicationProtocol("h2")),
                     (socket.tls as Tls.Negotiated).alpn,
                 )
             } finally {

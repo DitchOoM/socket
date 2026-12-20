@@ -80,13 +80,13 @@ class TlsReconnectTests {
     fun aResumedConnectionNegotiatesItsOwnProtocol() =
         sessionTest(resumed, listOf("h2", "http/1.1"), tellsSessionsApart = true) { server ->
             val seen =
-                listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1).map {
+                listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")).map {
                     handshakeWith(server.port, TlsConfig.Insecure.withApplicationProtocols(listOf(it)))
                 }
             assertEquals(
                 listOf(
-                    HandshakeSeen.Full to ProtocolNegotiation.Agreed(ApplicationProtocol.Http2),
-                    HandshakeSeen.Resumed to ProtocolNegotiation.Agreed(ApplicationProtocol.Http1),
+                    HandshakeSeen.Full to ProtocolNegotiation.Agreed(ApplicationProtocol("h2")),
+                    HandshakeSeen.Resumed to ProtocolNegotiation.Agreed(ApplicationProtocol("http/1.1")),
                 ),
                 seen,
             )

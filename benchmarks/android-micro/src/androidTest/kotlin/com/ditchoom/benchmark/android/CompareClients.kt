@@ -222,7 +222,7 @@ internal class OursH1Client(
             TcpConnection.transport(
                 Dial(CompareTarget.NAME, target.port),
                 target.config(),
-                target.tlsFor(ApplicationProtocol.Http1),
+                target.tlsFor(ApplicationProtocol("http/1.1")),
                 target.options,
             ),
             Origin.Http(CompareTarget.NAME, target.port),
@@ -328,7 +328,7 @@ internal class OursH2Client(
                 TcpConnection.transport(
                     Dial(CompareTarget.NAME, target.port),
                     target.config(),
-                    target.tlsFor(ApplicationProtocol.Http2),
+                    target.tlsFor(ApplicationProtocol("h2")),
                     target.options,
                 ),
             )

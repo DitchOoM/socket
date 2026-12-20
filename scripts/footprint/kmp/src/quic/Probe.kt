@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        connectQuic(Quiche, Dial(s, n), Alpn(ApplicationProtocol.Http3), QuicOptions.Default) {
+        connectQuic(Quiche, Dial(s, n), Alpn(ApplicationProtocol("h3")), QuicOptions.Default) {
             openStream { toString() }
         }
     }
