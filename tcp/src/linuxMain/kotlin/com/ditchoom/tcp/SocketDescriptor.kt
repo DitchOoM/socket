@@ -272,14 +272,30 @@ internal class SocketDescriptor(
         }
     }
 
+    private sealed interface CloseAsk {
+        data object NotYet : CloseAsk
+
+        data object Asked : CloseAsk
+    }
+
+    private val closeAsk = AtomicReference<CloseAsk>(CloseAsk.NotYet)
+
+    /**
+     * Tells [IoUringManager] a close of this socket is under way, from the app's ask: a graceful close may leave its goodbye to the
+     * background, so the close that reaches [beginClosing] can come after the ask returned. Once, whichever of the two comes first;
+     * [release] ends it, which only a closing that began can reach.
+     */
+    fun askClose() {
+        if (closeAsk.compareAndSet(CloseAsk.NotYet, CloseAsk.Asked)) IoUringManager.onCloseBegun()
+    }
+
     /** Sets the closed bit and counts the closer in; false when closing had already begun. */
     private fun beginClosing(): Boolean {
         while (true) {
             val current = state.value
             if (current and CLOSED_BIT != 0) return false
             if (state.compareAndSet(current, (current or CLOSED_BIT) + ONE_PARTY)) {
-                // Ended by [release]'s last step, which only the closing begun here can reach.
-                IoUringManager.onCloseBegun()
+                askClose()
                 return true
             }
         }
