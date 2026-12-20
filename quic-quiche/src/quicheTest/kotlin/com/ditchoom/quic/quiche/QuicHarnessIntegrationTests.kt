@@ -274,7 +274,7 @@ class QuicHarnessIntegrationTests {
                     assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(text(connection, payload)))
                     val received =
                         withTimeoutOrNull(opTimeout) {
-                            connection.datagrams.receive { it.unguarded().let { bytes -> bytes.readString(bytes.remaining()) } }
+                            connection.datagrams.receive { it.unguarded().let { bytes -> bytes.readText(bytes.remaining()) } }
                         } ?: throw AssertionError("datagram echo timed out")
                     when (received) {
                         is DatagramReceipt.Received -> assertEquals(payload, received.value)
