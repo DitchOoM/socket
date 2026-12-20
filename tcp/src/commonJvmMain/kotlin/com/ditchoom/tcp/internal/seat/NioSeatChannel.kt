@@ -20,6 +20,7 @@ import java.io.IOException
 import java.net.SocketAddress
 import java.net.StandardSocketOptions
 import java.nio.ByteBuffer
+import java.nio.channels.ClosedChannelException
 import java.nio.channels.SocketChannel
 
 /**
@@ -58,7 +59,18 @@ internal class NioSeatChannel(
                 }
             }
         } catch (e: IOException) {
-            throw wrapJvmException(e)
+            throw writeFailure(e)
+        }
+
+    /**
+     * What a write that threw [e] means: on a channel still open whose output we shut down ourselves it is the write after our
+     * FIN (`closeWrite`), which is [ClosedFault.WriteFinished], not a lost connection.
+     */
+    private fun writeFailure(e: IOException): Throwable =
+        if (e is ClosedChannelException && channel.isOpen && channel.socket().isOutputShutdown) {
+            TransportException(ClosedFault.WriteFinished, e)
+        } else {
+            wrapJvmException(e)
         }
 
     /** The limits [writeCapped] restores, by buffer: one array for the channel, owned by the gather's one owner at a time. */
@@ -86,7 +98,7 @@ internal class NioSeatChannel(
             }
             return if (used == 0) 0L else channel.write(gathered, 0, used)
         } catch (e: IOException) {
-            throw wrapJvmException(e)
+            throw writeFailure(e)
         } finally {
             for (i in 0 until used) {
                 gathered[i]!!.limit(limits[i])

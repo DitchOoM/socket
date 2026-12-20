@@ -59,3 +59,13 @@ class TcpBidiStreamContractTests : BidiStreamContract(pairs) {
         val pairs = LoopbackPairs(tls = false)
     }
 }
+
+/** The same contract with TLS over the connection: closeWrite sends close_notify and then the FIN. */
+class TcpTlsBidiStreamContractTests : BidiStreamContract(pairs) {
+    @AfterTest
+    fun disposePairs() = pairs.dispose()
+
+    private companion object {
+        val pairs = LoopbackPairs(tls = true)
+    }
+}
