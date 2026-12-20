@@ -13,6 +13,7 @@ class ConventionsPlugin : Plugin<Project> {
         project.extensions.create("layer", LayerExtension::class.java, project)
         project.rootProject.pluginManager.apply(ConventionsRootPlugin::class.java)
         registerRuntimeGraph(project)
+        applyPoko(project)
     }
 }
 
@@ -29,5 +30,16 @@ class ConventionsRootPlugin : Plugin<Project> {
                 )
             }
         }
+    }
+}
+
+/**
+ * Poko with OUR marker annotation (`com.ditchoom.outcome.Value`): with a custom annotation Poko adds no `poko-annotations`
+ * dependency, so nothing of Poko reaches a consumer. The annotation has SOURCE retention; only the generated members remain.
+ */
+private fun applyPoko(project: Project) {
+    project.pluginManager.apply("dev.drewhamilton.poko")
+    project.extensions.configure(dev.drewhamilton.poko.gradle.PokoPluginExtension::class.java) {
+        it.pokoAnnotation.set("com/ditchoom/outcome/Value")
     }
 }
