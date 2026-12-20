@@ -112,6 +112,40 @@ sealed interface QuicRefusal {
         data object StandbyLinkNotHeld : Platform
     }
 
+    /**
+     * A serve's certificate chain or private key cannot be used, found when the listener is bound and never later: the files are
+     * named by [QuicTlsConfig.certChainPath] and [QuicTlsConfig.privKeyPath], and each leaf says which path and why.
+     */
+    sealed interface Identity : QuicRefusal {
+        /** There is no file at [path], the [file] of the identity. */
+        @Value
+        class NotFound(
+            val file: IdentityFile,
+            val path: String,
+        ) : Identity
+
+        /** The file at [path], the [file] of the identity, exists and cannot be read (permissions, or it is not a regular file). */
+        @Value
+        class Unreadable(
+            val file: IdentityFile,
+            val path: String,
+        ) : Identity
+
+        /** The file at [path], the [file] of the identity, holds no PEM this server's TLS library parses. */
+        @Value
+        class NotPem(
+            val file: IdentityFile,
+            val path: String,
+        ) : Identity
+
+        /** Both files parse, and the private key at [privKeyPath] is not the key of the leaf certificate in [certChainPath]. */
+        @Value
+        class KeyDoesNotMatch(
+            val certChainPath: String,
+            val privKeyPath: String,
+        ) : Identity
+    }
+
     /** What the connect or serve needs is already taken. */
     sealed interface InUse : QuicRefusal {
         /**
@@ -120,6 +154,15 @@ sealed interface QuicRefusal {
          */
         data object Channel : InUse
     }
+}
+
+/** Which file of a server's identity a refusal names. */
+enum class IdentityFile {
+    /** The PEM certificate chain: [QuicTlsConfig.certChainPath]. */
+    CertificateChain,
+
+    /** The PEM private key: [QuicTlsConfig.privKeyPath]. */
+    PrivateKey,
 }
 
 /** A connect or a serve refused for [refusal], raised before any socket opens. */
