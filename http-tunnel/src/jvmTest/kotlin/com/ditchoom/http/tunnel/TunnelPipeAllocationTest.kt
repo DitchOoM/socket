@@ -39,8 +39,9 @@ import kotlin.test.assertTrue
  * same bytes), and the piece goes back as the block ends.
  *
  * Writes: the writer hands the caller's own buffer to the lane (the lane sees the same object's memory, no copy) and waits until the
- * connection let go of it; the lane's side of it (taking the lent segments, closing them) is 0 B, and the writer's own call allocates
- * only what a call that suspends does. `jvmAllocationC1Test` runs both with C2 off.
+ * connection let go of it; the lane's side of it (taking the lent segments, closing them) is 0 B. A write whose bytes the lane let go
+ * of before the call looked (the window and the link had room) makes no suspension and allocates 0 B; one that waits allocates what any
+ * call that suspends does and nothing more. `jvmAllocationC1Test` runs all of them with C2 off.
  */
 class TunnelPipeAllocationTest {
     private val memory = BufferFactory.managed()
@@ -159,6 +160,40 @@ class TunnelPipeAllocationTest {
             )
         }
 
+    @Test
+    fun aWriteTheLaneTakesAtOnceCostsNothing() =
+        runBlocking {
+            val pipe = pipe()
+            // The lane takes the piece inside the wake, on the writer's own thread: the bytes are let go of before the writer looks.
+            pipe.wakeWith(
+                LaneWake {
+                    val handle = pipe.takeOutbound()
+                    if (handle != TunnelPipe.NONE) byteSegmentsOf(handle).close()
+                },
+            )
+            val stream = PipeStream(pipe, NoEnder, CoroutineScope(Job()), Deadline.UntilClosed)
+            val payload = memory.allocate(PIECE_BYTES.bytes)
+            for (i in 0 until PIECE_BYTES) payload.writeByte(i.toByte())
+            // No local suspend function: its own continuation would be charged to every write.
+            repeat(WARM_UP) {
+                payload.position(0)
+                payload.setLimit(PIECE_BYTES)
+                stream.write(payload).fold({ }, { error("write failed: $it") })
+            }
+            var best = Long.MAX_VALUE
+            repeat(AllocationWindows.WINDOWS) {
+                val before = AllocationWindows.allocatedBytes()
+                repeat(PIECES) {
+                    payload.position(0)
+                    payload.setLimit(PIECE_BYTES)
+                    stream.write(payload).fold({ }, { error("write failed: $it") })
+                }
+                best = minOf(best, AllocationWindows.allocatedBytes() - before)
+            }
+            println("[tunnel pipe write at once] $best B over $PIECES writes the lane took at once")
+            assertEquals(0L, best, "a write the lane let go of at once allocates: a continuation, a waiter or a wrapper")
+        }
+
     private object NoEnder : StreamEnder {
         override fun closed() = Unit
 
@@ -171,10 +206,12 @@ class TunnelPipeAllocationTest {
         const val WARM_UP = 2_000
 
         /**
-         * What a write that suspends allocates on its own thread (about 485 B on C2, 510 B on C1): the continuations of the send chain every
-         * link shares (send, route, lock, the pipe's write) and the wait for the connection to let go. None of it is the piece's: the bytes
-         * are the caller's own and nothing wraps them.
+         * What a write that suspends allocates on its own thread (191 B on C2, 192 B on C1, from about 485 B and 510 B when it went through the
+         * shared send chain: send, route, lock, the pipe's write, and a wait of its own): the one continuation of the pipe's write (48 B), its
+         * dispatched continuation (40 B), the cancellable continuation of the wait and its cancellation node (about 96 B). A call that
+         * suspends has no less: a bare `suspendCancellableCoroutine` in a loop is 80 B, before the callee's own continuation and the dispatch
+         * of it. None of it is the piece's: the bytes are the caller's own and nothing wraps them.
          */
-        const val WRITE_CALL_MAX_BYTES = 640L
+        const val WRITE_CALL_MAX_BYTES = 208L
     }
 }

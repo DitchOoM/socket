@@ -53,32 +53,39 @@ internal class Signal {
         }
     }
 
-    /** Waits for a raise, and takes it. */
-    suspend fun await() {
+    /**
+     * Waits for a raise, and takes it. Inline, so a caller that waits holds one continuation of its own and the wait's, not a third for
+     * this function.
+     */
+    suspend inline fun await() {
         if (take()) return
-        suspendCancellableCoroutine { waiter ->
-            while (true) {
-                val now = state.load()
-                when {
-                    now === Raised ->
-                        if (state.compareAndSet(now, Idle)) {
-                            waiter.resume(Unit)
-                            return@suspendCancellableCoroutine
-                        }
-                    now === Idle ->
-                        if (state.compareAndSet(now, waiter)) {
-                            waiter.invokeOnCancellation(left)
-                            return@suspendCancellableCoroutine
-                        }
-                    // Another waiter (not by the tunnel's one-at-a-time turns): it is woken to look again, and this one waits.
-                    else ->
-                        if (state.compareAndSet(now, waiter)) {
-                            @Suppress("UNCHECKED_CAST")
-                            (now as CancellableContinuation<Unit>).resume(Unit)
-                            waiter.invokeOnCancellation(left)
-                            return@suspendCancellableCoroutine
-                        }
-                }
+        suspendCancellableCoroutine { waiter -> park(waiter) }
+    }
+
+    /** Makes [waiter] the one waiting, or resumes it at once when a raise is there. */
+    @PublishedApi
+    internal fun park(waiter: CancellableContinuation<Unit>) {
+        while (true) {
+            val now = state.load()
+            when {
+                now === Raised ->
+                    if (state.compareAndSet(now, Idle)) {
+                        waiter.resume(Unit)
+                        return
+                    }
+                now === Idle ->
+                    if (state.compareAndSet(now, waiter)) {
+                        waiter.invokeOnCancellation(left)
+                        return
+                    }
+                // Another waiter (not by the tunnel's one-at-a-time turns): it is woken to look again, and this one waits.
+                else ->
+                    if (state.compareAndSet(now, waiter)) {
+                        @Suppress("UNCHECKED_CAST")
+                        (now as CancellableContinuation<Unit>).resume(Unit)
+                        waiter.invokeOnCancellation(left)
+                        return
+                    }
             }
         }
     }
