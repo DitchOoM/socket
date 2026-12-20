@@ -8,14 +8,13 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.EndCode
-import kotlinx.coroutines.async
-import kotlinx.coroutines.yield
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * What every [com.ditchoom.io.UniStreams] does. The direction is the type, and the contract holds the engine to it:
@@ -24,11 +23,23 @@ import kotlin.test.assertSame
  * - bytes written by the opener are read by the accepter, then `PeerFinished` after `closeWrite`;
  * - an early uni stream is gated exactly as a bidirectional one: no stream until the handshake completes or the app accepts;
  * - a connection that ended fails `openUni` with its end.
+ *
+ * As [BidiStreamsContract]: an accepted stream is used inside its `each` block and no longer, every case writes before it
+ * expects an arrival, and each side asserts its own end ([End.WeClosed] for the closer, [End.PeerClosed] for the other).
  */
 abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     private val factory: ContractFactory<UniConnection<Out, In>>,
 ) {
-    private val over: End = End.WeClosed(EndCode.None)
+    /** What the accepter's handler saw of an inbound stream: its read, and whether it also had write verbs. */
+    private class Inbound(
+        val read: ReadToEnd,
+        val hasWriteVerbs: Boolean,
+    )
+
+    private class Answered(
+        val afterTheHandshake: Boolean,
+        val text: String,
+    )
 
     @Test
     @JupiterTest
@@ -36,19 +47,23 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
         runContractTest {
             val connection = factory.create()
             connection.completeHandshake()
-            val accepting = accepting { each -> connection.remote.acceptUniEach(each) }
+            val accepting =
+                acceptingEach<In, Inbound>({ connection.remote.acceptUniEach(it) }) {
+                    val inbound = assertIs<Arrival.Confirmed<In>>(it).stream
+                    val receiver: Any = inbound
+                    Inbound(inbound.readToEnd(), receiver is SendStream)
+                }
             val out = assertIs<StreamOpen.Opened<Out>>(connection.local.openUni()).stream
+            val sender: Any = out
+            assertFalse(sender is ReceiveStream, "an opened uni stream has read verbs")
             out.write { writeText("one way") }.mustSucceed()
             out.closeWrite().mustSucceed()
-            val inbound = assertIs<Arrival.Confirmed<In>>(accepting.arrivals.receive()).stream
-            val sender: Any = out
-            val receiver: Any = inbound
-            assertFalse(sender is ReceiveStream, "an opened uni stream has read verbs")
-            assertFalse(receiver is SendStream, "an accepted uni stream has write verbs")
-            val read = inbound.readToEnd()
-            assertEquals("one way", read.text)
-            assertSame(End.PeerFinished, read.end)
-            connection.endConnection(over)
+            val seen = accepting.results.receive()
+            assertFalse(seen.hasWriteVerbs, "an accepted uni stream has write verbs")
+            assertEquals("one way", seen.read.text)
+            assertSame(End.PeerFinished, seen.read.end)
+            connection.endConnection()
+            assertIs<End.PeerClosed>(accepting.ended.await())
         }
 
     @Test
@@ -56,18 +71,27 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     fun anEarlyUniStreamIsGatedLikeABidiOne() =
         runContractTest {
             val connection = factory.create()
-            val accepting = accepting { each -> connection.remote.acceptUniEach(each) }
+            val arrived = CompletableDeferred<Unit>()
+            val handshook = CompletableDeferred<Unit>()
+            val accepting =
+                acceptingEach<In, Answered>({ connection.remote.acceptUniEach(it) }) { arrival ->
+                    val early = assertIs<Arrival.Early<In>>(arrival)
+                    arrived.complete(Unit)
+                    val inbound = early.confirmed().fold({ it }, { throw AssertionError("confirmed() failed with $it") })
+                    Answered(handshook.isCompleted, inbound.readToEnd().text)
+                }
             val out = assertIs<StreamOpen.Opened<Out>>(connection.local.openUni()).stream
             out.write { writeText("early") }.mustSucceed()
             out.closeWrite().mustSucceed()
-            val early = assertIs<Arrival.Early<In>>(accepting.arrivals.receive())
-            val confirmed = async { early.confirmed() }
-            repeat(PATIENCE) { yield() }
-            assertFalse(confirmed.isCompleted, "confirmed() answered before the handshake completed")
+            arrived.await()
+            // The mark is set before the handshake completes: a confirmed() that answered earlier saw it unset.
+            handshook.complete(Unit)
             connection.completeHandshake()
-            val inbound = confirmed.await().fold({ it }, { throw AssertionError("confirmed() failed with $it") })
-            assertEquals("early", inbound.readToEnd().text)
-            connection.endConnection(over)
+            val answered = accepting.results.receive()
+            assertTrue(answered.afterTheHandshake, "confirmed() answered before the handshake completed")
+            assertEquals("early", answered.text)
+            connection.endConnection()
+            accepting.ended.await()
         }
 
     @Test
@@ -75,12 +99,12 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     fun afterTheConnectionEndedOpenUniFailsWithItsEnd() =
         runContractTest {
             val connection = factory.create()
-            connection.endConnection(over)
-            val ended = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.local.openUni())
-            assertSame(over, ended.end)
+            val accepting = acceptingEach<In, Unit>({ connection.remote.acceptUniEach(it) }) { }
+            connection.endConnection()
+            val local = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.local.openUni())
+            assertIs<End.WeClosed>(local.end)
+            assertIs<End.PeerClosed>(accepting.ended.await())
+            val remote = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.remote.openUni())
+            assertIs<End.PeerClosed>(remote.end)
         }
-
-    private companion object {
-        const val PATIENCE = 20
-    }
 }

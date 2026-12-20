@@ -13,8 +13,9 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 
 /**
  * What a stream contract is given to test an engine: one fresh fixture per call, made by the engine's own code. A third-party
@@ -50,13 +51,16 @@ class StoppablePair<C : StreamCode, S>(
 
 /**
  * Two ends of one connection before its handshake completes: a stream [local] opens while it is incomplete arrives at
- * [remote] [Arrival.Early]; after [completeHandshake], [Arrival.Confirmed]. [endConnection] ends it with that [End].
+ * [remote] [Arrival.Early]; after [completeHandshake], [Arrival.Confirmed]. [endConnection] is [local] closing the
+ * connection: from then on [local]'s opens fail with an [End.WeClosed], and what [remote] sees (its accept loop's end, an
+ * early stream's `confirmed()`, its opens) is an [End.PeerClosed]. [remote] learns of it after the datagram that carries it:
+ * a contract awaits that event and never a time.
  */
 class BidiConnection<S : BidiStream>(
     val local: BidiStreams<S>,
     val remote: BidiStreams<S>,
     val completeHandshake: () -> Unit,
-    val endConnection: (End) -> Unit,
+    val endConnection: () -> Unit,
 )
 
 /** As [BidiConnection], for the unidirectional openers. */
@@ -64,20 +68,26 @@ class UniConnection<Out : SendStream, In : ReceiveStream>(
     val local: UniStreams<Out, In>,
     val remote: UniStreams<Out, In>,
     val completeHandshake: () -> Unit,
-    val endConnection: (End) -> Unit,
+    val endConnection: () -> Unit,
 )
 
-/** The arrivals an accept loop hands over, in order, while the connection lives. */
-internal class Accepting<S>(
-    val arrivals: Channel<Arrival<S>>,
+/**
+ * An accept loop whose every arrival is handled INSIDE the loop's `each` block: a stream lives as long as that block, so
+ * nothing here stashes a stream to read it later. [results] holds what each handler answered, in the order the handlers
+ * finished; [ended] is the [End] the loop came to.
+ */
+internal class Accepting<R>(
+    val results: Channel<R>,
+    val ended: Deferred<End>,
 )
 
-internal fun <S> CoroutineScope.accepting(accept: suspend (suspend (Arrival<S>) -> Unit) -> End): Accepting<S> {
-    val arrivals = Channel<Arrival<S>>(Channel.UNLIMITED)
-    launch {
-        accept { arrivals.send(it) }.let { arrivals.close() }
-    }
-    return Accepting(arrivals)
+internal fun <S, R> CoroutineScope.acceptingEach(
+    accept: suspend (suspend (Arrival<S>) -> Unit) -> End,
+    handle: suspend (Arrival<S>) -> R,
+): Accepting<R> {
+    val results = Channel<R>(Channel.UNLIMITED)
+    val ended = async { accept { results.send(handle(it)) }.also { results.close() } }
+    return Accepting(results, ended)
 }
 
 /** The failure a verb answered; fails the test when it succeeded. */
