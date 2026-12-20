@@ -4,7 +4,6 @@ package com.ditchoom.testsuite.quic
 
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture

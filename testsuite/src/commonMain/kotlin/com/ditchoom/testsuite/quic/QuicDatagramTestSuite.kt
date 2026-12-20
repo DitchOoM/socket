@@ -1,6 +1,9 @@
+@file:OptIn(ExperimentalIoApi::class, InternalIoApi::class)
+
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
@@ -9,19 +12,19 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.writeText
-import com.ditchoom.quic.DatagramReceive
-import com.ditchoom.quic.DatagramSend
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.receive
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.receive
-import com.ditchoom.quic.receiveEach
-import com.ditchoom.quic.send
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -68,7 +71,7 @@ abstract class QuicDatagramTestSuite {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.datagrams.receiveEach { connection.datagrams.send(this) }
+                                connection.datagrams.receiveEach { connection.datagrams.send(it.unguarded()) }
                             }
                         }
                     var roundTripped = ""
@@ -99,8 +102,8 @@ abstract class QuicDatagramTestSuite {
                                 try {
                                     withTimeoutOrNull(4.seconds.scaled) {
                                         val received =
-                                            connection.datagrams.receive { at(0) { readString(remaining) } }
-                                        echoed.complete(assertIs<DatagramReceive.Batch<String>>(received).value)
+                                            connection.datagrams.receive { it.payload.readString(it.payload.remaining) }
+                                        echoed.complete(assertIs<DatagramReceipt.Received<String>>(received).value)
                                     }
                                 } finally {
                                     resender.cancel()
@@ -131,7 +134,7 @@ abstract class QuicDatagramTestSuite {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.datagrams.receiveEach { connection.datagrams.send(this) }
+                                connection.datagrams.receiveEach { connection.datagrams.send(it.unguarded()) }
                             }
                         }
                     try {
@@ -144,12 +147,12 @@ abstract class QuicDatagramTestSuite {
                                     heap.nativeMemoryAccess == null,
                                     "precondition: BufferFactory.managed() must allocate without native memory here",
                                 )
-                                assertEquals<DatagramSend>(DatagramSend.Queued, connection.datagrams.send(heap))
+                                assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(heap))
                             } finally {
                                 heap.freeIfNeeded()
                             }
-                            val echoed = connection.datagrams.receive { at(0) { readString(remaining) } }
-                            assertEquals("heap", assertIs<DatagramReceive.Batch<String>>(echoed).value, "the heap payload arrived intact")
+                            val echoed = connection.datagrams.receive { it.payload.readString(it.payload.remaining) }
+                            assertEquals("heap", assertIs<DatagramReceipt.Received<String>>(echoed).value, "the heap payload arrived intact")
                         }
                     } finally {
                         serving.cancel()
@@ -170,16 +173,16 @@ abstract class QuicDatagramTestSuite {
                             try {
                                 buf.writeInt(1)
                                 buf.resetForRead()
+                                assertEquals(ByteCount.ZERO, connection.datagrams.maxPayload, "datagrams are not enabled on this connection")
                                 assertEquals<DatagramSend>(
-                                    Gone.NotNegotiated,
+                                    DatagramSend.Dropped.TooBig,
                                     connection.datagrams.send(buf),
-                                    "datagrams are not enabled on this connection",
+                                    "datagrams are not enabled on this connection: nothing fits",
                                 )
                             } finally {
                                 buf.freeIfNeeded()
                             }
-                            assertEquals<DatagramReceive<Unit>>(
-                                DatagramReceive.NotReceived.Unavailable.NotNegotiated,
+                            assertIs<DatagramReceipt.Closed>(
                                 connection.datagrams.receive { },
                                 "no datagram arrives on a connection without them",
                             )
@@ -192,7 +195,7 @@ abstract class QuicDatagramTestSuite {
         }
 
     /**
-     * A datagram larger than one packet carries is refused as [NeverThis.TooLarge] naming the largest that
+     * A datagram larger than one packet carries is refused as `Dropped.TooBig`; [Datagrams.maxPayload] names the largest that
      * fits; one byte over that is refused the same way, and exactly that many is sent. The server holds each connection
      * until the client closes it, so the refusal is never a closed connection's.
      */
@@ -201,18 +204,19 @@ abstract class QuicDatagramTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(testTlsConfig(), dgramOptions) { listener ->
-                    val serving = launch { listener.serve { datagrams.receiveEach { } } }
+                    val serving = launch { listener.serve { datagrams.receiveEach { _ -> } } }
                     try {
                         withConnection("localhost", listener.port.number, dgramOptions, timeout = 10.seconds) { connection ->
-                            val max = assertIs<NeverThis.TooLarge>(sendZeros(connection, OVERSIZED)).maxBytes
+                            assertEquals<DatagramSend>(DatagramSend.Dropped.TooBig, sendZeros(connection, OVERSIZED))
+                            val max = connection.datagrams.maxPayload
                             assertTrue(max.inWholeBytes in 1 until OVERSIZED, "the largest datagram is positive and below $OVERSIZED: $max")
-                            assertEquals(
-                                NeverThis.TooLarge(max + 1.bytes, max),
+                            assertEquals<DatagramSend>(
+                                DatagramSend.Dropped.TooBig,
                                 sendZeros(connection, (max + 1.bytes).toIntOrThrow()),
                                 "one byte over the largest",
                             )
                             assertEquals<DatagramSend>(
-                                DatagramSend.Queued,
+                                DatagramSend.Sent,
                                 sendZeros(connection, max.toIntOrThrow()),
                                 "exactly the largest is sent",
                             )

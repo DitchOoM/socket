@@ -1,6 +1,5 @@
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.quic.forEach
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import java.util.concurrent.ScheduledThreadPoolExecutor

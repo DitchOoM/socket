@@ -6,7 +6,6 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers

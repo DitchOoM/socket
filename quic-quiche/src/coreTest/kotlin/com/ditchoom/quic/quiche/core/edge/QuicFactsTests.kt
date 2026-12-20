@@ -38,7 +38,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.send
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi

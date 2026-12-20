@@ -22,7 +22,6 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.send
 import com.ditchoom.quic.trySend
 import com.ditchoom.quic.write
 import com.ditchoom.transport.TextCodec

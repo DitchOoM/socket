@@ -3,13 +3,11 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.receiveEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay

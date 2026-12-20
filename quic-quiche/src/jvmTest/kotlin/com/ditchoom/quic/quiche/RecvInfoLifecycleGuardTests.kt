@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.forEach
 import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals

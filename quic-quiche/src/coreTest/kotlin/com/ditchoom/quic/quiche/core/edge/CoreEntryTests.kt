@@ -14,7 +14,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout

@@ -18,7 +18,6 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier

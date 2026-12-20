@@ -14,8 +14,6 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.receiveEach
-import com.ditchoom.quic.send
 import com.ditchoom.quic.write
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch

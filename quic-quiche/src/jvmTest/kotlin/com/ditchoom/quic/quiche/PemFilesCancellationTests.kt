@@ -5,7 +5,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeText
-import com.ditchoom.quic.receive
 import com.ditchoom.quic.trySend
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred

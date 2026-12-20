@@ -11,7 +11,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
-import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
@@ -27,7 +26,6 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamReceive
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeHold
 import com.ditchoom.quic.quiche.HandshakeHoldApi

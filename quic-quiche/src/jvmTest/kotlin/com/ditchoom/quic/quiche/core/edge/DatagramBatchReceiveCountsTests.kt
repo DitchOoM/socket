@@ -1,9 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.QuicConnectionStats
-import com.ditchoom.quic.QuicDatagramBatch
-import com.ditchoom.quic.QuicDatagrams
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
@@ -20,7 +17,6 @@ import com.ditchoom.quic.quiche.core.testing.ProcessCpuSampler
 import com.ditchoom.quic.quiche.core.testing.StallProbe
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
-import com.ditchoom.quic.receiveEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CompletableDeferred

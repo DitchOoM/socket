@@ -17,7 +17,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.encodeAlpnList
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.encodeToNative

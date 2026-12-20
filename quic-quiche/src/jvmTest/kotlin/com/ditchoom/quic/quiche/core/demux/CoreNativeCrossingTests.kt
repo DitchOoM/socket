@@ -9,7 +9,6 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
@@ -32,7 +31,6 @@ import com.ditchoom.quic.quiche.core.testing.CrossingCount
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
-import com.ditchoom.quic.receiveEach
 import com.ditchoom.sansio.testkit.CountLaw
 import com.ditchoom.sansio.testkit.CountLaws
 import com.ditchoom.sansio.testkit.violations

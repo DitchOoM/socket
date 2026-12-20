@@ -23,7 +23,6 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.read
-import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
