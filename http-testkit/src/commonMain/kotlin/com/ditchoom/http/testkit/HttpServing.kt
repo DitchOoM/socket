@@ -366,7 +366,12 @@ internal class HttpServing(
                                 Ending.Cut(ends.pieces.coerceAtLeast(0), AnswerEnd.Lost(ends.why))
                             }
                     }
-                val sent = pieces.take((ending as? Ending.Cut)?.after ?: pieces.size).sumOf { it.remaining() }
+                val delivered =
+                    when (ending) {
+                        Ending.Finish -> pieces.size
+                        is Ending.Cut -> ending.after
+                    }
+                val sent = pieces.take(delivered).sumOf { it.remaining() }
                 val declared = declaredLength(response.fields)
                 val framing =
                     when (ending) {
@@ -382,12 +387,15 @@ internal class HttpServing(
                 return Plan(framing, pieces, times, ending, first)
             }
 
-            private fun declaredLength(fields: List<HttpField>): Long =
-                fields
-                    .firstOrNull { it.name.lowercase() == "content-length" }
-                    ?.value
-                    ?.trim()
-                    ?.toLongOrNull() ?: -1L
+            /** The Content-Length the recorded head declared, or -1 when it declared none. */
+            private fun declaredLength(fields: List<HttpField>): Long {
+                for (f in fields) {
+                    if (f.name.lowercase() != "content-length") continue
+                    val digits = f.value.trim().takeWhile { it in '0'..'9' }
+                    return if (digits.isEmpty()) -1L else digits.toLong()
+                }
+                return -1L
+            }
         }
     }
 

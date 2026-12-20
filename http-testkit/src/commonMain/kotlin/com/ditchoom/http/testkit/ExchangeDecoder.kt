@@ -197,8 +197,8 @@ private class Decoded<S : ProtocolSession>(
                 end: End,
                 trailers: Fields,
             ) {
-                val how = if (status == 0) null else answerEnd(end)
-                if (how != null) {
+                val how = if (status == 0) AnswerKind.NotServed else answerEnd(end)
+                if (how is AnswerKind.Served) {
                     sink.add(
                         Sink.Found(
                             started,
@@ -210,7 +210,7 @@ private class Decoded<S : ProtocolSession>(
                                 fieldsOf(head.fields),
                                 bodyOf(upload, memory),
                             ),
-                            RecordedHttpResponse(status, fields.toList(), bodyOf(pieces, memory), times.toList(), how),
+                            RecordedHttpResponse(status, fields.toList(), bodyOf(pieces, memory), times.toList(), how.end),
                         ),
                     )
                 }
@@ -220,13 +220,23 @@ private class Decoded<S : ProtocolSession>(
     }
 }
 
-/** How an answer that began ended: whole, or cut by a loss or a reset (an exchange nobody can serve, an end of any other kind, has none). */
-private fun answerEnd(end: End): AnswerEnd? =
+/** Whether an answer that began can be served again, and how it ended. */
+private sealed interface AnswerKind {
+    /** The answer ended as [end] says: whole, or cut by a loss or a reset. */
+    class Served(
+        val end: AnswerEnd,
+    ) : AnswerKind
+
+    /** An exchange nobody can serve: the answer ended some other way (a protocol failure, a close with a code). */
+    data object NotServed : AnswerKind
+}
+
+private fun answerEnd(end: End): AnswerKind =
     when (end) {
-        is End.PeerFinished -> AnswerEnd.Whole
-        is End.Lost -> AnswerEnd.Lost(end.why)
-        is End.PeerReset -> AnswerEnd.Reset
-        else -> null
+        is End.PeerFinished -> AnswerKind.Served(AnswerEnd.Whole)
+        is End.Lost -> AnswerKind.Served(AnswerEnd.Lost(end.why))
+        is End.PeerReset -> AnswerKind.Served(AnswerEnd.Reset)
+        else -> AnswerKind.NotServed
     }
 
 /** The latest reading of the clock any machine call was given: the time a response ended at. */
