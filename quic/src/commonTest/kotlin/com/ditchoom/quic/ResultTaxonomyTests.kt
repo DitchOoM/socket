@@ -58,6 +58,7 @@ class ResultTaxonomyTests {
             is QuicRefusal.Option -> "option"
             is QuicRefusal.Platform -> "platform"
             is QuicRefusal.InUse -> "in use"
+            is QuicRefusal.Identity -> "identity"
         }
 
     @Test
@@ -92,6 +93,7 @@ class ResultTaxonomyTests {
         assertEquals("option", subject(QuicRefusal.Option.MaxUdpPayload.TooSmall(requested = 1000.bytes, smallest = 1200.bytes)))
         assertEquals("platform", subject(QuicRefusal.Platform.NoQuic))
         assertEquals("in use", subject(QuicRefusal.InUse.Channel))
+        assertEquals("identity", subject(QuicRefusal.Identity.NotFound(IdentityFile.CertificateChain, "chain.pem")))
     }
 
     private companion object {
