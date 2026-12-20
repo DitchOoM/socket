@@ -2161,3 +2161,4 @@ report	QuicOptions(	QuicOptions.Default, then the with functions of QuicOptions 
 report	QuicOptions.copy(	the with functions of QuicOptions (alpha10: no copy, no componentN)
 report	QuicTraceCapture(	QuicTraceCapture.sharing(sink), QuicTraceCapture.perConnection(sinkFor) or QuicTraceCapture.minting(captureFor, qlog) (alpha10 options growth: the constructor is private)
 builder	com.ditchoom.quic.trace.QuicTraceCapture(recordNetworkObservations = )	QuicTraceCapture.sharing(..).withNetworkObservations(NetworkObservations.Recorded | NetworkObservations.Omitted)
+type	com.ditchoom.quic.InvalidQuicOption.KeepAliveNotBelowIdleTimeout	com.ditchoom.quic.QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout (a connect or serve refuses it; the with calls and QuicOptions construction no longer throw for it)
