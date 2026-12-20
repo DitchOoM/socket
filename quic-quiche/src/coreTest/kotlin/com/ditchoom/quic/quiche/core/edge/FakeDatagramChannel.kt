@@ -9,11 +9,11 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress

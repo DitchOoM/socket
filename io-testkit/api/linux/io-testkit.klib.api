@@ -862,27 +862,6 @@ abstract class com.ditchoom.io.testkit.contract/DatagramsContract { // com.ditch
 
     abstract suspend fun rig(): com.ditchoom.io.testkit.contract/DatagramsRig // com.ditchoom.io.testkit.contract/DatagramsContract.rig|rig(){}[0]
 
-    // Targets: [apple]
-    final fun aFullQueueAnswersFullAndNeverWaits() // com.ditchoom.io.testkit.contract/DatagramsContract.aFullQueueAnswersFullAndNeverWaits|aFullQueueAnswersFullAndNeverWaits(){}[0]
-
-    // Targets: [apple]
-    final fun aPayloadPastTheLimitIsTooBig() // com.ditchoom.io.testkit.contract/DatagramsContract.aPayloadPastTheLimitIsTooBig|aPayloadPastTheLimitIsTooBig(){}[0]
-
-    // Targets: [apple]
-    final fun aReceivedDatagramIsLentToItsBlockOnly() // com.ditchoom.io.testkit.contract/DatagramsContract.aReceivedDatagramIsLentToItsBlockOnly|aReceivedDatagramIsLentToItsBlockOnly(){}[0]
-
-    // Targets: [apple]
-    final fun aSendBorrowsTheBufferAndLeavesItsPosition() // com.ditchoom.io.testkit.contract/DatagramsContract.aSendBorrowsTheBufferAndLeavesItsPosition|aSendBorrowsTheBufferAndLeavesItsPosition(){}[0]
-
-    // Targets: [apple]
-    final fun aSendNeverSuspendsAndAlwaysAnswers() // com.ditchoom.io.testkit.contract/DatagramsContract.aSendNeverSuspendsAndAlwaysAnswers|aSendNeverSuspendsAndAlwaysAnswers(){}[0]
-
-    // Targets: [apple]
-    final fun aSendOnAClosedEndpointIsClosed() // com.ditchoom.io.testkit.contract/DatagramsContract.aSendOnAClosedEndpointIsClosed|aSendOnAClosedEndpointIsClosed(){}[0]
-
-    // Targets: [apple]
-    final fun everyReceivedDatagramCarriesItsPeer() // com.ditchoom.io.testkit.contract/DatagramsContract.everyReceivedDatagramCarriesItsPeer|everyReceivedDatagramCarriesItsPeer(){}[0]
-
     // Targets: [js, wasmJs]
     final fun aFullQueueAnswersFullAndNeverWaits(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aFullQueueAnswersFullAndNeverWaits|aFullQueueAnswersFullAndNeverWaits(){}[0]
 
@@ -903,6 +882,27 @@ abstract class com.ditchoom.io.testkit.contract/DatagramsContract { // com.ditch
 
     // Targets: [js, wasmJs]
     final fun everyReceivedDatagramCarriesItsPeer(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.everyReceivedDatagramCarriesItsPeer|everyReceivedDatagramCarriesItsPeer(){}[0]
+
+    // Targets: [linux]
+    final fun aFullQueueAnswersFullAndNeverWaits() // com.ditchoom.io.testkit.contract/DatagramsContract.aFullQueueAnswersFullAndNeverWaits|aFullQueueAnswersFullAndNeverWaits(){}[0]
+
+    // Targets: [linux]
+    final fun aPayloadPastTheLimitIsTooBig() // com.ditchoom.io.testkit.contract/DatagramsContract.aPayloadPastTheLimitIsTooBig|aPayloadPastTheLimitIsTooBig(){}[0]
+
+    // Targets: [linux]
+    final fun aReceivedDatagramIsLentToItsBlockOnly() // com.ditchoom.io.testkit.contract/DatagramsContract.aReceivedDatagramIsLentToItsBlockOnly|aReceivedDatagramIsLentToItsBlockOnly(){}[0]
+
+    // Targets: [linux]
+    final fun aSendBorrowsTheBufferAndLeavesItsPosition() // com.ditchoom.io.testkit.contract/DatagramsContract.aSendBorrowsTheBufferAndLeavesItsPosition|aSendBorrowsTheBufferAndLeavesItsPosition(){}[0]
+
+    // Targets: [linux]
+    final fun aSendNeverSuspendsAndAlwaysAnswers() // com.ditchoom.io.testkit.contract/DatagramsContract.aSendNeverSuspendsAndAlwaysAnswers|aSendNeverSuspendsAndAlwaysAnswers(){}[0]
+
+    // Targets: [linux]
+    final fun aSendOnAClosedEndpointIsClosed() // com.ditchoom.io.testkit.contract/DatagramsContract.aSendOnAClosedEndpointIsClosed|aSendOnAClosedEndpointIsClosed(){}[0]
+
+    // Targets: [linux]
+    final fun everyReceivedDatagramCarriesItsPeer() // com.ditchoom.io.testkit.contract/DatagramsContract.everyReceivedDatagramCarriesItsPeer|everyReceivedDatagramCarriesItsPeer(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/ByteLinkContract|null[0]

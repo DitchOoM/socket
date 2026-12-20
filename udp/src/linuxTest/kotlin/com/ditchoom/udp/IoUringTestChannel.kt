@@ -47,9 +47,7 @@ internal class BoundIoUringChannel(
  * channel class, same [IoUringManager.onSocketOpened] accounting — plus the [beforeSubmit] seam.
  */
 @ExperimentalDatagramApi
-internal fun boundLoopbackIoUringChannel(
-    beforeSubmit: suspend () -> Unit = {},
-): BoundIoUringChannel {
+internal fun boundLoopbackIoUringChannel(beforeSubmit: suspend () -> Unit = {}): BoundIoUringChannel {
     val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
     check(fd >= 0) { "socket(AF_INET, SOCK_DGRAM) failed" }
     val boundLocal =

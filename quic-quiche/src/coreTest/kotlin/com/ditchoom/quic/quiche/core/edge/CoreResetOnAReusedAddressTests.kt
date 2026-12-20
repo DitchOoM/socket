@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -15,6 +14,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
