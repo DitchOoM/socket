@@ -13,7 +13,6 @@ import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -23,7 +22,7 @@ import kotlin.test.assertTrue
 class Http2TunnelTests {
     @Test
     fun aServerThatDidNotEnableExtendedConnectIsARefusalAndNothingWasSent() =
-        runBlocking {
+        inTest {
             val rigs = Http2TunnelRigs(ConnectSetting.Withheld)
             val rig = rigs.create()
             val refused = assertIs<TunnelOpen.Refused>(rig.opener.open(rig.request))
@@ -34,7 +33,7 @@ class Http2TunnelTests {
 
     @Test
     fun aPlainConnectIsNotSupportedOverHttp2() =
-        runBlocking {
+        inTest {
             val rigs = Http2TunnelRigs()
             val rig = rigs.create()
             val refused = assertIs<TunnelOpen.Refused>(rig.opener.open(TunnelRequest.Connect(Authority("example.org:443"))))
@@ -44,7 +43,7 @@ class Http2TunnelTests {
 
     @Test
     fun theRequestIsOneStreamWithoutEndStream() =
-        runBlocking {
+        inTest {
             val rigs = Http2TunnelRigs()
             val rig = rigs.create()
             val opening =
@@ -58,7 +57,7 @@ class Http2TunnelTests {
 
     @Test
     fun aResetWithACodeEndsTheServersReadsWithThatCode() =
-        runBlocking {
+        inTest {
             val rigs = Http2TunnelRigs()
             val rig = rigs.create()
             val opening = async { rig.opener.open(rig.request) }

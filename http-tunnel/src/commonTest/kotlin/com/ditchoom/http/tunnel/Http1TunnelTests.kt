@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -34,7 +33,7 @@ class Http1TunnelTests {
 
     @Test
     fun anUpgradeRequestNamesTheProtocolAndAsksForTheSwitch() =
-        runBlocking {
+        inTest {
             val rigs = Http1TunnelRigs()
             val rig = rigs.create()
             val opening = async { rig.opener.open(rig.request) }
@@ -50,7 +49,7 @@ class Http1TunnelTests {
 
     @Test
     fun aConnectRequestAsksForAnAuthorityFormTargetAndAny2xxOpensTheTunnel() =
-        runBlocking {
+        inTest {
             val link = ScriptedLink()
             val scope = CoroutineScope(Job() + Dispatchers.Default)
             val tunnels = Http1Tunnels(ScriptedTransport(link), scope)
@@ -64,7 +63,7 @@ class Http1TunnelTests {
 
     @Test
     fun a101ThatNamesAnotherProtocolIsRefusedAndTheConnectionEnds() =
-        runBlocking {
+        inTest {
             val link = ScriptedLink()
             val scope = CoroutineScope(Job() + Dispatchers.Default)
             val tunnels = Http1Tunnels(ScriptedTransport(link), scope)
@@ -81,7 +80,7 @@ class Http1TunnelTests {
 
     @Test
     fun theServersFirstBytesAfterTheHeadAreTheTunnelsNotLost() =
-        runBlocking {
+        inTest {
             val link = ScriptedLink()
             val scope = CoroutineScope(Job() + Dispatchers.Default)
             val tunnels = Http1Tunnels(ScriptedTransport(link), scope)
