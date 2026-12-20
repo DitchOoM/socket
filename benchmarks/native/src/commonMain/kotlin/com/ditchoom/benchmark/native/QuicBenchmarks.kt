@@ -1,20 +1,19 @@
-@file:OptIn(InternalQuicApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(InternalQuicApi::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
 
 package com.ditchoom.benchmark.native
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.quic.DatagramReceive
-import com.ditchoom.quic.DatagramSend
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.read
-import com.ditchoom.quic.receive
-import com.ditchoom.quic.send
 import com.ditchoom.quic.write
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -123,8 +122,8 @@ internal class QuicBulk(
 }
 
 /**
- * One datagram round trip over the loopback, the client's reply read as the public API lends it: `receive { at(0) { } }`, a lease
- * taken and ended around the datagram. The server echoes each datagram in place (`receiveEach { send(this) }`). The objects a
+ * One datagram round trip over the loopback, the client's reply read as the public API lends it: `receive { it.payload }`, a lease
+ * taken and ended around the datagram. The server echoes each datagram in place (`receiveEach { send(it.unguarded()) }`). The objects a
  * round trip allocates beside [QuicDatagramRaw]'s are what the guard costs on this platform.
  */
 internal class QuicDatagramGuarded(
@@ -149,9 +148,9 @@ internal class QuicDatagramGuarded(
 
     override suspend fun op() {
         payload.position(0)
-        check(client.datagrams.send(payload) == DatagramSend.Queued) { "the datagram was not sent" }
-        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagrams.receive { at(0) { remaining } } } ?: error("the echo did not arrive")
-        check(got is DatagramReceive.Batch && got.value == size) { "the echo was $got" }
+        check(client.datagrams.send(payload) === DatagramSend.Sent) { "the datagram was not sent" }
+        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagrams.receive { it.payload.remaining } } ?: error("the echo did not arrive")
+        check(got is DatagramReceipt.Received && got.value == size) { "the echo was $got" }
     }
 }
 
@@ -178,8 +177,8 @@ internal class QuicDatagramRaw(
 
     override suspend fun op() {
         payload.position(0)
-        check(client.datagrams.send(payload) == DatagramSend.Queued) { "the datagram was not sent" }
-        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagrams.receiveBatch { batch -> batch[0].remaining() } } ?: error("the echo did not arrive")
-        check(got is DatagramReceive.Batch && got.value == size) { "the echo was $got" }
+        check(client.datagrams.send(payload) === DatagramSend.Sent) { "the datagram was not sent" }
+        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagrams.receive { it.unguarded().remaining() } } ?: error("the echo did not arrive")
+        check(got is DatagramReceipt.Received && got.value == size) { "the echo was $got" }
     }
 }

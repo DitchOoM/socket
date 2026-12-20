@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
 
 package com.ditchoom.benchmark.native
 
@@ -10,6 +10,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
@@ -31,8 +32,6 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.receiveEach
-import com.ditchoom.quic.send
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
 import com.ditchoom.transport.InternalSocketApi
@@ -87,7 +86,7 @@ internal class QuicLoopback(
                                 listener.serve {
                                     val connection = this
                                     coroutineScope {
-                                        if (withDatagrams) launch { connection.datagrams.receiveEach { connection.datagrams.send(this) } }
+                                        if (withDatagrams) launch { connection.datagrams.receiveEach { connection.datagrams.send(it.unguarded()) } }
                                         connection.handleStreams { sinkOrEcho(this) }
                                     }
                                 }
