@@ -32,6 +32,8 @@ object CompileProbe {
                     "-no-stdlib",
                     "-no-reflect",
                     "-nowarn",
+                    "-jvm-target",
+                    "17",
                     "-opt-in=com.ditchoom.io.ExperimentalIoApi",
                     "-cp",
                     System.getProperty("java.class.path"),
