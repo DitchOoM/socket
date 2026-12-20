@@ -30,11 +30,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -229,7 +229,7 @@ abstract class QuicDatagramTestSuite {
                         withConnection("localhost", listener.port.number, noDgramOptions, timeout = 10.seconds) {
                             assertEquals<DatagramNegotiation>(
                                 DatagramNegotiation.NotNegotiated,
-                                withTimeout(10.seconds.scaled) { served.await() },
+                                assertNotNull(withTimeoutOrNull(10.seconds.scaled) { served.await() }),
                                 "the server advertised datagrams and the client did not",
                             )
                         }
@@ -256,7 +256,7 @@ abstract class QuicDatagramTestSuite {
                         }
                     try {
                         withConnection("localhost", listener.port.number, dgramOptions, timeout = 10.seconds) { connection ->
-                            for (answer in listOf(connection.datagrams, withTimeout(10.seconds.scaled) { served.await() })) {
+                            for (answer in listOf(connection.datagrams, assertNotNull(withTimeoutOrNull(10.seconds.scaled) { served.await() }))) {
                                 assertTrue(
                                     assertIs<DatagramNegotiation.Negotiated>(answer).datagrams.maxPayload.inWholeBytes > 0,
                                     "a negotiated connection has room for a datagram",

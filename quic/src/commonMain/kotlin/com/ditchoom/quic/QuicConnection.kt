@@ -302,6 +302,7 @@ sealed interface StandbyLinkChange {
 @InternalQuicApi
 sealed interface EncodedDatagramNegotiation {
     /** The peer agreed: [encoded] is the connection's datagram send queue. */
+    @Value
     class Negotiated(
         val encoded: EncodedDatagrams,
     ) : EncodedDatagramNegotiation
