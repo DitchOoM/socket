@@ -15,7 +15,6 @@ import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.session.QuicSessionStore
