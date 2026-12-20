@@ -78,7 +78,7 @@ public class LaneWatch(
         val now = clock()
         silence = Silence.Since(now)
         val current = phase
-        if (current is LanePhase.Echoing) phase = current.copy(loopTicks = ticks, silentSince = now)
+        if (current is LanePhase.Echoing) phase = LanePhase.Echoing(current.attempt, since = current.since, loopTicks = ticks, silentSince = now)
     }
 
     /** The lane waits [delay] before its next attempt. */
