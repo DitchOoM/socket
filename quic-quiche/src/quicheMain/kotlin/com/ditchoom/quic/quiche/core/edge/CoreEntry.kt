@@ -26,6 +26,8 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.udp.AnyPeerDatagramChannel
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Loads the quiche binding of this platform, on the setup lane; the lane loads it once and keeps it. */
@@ -163,8 +165,16 @@ internal suspend fun connectOverLent(
             )
         return QuicConnect.Connected(client.connection.public(), QuicCandidateRace.Unopposed(peer)).also { handed = Handed.Yes }
     } finally {
-        // A claim the io took is the io's to give back, once the connection has let go of the channel.
-        if (handed == Handed.No) lent.claim.entryFailed()
+        // The call owns the io it started, so a call that did not hand the connection over ends after the channel is free:
+        // a claim no io took is let go here, and one the io took is the pump's to give back, which this waits for. The wait
+        // cannot hang: the failed or cancelled connection closes its io, the io's close cancels the pump's receiver (a
+        // suspended receive on a channel ends at once) and cancels its sender within the pump's drain bound, and the
+        // third leaver then lets the claim go. It is NonCancellable so the cleanup is not itself cut short, which the
+        // bound above keeps from delaying a cancel by more than that.
+        if (handed == Handed.No) {
+            lent.claim.entryFailed()
+            withContext(NonCancellable) { lent.claim.awaitReleased() }
+        }
     }
 }
 
