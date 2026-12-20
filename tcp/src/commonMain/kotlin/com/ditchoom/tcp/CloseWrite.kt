@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.io.Deadline
 import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkLoss
 import com.ditchoom.outcome.End

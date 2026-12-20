@@ -1449,6 +1449,21 @@ sealed interface com.ditchoom.io/Extent { // com.ditchoom.io/Extent|null[0]
     }
 }
 
+sealed interface com.ditchoom.io/LinkLoss { // com.ditchoom.io/LinkLoss|null[0]
+    final class Seen : com.ditchoom.io/LinkLoss { // com.ditchoom.io/LinkLoss.Seen|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.io/LinkLoss.Seen.<init>|<init>(com.ditchoom.outcome.End){}[0]
+
+        final val end // com.ditchoom.io/LinkLoss.Seen.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.io/LinkLoss.Seen.end.<get-end>|<get-end>(){}[0]
+    }
+
+    final object NotSeen : com.ditchoom.io/LinkLoss { // com.ditchoom.io/LinkLoss.NotSeen|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/LinkLoss.NotSeen.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/LinkLoss.NotSeen.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/LinkLoss.NotSeen.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io/LocalStall { // com.ditchoom.io/LocalStall|null[0]
     sealed interface Observed : com.ditchoom.io/LocalStall { // com.ditchoom.io/LocalStall.Observed|null[0]
         final class Seen : com.ditchoom.io/LocalStall.Observed { // com.ditchoom.io/LocalStall.Observed.Seen|null[0]
@@ -2553,6 +2568,7 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
     final fun failure(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.io/ChunkedReads.failure|failure(kotlin.Throwable){}[0]
     final fun frameDone() // com.ditchoom.io/ChunkedReads.frameDone|frameDone(){}[0]
     final fun landed(kotlin/Any, kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.landed|landed(kotlin.Any;kotlin.Int){}[0]
+    final fun lossSeen(): com.ditchoom.io/LinkLoss // com.ditchoom.io/ChunkedReads.lossSeen|lossSeen(){}[0]
     final fun readDone() // com.ditchoom.io/ChunkedReads.readDone|readDone(){}[0]
     final fun takeNow(kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.takeNow|takeNow(kotlin.Int){}[0]
     final fun waitThrew(kotlin/Throwable): kotlin/Any // com.ditchoom.io/ChunkedReads.waitThrew|waitThrew(kotlin.Throwable){}[0]
