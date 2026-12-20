@@ -1402,13 +1402,27 @@ final class com.ditchoom.sansio/Joined : com.ditchoom.sansio/Fact, com.ditchoom.
 final class com.ditchoom.sansio/LayerEvent : com.ditchoom.sansio/HoldsBytes, com.ditchoom.sansio/ReplayInput { // com.ditchoom.sansio/LayerEvent|null[0]
     final val call // com.ditchoom.sansio/LayerEvent.call|{}call[0]
         final fun <get-call>(): com.ditchoom.sansio/CallParts // com.ditchoom.sansio/LayerEvent.call.<get-call>|<get-call>(){}[0]
+    final val event // com.ditchoom.sansio/LayerEvent.event|{}event[0]
+        final fun <get-event>(): kotlin/String // com.ditchoom.sansio/LayerEvent.event.<get-event>|<get-event>(){}[0]
     final val held // com.ditchoom.sansio/LayerEvent.held|{}held[0]
         final fun <get-held>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/LayerEvent.held.<get-held>|<get-held>(){}[0]
     final val layer // com.ditchoom.sansio/LayerEvent.layer|{}layer[0]
         final fun <get-layer>(): kotlin/String // com.ditchoom.sansio/LayerEvent.layer.<get-layer>|<get-layer>(){}[0]
+    final val layerName // com.ditchoom.sansio/LayerEvent.layerName|{}layerName[0]
+        final fun <get-layerName>(): kotlin/String // com.ditchoom.sansio/LayerEvent.layerName.<get-layerName>|<get-layerName>(){}[0]
 
     final fun release() // com.ditchoom.sansio/LayerEvent.release|release(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/LayerEvent.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.sansio/LayerLane { // com.ditchoom.sansio/LayerLane|null[0]
+    final val layer // com.ditchoom.sansio/LayerLane.layer|{}layer[0]
+        final fun <get-layer>(): kotlin/String // com.ditchoom.sansio/LayerLane.layer.<get-layer>|<get-layer>(){}[0]
+
+    final fun tell(kotlin/String) // com.ditchoom.sansio/LayerLane.tell|tell(kotlin.String){}[0]
+    final fun tell(kotlin/String, com.ditchoom.buffer/ReadBuffer, kotlin/Long) // com.ditchoom.sansio/LayerLane.tell|tell(kotlin.String;com.ditchoom.buffer.ReadBuffer;kotlin.Long){}[0]
+    final fun tell(kotlin/String, kotlin/Long) // com.ditchoom.sansio/LayerLane.tell|tell(kotlin.String;kotlin.Long){}[0]
+    final fun tell(kotlin/String, kotlin/Long, kotlin/Long) // com.ditchoom.sansio/LayerLane.tell|tell(kotlin.String;kotlin.Long;kotlin.Long){}[0]
 }
 
 final class com.ditchoom.sansio/LimitOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.sansio/LimitOutOfRange|null[0]
@@ -2410,6 +2424,7 @@ sealed class com.ditchoom.sansio/Replaying { // com.ditchoom.sansio/Replaying|nu
         final val sent // com.ditchoom.sansio/Replaying.On.sent|{}sent[0]
             final fun <get-sent>(): com.ditchoom.sansio/SentBytes // com.ditchoom.sansio/Replaying.On.sent.<get-sent>|<get-sent>(){}[0]
 
+        final fun lane(com.ditchoom.sansio/Where.Session, kotlin/String): com.ditchoom.sansio/LayerLane // com.ditchoom.sansio/Replaying.On.lane|lane(com.ditchoom.sansio.Where.Session;kotlin.String){}[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio/Replaying.On.toString|toString(){}[0]
     }
 

@@ -87,6 +87,12 @@ public sealed class Replaying {
             return byteSegmentsOfChunk(copy)
         }
 
+        /** The lane of [layer] (`tcp`) for the connection named [at]: a layer below the session tells its events to this recording through it. */
+        public fun lane(
+            at: Where.Session,
+            layer: String,
+        ): LayerLane = LayerLane(this, at, layer)
+
         override fun toString(): String = "Replaying.On($recorder)"
     }
 

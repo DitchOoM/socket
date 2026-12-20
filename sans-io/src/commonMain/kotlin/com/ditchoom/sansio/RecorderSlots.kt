@@ -160,7 +160,8 @@ internal class Ordered(
     }
 
     override fun refuse(at: Nanos) {
-        closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(at, fullWhy)))
+        // One load first: a recording that was cut already costs nothing to refuse again (no Cut is built to lose the race).
+        if (closed.load() === Closed.Open) closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(at, fullWhy)))
     }
 
     override fun admits(bytes: Int): Boolean = closed.load() === Closed.Open && spent.load() + Recorder.ENTRY_BYTES + bytes <= budget

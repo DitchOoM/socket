@@ -1,7 +1,17 @@
-public final class com/ditchoom/tcp/testkit/contract/LoopbackTcpPairs : com/ditchoom/io/testkit/contract/ContractFactory {
+public final class com/ditchoom/tcp/testkit/contract/LoopbackTcpPairs : com/ditchoom/io/testkit/contract/ContractFactory, com/ditchoom/tcp/testkit/contract/RecordedTcpPairs {
 	public fun <init> ()V
+	public fun create (Lcom/ditchoom/tcp/RecordingNetwork;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun dispose ()V
+	public fun dispose ()V
+}
+
+public abstract interface class com/ditchoom/tcp/testkit/contract/RecordedTcpPairs {
+	public abstract fun create (Lcom/ditchoom/tcp/RecordingNetwork;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun dispose ()V
+}
+
+public final class com/ditchoom/tcp/testkit/contract/RecordedTcpPairs$DefaultImpls {
+	public static fun dispose (Lcom/ditchoom/tcp/testkit/contract/RecordedTcpPairs;)V
 }
 
 public abstract class com/ditchoom/tcp/testkit/contract/TcpBidiStreamContract : com/ditchoom/io/testkit/contract/BidiStreamContract {
@@ -25,6 +35,13 @@ public final class com/ditchoom/tcp/testkit/contract/TcpPair {
 	public final fun bidi ()Lcom/ditchoom/io/testkit/contract/BidiPair;
 	public final fun getAccepted ()Lcom/ditchoom/tcp/TcpConnection;
 	public final fun getClient ()Lcom/ditchoom/tcp/TcpConnection;
+}
+
+public abstract class com/ditchoom/tcp/testkit/contract/TcpRecordingContract {
+	public fun <init> (Lcom/ditchoom/tcp/testkit/contract/RecordedTcpPairs;)V
+	public final fun aRefusedDialIsTheOnlyThingTheRecordingHolds ()V
+	public final fun recordedReadsEqualDeliveredReads ()V
+	public final fun theClientsSendsItsHalfCloseAndItsEndAreRecorded ()V
 }
 
 public abstract class com/ditchoom/tcp/testkit/contract/TcpTlsHalfCloseContract {

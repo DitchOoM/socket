@@ -22,6 +22,7 @@ class SocketSends(
             counted.bytesOut.addAndFetch(count)
             counted.writes.addAndFetch(1L)
         }
+        reads.wrote(count)
     }
 }
 

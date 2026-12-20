@@ -1833,6 +1833,7 @@ public class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads, 
 	public final fun repliesSent (J)V
 	public final fun threw (Ljava/lang/Throwable;)V
 	public final fun unsentSeen (J)V
+	public fun wrote (J)V
 }
 
 public final class com/ditchoom/transport/SocketReadsKt {

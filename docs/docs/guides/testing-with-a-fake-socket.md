@@ -89,3 +89,61 @@ body) fails the test even when the app catches the error and shows "try again": 
 one and what differs. A body must match the recording unless a field is ignored by name; headers only choose among equal
 candidates. A call made more often than recorded fails, unless `HttpPeer.Default.withRepeats(Repeats.LastAnswer)` says the
 app polls. HTTP/1.1 and HTTP/2 files are both served, as HTTP/1.1.
+
+## Recording and replaying an app's raw TCP connections
+
+Below HTTP, MQTT and WebSocket there is the socket itself, and it can be recorded too. `RecordingNetwork` wraps the operating
+system's sockets (or a test's `FakeNetwork`): each dial's answer, every chunk the socket read, the size of every send, our half
+close and how the connection ended go to a `Recorder`. Over TLS it records above the TLS (plaintext, no keys). The recording holds
+real bytes, so the call asks for the opt-in by name, and the file is not for sharing until it is scrubbed.
+
+```kotlin top
+import com.ditchoom.sansio.Began
+import com.ditchoom.sansio.FromStart
+import com.ditchoom.sansio.RecordsRealBytes
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.encode
+
+/** The app: it takes where its sockets come from, so a test can give it another network. */
+suspend fun subscribe(connect: suspend (Dial) -> Outcome<TcpConnection>): String {
+    val socket = connect(Dial("ticker.example.com", 7000)).fold({ it }, { error("not connected: $it") })
+    socket.write { writeText("SUB\n") }.fold({ }, { error("not sent: $it") })
+    var heard = ""
+    socket.readEach { heard += readString() }
+    socket.close()
+    return heard
+}
+
+@OptIn(RecordsRealBytes::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+suspend fun recordOneSession(startedAtMillis: Long): PlatformBuffer {
+    val recorder = Recorder<FromStart>(8.MiB, WhenFull.Stop)
+    val net = RecordingNetwork.of(recorder)
+    subscribe { dial -> net.connect(dial) } // the app's own code, its sockets from the recording network
+    // The bytes the app puts where it chose; the connections name the address each one went to.
+    return recorder.recording().encode(BufferFactory.Default, net.connections(), Began.At(startedAtMillis))
+}
+```
+
+A test then runs the app's own code against the file, on virtual time. The other end of each recorded connection is played by
+`TcpPeer`:
+
+- A recorded read comes once the app has sent as many bytes on that connection as it had sent before that read, and then the
+  recorded time since the step before it has passed. An answer never arrives before its question.
+- `withCutAt(offset)` plays the same bytes with a read boundary at that byte, and `withEveryByteCut()` with a read per byte. A
+  parser that depends on where TCP happened to cut the stream is red there while the recording stays the same.
+- An app that never sends what the recording had sent, or connects more often than recorded, fails the test even when it
+  catches the error.
+
+```kotlin top
+import com.ditchoom.testkit.app.RealBytes
+import com.ditchoom.testkit.app.TcpPeer
+import com.ditchoom.testkit.app.appReplayTest
+import com.ditchoom.testkit.net.connect
+
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+fun theTickerSurvivesEveryCut(file: com.ditchoom.sansio.testkit.RecordingSource) =
+    appReplayTest(file, TcpPeer.Default.withEveryByteCut(), realBytes = RealBytes.Allow) {
+        assertEquals("1.25\n1.26\n", subscribe { dial -> net.connect(dial, config) })
+    }
+```

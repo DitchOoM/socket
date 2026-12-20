@@ -5,7 +5,9 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.RecordingNetwork
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
@@ -26,7 +28,9 @@ import kotlin.test.fail
  * is compared with). Each call binds a fresh listener on a system-picked port, dials it and takes the accepted connection.
  * Call [dispose] when the test is over: it resets what the factory made and stops its listeners; the factory is then reusable.
  */
-class LoopbackTcpPairs : ContractFactory<TcpPair> {
+class LoopbackTcpPairs :
+    ContractFactory<TcpPair>,
+    RecordedTcpPairs {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val serving = ArrayList<Job>()
     private val made = ArrayList<TcpConnection>()
@@ -34,9 +38,12 @@ class LoopbackTcpPairs : ContractFactory<TcpPair> {
 
     // Made on real time: a contract runs under `runTest`, whose virtual clock runs a dial's connect timeout out while the
     // platform's callback is still on its way.
-    override suspend fun create(): TcpPair = withContext(Dispatchers.Default) { open() }
+    override suspend fun create(): TcpPair = withContext(Dispatchers.Default) { open { TcpConnection.connect(it) } }
 
-    private suspend fun open(): TcpPair {
+    /** A pair whose client end was dialled through [network]: what a recording of the engine's connection holds. */
+    override suspend fun create(network: RecordingNetwork): TcpPair = withContext(Dispatchers.Default) { open { network.connect(it) } }
+
+    private suspend fun open(dial: suspend (Dial) -> Outcome<TcpConnection>): TcpPair {
         val listener =
             TcpListener.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
         listeners += listener
@@ -49,13 +56,13 @@ class LoopbackTcpPairs : ContractFactory<TcpPair> {
                     awaitCancellation()
                 }
             }
-        val client = TcpConnection.connect(Dial(LOOPBACK, listener.port)).orReturn { fail("not connected: $it") }
+        val client = dial(Dial(LOOPBACK, listener.port)).orReturn { fail("not connected: $it") }
         made += client
         return TcpPair(client, arrivals.receive())
     }
 
     /** Resets every connection this factory dialled and stops its servers: the test is over. */
-    fun dispose() {
+    override fun dispose() {
         for (c in made) c.abort()
         made.clear()
         for (j in serving) j.cancel()
