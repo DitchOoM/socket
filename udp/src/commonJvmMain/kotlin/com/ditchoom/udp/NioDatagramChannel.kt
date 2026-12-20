@@ -84,11 +84,16 @@ internal abstract class NioDatagramChannelCore(
 
     private val closed: Boolean get() = life.get() !== Life.Open
 
+    /** Made by the first send from the Android main thread, and by none other. */
+    private val mainSendsMade = lazy(LazyThreadSafetyMode.PUBLICATION) { MainSendHandOff(bufferFactory, loop, ::sendHandedOff) }
+    private val mainSends: MainSendHandOff get() = mainSendsMade.value
+
     /** Every `receive`, `send` and `write` on [channel] runs inside this, and its close goes through it. */
     private val socketCalls = SocketCalls { runCatching { channel.close() } }
 
     /** Where a receive or a send waits for readiness. */
-    private val seat = ReadinessSeat(channel, ChannelLoopGroup.shared.next()) { stopped -> end(LoopFailed(stopped.cause)) }
+    private val loop = ChannelLoopGroup.shared.next()
+    private val seat = ReadinessSeat(channel, loop) { stopped -> end(LoopFailed(stopped.cause)) }
 
     val isOpen: Boolean get() = !closed && channel.isOpen
 
@@ -123,7 +128,11 @@ internal abstract class NioDatagramChannelCore(
 
     // IP_TOS / IP_DONTFRAGMENT are socket-wide on NIO (there is no per-datagram ancillary send path), so
     // apply only on change to avoid a redundant setsockopt on every send.
+    // Volatile: the loop applies them for a hand-off while a later off-main send may apply them from its own thread.
+    @Volatile
     private var appliedTos = Int.MIN_VALUE
+
+    @Volatile
     private var appliedDontFragment = false
 
     private fun applyControlPlane(options: DatagramSendOptions) {
@@ -205,8 +214,10 @@ internal abstract class NioDatagramChannelCore(
 
     /**
      * One send, and nothing after its one write: the socket took the datagram, or it did not and says why. Never waits, so it is as
-     * safe on the Android main thread as anywhere: there, where even a non-blocking `sendto` is a violation, the answer is
-     * [DatagramSend.Dropped.Full] without touching the socket.
+     * safe on the Android main thread as anywhere: there, where even a non-blocking `sendto` is a violation, the datagram is copied
+     * into a [MainSendHandOff] slot and sent by the channel's loop. On that path [DatagramSend.Sent] means the datagram is queued,
+     * not that the socket took it (a refusal after that loses the datagram, as the network may), and [DatagramSend.Dropped.Full]
+     * means every slot of the hand-off is waiting for the loop.
      *
      * The caller's buffer is borrowed: the JDK's write advances the cursor of the java.nio buffer it is given, so the cursor is put
      * back where it was after the write and a send does not consume. It writes the buffer itself rather than a slice of it: a slice
@@ -216,14 +227,36 @@ internal abstract class NioDatagramChannelCore(
     protected fun transmitToPeer(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ): DatagramSend = transmit(payload, options) { channel.write(it) }
+    ): DatagramSend =
+        if (Thread.currentThread() === androidMainThread && !closed) {
+            if (payload.remaining().bytes > maxPayload) DatagramSend.Dropped.TooBig else mainSends.offerToPeer(payload, options)
+        } else {
+            transmit(payload, options) { channel.write(it) }
+        }
 
     /** [transmitToPeer] for an any-peer send: the datagram goes to [to]. */
     protected fun transmitTo(
         payload: ReadBuffer,
         options: DatagramSendOptions,
         to: InetSocketAddress,
-    ): DatagramSend = transmit(payload, options) { channel.send(it, to) }
+    ): DatagramSend =
+        if (Thread.currentThread() === androidMainThread && !closed) {
+            if (payload.remaining().bytes > maxPayload) DatagramSend.Dropped.TooBig else mainSends.offerTo(payload, options, to)
+        } else {
+            transmit(payload, options) { channel.send(it, to) }
+        }
+
+    /** On the loop: one datagram a main-thread send queued. UDP: one the socket refuses is lost like one the network drops. */
+    private fun sendHandedOff(slot: HandedOff) {
+        try {
+            when (slot.to) {
+                HandedOffTo.Peer -> transmit(slot.buffer, slot.options) { channel.write(it) }
+                HandedOffTo.Destination -> transmit(slot.buffer, slot.options) { channel.send(it, slot.destination) }
+            }
+        } catch (_: DatagramSendException) {
+            // A refusal that is not a drop would throw to the loop; the datagram is gone either way.
+        }
+    }
 
     private inline fun transmit(
         payload: ReadBuffer,
@@ -231,7 +264,6 @@ internal abstract class NioDatagramChannelCore(
         write: (java.nio.ByteBuffer) -> Int,
     ): DatagramSend {
         if (closed) return DatagramSend.Dropped.Closed
-        if (Thread.currentThread() === androidMainThread) return DatagramSend.Dropped.Full
         val length = payload.remaining()
         // Parity guard. NIO reports an oversized datagram as an IOException carrying no errno, only its strerror phrase, which
         // jvmSendErrorOf also recognizes: this keeps the JVM reporting the same drop for the same condition every other backend
@@ -266,6 +298,7 @@ internal abstract class NioDatagramChannelCore(
     private fun end(reason: DatagramCloseReason) {
         if (!life.compareAndSet(Life.Open, Life.Closed(DatagramReceiveResult.Closed(reason)))) return
         seat.close()
+        if (mainSendsMade.isInitialized()) mainSends.close()
         socketCalls.close()
         scratch.retire()
     }
