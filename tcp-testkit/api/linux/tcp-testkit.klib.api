@@ -49,13 +49,13 @@ sealed interface com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig { // com.ditc
 abstract class com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract : com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>) // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>){}[0]
 
-    // Targets: [apple]
+    // Targets: [linux]
     final fun aGracefulCloseDropsNoByteWrittenBeforeIt() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aGracefulCloseDropsNoByteWrittenBeforeIt|aGracefulCloseDropsNoByteWrittenBeforeIt(){}[0]
 
-    // Targets: [apple]
+    // Targets: [linux]
     final fun aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered|aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered(){}[0]
 
-    // Targets: [apple]
+    // Targets: [linux]
     final fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards|anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards(){}[0]
 
     // Targets: [js, wasmJs]
@@ -77,7 +77,7 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpByteLinkContract : com.ditch
 abstract class com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract { // com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig>) // com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TlsHalfCloseRig>){}[0]
 
-    // Targets: [apple]
+    // Targets: [linux]
     final fun aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd() // com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract.aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd|aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd(){}[0]
 
     // Targets: [js, wasmJs]
