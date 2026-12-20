@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.seconds
@@ -230,9 +231,8 @@ internal class QuicStreamContractRig {
         /** Ends the connection from the client's side. */
         fun endConnection(end: End) {
             flight.complete(Unit)
-            scope.async {
-                client.await().close(Shutdown.Immediate)
-            }
+            // The verb does not suspend, and the suites open and accept right after it: the close is done when it returns.
+            runBlocking(Dispatchers.Default) { client.await().close(Shutdown.Immediate) }
         }
 
         val local: LocalEnd = LocalEnd()
