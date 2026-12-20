@@ -62,7 +62,7 @@ class LoopbackTcpPairs :
     }
 
     /** Resets every connection this factory dialled and stops its servers: the test is over. */
-    fun dispose() {
+    override fun dispose() {
         for (c in made) c.abort()
         made.clear()
         for (j in serving) j.cancel()

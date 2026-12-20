@@ -20,6 +20,7 @@ final enum class com.ditchoom.tcp.testkit.contract/TlsHalfClose : kotlin/Enum<co
 
 abstract fun interface com.ditchoom.tcp.testkit.contract/RecordedTcpPairs { // com.ditchoom.tcp.testkit.contract/RecordedTcpPairs|null[0]
     abstract suspend fun create(com.ditchoom.tcp/RecordingNetwork): com.ditchoom.tcp.testkit.contract/TcpPair // com.ditchoom.tcp.testkit.contract/RecordedTcpPairs.create|create(com.ditchoom.tcp.RecordingNetwork){}[0]
+    open fun dispose() // com.ditchoom.tcp.testkit.contract/RecordedTcpPairs.dispose|dispose(){}[0]
 }
 
 abstract fun interface com.ditchoom.tcp.testkit.contract/TcpLinks { // com.ditchoom.tcp.testkit.contract/TcpLinks|null[0]

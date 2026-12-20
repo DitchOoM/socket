@@ -28,6 +28,7 @@ import com.ditchoom.tcp.TcpStep
 import com.ditchoom.tcp.TcpWire
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,6 +40,9 @@ import kotlin.test.fail
 fun interface RecordedTcpPairs {
     /** A pair whose [TcpPair.client] was opened through [network]. */
     suspend fun create(network: RecordingNetwork): TcpPair
+
+    /** The test is over: what the factory made is let go. A factory whose pairs close themselves keeps this one. */
+    fun dispose() {}
 }
 
 /**
@@ -59,7 +63,7 @@ abstract class TcpRecordingContract(
 
     @Test
     fun recordedReadsEqualDeliveredReads() =
-        runTcpContract {
+        runRecorded {
             val recorder = Recorder<FromStart>(8.MiB, WhenFull.Stop)
             val net = recordingNetwork(recorder)
             val pair = pairs.create(net)
@@ -90,7 +94,7 @@ abstract class TcpRecordingContract(
 
     @Test
     fun theClientsSendsItsHalfCloseAndItsEndAreRecorded() =
-        runTcpContract {
+        runRecorded {
             val recorder = Recorder<FromStart>(1.MiB, WhenFull.Stop)
             val net = recordingNetwork(recorder)
             val pair = pairs.create(net)
@@ -119,7 +123,7 @@ abstract class TcpRecordingContract(
 
     @Test
     fun aRefusedDialIsTheOnlyThingTheRecordingHolds() =
-        runTcpContract {
+        runRecorded {
             val recorder = Recorder<FromStart>(1.MiB, WhenFull.Stop)
             val net = recordingNetwork(recorder)
             val listener = TcpListener.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
@@ -163,4 +167,14 @@ abstract class TcpRecordingContract(
         const val SERVED_BYTES = 300_000
         val SIZES = listOf(1, 17, 4_000, 65_536, 100_000)
     }
+
+    /** One test of the suite: its pairs are let go when it ends, however it ends (the kit takes no after-test hook of the framework). */
+    private fun runRecorded(body: suspend CoroutineScope.() -> Unit) =
+        runTcpContract {
+            try {
+                body()
+            } finally {
+                pairs.dispose()
+            }
+        }
 }

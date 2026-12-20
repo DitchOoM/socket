@@ -20,6 +20,7 @@ final enum class com.ditchoom.tcp.testkit.contract/TlsHalfClose : kotlin/Enum<co
 
 abstract fun interface com.ditchoom.tcp.testkit.contract/RecordedTcpPairs { // com.ditchoom.tcp.testkit.contract/RecordedTcpPairs|null[0]
     abstract suspend fun create(com.ditchoom.tcp/RecordingNetwork): com.ditchoom.tcp.testkit.contract/TcpPair // com.ditchoom.tcp.testkit.contract/RecordedTcpPairs.create|create(com.ditchoom.tcp.RecordingNetwork){}[0]
+    open fun dispose() // com.ditchoom.tcp.testkit.contract/RecordedTcpPairs.dispose|dispose(){}[0]
 }
 
 abstract fun interface com.ditchoom.tcp.testkit.contract/TcpLinks { // com.ditchoom.tcp.testkit.contract/TcpLinks|null[0]
@@ -81,15 +82,6 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpByteLinkContract : com.ditch
 abstract class com.ditchoom.tcp.testkit.contract/TcpRecordingContract { // com.ditchoom.tcp.testkit.contract/TcpRecordingContract|null[0]
     constructor <init>(com.ditchoom.tcp.testkit.contract/RecordedTcpPairs) // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.<init>|<init>(com.ditchoom.tcp.testkit.contract.RecordedTcpPairs){}[0]
 
-    // Targets: [apple]
-    final fun aRefusedDialIsTheOnlyThingTheRecordingHolds() // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.aRefusedDialIsTheOnlyThingTheRecordingHolds|aRefusedDialIsTheOnlyThingTheRecordingHolds(){}[0]
-
-    // Targets: [apple]
-    final fun recordedReadsEqualDeliveredReads() // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.recordedReadsEqualDeliveredReads|recordedReadsEqualDeliveredReads(){}[0]
-
-    // Targets: [apple]
-    final fun theClientsSendsItsHalfCloseAndItsEndAreRecorded() // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.theClientsSendsItsHalfCloseAndItsEndAreRecorded|theClientsSendsItsHalfCloseAndItsEndAreRecorded(){}[0]
-
     // Targets: [js, wasmJs]
     final fun aRefusedDialIsTheOnlyThingTheRecordingHolds(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.aRefusedDialIsTheOnlyThingTheRecordingHolds|aRefusedDialIsTheOnlyThingTheRecordingHolds(){}[0]
 
@@ -98,6 +90,15 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpRecordingContract { // com.d
 
     // Targets: [js, wasmJs]
     final fun theClientsSendsItsHalfCloseAndItsEndAreRecorded(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.theClientsSendsItsHalfCloseAndItsEndAreRecorded|theClientsSendsItsHalfCloseAndItsEndAreRecorded(){}[0]
+
+    // Targets: [linux]
+    final fun aRefusedDialIsTheOnlyThingTheRecordingHolds() // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.aRefusedDialIsTheOnlyThingTheRecordingHolds|aRefusedDialIsTheOnlyThingTheRecordingHolds(){}[0]
+
+    // Targets: [linux]
+    final fun recordedReadsEqualDeliveredReads() // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.recordedReadsEqualDeliveredReads|recordedReadsEqualDeliveredReads(){}[0]
+
+    // Targets: [linux]
+    final fun theClientsSendsItsHalfCloseAndItsEndAreRecorded() // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.theClientsSendsItsHalfCloseAndItsEndAreRecorded|theClientsSendsItsHalfCloseAndItsEndAreRecorded(){}[0]
 }
 
 abstract class com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract { // com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract|null[0]
