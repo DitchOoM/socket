@@ -471,6 +471,8 @@ kotlin {
             implementation(libs.lincheck)
             // Android's SSLEngine (Conscrypt, BoringSSL) on the JVM: the TLS read path is checked against both engines.
             implementation(libs.conscrypt.openjdk.uber)
+            // The compiler itself, to prove that `reset` / `stop` on a TcpConnection do not compile (TcpHalvesDoNotCompileTest).
+            implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")
         }
         androidUnitTest.dependsOn(commonJvmTest)
         androidUnitTest.dependencies {
