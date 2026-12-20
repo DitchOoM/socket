@@ -103,7 +103,7 @@ class EarlyClientsTests {
                     async {
                         open.dial().also {
                             it.write { writeText("bye") }.orThrow()
-                            it.shutdownWrite()
+                            it.closeWriteIfPossible()
                         }
                     }
                 val taken = Channel<TcpConnection>(Channel.UNLIMITED)

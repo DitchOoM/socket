@@ -207,7 +207,7 @@ internal fun selectAlpn(
     return if (result == OPENSSL_NPN_NEGOTIATED) SSL_TLSEXT_ERR_OK else SSL_TLSEXT_ERR_ALERT_FATAL
 }
 
-internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
+internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.OnTheWire
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.Reported
 

@@ -89,7 +89,7 @@ private fun nodeServer(
         """.trimIndent()
 }
 
-internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Unsupported
+internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.NotOnTheWire
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd
 
