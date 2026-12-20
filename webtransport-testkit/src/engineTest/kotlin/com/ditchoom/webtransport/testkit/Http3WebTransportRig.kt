@@ -107,9 +107,10 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                 stop.complete(Unit)
                 serving.join()
             }
+        val bound = withTimeout(WAIT) { port.await() }
         val client =
             owner
-                .connectWebTransport(Quiche, Url.Https("https://$loopbackText:${withTimeout(WAIT) { port.await() }}/wt"), quicOptions = options)
+                .connectWebTransport(Quiche, Url.Https("https://$loopbackText:$bound/wt"), quicOptions = options)
                 .getOrElse { fail("the client did not connect: $it") }
         clientClosing += { client.close(0u, "") }
         return WebTransportSessions(client, withTimeout(WAIT) { server.await() })
