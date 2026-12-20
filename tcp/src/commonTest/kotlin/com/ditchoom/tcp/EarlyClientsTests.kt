@@ -68,27 +68,38 @@ class EarlyClientsTests {
 
     private suspend fun inOrder() {
         val open = open(tls = false) ?: return
+        // Everything opened is closed where it is opened to, so a failed assertion leaves no socket behind for the next test.
+        val opened = mutableListOf<TcpConnection>()
         try {
             coroutineScope {
                 val clients =
                     (0 until 3).map { i ->
-                        open.dial().also { it.write { writeText("early $i") }.orThrow() }
+                        // The queue's order is the order the server finished each handshake, not the order the connects returned.
+                        open.dial().also {
+                            opened += it
+                            it.write { writeText("early $i") }.orThrow()
+                            awaitQueuedAtListener(open.server.port(), i + 1)
+                        }
                     }
+                check(clients.size == 3)
                 val taken = Channel<TcpConnection>(Channel.UNLIMITED)
                 val collecting = launch { open.accepted.collect { taken.send(it) } }
-                val first = (0 until 3).map { withTimeout(20.seconds) { taken.receive() } }
-                assertEquals(listOf("early 0", "early 1", "early 2"), first.map { it.readString(deadline = 10.seconds) })
-                // A client after the collect started is served too: the collect goes on beyond what waited.
-                val late = open.dial().also { it.write { writeText("late") }.orThrow() }
-                val lateConnection = withTimeout(20.seconds) { taken.receive() }
-                assertEquals("late", lateConnection.readString(deadline = 10.seconds))
-                lateConnection.close()
-                collecting.cancelAndJoin()
-                late.close()
-                clients.forEach { it.close() }
-                first.forEach { it.close() }
+                try {
+                    val first = (0 until 3).map { withTimeout(20.seconds) { taken.receive().also { opened += it } } }
+                    assertEquals(listOf("early 0", "early 1", "early 2"), first.map { it.readString(deadline = 10.seconds) })
+                    // A client after the collect started is served too: the collect goes on beyond what waited.
+                    val late = open.dial().also { opened += it }
+                    late.write { writeText("late") }.orThrow()
+                    val lateConnection = withTimeout(20.seconds) { taken.receive().also { opened += it } }
+                    assertEquals("late", lateConnection.readString(deadline = 10.seconds))
+                } finally {
+                    collecting.cancelAndJoin()
+                    // Accepted and not yet taken by the body.
+                    while (true) opened += taken.tryReceive().getOrNull() ?: break
+                }
             }
         } finally {
+            opened.forEach { it.close() }
             open.server.close()
         }
     }
