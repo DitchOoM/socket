@@ -168,9 +168,17 @@ abstract class DatagramsContract {
                 when (rig.fullQueue) {
                     FullQueue.CanBeForced -> {
                         assertTrue(sawFull, "$FLOOD sends never found the room full")
-                        // Room comes back as the receiver takes a datagram: Full is a state of the moment, not an end.
-                        receiveOne(rig) { it.copy() }.freeIfNeeded()
-                        assertSame(DatagramSend.Sent, sendWithoutSuspending(rig, payload), "a send after room was made")
+                        // Room comes back as the receiver takes datagrams: Full is a state of the moment, not an end. The queue frees as
+                        // the host moves datagrams out, which may trail one receive on another thread, so the receiver takes what was
+                        // sent, one at a time, and a send is tried after each: a bound on datagrams, never on time.
+                        var room = false
+                        var taken = 0
+                        while (!room && taken < sends) {
+                            receiveOne(rig) { it.copy() }.freeIfNeeded()
+                            taken++
+                            room = sendWithoutSuspending(rig, payload) === DatagramSend.Sent
+                        }
+                        assertTrue(room, "a send after room was made: $taken datagrams taken and the queue stayed full")
                     }
                     FullQueue.HostDecides -> Unit
                 }

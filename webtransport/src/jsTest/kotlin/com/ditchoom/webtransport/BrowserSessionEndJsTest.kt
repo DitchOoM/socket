@@ -18,7 +18,7 @@ class BrowserSessionEndJsTest {
     @Test
     fun aRejectedClosedIsALostConnectionNotACleanClose() =
         onEventLoop {
-            val session = BrowserWebTransportSession(closedRejecting())
+            val session = BrowserWebTransportSession(closedRejecting(), "https://example.test/wt")
             val end = session.awaitEnd()
             assertTrue(end is End.Lost, "a connection the browser lost is not a close: $end")
         }
@@ -26,7 +26,7 @@ class BrowserSessionEndJsTest {
     @Test
     fun aResolvedClosedIsThePeersCloseWithItsCodeAndReason() =
         onEventLoop {
-            val session = BrowserWebTransportSession(closedResolving(7, "bye"))
+            val session = BrowserWebTransportSession(closedResolving(7, "bye"), "https://example.test/wt")
             val end = session.awaitEnd()
             assertTrue(end is End.PeerClosed, "$end")
             assertEquals(7L, (end.code as WireCode).wire)
@@ -37,7 +37,7 @@ class BrowserSessionEndJsTest {
     @Test
     fun aLocalCloseIsOurClose() =
         onEventLoop {
-            val session = BrowserWebTransportSession(closedPending())
+            val session = BrowserWebTransportSession(closedPending(), "https://example.test/wt")
             session.close(3u, "done")
             val end = session.awaitEnd()
             assertTrue(end is End.WeClosed, "$end")
