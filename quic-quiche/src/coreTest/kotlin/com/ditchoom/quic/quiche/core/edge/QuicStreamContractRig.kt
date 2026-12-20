@@ -96,7 +96,7 @@ internal class QuicStreamContractRig {
 
     /** Closes every fixture this rig made. */
     suspend fun close() {
-        for (close in streamsLetGo + clientClosing.asReversed() + closing.asReversed()) runCatching { close() }
+        for (close in streamsLetGo + clientClosing.asReversed() + closing.asReversed()) runCatching { close() }.onFailure { println("DBG rig close failed: $it") }.onSuccess { println("DBG rig close step ok") }
         scope.cancel()
         loops.close()
     }
@@ -145,7 +145,7 @@ internal class QuicStreamContractRig {
         val client = (connect as? QuicConnect.Connected)?.value ?: error("the client did not connect: $connect")
         clientClosing += {
             client.close(Shutdown.Graceful())
-            client.awaitEnd()
+            println("DBG client end = ${client.awaitEnd()}")
         }
         return client
     }
