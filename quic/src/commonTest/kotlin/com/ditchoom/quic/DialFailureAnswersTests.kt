@@ -98,7 +98,7 @@ class DialFailureAnswersTests {
                 kotlin.time.Duration.ZERO,
                 LinkClass.Unknown,
                 0,
-                QuicHandshakeReached.NothingFromPeer,
+                QuicHandshakeReached.NothingReceived,
             )
         assertEquals(
             TransportFailure.Connect.Refused(dialed),
