@@ -9,6 +9,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpFamily
@@ -63,9 +64,9 @@ internal interface OwnedChannel {
     val owned: OwnedUdp
 }
 
-/** What a channel is, to its owner: no queue (its send suspends until the system took it), one socket. */
+/** What a channel is, to its owner: no queue (its send never waits: the system took it or it was dropped), one socket. */
 private class ChannelBody(
-    private val channel: DatagramChannel,
+    private val channel: Datagrams,
 ) : UdpBody {
     override fun flushQueued(): Flush = Flush.Drained
 
@@ -116,14 +117,14 @@ private class OwnedMulticast(
  * Ends this channel on its own, [how], and answers its report: always [ShutdownReport.Clean] for a channel (its sends are not queued)
  * unless the close itself failed. The channel leaves its owner. Safe to call twice. On a channel no owner holds it is [close].
  */
-suspend fun DatagramChannel.close(how: Shutdown): ShutdownReport {
+suspend fun Datagrams.close(how: Shutdown): ShutdownReport {
     val owned = (this as? OwnedChannel)?.owned
     if (owned != null) return owned.closeAlone(how)
     close()
     return shutdownReportOf(emptyList())
 }
 
-private suspend fun <C : DatagramChannel> ConnectionScope.holdingChannel(
+private suspend fun <C : Datagrams> ConnectionScope.holdingChannel(
     channel: C,
     onThrow: OnThrow,
     config: TransportConfig,

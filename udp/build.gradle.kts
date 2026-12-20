@@ -217,6 +217,7 @@ kotlin {
         all {
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
+            languageSettings.optIn("com.ditchoom.io.InternalIoApi")
             languageSettings.optIn("com.ditchoom.udp.InternalDatagramLoopApi")
         }
         commonMain.dependencies {
