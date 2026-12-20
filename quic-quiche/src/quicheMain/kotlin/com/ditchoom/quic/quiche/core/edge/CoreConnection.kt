@@ -313,6 +313,12 @@ internal class CoreConnection(
         code: QuicAppErrorCode,
     ) = conn.submit(ResetSendWork(stream, code), CallerPlace.HandToLoop)
 
+    /** Sets how our sending direction of [stream] is scheduled, as [priority] says. */
+    internal fun prioritizeSending(
+        stream: QuicStreamId,
+        priority: StreamPriority,
+    ) = conn.submit(PrioritizeWork(stream, priority), CallerPlace.HandToLoop)
+
     override fun stopReading(
         stream: QuicStreamId,
         code: QuicAppErrorCode,

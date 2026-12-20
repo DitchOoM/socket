@@ -324,6 +324,14 @@ internal class QuichePairByHand private constructor(
         error: Long,
     ): Int = at(lead(conn)) { api.connStreamShutdown(conn, stream, direction, error) }
 
+    /** Sets [stream]'s scheduling on [conn]: [urgency] (lower first) and whether it shares its urgency's turns ([incremental]). */
+    fun streamPriority(
+        conn: QuicheConn,
+        stream: QuicStreamId,
+        urgency: Int,
+        incremental: Boolean,
+    ): Int = at(lead(conn)) { api.connStreamPriority(conn, stream, urgency, incremental) }
+
     /** Whether [conn]'s handshake has completed. */
     fun established(conn: QuicheConn): Boolean = at(lead(conn)) { api.connIsEstablished(conn) }
 

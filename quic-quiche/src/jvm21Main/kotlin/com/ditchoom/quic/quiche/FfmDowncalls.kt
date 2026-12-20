@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche
 
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.ValueLayout.JAVA_BOOLEAN
+import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.invoke.MethodHandle
@@ -95,6 +96,14 @@ internal object HotCalls {
         FfmLibrary.downcall(
             "quiche_conn_stream_shutdown",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG),
+        )
+
+    @JvmField
+    val hStreamPriority: MethodHandle =
+        // int quiche_conn_stream_priority(conn, uint64 stream_id, uint8 urgency, bool incremental)
+        FfmLibrary.downcall(
+            "quiche_conn_stream_priority",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_BYTE, JAVA_BOOLEAN),
         )
 
     @JvmField

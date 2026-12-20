@@ -27,6 +27,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicSends
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
@@ -283,6 +284,8 @@ internal class CoreSendStream(
         outbox.resetHere()
         half.reset(code)
     }
+
+    override fun reprioritize(priority: StreamPriority) = half.reprioritize(priority)
 
     /**
      * The block that owned this stream was cancelled with this direction open: it is reset with [code] once what was

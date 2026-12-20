@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -58,6 +59,19 @@ internal class ResetSendWork(
     override fun run(inside: Inside) {
         inside.streams.io.shutdown(stream, ShutdownSide.Write, code.value, AbortWhy.AppAsked)
         inside.streams.sendReset(stream, code)
+    }
+
+    override fun gone(end: ConnEnd) = Unit
+}
+
+/** Sets how our sends on a stream are scheduled against the connection's other streams, inside the connection. */
+internal class PrioritizeWork(
+    private val stream: QuicStreamId,
+    private val priority: StreamPriority,
+) : ConnWork() {
+    // A stream quiche already let go answers Done as success; any other refusal leaves the stream as it was scheduled.
+    override fun run(inside: Inside) {
+        inside.streams.io.prioritize(stream, priority)
     }
 
     override fun gone(end: ConnEnd) = Unit

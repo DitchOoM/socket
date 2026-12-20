@@ -76,6 +76,14 @@ interface QuicSendStream : ResettableSendStream<QuicAppErrorCode> {
     /** Abandons this direction with [code] (RESET_STREAM): the peer may never read what was sent. Once only. */
     override fun reset(code: QuicAppErrorCode)
 
+    /**
+     * Sets how this direction's queued and later bytes are scheduled against the connection's other streams (RFC 9218),
+     * from the next packet on, and returns at once; safe from any thread, as [reset] is. A stream that was never
+     * prioritized has the QUIC stack's own default, not [StreamPriority.Default]: state the priority of a stream whose
+     * order matters. A finished or reset direction ignores it.
+     */
+    fun reprioritize(priority: StreamPriority)
+
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
     fun tryFinish(): Outcome<Unit>
 
@@ -227,6 +235,9 @@ interface QuicStream :
 
     /** Abandons the sending direction with [code], as [QuicSendStream.reset] does. */
     override fun reset(code: QuicAppErrorCode) = send.reset(code)
+
+    /** Sets the sending direction's priority, as [QuicSendStream.reprioritize] does. */
+    fun reprioritize(priority: StreamPriority) = send.reprioritize(priority)
 
     /** Reads no more and tells the peer to stop sending, with [code], as [QuicReceiveStream.stop] does. */
     override fun stop(code: QuicAppErrorCode) = receive.stop(code)

@@ -5,7 +5,9 @@ import com.ditchoom.quic.AbortKind
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.Doer
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.Interleaving
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.quiche.StreamRecvStep
 import com.ditchoom.quic.quiche.StreamSendStep
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -75,6 +77,21 @@ internal class StreamIo(
         }
         return step
     }
+
+    /** Sets how quiche schedules [stream]'s sends against the connection's other streams; the answer is quiche's, 0 or an error code. */
+    fun prioritize(
+        stream: QuicStreamId,
+        priority: StreamPriority,
+    ): Int =
+        q.api.connStreamPriority(
+            q.handle,
+            stream,
+            priority.urgency.level,
+            when (priority.interleaving) {
+                Interleaving.Incremental -> true
+                Interleaving.WholeFirst -> false
+            },
+        )
 
     fun shutdown(
         stream: QuicStreamId,

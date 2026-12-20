@@ -106,6 +106,13 @@ internal class SeededQuicheApi(
         err: Long,
     ): Int = seeded { delegate.connStreamShutdown(conn, streamId, direction, err) }
 
+    override fun connStreamPriority(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        urgency: Int,
+        incremental: Boolean,
+    ): Int = seeded { delegate.connStreamPriority(conn, streamId, urgency, incremental) }
+
     override fun connDgramSend(
         conn: QuicheConn,
         buf: Long,
