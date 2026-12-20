@@ -26,8 +26,8 @@ class Http3WebTransportDatagramsContractTests : DatagramsContract() {
     override suspend fun rig(): DatagramsRig {
         val rig = Http3WebTransportRig().also { rigs += it }
         val sessions = rig.sessions()
-        val client = sessions.client.datagrams.negotiated()
-        val server = sessions.server.datagrams.negotiated()
+        val client = sessions.client.datagrams
+        val server = sessions.server.datagrams
         return object : DatagramsRig {
             override val sender: Datagrams.OnePeer = client
             override val receiver: Datagrams.OnePeer = server

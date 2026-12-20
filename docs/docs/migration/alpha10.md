@@ -69,10 +69,11 @@ address is not the host's) still throws `DatagramSendException`.
 
 ## Datagrams are negotiated, not assumed
 
-On a QUIC connection or a WebTransport session, `datagrams` was a `Datagrams.OnePeer` that, when the peer never agreed to datagrams,
+On a QUIC connection, and before alpha10 a WebTransport session, `datagrams` was a `Datagrams.OnePeer` that, when the peer never agreed to datagrams,
 had a `maxPayload` of zero and answered every send `Dropped.TooBig`. A caller that shrinks a datagram and retries on `TooBig` looped
-forever against such a peer. `datagrams` is now a `DatagramNegotiation`, settled by the handshake: `Negotiated(datagrams)` holds the
-endpoint, `NotNegotiated` holds none.
+forever against such a peer. A QUIC connection's `datagrams` is now a `DatagramNegotiation`, settled by the handshake: `Negotiated(datagrams)` holds the
+endpoint, `NotNegotiated` holds none. A WebTransport session's `datagrams` stays the plain `Datagrams.OnePeer` (use `session.datagrams.send(payload)`
+directly): a session cannot be open without datagrams, so it has no `NotNegotiated` case.
 
 ```kotlin skip="alpha09 API: the code this page replaces"
 // alpha09 / early alpha10: a zero-sized endpoint when the peer carried none
@@ -92,7 +93,7 @@ when (val negotiation = connection.datagrams) {
 A QUIC connection is `Negotiated` when this end set `DatagramSupport.Enabled` and the peer's transport parameters carry a
 `max_datagram_frame_size` above zero (RFC 9221 section 3). A WebTransport session also needs the peer's HTTP/3
 `SETTINGS_H3_DATAGRAM` (RFC 9297 section 2.1.1) and a WebTransport setting; a connection whose peer lacks one refuses the session, so
-an open session is `Negotiated`. The answer is known as soon as you hold the connection or the session, 0-RTT included: a resumed
+an open session always carries datagrams and its `datagrams` is the endpoint. The answer is known as soon as you hold the connection or the session, 0-RTT included: a resumed
 connect's early-data block opens streams only, and the connection is handed once its handshake settled the peer's parameters.
 
 ## Typed send options

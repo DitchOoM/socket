@@ -5,7 +5,7 @@ import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
-import com.ditchoom.io.datagram.DatagramNegotiation
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
@@ -73,7 +73,7 @@ internal class BrowserWebTransportSession(
     private val ended = CompletableDeferred<End>()
 
     // The browser opens the session only after `ready`, and its datagram streams are then always there: always negotiated.
-    override val datagrams: DatagramNegotiation = DatagramNegotiation.Negotiated(BrowserDatagrams(wt, urlPort(url)))
+    override val datagrams: Datagrams.OnePeer = BrowserDatagrams(wt, urlPort(url))
 
     init {
         // Watch the peer/transport close so isClosed/closeInfo reflect it even without an awaitClosed caller.
