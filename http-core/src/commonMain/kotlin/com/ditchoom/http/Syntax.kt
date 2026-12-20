@@ -88,4 +88,7 @@ public enum class SyntaxKind {
 
     /** A URI scheme: a letter, then letters, digits, `+`, `-` or `.` (RFC 3986 §3.1). */
     Scheme,
+
+    /** A protocol name: a token, optionally `/` and a token (RFC 9110 §7.8). */
+    Protocol,
 }

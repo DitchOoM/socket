@@ -754,6 +754,16 @@ internal class HpackEncoder(
         if (indexing) addText(HpackStatic.names[nameIndex], value)
     }
 
+    /** A pseudo-field the static table has no name for (RFC 8441's `:protocol`): a literal with a new name, never indexed. */
+    fun pseudoNamed(
+        name: String,
+        value: String,
+    ) {
+        writeInt(0, 4, 0x00)
+        writeLowerName(name)
+        writeText(value)
+    }
+
     /** The pseudo-field of the static table's [nameIndex] with the value of field [index] of [fields] (`:authority`). */
     fun pseudoValue(
         nameIndex: Int,

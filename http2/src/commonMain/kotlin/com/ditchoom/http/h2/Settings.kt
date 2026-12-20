@@ -285,7 +285,7 @@ public class ConnectionSpecificField(
     override fun toString(): String = "ConnectionSpecificField(${name.text})"
 }
 
-/** [H2Client.send] was given CONNECT, which this client does not tunnel yet (RFC 9113 §8.5). */
+/** [H2Client.send] was given CONNECT: the plain method (RFC 9113 §8.5) is not tunnelled here; the extended one (RFC 8441) is [H2Client.tunnel]. */
 @ExperimentalHttpApi
 public class ConnectNotSupported : IllegalArgumentException() {
     override fun toString(): String = "ConnectNotSupported"
