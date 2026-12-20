@@ -133,6 +133,7 @@ class RecordedIoAllocationTest {
             peer.drainInBackground()
             val reads = readRounds(link, peer)
             val sends = sendRounds(link)
+            println("PROBE used=${recorder.used.inWholeBytes} B, facts=${recorder.recording().all.size}")
             val perRead = reads.min() / OPS
             val perSend = sends.min() / OPS
             println("recording on: $perRead B per read of $MESSAGE B, $perSend B per send of $MESSAGE B")
