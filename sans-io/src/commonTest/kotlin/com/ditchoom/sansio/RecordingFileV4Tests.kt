@@ -64,7 +64,7 @@ class RecordingFileV4Tests {
     fun twoProtocolsAndTheirAddressesAreInOneFileAndComeBack() {
         val recorder = twoProtocols()
         val file = file(recorder)
-        val head = file.readText(minOf(file.remaining(), 200)).lines()
+        val head = file.slice(0, 200).readText(200).lines()
         assertEquals("socket-recording v4 REAL-BYTES do not share", head[0])
         assertEquals("began 1766000000000", head[1])
         assertEquals("connections 2", head[2])
@@ -93,8 +93,15 @@ class RecordingFileV4Tests {
         assertEquals(100L, (facts[1] as FlushBegan).now.raw)
         assertEquals(0L, (facts[2] as FlushBegan).now.raw, "no reading stays no reading")
         // No byte of the body holds the recorder's clock: the file is the same on any machine.
-        val text = file.readText(file.remaining())
-        assertTrue(uptime.toString() !in text)
+        val varint = ArrayList<Byte>()
+        var x = uptime
+        while (x != 0L) {
+            varint += ((x and 0x7f).toInt() or (if (x ushr 7 != 0L) 0x80 else 0)).toByte()
+            x = x ushr 7
+        }
+        val needle = varint.take(4)
+        val found = (0..file.limit() - 4).any { i -> needle.indices.all { file[i + it] == needle[it] } }
+        assertTrue(!found, "the recorder's clock is in the file")
         back.release()
         recorder.release()
         file.freeNativeMemory()
