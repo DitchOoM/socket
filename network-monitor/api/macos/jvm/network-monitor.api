@@ -3,9 +3,6 @@ public abstract interface class com/ditchoom/network/AddressOwner {
 
 public final class com/ditchoom/network/AddressOwner$Link : com/ditchoom/network/AddressOwner {
 	public fun <init> (Lcom/ditchoom/network/NetworkId;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkId;
-	public final fun copy (Lcom/ditchoom/network/NetworkId;)Lcom/ditchoom/network/AddressOwner$Link;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/AddressOwner$Link;Lcom/ditchoom/network/NetworkId;ILjava/lang/Object;)Lcom/ditchoom/network/AddressOwner$Link;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getId ()Lcom/ditchoom/network/NetworkId;
 	public fun hashCode ()I
@@ -51,9 +48,6 @@ public abstract interface class com/ditchoom/network/InternetAccess$Observed : c
 
 public final class com/ditchoom/network/InternetAccess$Observed$Blocked : com/ditchoom/network/InternetAccess$Observed {
 	public fun <init> (Lcom/ditchoom/network/BlockReason;)V
-	public final fun component1 ()Lcom/ditchoom/network/BlockReason;
-	public final fun copy (Lcom/ditchoom/network/BlockReason;)Lcom/ditchoom/network/InternetAccess$Observed$Blocked;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/InternetAccess$Observed$Blocked;Lcom/ditchoom/network/BlockReason;ILjava/lang/Object;)Lcom/ditchoom/network/InternetAccess$Observed$Blocked;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Lcom/ditchoom/network/BlockReason;
 	public fun hashCode ()I
@@ -108,9 +102,6 @@ public final class com/ditchoom/network/LinkAddresses$NotReported : com/ditchoom
 
 public final class com/ditchoom/network/LinkAddresses$Reported : com/ditchoom/network/LinkAddresses {
 	public fun <init> (Ljava/util/Map;)V
-	public final fun component1 ()Ljava/util/Map;
-	public final fun copy (Ljava/util/Map;)Lcom/ditchoom/network/LinkAddresses$Reported;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/LinkAddresses$Reported;Ljava/util/Map;ILjava/lang/Object;)Lcom/ditchoom/network/LinkAddresses$Reported;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getByLink ()Ljava/util/Map;
 	public fun hashCode ()I
@@ -127,9 +118,6 @@ public abstract interface class com/ditchoom/network/LinkQuality {
 
 public final class com/ditchoom/network/LinkQuality$Rssi : com/ditchoom/network/LinkQuality {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/network/LinkQuality$Rssi;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/LinkQuality$Rssi;IILjava/lang/Object;)Lcom/ditchoom/network/LinkQuality$Rssi;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDbm ()I
 	public fun hashCode ()I
@@ -188,9 +176,6 @@ public final class com/ditchoom/network/MonitorMechanism$PlatformSignalled : com
 
 public final class com/ditchoom/network/MonitorMechanism$Polled : com/ditchoom/network/MonitorMechanism {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/network/MonitorMechanism$Polled;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/network/MonitorMechanism$Polled;JILjava/lang/Object;)Lcom/ditchoom/network/MonitorMechanism$Polled;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getInterval-UwyO8pc ()J
 	public fun hashCode ()I
@@ -216,9 +201,6 @@ public abstract interface class com/ditchoom/network/NetworkId {
 
 public final class com/ditchoom/network/NetworkId$KindOnly : com/ditchoom/network/NetworkId {
 	public fun <init> (Lcom/ditchoom/network/NetworkKind;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkKind;
-	public final fun copy (Lcom/ditchoom/network/NetworkKind;)Lcom/ditchoom/network/NetworkId$KindOnly;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/NetworkId$KindOnly;Lcom/ditchoom/network/NetworkKind;ILjava/lang/Object;)Lcom/ditchoom/network/NetworkId$KindOnly;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getKind ()Lcom/ditchoom/network/NetworkKind;
 	public fun hashCode ()I
@@ -227,10 +209,6 @@ public final class com/ditchoom/network/NetworkId$KindOnly : com/ditchoom/networ
 
 public final class com/ditchoom/network/NetworkId$Link : com/ditchoom/network/NetworkId {
 	public fun <init> (Lcom/ditchoom/network/NetworkKind;J)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkKind;
-	public final fun component2 ()J
-	public final fun copy (Lcom/ditchoom/network/NetworkKind;J)Lcom/ditchoom/network/NetworkId$Link;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/NetworkId$Link;Lcom/ditchoom/network/NetworkKind;JILjava/lang/Object;)Lcom/ditchoom/network/NetworkId$Link;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHandle ()J
 	public final fun getKind ()Lcom/ditchoom/network/NetworkKind;
@@ -289,9 +267,6 @@ public final class com/ditchoom/network/NetworkKind$Ethernet : com/ditchoom/netw
 
 public final class com/ditchoom/network/NetworkKind$Other : com/ditchoom/network/NetworkKind {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/network/NetworkKind$Other;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/NetworkKind$Other;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/network/NetworkKind$Other;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRaw ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -305,9 +280,6 @@ public final class com/ditchoom/network/NetworkKind$Vpn : com/ditchoom/network/N
 	public fun <init> ()V
 	public fun <init> (Ljava/util/Set;)V
 	public synthetic fun <init> (Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/util/Set;
-	public final fun copy (Ljava/util/Set;)Lcom/ditchoom/network/NetworkKind$Vpn;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/NetworkKind$Vpn;Ljava/util/Set;ILjava/lang/Object;)Lcom/ditchoom/network/NetworkKind$Vpn;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getTransports ()Ljava/util/Set;
 	public fun hashCode ()I
@@ -408,10 +380,6 @@ public abstract interface class com/ditchoom/network/NetworkObservation {
 
 public final class com/ditchoom/network/NetworkObservation$Sequenced : com/ditchoom/network/NetworkObservation {
 	public synthetic fun <init> (Lcom/ditchoom/network/NetworkState;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkState;
-	public final fun component2-9xcghus ()J
-	public final fun copy-kmdxA5E (Lcom/ditchoom/network/NetworkState;J)Lcom/ditchoom/network/NetworkObservation$Sequenced;
-	public static synthetic fun copy-kmdxA5E$default (Lcom/ditchoom/network/NetworkObservation$Sequenced;Lcom/ditchoom/network/NetworkState;JILjava/lang/Object;)Lcom/ditchoom/network/NetworkObservation$Sequenced;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getSequence-9xcghus ()J
 	public fun getState ()Lcom/ditchoom/network/NetworkState;
@@ -421,9 +389,6 @@ public final class com/ditchoom/network/NetworkObservation$Sequenced : com/ditch
 
 public final class com/ditchoom/network/NetworkObservation$Unsequenced : com/ditchoom/network/NetworkObservation {
 	public fun <init> (Lcom/ditchoom/network/NetworkState;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkState;
-	public final fun copy (Lcom/ditchoom/network/NetworkState;)Lcom/ditchoom/network/NetworkObservation$Unsequenced;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/NetworkObservation$Unsequenced;Lcom/ditchoom/network/NetworkState;ILjava/lang/Object;)Lcom/ditchoom/network/NetworkObservation$Unsequenced;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getState ()Lcom/ditchoom/network/NetworkState;
 	public fun hashCode ()I
@@ -435,9 +400,6 @@ public abstract interface class com/ditchoom/network/NetworkState {
 
 public final class com/ditchoom/network/NetworkState$LinkLocal : com/ditchoom/network/NetworkState$Up {
 	public fun <init> (Lcom/ditchoom/network/NetworkId;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkId;
-	public final fun copy (Lcom/ditchoom/network/NetworkId;)Lcom/ditchoom/network/NetworkState$LinkLocal;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/NetworkState$LinkLocal;Lcom/ditchoom/network/NetworkId;ILjava/lang/Object;)Lcom/ditchoom/network/NetworkState$LinkLocal;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getId ()Lcom/ditchoom/network/NetworkId;
 	public fun hashCode ()I
@@ -453,10 +415,6 @@ public final class com/ditchoom/network/NetworkState$Offline : com/ditchoom/netw
 
 public final class com/ditchoom/network/NetworkState$Routable : com/ditchoom/network/NetworkState$Up {
 	public fun <init> (Lcom/ditchoom/network/NetworkId;Lcom/ditchoom/network/InternetAccess;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkId;
-	public final fun component2 ()Lcom/ditchoom/network/InternetAccess;
-	public final fun copy (Lcom/ditchoom/network/NetworkId;Lcom/ditchoom/network/InternetAccess;)Lcom/ditchoom/network/NetworkState$Routable;
-	public static synthetic fun copy$default (Lcom/ditchoom/network/NetworkState$Routable;Lcom/ditchoom/network/NetworkId;Lcom/ditchoom/network/InternetAccess;ILjava/lang/Object;)Lcom/ditchoom/network/NetworkState$Routable;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getId ()Lcom/ditchoom/network/NetworkId;
 	public final fun getInternet ()Lcom/ditchoom/network/InternetAccess;

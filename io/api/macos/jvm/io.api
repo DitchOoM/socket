@@ -181,9 +181,6 @@ public final class com/ditchoom/io/Deadline$UntilClosed : com/ditchoom/io/Deadli
 
 public final class com/ditchoom/io/Deadline$Within : com/ditchoom/io/Deadline {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/io/Deadline$Within;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/io/Deadline$Within;JILjava/lang/Object;)Lcom/ditchoom/io/Deadline$Within;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDuration-UwyO8pc ()J
 	public fun hashCode ()I
@@ -205,9 +202,6 @@ public abstract interface class com/ditchoom/io/DescriptorCeiling {
 
 public final class com/ditchoom/io/DescriptorCeiling$Bounded : com/ditchoom/io/DescriptorCeiling {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/io/DescriptorCeiling$Bounded;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorCeiling$Bounded;JILjava/lang/Object;)Lcom/ditchoom/io/DescriptorCeiling$Bounded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDescriptors ()J
 	public fun hashCode ()I
@@ -270,9 +264,6 @@ public abstract interface class com/ditchoom/io/DescriptorLimit {
 
 public final class com/ditchoom/io/DescriptorLimit$Soft : com/ditchoom/io/DescriptorLimit {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/io/DescriptorLimit$Soft;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorLimit$Soft;JILjava/lang/Object;)Lcom/ditchoom/io/DescriptorLimit$Soft;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getDescriptors ()J
@@ -313,9 +304,6 @@ public abstract interface class com/ditchoom/io/DescriptorRaise {
 
 public final class com/ditchoom/io/DescriptorRaise$AtCeiling : com/ditchoom/io/DescriptorRaise {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/io/DescriptorRaise$AtCeiling;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorRaise$AtCeiling;JILjava/lang/Object;)Lcom/ditchoom/io/DescriptorRaise$AtCeiling;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDescriptors ()J
 	public fun hashCode ()I
@@ -338,10 +326,6 @@ public final class com/ditchoom/io/DescriptorRaise$NotOurs : com/ditchoom/io/Des
 
 public final class com/ditchoom/io/DescriptorRaise$Raised : com/ditchoom/io/DescriptorRaise {
 	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/io/DescriptorRaise$Raised;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorRaise$Raised;JJILjava/lang/Object;)Lcom/ditchoom/io/DescriptorRaise$Raised;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFrom ()J
 	public final fun getTo ()J
@@ -351,9 +335,6 @@ public final class com/ditchoom/io/DescriptorRaise$Raised : com/ditchoom/io/Desc
 
 public final class com/ditchoom/io/DescriptorRaise$Refused : com/ditchoom/io/DescriptorRaise {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/io/DescriptorRaise$Refused;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorRaise$Refused;IILjava/lang/Object;)Lcom/ditchoom/io/DescriptorRaise$Refused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getErrno ()I
 	public fun hashCode ()I
@@ -381,9 +362,6 @@ public abstract interface class com/ditchoom/io/Extent {
 
 public final class com/ditchoom/io/Extent$Bytes : com/ditchoom/io/Extent {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun copy-LRkh7Os (J)Lcom/ditchoom/io/Extent$Bytes;
-	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/io/Extent$Bytes;JILjava/lang/Object;)Lcom/ditchoom/io/Extent$Bytes;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCount-6dmygjs ()J
 	public fun hashCode ()I
@@ -565,9 +543,6 @@ public final class com/ditchoom/io/LocalStall$Observed$None : com/ditchoom/io/Lo
 
 public final class com/ditchoom/io/LocalStall$Observed$Seen : com/ditchoom/io/LocalStall$Observed {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/io/LocalStall$Observed$Seen;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/io/LocalStall$Observed$Seen;JILjava/lang/Object;)Lcom/ditchoom/io/LocalStall$Observed$Seen;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getWorst-UwyO8pc ()J
 	public fun hashCode ()I
@@ -713,9 +688,6 @@ public abstract interface class com/ditchoom/io/WriteResult {
 
 public final class com/ditchoom/io/WriteResult$Ended : com/ditchoom/io/WriteResult {
 	public fun <init> (Lcom/ditchoom/outcome/End;)V
-	public final fun component1 ()Lcom/ditchoom/outcome/End;
-	public final fun copy (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/io/WriteResult$Ended;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/WriteResult$Ended;Lcom/ditchoom/outcome/End;ILjava/lang/Object;)Lcom/ditchoom/io/WriteResult$Ended;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun hashCode ()I
@@ -731,9 +703,6 @@ public final class com/ditchoom/io/WriteResult$NothingToWrite : com/ditchoom/io/
 
 public final class com/ditchoom/io/WriteResult$TimedOut : com/ditchoom/io/WriteResult {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/io/WriteResult$TimedOut;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/WriteResult$TimedOut;IILjava/lang/Object;)Lcom/ditchoom/io/WriteResult$TimedOut;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPending ()I
 	public fun hashCode ()I
@@ -742,7 +711,6 @@ public final class com/ditchoom/io/WriteResult$TimedOut : com/ditchoom/io/WriteR
 
 public final class com/ditchoom/io/WriteResult$Wrote : com/ditchoom/io/WriteResult {
 	public static final field Companion Lcom/ditchoom/io/WriteResult$Wrote$Companion;
-	public final fun component1 ()I
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCount ()I
 	public fun hashCode ()I
@@ -1305,9 +1273,6 @@ public abstract interface class com/ditchoom/io/datagram/DatagramRefusal$Pin : c
 
 public final class com/ditchoom/io/datagram/DatagramRefusal$Pin$Refused : com/ditchoom/io/datagram/DatagramRefusal$Pin {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
-	public final fun component1 ()Lcom/ditchoom/io/datagram/DatagramRefusal;
-	public final fun copy (Lcom/ditchoom/io/datagram/DatagramRefusal;)Lcom/ditchoom/io/datagram/DatagramRefusal$Pin$Refused;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/datagram/DatagramRefusal$Pin$Refused;Lcom/ditchoom/io/datagram/DatagramRefusal;ILjava/lang/Object;)Lcom/ditchoom/io/datagram/DatagramRefusal$Pin$Refused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCause ()Lcom/ditchoom/io/datagram/DatagramRefusal;
 	public fun hashCode ()I
@@ -1346,9 +1311,6 @@ public final class com/ditchoom/io/datagram/DatagramRefusal$TooLarge$LimitUnknow
 
 public final class com/ditchoom/io/datagram/DatagramRefusal$TooLarge$Over : com/ditchoom/io/datagram/DatagramRefusal$TooLarge {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun copy-LRkh7Os (J)Lcom/ditchoom/io/datagram/DatagramRefusal$TooLarge$Over;
-	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/io/datagram/DatagramRefusal$TooLarge$Over;JILjava/lang/Object;)Lcom/ditchoom/io/datagram/DatagramRefusal$TooLarge$Over;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLimit-6dmygjs ()J
 	public fun hashCode ()I
