@@ -10,11 +10,12 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -26,16 +27,13 @@ import java.net.NoRouteToHostException
 import java.net.PortUnreachableException
 import java.net.SocketException
 import java.net.StandardProtocolFamily
-import java.nio.ByteBuffer
 import java.nio.channels.AsynchronousCloseException
 import java.nio.channels.ClosedChannelException
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 import java.nio.channels.DatagramChannel as NioChannel
 
 /**
@@ -44,7 +42,7 @@ import java.nio.channels.DatagramChannel as NioChannel
  * path is gone", and the one a migration trigger or an ICE agent branches on — could not be constructed
  * on the JVM at all. A trigger wired to it looked correct and could never fire.
  *
- * These drive the production send loop ([writeAbsorbingBackpressure]) with a writer that throws exactly
+ * These drive the production classifier ([jvmSendErrorOf], which the send path calls on every IOException) with exactly
  * what the JDK's natives throw. The types and `strerror` phrases are not invented: each is either
  * measured on JDK 21.0.9 / macOS 26.6.2 (the probe and its output are in PR #457's description) or read
  * off jdk21u `jdk-21.0.9-ga` and AOSP libcore `android-14.0.0_r1`, with the producing line cited in
@@ -57,17 +55,10 @@ import java.nio.channels.DatagramChannel as NioChannel
  * socket bound to the v6 loopback — are exercised on a real channel in [JvmSendErrorRealSocketTests].
  */
 class JvmSendErrorMappingTests {
-    private val neverWaits: suspend (Duration) -> WriteReadiness = { error("a throwing write must not wait on readiness") }
-
     private fun report(
         thrown: IOException,
         size: Int = 64,
-    ): DatagramSendError =
-        runBlocking {
-            assertFailsWith<DatagramSendException> {
-                writeAbsorbingBackpressure(ByteBuffer.allocate(size), { throw thrown }, neverWaits)
-            }.error
-        }
+    ): DatagramSendError = jvmSendErrorOf(thrown, attempted = size.bytes, limit = 65507.bytes)
 
     // --- Unreachable: the member #457 is about ---------------------------------------------------
 
@@ -275,20 +266,19 @@ class JvmSendErrorRealSocketTests {
 
     /**
      * The NIO channel closed underneath this library's own `closed` flag — the race `close()` and an
-     * in-flight send can run — reports the JDK's type as the detail, as the readiness-wait arm already
-     * does, so the two shutdown paths agree.
+     * in-flight send can run — is dropped as Closed, the answer a send after `close()` gives, so the
+     * two shutdown paths agree.
      */
     @Test
-    fun nioChannelClosedUnderTheSend_reportsTransportWithClosedChannelException() =
+    fun nioChannelClosedUnderTheSend_isDroppedAsClosed() =
         runBlocking(Dispatchers.IO) {
             val nio = NioChannel.open()
             nio.configureBlocking(false)
             nio.bind(InetSocketAddress("127.0.0.1", 0))
             val local = InternedJvmSocketAddress(nio.localAddress as InetSocketAddress)
-            val channel = AddressedNioDatagramChannel(channel = nio, localAddress = local)
+            val channel = AnyPeerNioDatagramChannel(channel = nio, localAddress = local)
             nio.close()
-            val thrown = assertFailsWith<DatagramSendException> { channel.send(payload(), to = local) }
-            assertIs<ClosedChannelException>(assertIs<DatagramSendError.Transport>(thrown.error).cause)
+            assertEquals(DatagramSend.Dropped.Closed, channel.send(local, payload()))
             channel.close()
         }
 
@@ -317,10 +307,10 @@ class JvmSendErrorRealSocketTests {
                         "send0: bound ::1, addressed send to 2001:db8::1" to {
                             val s =
                                 v6LoopbackChannel { nio ->
-                                    AddressedNioDatagramChannel(nio, InternedJvmSocketAddress(nio.localAddress as InetSocketAddress))
+                                    AnyPeerNioDatagramChannel(nio, InternedJvmSocketAddress(nio.localAddress as InetSocketAddress))
                                 }
                             try {
-                                s.send(payload(), to = UdpSocket.resolve(Host("2001:db8::1"), Port(9)))
+                                s.send(UdpSocket.resolve(Host("2001:db8::1"), Port(9)), payload())
                             } finally {
                                 s.close()
                             }
@@ -330,7 +320,7 @@ class JvmSendErrorRealSocketTests {
                             val s =
                                 v6LoopbackChannel { nio ->
                                     nio.connect(InetSocketAddress("2001:db8::1", 9))
-                                    ConnectedNioDatagramChannel(
+                                    OnePeerNioDatagramChannel(
                                         nio,
                                         peer,
                                         LocalAddress.of(InternedJvmSocketAddress(nio.localAddress as InetSocketAddress)),
@@ -353,7 +343,7 @@ class JvmSendErrorRealSocketTests {
                         "addressed send to 240.0.0.1" to {
                             val s = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
                             try {
-                                s.send(payload(), to = UdpSocket.resolve(Host("240.0.0.1"), Port(9)))
+                                s.send(UdpSocket.resolve(Host("240.0.0.1"), Port(9)), payload())
                             } finally {
                                 s.close()
                             }

@@ -12,24 +12,26 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.ERRNO_NOT_SURFACED
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MAX_UDP_DATAGRAM_SIZE
-import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
-import com.ditchoom.udp.UdpReceive
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.hostOsSockAddrLayout
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +79,7 @@ class RouteProbeConcurrencyTests {
             from: BindTo,
             receiveBufferSize: Int,
             bufferFactory: BufferFactory,
-        ): ConnectedDatagramChannel {
+        ): OnePeerDatagramChannel {
             val remotePort = to.port.number
             if (remotePort == peerPort) fail("only the route probe is expected through this opener")
             probes.incrementAndGet()
@@ -92,19 +94,20 @@ class RouteProbeConcurrencyTests {
     private class CountedProbeChannel(
         override val peer: SocketAddress,
         private val onClose: () -> Unit,
-    ) : ConnectedDatagramChannel {
+    ) : OnePeerDatagramChannel {
         private var closed = false
         override val isOpen: Boolean get() = !closed
         override val localAddress: LocalAddress = LocalAddress.of(SocketAddress(IpAddress("127.0.0.1"), Port(40000)))
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
-        override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
+        override val maxPayload: ByteCount = MAX_UDP_DATAGRAM_SIZE
+        override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
-        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = UdpReceive.Closed()
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceiveResult.Closed()
 
-        override suspend fun send(
+        override fun send(
             payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) = fail("the route probe must never send")
+        ): DatagramSend = fail("the route probe must never send")
 
         override fun close() {
             if (!closed) {
@@ -240,7 +243,7 @@ class RouteProbeConcurrencyTests {
             from: BindTo,
             receiveBufferSize: Int,
             bufferFactory: BufferFactory,
-        ): ConnectedDatagramChannel {
+        ): OnePeerDatagramChannel {
             calls++
             if (calls <= refusals) throw refusal()
             return CountedProbeChannel(SocketAddress(IpAddress(to.host.toString()), to.port)) {}

@@ -14,6 +14,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -24,7 +25,7 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
@@ -96,7 +97,7 @@ class CoreResetOnAReusedAddressTests {
         }
 
     private suspend fun connectOn(
-        channel: AddressedDatagramChannel,
+        channel: AnyPeerDatagramChannel,
         port: Int,
         store: QuicSessionStore,
     ): CoreClient =
@@ -115,16 +116,22 @@ class CoreResetOnAReusedAddressTests {
 
     /** [inner], keeping a copy of the last short-header datagram sent and where to, to send it again. */
     private class LastShortHeader(
-        private val inner: AddressedDatagramChannel,
-    ) : AddressedDatagramChannel by inner {
+        private val inner: AnyPeerDatagramChannel,
+    ) : AnyPeerDatagramChannel by inner {
         private var last = ByteArray(0)
         private var to: SocketAddress? = null
 
-        override suspend fun send(
-            payload: ReadBuffer,
+        // A delegating wrapper names the two-argument send too: delegation would hand it to [inner], past the three-argument one below.
+        override fun send(
             to: SocketAddress,
+            payload: ReadBuffer,
+        ): DatagramSend = send(to, payload, DatagramSendOptions.Default)
+
+        override fun send(
+            to: SocketAddress,
+            payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) {
+        ): DatagramSend {
             val at = payload.position()
             val bytes = payload.readByteArray(payload.remaining())
             payload.position(at)
@@ -132,15 +139,15 @@ class CoreResetOnAReusedAddressTests {
                 last = bytes
                 this.to = to
             }
-            inner.send(payload, to, options)
+            return inner.send(to, payload, options)
         }
 
-        suspend fun sendLastAgain() {
+        fun sendLastAgain() {
             val destination = checkNotNull(to) { "no short-header datagram was sent" }
             val again = BufferFactory.Default.allocate(last.size.bytes)
             again.writeBytes(last)
             again.resetForRead()
-            inner.send(again, destination, DatagramSendOptions.Default)
+            inner.send(destination, again, DatagramSendOptions.Default)
         }
     }
 

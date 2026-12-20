@@ -14,6 +14,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -38,12 +40,10 @@ import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -137,7 +137,7 @@ class ListenerGivesBuffersBackTests {
         }
 
     private suspend fun dialOver(
-        socket: AddressedDatagramChannel,
+        socket: AnyPeerDatagramChannel,
         dialled: String,
         port: Int,
         timeout: Duration,
@@ -183,7 +183,7 @@ class ListenerGivesBuffersBackTests {
             if (!sender.reaches(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))) return null
             val got = withTimeoutOrNull(2.seconds) { server.receiveCopied() } as? CopiedReceive.Received ?: return null
             got.datagram.payload.freeIfNeeded()
-            server.send(probe(), got.datagram.peer)
+            server.send(got.datagram.peer, probe())
             val back = withTimeoutOrNull(2.seconds) { sender.receiveCopied() } as? CopiedReceive.Received ?: return null
             back.datagram.payload.freeIfNeeded()
             return client to dialled
@@ -367,8 +367,8 @@ class ListenerGivesBuffersBackTests {
 
     /** The client never hears the server, so the server's side of the handshake is still open when its listener closes. */
     private class Deaf(
-        private val delegate: AddressedDatagramChannel,
-    ) : AddressedDatagramChannel by delegate {
+        private val delegate: AnyPeerDatagramChannel,
+    ) : AnyPeerDatagramChannel by delegate {
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = awaitCancellation()
     }
 
@@ -389,9 +389,9 @@ class ListenerGivesBuffersBackTests {
         }
 
     /** Sends a probe; false when this host has no path there (Windows refuses loopback to an interface address). */
-    private suspend fun AddressedDatagramChannel.reaches(to: SocketAddress): Boolean =
+    private suspend fun AnyPeerDatagramChannel.reaches(to: SocketAddress): Boolean =
         try {
-            send(probe(), to)
+            send(to, probe())
             true
         } catch (refused: DatagramSendException) {
             if (refused.error !is DatagramSendError.Unreachable) throw refused

@@ -65,7 +65,7 @@ internal suspend fun assertNativeMemoryRequirementMatchesSendPath() {
         payload.writeText("hello")
         payload.resetForRead()
 
-        val outcome = runCatching { sender.send(payload, to = receiver.localAddress) }
+        val outcome = runCatching { sender.send(receiver.localAddress, payload) }
 
         if (requiresNative) {
             assertTrue(

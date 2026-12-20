@@ -66,7 +66,7 @@ class IoUringTeardownKeepsItsWorkerTests {
                 val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 try {
                     val text = "cycle-$cycle"
-                    sender.send(payload(text), to = receiver.localAddress)
+                    sender.send(receiver.localAddress, payload(text))
                     val received = withTimeout(RECEIVE_TIMEOUT_MILLIS) { receiver.receiveCopied() }
                     val datagram = assertIs<CopiedReceive.Received>(received).datagram
                     assertEquals(

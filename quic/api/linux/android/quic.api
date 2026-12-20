@@ -2091,7 +2091,7 @@ public final class com/ditchoom/quic/QuicEntryKt {
 	public static final fun getOrElse (Lcom/ditchoom/quic/QuicServe;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/quic/QuicError : com/ditchoom/transport/DatagramCloseReason {
+public abstract interface class com/ditchoom/quic/QuicError : com/ditchoom/io/datagram/DatagramCloseReason {
 	public static final field Companion Lcom/ditchoom/quic/QuicError$Companion;
 	public fun describe ()Ljava/lang/String;
 	public abstract fun getCode ()J

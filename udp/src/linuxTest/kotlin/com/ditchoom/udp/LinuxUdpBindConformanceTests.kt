@@ -5,6 +5,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -27,7 +28,7 @@ import kotlin.test.assertFails
  */
 @OptIn(ExperimentalDatagramApi::class)
 class LinuxUdpBindConformanceTests {
-    private val opened = mutableListOf<DatagramChannel>()
+    private val opened = mutableListOf<Datagrams>()
 
     @AfterTest
     fun tearDown() {
@@ -43,7 +44,7 @@ class LinuxUdpBindConformanceTests {
         return port
     }
 
-    private suspend fun bind(port: Int = 0): AddressedDatagramChannel =
+    private suspend fun bind(port: Int = 0): AnyPeerDatagramChannel =
         UdpSocket
             .bind(
                 BindTo.at(

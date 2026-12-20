@@ -12,8 +12,16 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
@@ -21,15 +29,9 @@ import com.ditchoom.testkit.fault.Termination
 import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramChannel
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.OnePeerDatagramChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -38,7 +40,7 @@ import kotlin.time.Duration
 
 /**
  * The UDP Tier-A substrate (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §2, P1): a pair of in-memory
- * [ConnectedDatagramChannel] endpoints — [clientEndpoint] and [serverEndpoint], each end's fixed
+ * [OnePeerDatagramChannel] endpoints — [clientEndpoint] and [serverEndpoint], each end's fixed
  * `peer` being the other end — joined through a testkit
  * [ImpairmentEngine], with **no OS sockets anywhere**. Each datagram a side sends is a transport
  * *unit*; the engine decides its fate (drop / delay / duplicate / corrupt / reorder) from the
@@ -46,7 +48,7 @@ import kotlin.time.Duration
  * `runTest` virtual time the whole exchange is deterministic and wall-clock-free.
  *
  * This is the datagram analogue of the QUIC Tier-B `ImpairedPipe`, but built on the **public**
- * [DatagramChannel] type and driven by the neutral [FaultSchedule]/[ImpairmentEngine] rather than a
+ * [Datagrams] type and driven by the neutral [FaultSchedule]/[ImpairmentEngine] rather than a
  * probabilistic `ImpairmentConfig` — so the same schedule reproduces bit-for-bit, and the identical
  * schedule can drive the Tier-C `udp-toxi` relay for A⇄C parity.
  *
@@ -58,7 +60,7 @@ import kotlin.time.Duration
  * construction — the datagram analogue of a reset is a blackhole (`blackholeFrom(k)`), which the engine
  * already expresses. That keeps a TCP-only fault from silently no-op'ing here (no impossible states).
  *
- * Threading: like a real [DatagramChannel], confine each endpoint's `send`/`receive` to one coroutine.
+ * Threading: like a real [Datagrams], confine each endpoint's `send`/`receive` to one coroutine.
  * Under `runTest` everything runs on the single test dispatcher, so the plain counters below are safe.
  *
  * @param clientToServer schedule for client→server datagrams.
@@ -109,7 +111,7 @@ class ImpairedDatagramPipe(
     private val toServer = Channel<PlatformBuffer>(Channel.UNLIMITED)
     private val toClient = Channel<PlatformBuffer>(Channel.UNLIMITED)
 
-    val clientEndpoint: ConnectedDatagramChannel =
+    val clientEndpoint: OnePeerDatagramChannel =
         Endpoint(
             inbound = toClient,
             outbound = toServer,
@@ -118,7 +120,7 @@ class ImpairedDatagramPipe(
             peer = serverAddress,
         )
 
-    val serverEndpoint: ConnectedDatagramChannel =
+    val serverEndpoint: OnePeerDatagramChannel =
         Endpoint(
             inbound = toServer,
             outbound = toClient,
@@ -127,7 +129,7 @@ class ImpairedDatagramPipe(
             peer = clientAddress,
         )
 
-    /** Close both directions; parked [DatagramChannel.receive] calls then observe [CopiedReceive.Closed]. */
+    /** Close both directions; parked [receive] calls then observe [CopiedReceive.Closed]. */
     fun close() {
         toServer.close()
         toClient.close()
@@ -139,17 +141,18 @@ class ImpairedDatagramPipe(
         private val engine: ImpairmentEngine,
         private val stats: DirectionStats,
         override val peer: SocketAddress,
-    ) : ConnectedDatagramChannel {
+    ) : OnePeerDatagramChannel {
         override val isOpen: Boolean get() = !outbound.isClosedForSend
         override val localAddress: LocalAddress = LocalAddress.Unknown
-        override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
+        override val maxPayload: ByteCount = MAX_UDP_PAYLOAD.bytes
+        override val delivery: DatagramDelivery = DatagramDelivery.Raw
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
 
         private val lender = DatagramLender()
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val result = inbound.receiveCatching()
-            if (!result.isSuccess) return UdpReceive.Closed()
+            if (!result.isSuccess) return DatagramReceiveResult.Closed()
             val payload = result.getOrThrow()
             try {
                 return lender.lend(payload, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
@@ -158,10 +161,11 @@ class ImpairedDatagramPipe(
             }
         }
 
-        override suspend fun send(
+        override fun send(
             payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) {
+        ): DatagramSend {
+            if (!isOpen) return DatagramSend.Dropped.Closed
             // slice(): a non-consuming view (the send-does-not-consume contract), copied out so
             // the delivered datagram owns its bytes and any corruption edit mutates only the copy.
             val slice = payload.slice()
@@ -176,6 +180,7 @@ class ImpairedDatagramPipe(
                         deliver(applyEdits(bytes, copy.edits), copy.afterDelay)
                     }
             }
+            return DatagramSend.Sent
         }
 
         private fun deliver(

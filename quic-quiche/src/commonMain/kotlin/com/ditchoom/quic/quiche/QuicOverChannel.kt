@@ -23,7 +23,7 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlin.time.Duration
 
 // QUIC over a datagram channel the caller bound and keeps. The channel is a `:udp` type, so these live with the engine that takes `:udp`, not in the contract.
@@ -40,7 +40,7 @@ import kotlin.time.Duration
 @ExperimentalDatagramApi
 suspend fun ConnectionScope.connectQuic(
     engine: Quiche,
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
     alpn: Alpn,
@@ -64,7 +64,7 @@ suspend fun ConnectionScope.connectQuic(
 @ExperimentalDatagramApi
 suspend fun ConnectionScope.bindQuic(
     engine: Quiche,
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     alpn: Alpn,
     tls: QuicTlsConfig,
     options: QuicOptions = QuicOptions.Default,

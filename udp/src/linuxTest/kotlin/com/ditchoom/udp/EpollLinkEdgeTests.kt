@@ -16,6 +16,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Put
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -89,7 +90,7 @@ internal class EpollLinkEdgeTests {
             val a = LinkRig(openOn(engine, specOf(loopback4(), batching = UdpBatching.Newest)))
             val taken = engine.open(specOf(a.local)) // the port is held: a failed bind
             assertIs<Opened.Refused>(taken)
-            val connected = LinkRig(openOn(engine, specOf(loopback4(), peering = Peering.Connected(a.local))))
+            val connected = LinkRig(openOn(engine, specOf(loopback4(), peering = Peering.OnePeer(a.local))))
             a.reopen()
             connected.reopen()
             a.queue(connected.local, bytesOf(1))

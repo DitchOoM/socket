@@ -24,7 +24,6 @@ import com.ditchoom.udp.MulticastException
 import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
-import com.ditchoom.udp.OutboundDatagram
 import com.ditchoom.udp.Support
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -69,7 +68,7 @@ class MulticastFabricTests {
         to: SocketAddress,
     ) {
         val p = payload(text)
-        send(p, to = to)
+        send(to, p)
         p.freeNativeMemory()
     }
 
@@ -230,34 +229,6 @@ class MulticastFabricTests {
             repeat(5) { sender.sendText("m$it", group) }
 
             (0 until 5).forEach { assertEquals("m$it", member.recvText()) }
-            fabric.close()
-        }
-
-    @Test
-    fun sendBatchFansEachDatagramOutToTheGroup() =
-        runTest {
-            val fabric = MulticastFabric(BufferFactory.Default, scope = this)
-            val sender = fabric.open(addr(1))
-            val member = fabric.open(addr(2))
-            member.joinGroup(membership(group))
-
-            val p0 = payload("b0")
-            val p1 = payload("b1")
-            val p2 = payload("b2")
-            sender.sendBatch(
-                listOf(
-                    OutboundDatagram(p0, group),
-                    OutboundDatagram(p1, group),
-                    OutboundDatagram(p2, group),
-                ),
-            )
-
-            assertEquals("b0", member.recvText())
-            assertEquals("b1", member.recvText())
-            assertEquals("b2", member.recvText())
-            p0.freeNativeMemory()
-            p1.freeNativeMemory()
-            p2.freeNativeMemory()
             fabric.close()
         }
 

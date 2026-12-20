@@ -33,13 +33,13 @@ internal expect val defaultDatagramBufferFactory: BufferFactory
  * establishment SPI. What it hands back is the datagram trichotomy on real sockets, with
  * the addressing mode fixed in the return *type* — no nullable destination, no runtime mode checks.
  *
- * - [bind] opens an **addressed** channel (many peers) — an [AddressedDatagramChannel]: the
+ * - [bind] opens an **addressed** channel (many peers) — an [AnyPeerDatagramChannel]: the
  *   SFU/TURN/ICE/DNS/STUN shape, where every received [com.ditchoom.udp.Datagram] carries its
  *   per-packet source, every send names its destination, and `localAddress` is plainly non-null
  *   (bind fails fast if getsockname cannot report it).
- * - [connect] opens a **connected** channel (single fixed peer) — a [ConnectedDatagramChannel]: the
+ * - [connect] opens a **connected** channel (single fixed peer) — a [OnePeerDatagramChannel]: the
  *   QUIC-datagram / `connect()`ed-UDP shape, where `send(payload)` targets the fixed peer and
- *   `localAddress` is the typed maybe-known [com.ditchoom.transport.LocalAddress].
+ *   `localAddress` is the typed maybe-known [com.ditchoom.io.datagram.LocalAddress].
  * - [resolve] is the DNS entry point; it also installs a platform hostname resolver as [SocketAddress.resolve]'s so
  *   [SocketAddress.resolve] works process-wide (resolved-only model, RFC §10.1).
  *
@@ -75,12 +75,12 @@ expect object UdpSocket {
         at: BindTo = BindTo.Ephemeral,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-    ): AddressedDatagramChannel
+    ): AnyPeerDatagramChannel
 
     /**
      * Open a **connected** UDP channel to [to] (resolved via [resolve]), bound at [from] ([BindTo.Ephemeral] leaves the local end to the kernel). `send(payload)` then targets the fixed peer — the connected refinement
      * has no destination parameter at all — and only datagrams from that peer are received. The
-     * channel's `localAddress` is the typed maybe-known [com.ditchoom.transport.LocalAddress].
+     * channel's `localAddress` is the typed maybe-known [com.ditchoom.io.datagram.LocalAddress].
      * [receiveBufferSize] and [bufferFactory] behave as in [bind].
      */
     @InternalSocketApi
@@ -89,14 +89,14 @@ expect object UdpSocket {
         from: BindTo = BindTo.Ephemeral,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-    ): ConnectedDatagramChannel
+    ): OnePeerDatagramChannel
 
     /**
      * Open a **multicast-capable** UDP channel bound to the wildcard address of [family] on [port] (a multicast receiver
      * binds the group's well-known port).
      * The returned [MulticastDatagramChannel] is bound and configured but **not yet joined to any group** —
      * call [MulticastDatagramChannel.joinGroup] to start receiving one. Sending to a group is an ordinary
-     * `send(payload, to = groupAddress)`.
+     * `send(groupAddress, payload)`.
      *
      * `SO_REUSEADDR` (and `SO_REUSEPORT` where the platform has it) is set so several receivers on the same
      * host can bind the same multicast port — the normal multicast-listener arrangement. [family] selects

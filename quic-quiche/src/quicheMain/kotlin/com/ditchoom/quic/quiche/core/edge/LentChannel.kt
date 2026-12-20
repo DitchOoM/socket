@@ -7,6 +7,10 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.ReceivedDatagram
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.Grease
 import com.ditchoom.quic.MigrationPolicy
@@ -15,11 +19,8 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceivedDatagram
-import com.ditchoom.udp.UdpReceive
-import com.ditchoom.udp.receiveEach
 
 /**
  * A datagram channel the caller lent a connection or a server, such as the QUIC branch of a demultiplexed port that
@@ -30,7 +31,7 @@ import com.ditchoom.udp.receiveEach
  * a server, per channel.
  */
 internal class LentChannel(
-    private val channel: AddressedDatagramChannel,
+    private val channel: AnyPeerDatagramChannel,
     val claim: LentClaim,
 ) {
     /** The address the caller bound: the connection's own end of every path. */
@@ -40,12 +41,13 @@ internal class LentChannel(
     fun isOpen(): Boolean = channel.isOpen
 
     /** Receives datagram after datagram, each lent to [each], until the caller's channel ends. */
-    suspend fun receiveEach(each: (ReceivedDatagram) -> Unit): UdpReceive.Closed = channel.receiveEach { each(it) }
+    suspend fun receiveEach(each: (ReceivedDatagram) -> Unit): DatagramReceiveResult.Closed = channel.receiveEach { each(it) }
 
-    suspend fun send(
+    /** Hands [payload] to the caller's channel for [to]: it never waits, and a datagram it does not take is dropped, as the network may. */
+    fun send(
         payload: ReadBuffer,
         to: SocketAddress,
-    ) = channel.send(payload, to)
+    ): DatagramSend = channel.send(to, payload)
 }
 
 /** Whose datagrams a lent channel's io hands its loop, and where a reply goes. */

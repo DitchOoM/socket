@@ -44,8 +44,8 @@ class JdkDatagramEngine(
         val bind = if (spec.local.family == PeerFamily.Unknown) null else spec.local.toInetSocketAddress()
         val peer =
             when (val peering = spec.peering) {
-                Peering.Unconnected -> null
-                is Peering.Connected -> peering.peer.toInetSocketAddress() ?: return Opened.Refused(DatagramRefusal.Address.Unavailable)
+                Peering.AnyPeer -> null
+                is Peering.OnePeer -> peering.peer.toInetSocketAddress() ?: return Opened.Refused(DatagramRefusal.Address.Unavailable)
             }
         val family = spec.local.family
         val first =

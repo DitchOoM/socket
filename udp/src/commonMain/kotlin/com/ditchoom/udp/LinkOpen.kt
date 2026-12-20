@@ -24,6 +24,7 @@ import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -286,8 +287,8 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
     val linkName = LinkNames.next("udp")
     val peering =
         when (peer) {
-            LinkPeer.Any -> Peering.Unconnected
-            is LinkPeer.One -> Peering.Connected(peer.peer)
+            LinkPeer.Any -> Peering.AnyPeer
+            is LinkPeer.One -> Peering.OnePeer(peer.peer)
         }
     val spec =
         LinkSpec(

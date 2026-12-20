@@ -14,7 +14,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.forEach
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
@@ -99,7 +99,7 @@ internal open class UdpSocketChannelFactory(
      * later, with the aggravation that a connect failure reaches an application that can retry it,
      * while a wildcard-bound primary socket reaches it looking healthy.
      */
-    internal suspend fun openPrimaryChannel(): ConnectedDatagramChannel =
+    internal suspend fun openPrimaryChannel(): OnePeerDatagramChannel =
         openChannel.open(Dial.HostPort(Host.Literal(peer.ip), peer.port), bindFor(), receiveBufferSize, recvBufferFactory)
 
     /**
@@ -194,7 +194,7 @@ internal open class UdpSocketChannelFactory(
      */
     private suspend fun probeRouteSource(): RouteSource {
         val collisions = mutableListOf<UdpConnectException>()
-        var probe: ConnectedDatagramChannel? = null
+        var probe: OnePeerDatagramChannel? = null
         while (probe == null) {
             try {
                 probe =
@@ -300,7 +300,7 @@ internal fun interface ConnectedUdpOpener {
         from: BindTo,
         receiveBufferSize: Int,
         bufferFactory: BufferFactory,
-    ): ConnectedDatagramChannel
+    ): OnePeerDatagramChannel
 
     companion object {
         /** The real thing: the platform's `UdpSocket.connect` actual. */

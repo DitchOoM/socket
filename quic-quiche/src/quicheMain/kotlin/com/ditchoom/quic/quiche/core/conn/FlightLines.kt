@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.quic.AckInClose
 import com.ditchoom.quic.OwedMoment
 import com.ditchoom.quic.PacketNumbers
@@ -14,7 +15,6 @@ import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import kotlin.time.Duration
 
 /** The trace's [TraceEvent.Error.type] for a [PacingClockMismatch]: its qualified name. */

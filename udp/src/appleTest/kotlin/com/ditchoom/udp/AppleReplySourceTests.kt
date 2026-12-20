@@ -44,7 +44,7 @@ import kotlin.time.Duration.Companion.seconds
  * no alias configured.
  */
 class AppleReplySourceTests {
-    private val opened = mutableListOf<AddressedDatagramChannel>()
+    private val opened = mutableListOf<AnyPeerDatagramChannel>()
     private val factory = BufferFactory.deterministic()
 
     @AfterTest
@@ -74,7 +74,7 @@ class AppleReplySourceTests {
             val port = server.localAddress.port.number
             for ((client, dialled) in pairs()) {
                 val sender = bind(client)
-                sender.send(payload(), resolve(dialled, port))
+                sender.send(resolve(dialled, port), payload())
                 val arrived = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "$client -> $dialled: nothing arrived")
                 val local = arrived.localAddress.fold(known = { it }, unknown = { null })
                 arrived.payload.freeNativeMemory()
@@ -98,17 +98,17 @@ class AppleReplySourceTests {
             val server = bind(null)
             val port = server.localAddress.port.number
             val sender = bind(client)
-            sender.send(payload(), resolve(dialled, port))
+            sender.send(resolve(dialled, port), payload())
             val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
             request.payload.freeNativeMemory()
 
             // The kernel's own choice, recorded so a run shows whether the pin below had anything to fix.
-            server.send(payload(), request.peer)
+            server.send(request.peer, payload())
             val unpinned = assertNotNull(sender.receiveWithin(RECEIVE_WINDOW), "the unpinned reply never arrived")
             unpinned.payload.freeNativeMemory()
             println("[AppleReplySourceTests] $client -> $dialled: an unpinned reply leaves from ${unpinned.peer.ip}")
 
-            server.send(payload(), request.peer, DatagramSendOptions(source = SourceAddress.From(resolve(dialled, port))))
+            server.send(request.peer, payload(), DatagramSendOptions(source = SourceAddress.From(resolve(dialled, port))))
             val pinned = assertNotNull(sender.receiveWithin(RECEIVE_WINDOW), "the pinned reply never arrived")
             pinned.payload.freeNativeMemory()
             assertTrue(
@@ -134,15 +134,15 @@ class AppleReplySourceTests {
         val server = bind(null)
         val port = server.localAddress.port.number
         val client = bind(loopback)
-        client.send(payload(), resolve(loopback, port))
+        client.send(resolve(loopback, port), payload())
         val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
         request.payload.freeNativeMemory()
-        server.send(payload(), request.peer)
+        server.send(request.peer, payload())
         assertNotNull(client.receiveWithin(RECEIVE_WINDOW), "the warm-up reply never arrived").payload.freeNativeMemory()
 
         val refused =
             assertFailsWith<DatagramSendException>("a source this host does not hold must not be sent from") {
-                server.send(payload(), request.peer, DatagramSendOptions(source = SourceAddress.From(resolve(unheld, ANY_PORT))))
+                server.send(request.peer, payload(), DatagramSendOptions(source = SourceAddress.From(resolve(unheld, ANY_PORT))))
             }
         val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused.error)
         assertIs<SourceAddressRejection.NotAssigned>(error.reason, "reported $error")
@@ -157,12 +157,12 @@ class AppleReplySourceTests {
             for ((loopback, other) in listOf("::1" to "127.0.0.1", "127.0.0.1" to "::1")) {
                 val server = bind(null)
                 val client = bind(loopback)
-                client.send(payload(), resolve(loopback, server.localAddress.port.number))
+                client.send(resolve(loopback, server.localAddress.port.number), payload())
                 val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
                 request.payload.freeNativeMemory()
                 val refused =
                     assertFailsWith<DatagramSendException>("$other cannot be the source of a datagram to $loopback") {
-                        server.send(payload(), request.peer, DatagramSendOptions(source = SourceAddress.From(resolve(other, ANY_PORT))))
+                        server.send(request.peer, payload(), DatagramSendOptions(source = SourceAddress.From(resolve(other, ANY_PORT))))
                     }
                 val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused.error)
                 assertEquals(SourceAddressRejection.WrongFamily, error.reason)
@@ -175,10 +175,10 @@ class AppleReplySourceTests {
             for ((loopback, wildcard) in listOf("127.0.0.1" to "0.0.0.0", "::1" to "::", "127.0.0.1" to "::")) {
                 val server = bind(null)
                 val client = bind(loopback)
-                client.send(payload(), resolve(loopback, server.localAddress.port.number))
+                client.send(resolve(loopback, server.localAddress.port.number), payload())
                 val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
                 request.payload.freeNativeMemory()
-                server.send(payload(), request.peer, DatagramSendOptions(source = SourceAddress.From(resolve(wildcard, ANY_PORT))))
+                server.send(request.peer, payload(), DatagramSendOptions(source = SourceAddress.From(resolve(wildcard, ANY_PORT))))
                 val reply = assertNotNull(client.receiveWithin(RECEIVE_WINDOW), "fromLocal=$wildcard: the reply never arrived")
                 reply.payload.freeNativeMemory()
             }
@@ -206,7 +206,7 @@ class AppleReplySourceTests {
 
     private fun skip(what: String) = println("[AppleReplySourceTests] SKIP $what: this host has no non-loopback $what address")
 
-    private suspend fun bind(host: String?): AddressedDatagramChannel =
+    private suspend fun bind(host: String?): AnyPeerDatagramChannel =
         UdpSocket
             .bind(
                 if (host ==
@@ -241,7 +241,7 @@ class AppleReplySourceTests {
     }
 
     /** The next datagram, or `null` after [window] — closing the socket to end the wait. */
-    private suspend fun AddressedDatagramChannel.receiveWithin(window: Duration): CopiedDatagram? =
+    private suspend fun AnyPeerDatagramChannel.receiveWithin(window: Duration): CopiedDatagram? =
         coroutineScope {
             val pending = async(Dispatchers.Default) { receiveCopied() }
             val result = withTimeoutOrNull(window) { pending.await() }

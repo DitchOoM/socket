@@ -1,4 +1,4 @@
-@file:OptIn(InternalDatagramLoopApi::class, ExperimentalIoApi::class)
+@file:OptIn(InternalDatagramLoopApi::class, ExperimentalIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.testkit.udp
 
@@ -8,19 +8,20 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceiver
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.outcome.Value
-import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
-import com.ditchoom.udp.DatagramSource
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
-import com.ditchoom.udp.receive
 
 /**
  * A received datagram copied out of the endpoint's receive memory into a buffer of the caller's own: a snapshot for tests and
@@ -72,18 +73,18 @@ fun CopiedReceive.lendTo(
 ): ReceiveStep =
     when (this) {
         is CopiedReceive.Received -> lender.lendAndFree(datagram, handler)
-        is CopiedReceive.Closed -> UdpReceive.Closed(reason)
+        is CopiedReceive.Closed -> DatagramReceiveResult.Closed(reason)
     }
 
 /** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
 @ExperimentalDatagramApi
-suspend fun DatagramSource.receiveCopied(factory: BufferFactory = BufferFactory.Default): CopiedReceive =
+suspend fun DatagramReceiver.receiveCopied(factory: BufferFactory = BufferFactory.Default): CopiedReceive =
     when (
         val got =
             receive { datagram ->
                 CopiedDatagram(datagram.copy(factory), datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit)
             }
     ) {
-        is UdpReceive.Received -> CopiedReceive.Received(got.value)
-        is UdpReceive.Closed -> CopiedReceive.Closed(got.reason)
+        is DatagramReceiveResult.Received -> CopiedReceive.Received(got.value)
+        is DatagramReceiveResult.Closed -> CopiedReceive.Closed(got.reason)
     }

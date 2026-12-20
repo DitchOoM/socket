@@ -10,6 +10,8 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -31,10 +33,8 @@ import com.ditchoom.quic.send
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
@@ -240,8 +240,8 @@ abstract class QuicIdleTimeoutTestSuite {
  */
 @OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class)
 private class DeafenableChannel(
-    private val inner: AddressedDatagramChannel,
-) : AddressedDatagramChannel by inner {
+    private val inner: AnyPeerDatagramChannel,
+) : AnyPeerDatagramChannel by inner {
     private val deaf = AtomicBoolean(false)
     private val dropped = AtomicInt(0)
 

@@ -15,6 +15,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.udp.CopiedReceive
@@ -41,7 +42,7 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalDatagramApi::class)
 class LinuxUdpControlPlaneTests {
-    private val opened = mutableListOf<DatagramChannel>()
+    private val opened = mutableListOf<Datagrams>()
 
     @AfterTest
     fun tearDown() {
@@ -49,12 +50,12 @@ class LinuxUdpControlPlaneTests {
         opened.clear()
     }
 
-    private suspend fun bind(host: String = "127.0.0.1"): AddressedDatagramChannel =
+    private suspend fun bind(host: String = "127.0.0.1"): AnyPeerDatagramChannel =
         UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral)).also {
             opened.add(it)
         }
 
-    private suspend fun connectTo(peer: SocketAddress): ConnectedDatagramChannel =
+    private suspend fun connectTo(peer: SocketAddress): OnePeerDatagramChannel =
         UdpSocket.connect(Dial.HostPort(Host(peer.ip.toString()), peer.port)).also { opened.add(it) }
 
     private fun payload(text: String): PlatformBuffer {
@@ -65,7 +66,7 @@ class LinuxUdpControlPlaneTests {
         return buf
     }
 
-    private suspend fun DatagramChannel.recvDatagram() = assertIs<CopiedReceive.Received>(withTimeout(5_000) { receiveCopied() }).datagram
+    private suspend fun Datagrams.recvDatagram() = assertIs<CopiedReceive.Received>(withTimeout(5_000) { receiveCopied() }).datagram
 
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000) { body() } }
 
@@ -94,7 +95,7 @@ class LinuxUdpControlPlaneTests {
             val a = bind()
             val b = bind()
             // b stamps ECT(0) via IP_TOS; loopback preserves the TOS octet, and a's IP_RECVTOS reports it.
-            b.send(payload("ecn"), to = a.localAddress, options = DatagramSendOptions(ecn = EcnPreference.Ect0))
+            b.send(a.localAddress, payload("ecn"), options = DatagramSendOptions(ecn = EcnPreference.Ect0))
             assertEquals(Ecn.Ect0, a.recvDatagram().ecn)
         }
 
@@ -104,7 +105,7 @@ class LinuxUdpControlPlaneTests {
             val a = bind()
             val b = bind()
             // Loopback does not decrement TTL, so the received hop limit equals what b set.
-            b.send(payload("ttl"), to = a.localAddress, options = DatagramSendOptions(hopLimit = HopLimitPreference.Hops(7)))
+            b.send(a.localAddress, payload("ttl"), options = DatagramSendOptions(hopLimit = HopLimitPreference.Hops(7)))
             assertEquals(HopLimit.of(7), a.recvDatagram().hopLimit)
         }
 
@@ -113,7 +114,7 @@ class LinuxUdpControlPlaneTests {
         udpTest {
             val a = bind()
             val b = bind()
-            b.send(payload("dst"), to = a.localAddress)
+            b.send(a.localAddress, payload("dst"))
             val d = a.recvDatagram()
             // IP_PKTINFO reports the datagram's destination IP — the loopback address a is bound to.
             assertEquals(
@@ -146,7 +147,7 @@ class LinuxUdpControlPlaneTests {
             // something takes the choice away.
             val sender = bind(host = "0.0.0.0")
 
-            sender.send(payload("unpinned"), to = receiver.localAddress)
+            sender.send(receiver.localAddress, payload("unpinned"))
             assertEquals(
                 "127.0.0.1",
                 receiver
@@ -157,8 +158,8 @@ class LinuxUdpControlPlaneTests {
             )
 
             sender.send(
+                receiver.localAddress,
                 payload("pinned"),
-                to = receiver.localAddress,
                 options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("127.0.0.2"), Port(1)))),
             )
             assertEquals(
@@ -191,8 +192,8 @@ class LinuxUdpControlPlaneTests {
             val thrown =
                 assertFailsWith<DatagramSendException> {
                     sender.send(
+                        receiver.localAddress,
                         payload("wrong family"),
-                        to = receiver.localAddress,
                         options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("::1"), Port(1)))),
                     )
                 }
@@ -200,7 +201,7 @@ class LinuxUdpControlPlaneTests {
             assertIs<SourceAddressRejection.WrongFamily>(error.reason)
             assertEquals("::1", error.requestedHost)
 
-            sender.send(payload("marker"), to = receiver.localAddress)
+            sender.send(receiver.localAddress, payload("marker"))
             assertEquals("marker", receiver.recvDatagram().payload.readText(6))
         }
 
@@ -223,8 +224,8 @@ class LinuxUdpControlPlaneTests {
             val thrown =
                 assertFailsWith<DatagramSendException> {
                     sender.send(
+                        receiver.localAddress,
                         payload("no such source"),
-                        to = receiver.localAddress,
                         options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("192.0.2.1"), Port(1)))),
                     )
                 }
@@ -255,8 +256,8 @@ class LinuxUdpControlPlaneTests {
             val thrown =
                 assertFailsWith<DatagramSendException> {
                     sender.send(
+                        SocketAddress(IpAddress("255.255.255.255"), Port(9)),
                         payload("broadcast"),
-                        to = SocketAddress(IpAddress("255.255.255.255"), Port(9)),
                         // A source this host really does hold, so nothing about it is in question.
                         options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("127.0.0.1"), Port(1)))),
                     )
@@ -285,7 +286,7 @@ class LinuxUdpControlPlaneTests {
             val sender = bind(host = "::")
             val destination = SocketAddress(IpAddress("::ffff:127.0.0.1"), Port(receiver.localAddress.port.number))
 
-            sender.send(payload("unpinned"), to = destination)
+            sender.send(destination, payload("unpinned"))
             assertEquals(
                 "127.0.0.1",
                 receiver
@@ -296,8 +297,8 @@ class LinuxUdpControlPlaneTests {
             )
 
             sender.send(
+                destination,
                 payload("pinned"),
-                to = destination,
                 options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("::ffff:127.0.0.2"), Port(1)))),
             )
             assertEquals(
@@ -330,8 +331,8 @@ class LinuxUdpControlPlaneTests {
             val receiver = bind()
             val sender = bind(host = "0.0.0.0")
             sender.send(
+                receiver.localAddress,
                 payload("v4 wildcard"),
-                to = receiver.localAddress,
                 options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("0.0.0.0"), Port(1)))),
             )
             assertEquals(
@@ -345,8 +346,8 @@ class LinuxUdpControlPlaneTests {
             val receiver6 = bind(host = "::1")
             val sender6 = bind(host = "::")
             sender6.send(
+                receiver6.localAddress,
                 payload("v6 wildcard"),
-                to = receiver6.localAddress,
                 options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("::"), Port(1)))),
             )
             assertEquals(
@@ -371,8 +372,8 @@ class LinuxUdpControlPlaneTests {
             val receiver = bind(host = "::1")
             val sender = bind(host = "::")
             sender.send(
+                receiver.localAddress,
                 payload("mapped wildcard"),
-                to = receiver.localAddress,
                 options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("::ffff:0.0.0.0"), Port(1)))),
             )
             assertEquals(
@@ -406,8 +407,8 @@ class LinuxUdpControlPlaneTests {
             val thrown =
                 assertFailsWith<DatagramSendException> {
                     sender.send(
+                        receiver.localAddress,
                         payload("unscoped"),
-                        to = receiver.localAddress,
                         options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("fe80::1"), Port(1)))),
                     )
                 }
@@ -443,8 +444,8 @@ class LinuxUdpControlPlaneTests {
             val thrown =
                 assertFailsWith<DatagramSendException> {
                     sender.send(
+                        receiver.localAddress,
                         payload("bogus scope"),
-                        to = receiver.localAddress,
                         options = DatagramSendOptions(source = SourceAddress.From(impossiblyScoped)),
                     )
                 }
@@ -464,7 +465,7 @@ class LinuxUdpControlPlaneTests {
         udpTest {
             val receiver = bind(host = "::1")
             val sender = bind(host = "::")
-            sender.send(payload("scoped"), to = receiver.localAddress)
+            sender.send(receiver.localAddress, payload("scoped"))
             val local = receiver.recvDatagram().localAddress.fold(known = { it }, unknown = { null })
             assertIs<LinuxSocketAddress>(local)
             assertTrue(local.scopeId != 0, "IPV6_PKTINFO reports the arrival interface; it must survive the decode")
@@ -487,8 +488,8 @@ class LinuxUdpControlPlaneTests {
             val thrown =
                 assertFailsWith<DatagramSendException> {
                     sender.send(
+                        receiver.localAddress,
                         payload("multicast source"),
-                        to = receiver.localAddress,
                         options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("ff02::1"), Port(1)))),
                     )
                 }
@@ -556,8 +557,8 @@ class LinuxUdpControlPlaneTests {
             val thrown =
                 assertFailsWith<DatagramSendException> {
                     sender.send(
+                        receiver.localAddress,
                         payload("no such v6 source"),
-                        to = receiver.localAddress,
                         options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("2001:db8::1"), Port(1)))),
                     )
                 }

@@ -5,7 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -17,10 +17,10 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @Published
 internal object LentChannels {
-    private val held = AtomicReference<List<AddressedDatagramChannel>>(emptyList())
+    private val held = AtomicReference<List<AnyPeerDatagramChannel>>(emptyList())
 
     /** [channel] for one connect or serve, or [Claimed.InUse] while another holds it. */
-    fun claim(channel: AddressedDatagramChannel): Claimed {
+    fun claim(channel: AnyPeerDatagramChannel): Claimed {
         while (true) {
             val seen = held.load()
             if (seen.any { it === channel }) return Claimed.InUse
@@ -29,7 +29,7 @@ internal object LentChannels {
     }
 
     /** Lets go of [channel]: the next connect or serve may claim it. */
-    fun release(channel: AddressedDatagramChannel) {
+    fun release(channel: AnyPeerDatagramChannel) {
         while (true) {
             val seen = held.load()
             if (held.compareAndSet(seen, seen.filterNot { it === channel })) return
@@ -80,7 +80,7 @@ internal sealed interface Start {
  */
 @Published
 internal class LentClaim(
-    private val channel: AddressedDatagramChannel,
+    private val channel: AnyPeerDatagramChannel,
 ) {
     private val holder = AtomicReference<Holder>(Holder.Entry)
     private val released = CompletableDeferred<Unit>()

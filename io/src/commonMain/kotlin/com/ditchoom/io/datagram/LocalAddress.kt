@@ -1,6 +1,7 @@
-package com.ditchoom.transport
+package com.ditchoom.io.datagram
 
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.io.ExperimentalIoApi
 import kotlin.jvm.JvmInline
 
 /**
@@ -8,7 +9,7 @@ import kotlin.jvm.JvmInline
  * read side. Two uses:
  * - per-datagram `Datagram.localAddress`: which local IP received the packet (IP_PKTINFO), absent when
  *   the platform cannot report it (`DatagramCapabilities.localAddressReceive`, §7.2);
- * - per-endpoint `ConnectedDatagramSource.localAddress`: absent when the transport does not surface
+ * - per-endpoint `OnePeerDatagramChannel.localAddress` in udp: absent when the transport does not surface
  *   its local UDP endpoint at all (a QUIC datagram flow).
  *
  * Zero-alloc by construction: `@JvmInline` over the nullable reference, stored as a bare
@@ -20,7 +21,7 @@ import kotlin.jvm.JvmInline
  * such promise — so hot-path `Datagram` constructions pass every argument explicitly rather than
  * leaning on defaults.
  */
-@ExperimentalDatagramApi
+@ExperimentalIoApi
 @JvmInline
 value class LocalAddress private constructor(
     @PublishedApi internal val ref: SocketAddress?,
@@ -37,7 +38,7 @@ value class LocalAddress private constructor(
         return if (address == null) unknown() else known(address)
     }
 
-    @ExperimentalDatagramApi
+    @ExperimentalIoApi
     companion object {
         /** The local address is not known / not surfaced — the §7.2 typed absent state. */
         val Unknown: LocalAddress = LocalAddress(null)

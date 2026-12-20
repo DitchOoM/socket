@@ -192,7 +192,7 @@ class AndroidMainThreadSafetyTests {
             try {
                 client.send(text("ping"))
                 val request = assertIs<CopiedReceive.Received>(server.receiveCopied())
-                server.send(text("pong"), to = request.datagram.peer)
+                server.send(request.datagram.peer, text("pong"))
                 request.datagram.payload.freeIfNeeded()
                 val reply = assertIs<CopiedReceive.Received>(client.receiveCopied())
                 assertEquals("pong", reply.datagram.payload.let { it.readText(it.remaining()) })

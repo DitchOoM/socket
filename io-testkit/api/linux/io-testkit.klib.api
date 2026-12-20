@@ -49,6 +49,20 @@ abstract fun interface <#A: out kotlin/Any?> com.ditchoom.io.testkit.contract/Co
     abstract suspend fun create(): #A // com.ditchoom.io.testkit.contract/ContractFactory.create|create(){}[0]
 }
 
+abstract interface com.ditchoom.io.testkit.contract/DatagramsRig { // com.ditchoom.io.testkit.contract/DatagramsRig|null[0]
+    abstract val fullQueue // com.ditchoom.io.testkit.contract/DatagramsRig.fullQueue|{}fullQueue[0]
+        abstract fun <get-fullQueue>(): com.ditchoom.io.testkit.contract/FullQueue // com.ditchoom.io.testkit.contract/DatagramsRig.fullQueue.<get-fullQueue>|<get-fullQueue>(){}[0]
+    abstract val receiver // com.ditchoom.io.testkit.contract/DatagramsRig.receiver|{}receiver[0]
+        abstract fun <get-receiver>(): com.ditchoom.io.datagram/Datagrams // com.ditchoom.io.testkit.contract/DatagramsRig.receiver.<get-receiver>|<get-receiver>(){}[0]
+    abstract val sender // com.ditchoom.io.testkit.contract/DatagramsRig.sender|{}sender[0]
+        abstract fun <get-sender>(): com.ditchoom.io.datagram/Datagrams // com.ditchoom.io.testkit.contract/DatagramsRig.sender.<get-sender>|<get-sender>(){}[0]
+    abstract val senderAsSeenByReceiver // com.ditchoom.io.testkit.contract/DatagramsRig.senderAsSeenByReceiver|{}senderAsSeenByReceiver[0]
+        abstract fun <get-senderAsSeenByReceiver>(): com.ditchoom.address/SocketAddress // com.ditchoom.io.testkit.contract/DatagramsRig.senderAsSeenByReceiver.<get-senderAsSeenByReceiver>|<get-senderAsSeenByReceiver>(){}[0]
+
+    abstract fun close() // com.ditchoom.io.testkit.contract/DatagramsRig.close|close(){}[0]
+    abstract fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.io.testkit.contract/DatagramsRig.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
+}
+
 abstract interface com.ditchoom.io.testkit.echo/EchoStream { // com.ditchoom.io.testkit.echo/EchoStream|null[0]
     abstract suspend fun read(kotlin.time/Duration): com.ditchoom.io.testkit.echo/StreamReply // com.ditchoom.io.testkit.echo/EchoStream.read|read(kotlin.time.Duration){}[0]
     abstract suspend fun write(kotlin/String, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.io.testkit.echo/EchoStream.write|write(kotlin.String;kotlin.time.Duration){}[0]
@@ -65,6 +79,20 @@ abstract interface com.ditchoom.io.testkit/PeerDrivenRig : com.ditchoom.io.testk
     abstract fun peerFinishes() // com.ditchoom.io.testkit/PeerDrivenRig.peerFinishes|peerFinishes(){}[0]
     abstract fun peerResets() // com.ditchoom.io.testkit/PeerDrivenRig.peerResets|peerResets(){}[0]
     abstract fun peerSends(kotlin/String) // com.ditchoom.io.testkit/PeerDrivenRig.peerSends|peerSends(kotlin.String){}[0]
+}
+
+sealed interface com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue|null[0]
+    final object CanBeForced : com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.toString|toString(){}[0]
+    }
+
+    final object HostDecides : com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue.HostDecides|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.contract/FullQueue.HostDecides.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.HostDecides.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.contract/FullQueue.HostDecides.toString|toString(){}[0]
+    }
 }
 
 sealed interface com.ditchoom.io.testkit.echo/EchoFailure { // com.ditchoom.io.testkit.echo/EchoFailure|null[0]
@@ -912,6 +940,54 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [linux]
     final fun writesAfterCloseWriteFailWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
+}
+
+abstract class com.ditchoom.io.testkit.contract/DatagramsContract { // com.ditchoom.io.testkit.contract/DatagramsContract|null[0]
+    constructor <init>() // com.ditchoom.io.testkit.contract/DatagramsContract.<init>|<init>(){}[0]
+
+    abstract suspend fun rig(): com.ditchoom.io.testkit.contract/DatagramsRig // com.ditchoom.io.testkit.contract/DatagramsContract.rig|rig(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aFullQueueAnswersFullAndNeverWaits(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aFullQueueAnswersFullAndNeverWaits|aFullQueueAnswersFullAndNeverWaits(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPayloadPastTheLimitIsTooBig(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aPayloadPastTheLimitIsTooBig|aPayloadPastTheLimitIsTooBig(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aReceivedDatagramIsLentToItsBlockOnly(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aReceivedDatagramIsLentToItsBlockOnly|aReceivedDatagramIsLentToItsBlockOnly(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSendBorrowsTheBufferAndLeavesItsPosition(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aSendBorrowsTheBufferAndLeavesItsPosition|aSendBorrowsTheBufferAndLeavesItsPosition(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSendNeverSuspendsAndAlwaysAnswers(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aSendNeverSuspendsAndAlwaysAnswers|aSendNeverSuspendsAndAlwaysAnswers(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSendOnAClosedEndpointIsClosed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.aSendOnAClosedEndpointIsClosed|aSendOnAClosedEndpointIsClosed(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyReceivedDatagramCarriesItsPeer(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramsContract.everyReceivedDatagramCarriesItsPeer|everyReceivedDatagramCarriesItsPeer(){}[0]
+
+    // Targets: [linux]
+    final fun aFullQueueAnswersFullAndNeverWaits() // com.ditchoom.io.testkit.contract/DatagramsContract.aFullQueueAnswersFullAndNeverWaits|aFullQueueAnswersFullAndNeverWaits(){}[0]
+
+    // Targets: [linux]
+    final fun aPayloadPastTheLimitIsTooBig() // com.ditchoom.io.testkit.contract/DatagramsContract.aPayloadPastTheLimitIsTooBig|aPayloadPastTheLimitIsTooBig(){}[0]
+
+    // Targets: [linux]
+    final fun aReceivedDatagramIsLentToItsBlockOnly() // com.ditchoom.io.testkit.contract/DatagramsContract.aReceivedDatagramIsLentToItsBlockOnly|aReceivedDatagramIsLentToItsBlockOnly(){}[0]
+
+    // Targets: [linux]
+    final fun aSendBorrowsTheBufferAndLeavesItsPosition() // com.ditchoom.io.testkit.contract/DatagramsContract.aSendBorrowsTheBufferAndLeavesItsPosition|aSendBorrowsTheBufferAndLeavesItsPosition(){}[0]
+
+    // Targets: [linux]
+    final fun aSendNeverSuspendsAndAlwaysAnswers() // com.ditchoom.io.testkit.contract/DatagramsContract.aSendNeverSuspendsAndAlwaysAnswers|aSendNeverSuspendsAndAlwaysAnswers(){}[0]
+
+    // Targets: [linux]
+    final fun aSendOnAClosedEndpointIsClosed() // com.ditchoom.io.testkit.contract/DatagramsContract.aSendOnAClosedEndpointIsClosed|aSendOnAClosedEndpointIsClosed(){}[0]
+
+    // Targets: [linux]
+    final fun everyReceivedDatagramCarriesItsPeer() // com.ditchoom.io.testkit.contract/DatagramsContract.everyReceivedDatagramCarriesItsPeer|everyReceivedDatagramCarriesItsPeer(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/ByteLinkContract|null[0]

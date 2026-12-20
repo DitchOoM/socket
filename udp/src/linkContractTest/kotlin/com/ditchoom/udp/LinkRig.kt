@@ -17,6 +17,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -33,7 +34,7 @@ internal fun loopback6(port: Int = 0): PeerKey = PeerKey.v6(port, 0L, 1L)
 
 internal fun specOf(
     local: PeerKey,
-    peering: Peering = Peering.Unconnected,
+    peering: Peering = Peering.AnyPeer,
     buffers: SocketBufferSizes = SocketBufferSizes.PlatformDefault,
     binding: NetworkBinding = NetworkBinding.DefaultRoute,
     share: PortShare = PortShare.Alone,

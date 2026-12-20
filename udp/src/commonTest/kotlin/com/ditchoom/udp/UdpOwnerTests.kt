@@ -89,7 +89,7 @@ class UdpOwnerTests {
     @Test
     fun theOwnerlessBlockFormEndsTheChannelWithTheBlock() =
         runTest {
-            var seen: AddressedDatagramChannel? = null
+            var seen: AnyPeerDatagramChannel? = null
             val result =
                 bindUdp(BindTo.loopback(LocalPort.Ephemeral), config = config) {
                     seen = this
@@ -104,7 +104,7 @@ class UdpOwnerTests {
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             val other = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
-            var seen: AddressedDatagramChannel? = null
+            var seen: AnyPeerDatagramChannel? = null
             assertFailsWith<IllegalStateException> {
                 owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral)) {
                     seen = this

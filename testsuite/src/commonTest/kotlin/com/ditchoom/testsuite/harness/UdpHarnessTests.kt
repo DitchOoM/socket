@@ -7,14 +7,14 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -43,18 +43,18 @@ import kotlin.time.Duration.Companion.minutes
  * contract is met.
  */
 class UdpHarnessTests {
-    private suspend fun ConnectedDatagramChannel.sendText(text: String) {
+    private suspend fun OnePeerDatagramChannel.sendText(text: String) {
         send(BufferFactory.Default.wrap(text.encodeToByteArray()))
     }
 
-    private suspend fun DatagramChannel.recvText(timeoutMs: Long): String {
+    private suspend fun Datagrams.recvText(timeoutMs: Long): String {
         val received = withTimeout(timeoutMs) { receiveCopied() } as CopiedReceive.Received
         val payload = received.datagram.payload
         return payload.readByteArray(payload.remaining()).decodeToString()
     }
 
     /** Receive up to [expected] datagrams within [budgetMs]; returns however many actually arrived. */
-    private suspend fun DatagramChannel.collect(
+    private suspend fun Datagrams.collect(
         expected: Int,
         budgetMs: Long,
     ): List<String> {

@@ -16,11 +16,17 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.transport.DatagramCloseReason
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.nw.udp_recv_with_destination
 import com.ditchoom.udp.nw.udp_report_destination
 import com.ditchoom.udp.nw.udp_send_from
@@ -51,6 +57,7 @@ import platform.posix.EINTR
 import platform.posix.EWOULDBLOCK
 import platform.posix.F_GETFL
 import platform.posix.F_SETFL
+import platform.posix.MSG_DONTWAIT
 import platform.posix.O_NONBLOCK
 import platform.posix.POLLIN
 import platform.posix.close
@@ -66,7 +73,7 @@ import platform.posix.sockaddr_storage
 import platform.posix.write
 
 /**
- * Apple (K/N) [AddressedDatagramChannel] backed by blocking POSIX `recvmsg`/`sendto`/`sendmsg` — the
+ * Apple (K/N) [AnyPeerDatagramChannel] backed by blocking POSIX `recvmsg`/`sendto`/`sendmsg` — the
  * lift of the quiche `AppleUdpServerChannel`, reshaped to the public datagram trichotomy. Per-packet
  * source is recovered from `recvmsg` and surfaced as [Datagram.peer]; every send names its destination (the
  * addressed refinement requires `to`, so a destination-less send is unrepresentable); the quiche
@@ -91,7 +98,7 @@ import platform.posix.write
  *  - [close] therefore never closes the socket. Waking a parked receiver is the [WakePipe]'s job: the
  *    receive loop `poll`s both
  *    descriptors and calls `recvmsg` only when the *socket* is readable, and [close] writes one byte
- *    to the pipe. A receiver woken by that byte answers [UdpReceive.Closed] —
+ *    to the pipe. A receiver woken by that byte answers [DatagramReceiveResult.Closed] —
  *    never a datagram, and never a `recvmsg` on a number some later `socket()`/`open()` has recycled
  *    (which reads another socket's datagram and delivers it as a valid-looking `Received`).
  *  - Darwin leaves no cheaper wake: `shutdown()` on an *unconnected* UDP socket is `ENOTCONN`, so the
@@ -124,7 +131,7 @@ internal class PosixUdpDatagramChannel(
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     private val beforeDispatch: suspend () -> Unit = {},
-) : AddressedDatagramChannel {
+) : AnyPeerDatagramChannel {
     /** Who releases the descriptors and the dispatcher — the last party out — in one CAS; see [LastOutHandoff]. */
     private val handoff = LastOutHandoff()
 
@@ -144,7 +151,10 @@ internal class PosixUdpDatagramChannel(
 
     override val isOpen: Boolean get() = !handoff.closed
 
-    override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD
+    /** Raw UDP: a datagram may be lost, reordered or duplicated. */
+    override val delivery: DatagramDelivery = DatagramDelivery.Raw
+
+    override val maxPayload: ByteCount = MAX_UDP_PAYLOAD
 
     /** Decides and checks the source a send names; see [DarwinSourcePinning]. */
     private val sourcePinning = DarwinSourcePinning()
@@ -164,7 +174,7 @@ internal class PosixUdpDatagramChannel(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
-    private val closedResult = UdpReceive.Closed()
+    private val closedResult = DatagramReceiveResult.Closed()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         when (scratch.acquire()) {
@@ -220,7 +230,7 @@ internal class PosixUdpDatagramChannel(
                                 // Negated: OsError carries a *negative* errno (that is what
                                 // the Linux backend's io_uring `res` already is). Darwin's `recvfrom`
                                 // returns a bare -1, which names nothing, so the errno is read instead.
-                                is Step.Failed -> UdpReceive.Closed(DatagramCloseReason.OsError(-step.errno))
+                                is Step.Failed -> DatagramReceiveResult.Closed(DatagramCloseReason.OsError(-step.errno))
                                 is Step.Delivered -> {
                                     val peer = sockaddrToAppleSocketAddress(addr.ptr.reinterpret())
                                     if (peer == null) {
@@ -408,52 +418,77 @@ internal class PosixUdpDatagramChannel(
         }
     }
 
-    override suspend fun send(
-        payload: ReadBuffer,
+    override fun send(
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) {
+    ): DatagramSend {
         // A sender touches the same descriptor a receiver does, so it borrows it the same way: the CAS
         // that says "still open" is what keeps close() from releasing fd under this sendto.
-        val use =
-            withDescriptor { socketFd ->
-                val len = payload.remaining()
-                // Parity guard: the same condition reports the same typed reason on every backend.
-                if (len.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len.bytes, maxWritableSize))
-                // Decided before anything is sent: a source this socket cannot leave from is refused,
-                // typed, rather than handed to a kernel that may send from it anyway.
-                val pin = sourcePinning.pinFor(options.source, to)
-                payload.withNativeWindow { ptr ->
-                    memScoped {
-                        val addr = alloc<sockaddr_storage>()
-                        val addrLen = to.writeSockaddr(addr)
-                        // Check the result. A discarded send return is a datagram that vanishes between a
-                        // clean return and the wire — for quiche, a packet its congestion controller counts as
-                        // in flight but which never left the host.
-                        when (pin) {
-                            SourcePin.OsRouting -> {
-                                val sent = sendto(socketFd, ptr, len.convert(), 0, addr.ptr.reinterpret(), addrLen).toLong()
-                                if (sent < 0) throw DatagramSendException(sendErrnoToError(attempted = len.bytes, limit = maxWritableSize))
-                            }
-                            is SourcePin.Pinned -> {
-                                sourcePinning.verify(pin)
-                                val source = sourceScratch()
-                                val family = pin.writeSource(source)
-                                val sent = udp_send_from(socketFd, ptr, len, addr.ptr.reinterpret(), addrLen, family, source)
-                                if (sent < 0) {
-                                    val code = errno // before anything else can overwrite it
-                                    throw DatagramSendException(
-                                        sourcePinning.sendFailure(code, pin, attempted = len.bytes, limit = maxWritableSize),
-                                    )
-                                }
-                            }
+        when (handoff.enter()) {
+            LastOutHandoff.Admission.Refused -> return DatagramSend.Dropped.Closed
+            LastOutHandoff.Admission.Admitted -> Unit
+        }
+        try {
+            return sendAdmitted(to, payload, options)
+        } finally {
+            leaveWithoutWaiting()
+        }
+    }
+
+    /** The send itself, on the descriptor this party was admitted to. `MSG_DONTWAIT` on every path: a full socket answers EAGAIN, never blocks. */
+    private fun sendAdmitted(
+        to: SocketAddress,
+        payload: ReadBuffer,
+        options: DatagramSendOptions,
+    ): DatagramSend {
+        val len = payload.remaining()
+        // Parity guard: the same condition reports the same drop on every backend.
+        if (len.bytes > maxPayload) return DatagramSend.Dropped.TooBig
+        // Decided before anything is sent: a source this socket cannot leave from is refused,
+        // typed, rather than handed to a kernel that may send from it anyway.
+        val pin = sourcePinning.pinFor(options.source, to)
+        return payload.withNativeWindow { ptr ->
+            memScoped {
+                val addr = alloc<sockaddr_storage>()
+                val addrLen = to.writeSockaddr(addr)
+                // Check the result. A discarded send return is a datagram that vanishes between a
+                // clean return and the wire: for quiche, a packet its congestion controller counts as
+                // in flight but which never left the host.
+                when (pin) {
+                    SourcePin.OsRouting -> {
+                        val sent = sendto(fd, ptr, len.convert(), MSG_DONTWAIT, addr.ptr.reinterpret(), addrLen).toLong()
+                        if (sent < 0) {
+                            sendErrnoToError(attempted = len.bytes, limit = maxPayload).dropOrThrow()
+                        } else {
+                            DatagramSend.Sent
+                        }
+                    }
+                    is SourcePin.Pinned -> {
+                        sourcePinning.verify(pin)
+                        val source = sourceScratch()
+                        val family = pin.writeSource(source)
+                        val sent = udp_send_from(fd, ptr, len, addr.ptr.reinterpret(), addrLen, family, source)
+                        if (sent < 0) {
+                            val code = errno // before anything else can overwrite it
+                            sourcePinning.sendFailure(code, pin, attempted = len.bytes, limit = maxPayload).dropOrThrow()
+                        } else {
+                            DatagramSend.Sent
                         }
                     }
                 }
             }
-        when (use) {
-            DescriptorUse.Refused -> error("sink is closed")
-            is DescriptorUse.Ran -> Unit
+        }
+    }
+
+    /**
+     * This party's departure, as [leave] without waiting: the last one out of a closed channel releases the descriptors and the
+     * dispatcher off this thread, because a send never waits and `MultiWorkerDispatcher.close()` joins its worker.
+     */
+    private fun leaveWithoutWaiting() {
+        when (handoff.exit()) {
+            LastOutHandoff.Departure.NotLast -> Unit
+            LastOutHandoff.Departure.LastOut -> GlobalScope.launch(Dispatchers.Default + NonCancellable) { releaseAll() }
         }
     }
 

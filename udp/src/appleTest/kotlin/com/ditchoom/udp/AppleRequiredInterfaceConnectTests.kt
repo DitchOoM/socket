@@ -205,7 +205,7 @@ class AppleRequiredInterfaceConnectTests {
         }
 
     /** A ready Wi-Fi-confined connection to TEST-NET-1, or `null` (said out loud) when this host has no Wi-Fi route. */
-    private suspend fun wifiConnectionOrNull(): ConnectedDatagramChannel? {
+    private suspend fun wifiConnectionOrNull(): OnePeerDatagramChannel? {
         val trace = NwConnectTrace()
         val started = TimeSource.Monotonic.markNow()
         val outcome =

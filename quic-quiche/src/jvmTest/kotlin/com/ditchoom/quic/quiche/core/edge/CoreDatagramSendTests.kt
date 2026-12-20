@@ -35,7 +35,6 @@ import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.udp.ConnectedDatagramChannel
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import java.lang.management.ManagementFactory
@@ -86,8 +85,8 @@ class CoreDatagramSendTests {
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
             val ended = assertIs<Gone.ConnectionEnded>(channel.send(payload))
             assertIs<QuicConnectionEnd.ByASide.ByLocal>(ended.end)
-            assertFailsWith<QuicCloseException>("the the transport'send still raises the close") {
-                (channel as ConnectedDatagramChannel).send(payload)
+            assertFailsWith<QuicCloseException>("the exception form of send still raises the close") {
+                channel.sendRaising(payload)
             }
             payload.freeIfNeeded()
         }

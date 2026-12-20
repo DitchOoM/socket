@@ -38,7 +38,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.MultiplexedDatagram
 import com.ditchoom.udp.MultiplexedProtocol
 import com.ditchoom.udp.MultiplexedUdpSocket
@@ -153,7 +153,7 @@ class CoreSharedPortTests {
         from: SharedPort,
         to: SharedPort,
     ) {
-        from.socket.send(stunRequest(), to.socket.localAddress)
+        from.socket.send(to.socket.localAddress, stunRequest())
         val got = withTimeout(WAIT) { to.stun.receive() }
         assertEquals<MultiplexedProtocol>(MultiplexedProtocol.Stun, got.protocol)
         assertEquals(STUN_REQUEST.size, got.payload.remaining())
@@ -181,7 +181,7 @@ class CoreSharedPortTests {
 private const val SHARED_PAYLOAD = 5_000
 
 /** [channel], claimed for one connect of a test's own: no other QUIC user holds it. */
-internal fun lentChannelOf(channel: AddressedDatagramChannel): LentChannel =
+internal fun lentChannelOf(channel: AnyPeerDatagramChannel): LentChannel =
     assertIs<Claimed.Lent>(LentChannels.claim(channel), "a test's channel is free").channel
 
 /** A stream of [connection] echoes round [round]'s bytes. */

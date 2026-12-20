@@ -17,7 +17,6 @@ import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
@@ -70,7 +69,7 @@ class CoreDatagramAllocationTests {
     /** Runs on the caller's thread: warms up, then counts the bytes the client's loop and this thread allocate per echo. */
     private suspend fun measure(
         client: CoreClient,
-        channel: ConnectedDatagramChannel,
+        channel: CoreDatagramChannel,
     ): Pair<Double, Double> {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         DatagramEchoes(channel, PAYLOAD).use { echoes ->
@@ -91,7 +90,7 @@ class CoreDatagramAllocationTests {
         }
     }
 
-    private suspend fun echoDatagrams(channel: ConnectedDatagramChannel) {
+    private suspend fun echoDatagrams(channel: CoreDatagramChannel) {
         while (true) {
             when (val result = channel.receiveCopied()) {
                 is CopiedReceive.Received -> {

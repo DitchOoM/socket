@@ -41,7 +41,7 @@ internal class NwDatagramEngine : DatagramEngine {
         if (required is Required.Unpinnable) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone || spec.local.port != 0) return Opened.Refused(DatagramRefusal.Unsupported)
         val peering = spec.peering
-        if (peering !is Peering.Connected) return Opened.Refused(DatagramRefusal.Invalid)
+        if (peering !is Peering.OnePeer) return Opened.Refused(DatagramRefusal.Invalid)
         val peer = peering.peer
         if (peer.family == PeerFamily.Unknown || peer.port == 0) return Opened.Refused(DatagramRefusal.Address.Unavailable)
         val host = hostOf(peer)

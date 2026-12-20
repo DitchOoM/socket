@@ -98,7 +98,7 @@ class CoreLentClaimTests {
                         BufferPool.io,
                     ).ioOf(SocketRole.Client(SlabSource(BatchLimits(1, 1500), BufferPool.io))) { }
                 lent.claim.entryFailed()
-                sender.send(quicShaped(), shared.localAddress)
+                sender.send(shared.localAddress, quicShaped())
                 val got = assertIs<CopiedReceive.Received>(withTimeout(LENT_WAIT) { shared.quic.receiveCopied() })
                 assertEquals(QUIC_SHAPED, got.datagram.payload.remaining(), "the caller reads its own channel")
                 got.datagram.payload.freeIfNeeded()

@@ -28,7 +28,7 @@ plugins {
 }
 
 layer(LayerGroup.Engines) {
-    // the shared-port connect and serve take an AddressedDatagramChannel; the engine datapath is its UdpSocket; api
+    // the shared-port connect and serve take an AnyPeerDatagramChannel; the engine datapath is its UdpSocket; api
     mayUse(":udp")
     // the JNI/FFM binding of libditchoom_qnet and its load; the library ships in udp-natives-<host>
     mayUse(":udp-natives")
@@ -12480,7 +12480,7 @@ kotlin {
             // test/field-walk harness, which must never reach a production consumer's classpath).
             // QuicTraceCapture's public surface exposes TraceSink, so re-export it via api.
             api(project(":trace"))
-            // api: the shared-port connect and serve take an AddressedDatagramChannel, and QuicError is a
+            // api: the shared-port connect and serve take an AnyPeerDatagramChannel, and QuicError is a
             // DatagramCloseReason. The engine's UDP datapath is its UdpSocket; the API is @ExperimentalDatagramApi.
             api(project(":udp"))
             implementation(libs.kotlinx.coroutines.core)

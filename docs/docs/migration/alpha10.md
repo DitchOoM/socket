@@ -5,11 +5,11 @@ title: Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
 
 # Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
 
-alpha10 changes five things you can hit: how a UDP datagram is received, how the send options and the capabilities are written, the
+alpha10 changes six things you can hit: how a UDP datagram is received and sent, how the send options and the capabilities are written, the
 multicast setters, that sealed result cases and options have no `copy` or `componentN`, and the failures a socket, QUIC or WebTransport call throws. Each section shows the alpha09 code and the alpha10 code.
 The compiler finds every site.
 
-**Do you need to do anything?** Yes, if your code calls `receive()` on a datagram channel, builds `DatagramSendOptions`, reads
+**Do you need to do anything?** Yes, if your code calls `receive()` or `send()` on a datagram channel, builds `DatagramSendOptions`, reads
 `channel.capabilities`, calls `setTimeToLive` or `setLoopbackEnabled`, or builds or reads the `message` of a socket, QUIC or WebTransport exception.
 
 ## Receiving a datagram
@@ -28,8 +28,8 @@ when (val r = channel.receive()) {
 ```kotlin skip="needs :udp, which the docs samples do not build against"
 // alpha10: one datagram
 when (val r = channel.receive { datagram -> datagram.payload.readInt() }) {
-    is UdpReceive.Received -> println(r.value)
-    is UdpReceive.Closed -> println("closed: ${r.reason}")
+    is DatagramReceiveResult.Received -> println(r.value)
+    is DatagramReceiveResult.Closed -> println("closed: ${r.reason}")
 }
 
 // alpha10: a loop until the close, nothing allocated per datagram
@@ -40,6 +40,32 @@ println("ended: ${closed.reason}")
 To keep a datagram past the block, `datagram.copy()` returns a buffer the garbage collector owns, and `datagram.retain()` returns
 `ByteSegments` you must close. Reading it after the block throws. A second receive started while one is under way throws
 `ConcurrentReceiveException`: confine receives to one coroutine.
+
+## Sending a datagram
+
+A UDP send used to suspend, and threw when the socket had no room. alpha10's `send` never suspends and never waits: it answers a
+`DatagramSend`, either `Sent` or `Dropped` with a reason (`Full`, `TooBig`, `PathGone`, `Closed`). UDP loses datagrams anyway, so a drop is a
+value you read, not a failure. The connected socket is a `Datagrams.OnePeer` (`send(payload)`), the bound one a `Datagrams.AnyPeer`
+(`send(to, payload)`: the destination now comes first). Both are in `com.ditchoom.io.datagram`, with `receive` and `receiveEach`.
+`maxWritableSize` is `maxPayload`, `sendBatch` and `OutboundDatagram` are deleted (a loop of sends is the batch), and the connected and
+addressed channels are the one-peer and any-peer channels.
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+channel.send(payload, to = peer)
+```
+
+```kotlin skip="needs :udp, which the docs samples do not build against"
+// alpha10
+when (val sent = channel.send(peer, payload)) {
+    DatagramSend.Sent -> Unit
+    is DatagramSend.Dropped -> println("not sent: ${sent.reason}")
+}
+```
+
+The caller's buffer is borrowed for the call: the socket reads it, never frees it and never keeps it, and leaves its position where it was,
+so the same buffer can be sent again. A send that is refused for a reason that is not a drop (the process may not send there, the source
+address is not the host's) still throws `DatagramSendException`.
 
 ## Typed send options
 

@@ -78,7 +78,7 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
     fun aConnectedLinkCallsBackAndSaysWhatItBatchesAndHowItWakesTheLoop() =
         tidy {
             val b = rig()
-            val a = rig(peering = Peering.Connected(b.local))
+            val a = rig(peering = Peering.OnePeer(b.local))
             assertIs<LinkWaits.Callbacks>(a.link.waits)
             assertIs<SendBatching.Multi>(a.link.capability.send)
             assertIs<ReceiveBatching.Multi>(a.link.capability.receive)
@@ -90,7 +90,7 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
     @Test
     fun aConnectedLinkAnyPeerCannotBeAskedFor() =
         tidy {
-            val refused = engine.open(spec(loopback4(0), peering = Peering.Connected(PeerKey.Unknown)))
+            val refused = engine.open(spec(loopback4(0), peering = Peering.OnePeer(PeerKey.Unknown)))
             assertSame(DatagramRefusal.Address.Unavailable, (refused as Opened.Refused).refusal)
         }
 
@@ -98,7 +98,7 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
     fun aConnectedLinkThatChoosesALocalPortIsRefusedForNetworkFrameworkChoosesIt() =
         tidy {
             val b = rig()
-            val refused = engine.open(spec(loopback4(40_000), peering = Peering.Connected(b.local)))
+            val refused = engine.open(spec(loopback4(40_000), peering = Peering.OnePeer(b.local)))
             assertSame(DatagramRefusal.Unsupported, (refused as Opened.Refused).refusal)
         }
 }

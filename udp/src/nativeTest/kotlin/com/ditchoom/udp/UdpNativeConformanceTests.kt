@@ -13,6 +13,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.udp.CopiedReceive
@@ -24,7 +26,6 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -35,12 +36,12 @@ import kotlin.test.assertTrue
  * conformance suite against real native sockets." Mirrors the JVM `UdpConformanceTests`, restricted to
  * the platform-neutral contract (no `java.net`, no JVM-specific [SocketAddress] subtype assertions).
  *
- * Every channel binds `127.0.0.1` so its [AddressedDatagramChannel.localAddress] is a routable loopback
+ * Every channel binds `127.0.0.1` so its [AnyPeerDatagramChannel.localAddress] is a routable loopback
  * endpoint usable as a send target.
  */
 @OptIn(ExperimentalDatagramApi::class)
 class UdpNativeConformanceTests {
-    private val opened = mutableListOf<DatagramChannel>()
+    private val opened = mutableListOf<Datagrams>()
 
     @AfterTest
     fun tearDown() {
@@ -48,16 +49,16 @@ class UdpNativeConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bind(): AddressedDatagramChannel =
+    private suspend fun bind(): AnyPeerDatagramChannel =
         UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also {
             opened.add(it)
         }
 
     // Per-mode addr(): the addressed refinement's localAddress is plainly non-null; the connected
     // refinement's is the typed maybe-known LocalAddress (known here — every test binds loopback).
-    private fun AddressedDatagramChannel.addr(): SocketAddress = localAddress
+    private fun AnyPeerDatagramChannel.addr(): SocketAddress = localAddress
 
-    private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
+    private fun OnePeerDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()
@@ -72,7 +73,7 @@ class UdpNativeConformanceTests {
         return d.payload.readByteArray(d.payload.remaining()).decodeToString()
     }
 
-    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receiveCopied() }
+    private suspend fun Datagrams.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receiveCopied() }
 
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000) { body() } }
 
@@ -83,8 +84,8 @@ class UdpNativeConformanceTests {
         udpTest {
             val a = bind()
             val b = bind()
-            b.send(payload("one"), to = a.addr())
-            b.send(payload("two"), to = a.addr())
+            b.send(a.addr(), payload("one"))
+            b.send(a.addr(), payload("two"))
             // Two sends → two whole datagrams, never "onetwo" or a fragment. Order is not part of the
             // contract: UDP does not promise it, and WSL2 mirrored networking routes 127.0.0.1 through a
             // multi-queue Hyper-V NIC that was measured delivering "two" first under load.
@@ -96,7 +97,7 @@ class UdpNativeConformanceTests {
         udpTest {
             val a = bind()
             val b = bind()
-            b.send(payload("hi"), to = a.addr())
+            b.send(a.addr(), payload("hi"))
             val d = assertIs<CopiedReceive.Received>(a.recv()).datagram
             assertEquals(b.addr(), d.peer)
         }
@@ -107,8 +108,8 @@ class UdpNativeConformanceTests {
             val a = bind()
             val b = bind()
             val c = bind()
-            a.send(payload("toB"), to = b.addr())
-            a.send(payload("toC"), to = c.addr())
+            a.send(b.addr(), payload("toB"))
+            a.send(c.addr(), payload("toC"))
             assertEquals("toB", b.recv().text())
             assertEquals("toC", c.recv().text())
         }
@@ -118,7 +119,7 @@ class UdpNativeConformanceTests {
         udpTest {
             val a = bind()
             // Nothing bound at this loopback port — unreliable drop, must not throw.
-            a.send(payload("void"), to = UdpSocket.resolve(Host("127.0.0.1"), Port(1)))
+            a.send(UdpSocket.resolve(Host("127.0.0.1"), Port(1)), payload("void"))
         }
 
     @Test
@@ -138,7 +139,7 @@ class UdpNativeConformanceTests {
             assertEquals("ping", atServer.payload.readByteArray(atServer.payload.remaining()).decodeToString())
             assertEquals(client.addr(), atServer.peer)
 
-            server.send(payload("pong"), to = client.addr())
+            server.send(client.addr(), payload("pong"))
             val atClient = assertIs<CopiedReceive.Received>(client.recv()).datagram
             assertEquals(server.addr(), atClient.peer)
             assertEquals("pong", atClient.payload.readByteArray(atClient.payload.remaining()).decodeToString())
@@ -157,12 +158,12 @@ class UdpNativeConformanceTests {
         }
 
     @Test
-    fun sendAfterCloseThrows() =
+    fun sendAfterCloseIsDroppedAsClosed() =
         udpTest {
             val a = bind()
             val b = bind()
             a.close()
-            assertFailsWith<IllegalStateException> { a.send(payload("x"), to = b.addr()) }
+            assertEquals(DatagramSend.Dropped.Closed, a.send(b.addr(), payload("x")))
         }
 
     @Test
@@ -172,7 +173,7 @@ class UdpNativeConformanceTests {
             val b = bind()
             val buf = payload("keep")
             val before = buf.remaining()
-            a.send(buf, to = b.addr())
+            a.send(b.addr(), buf)
             assertEquals(before, buf.remaining(), "send must not consume the caller's payload buffer")
             assertEquals("keep", b.recv().text())
         }
@@ -180,7 +181,7 @@ class UdpNativeConformanceTests {
     @Test
     fun maxWritableSizeIsPositive() =
         udpTest {
-            assertTrue(bind().maxWritableSize > ByteCount.ZERO)
+            assertTrue(bind().maxPayload > ByteCount.ZERO)
         }
 
     // ---- control plane (capability-gated §7.2) ----
@@ -194,8 +195,8 @@ class UdpNativeConformanceTests {
             // report. Where the platform can (Linux cmsg), the positive roundtrip is covered in the
             // platform-specific suite; here we only prove absent → sentinel, never a wrong value.
             b.send(
+                a.addr(),
                 payload("cp"),
-                to = a.addr(),
                 options =
                     DatagramSendOptions(
                         ecn = EcnPreference.Ect0,
@@ -216,8 +217,8 @@ class UdpNativeConformanceTests {
             val a = bind()
             val b = bind()
             b.send(
+                a.addr(),
                 payload("opts"),
-                to = a.addr(),
                 options =
                     DatagramSendOptions(
                         ecn = EcnPreference.Ect0,
@@ -231,22 +232,6 @@ class UdpNativeConformanceTests {
 
     // ---- batching hooks ----
 
-    @Test
-    fun sendBatchDefaultFansOut() =
-        udpTest {
-            val a = bind()
-            val b = bind()
-            a.sendBatch(
-                listOf(
-                    OutboundDatagram(payload("1"), to = b.addr()),
-                    OutboundDatagram(payload("2"), to = b.addr()),
-                    OutboundDatagram(payload("3"), to = b.addr()),
-                ),
-            )
-            // Every datagram of the batch arrives whole; arrival order is not part of the UDP contract.
-            assertEquals(listOf("1", "2", "3"), List(3) { b.recv().text() }.sorted())
-        }
-
     // ---- zero-alloc many-dest send target (RFC §4) ----
 
     @Test
@@ -256,6 +241,6 @@ class UdpNativeConformanceTests {
             val peers = (0 until 64).map { UdpSocket.resolve(Host("127.0.0.1"), Port(20_000 + it)) }
             // Sending to each distinct (unbound) peer is a non-throwing drop; the owned sockaddr
             // materialization is zero-alloc regardless of how many distinct destinations there are.
-            peers.forEach { a.send(payload("x"), to = it) }
+            peers.forEach { a.send(it, payload("x")) }
         }
 }

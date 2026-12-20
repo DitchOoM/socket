@@ -9,10 +9,18 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.ReceivedDatagram
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -81,7 +89,7 @@ data class MultiplexedDropCounts(
  * HTTP/3 and WebTransport) share port 443 with the WebRTC family (ICE/STUN, DTLS, SRTP, TURN).
  *
  * A single socket cannot have two readers, so this owns the read side and splits it:
- * - [quic] is an [AddressedDatagramChannel] carrying only QUIC-classified datagrams — hand it
+ * - [quic] is an [AnyPeerDatagramChannel] carrying only QUIC-classified datagrams — hand it
  *   straight to the QUIC listener, which then never binds a port of its own; and
  * - [datagrams] carries everything else, already classified, for a sans-I/O media/ICE stack.
  *
@@ -105,10 +113,10 @@ interface MultiplexedUdpSocket {
     val localAddress: SocketAddress
 
     /**
-     * The QUIC branch: an [AddressedDatagramChannel] that receives only QUIC-classified datagrams and
+     * The QUIC branch: an [AnyPeerDatagramChannel] that receives only QUIC-classified datagrams and
      * sends through the shared socket. Its `close()` detaches QUIC from this port without closing it.
      */
-    val quic: AddressedDatagramChannel
+    val quic: AnyPeerDatagramChannel
 
     /**
      * Everything that is not QUIC, classified. **Single-collector**: the payloads are owned, not
@@ -121,10 +129,10 @@ interface MultiplexedUdpSocket {
 
     /** Send [payload] to [to] over the shared socket, serialized against the QUIC branch's sends. */
     suspend fun send(
-        payload: ReadBuffer,
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions = DatagramSendOptions.Default,
-    )
+    ): DatagramSend
 
     /** Close the socket and end both branches. Idempotent. */
     fun close()
@@ -133,7 +141,7 @@ interface MultiplexedUdpSocket {
 /**
  * Demultiplex this bound UDP channel per RFC 9443, splitting QUIC from the ICE/media protocols.
  *
- * Defined over an [AddressedDatagramChannel] rather than over a socket on purpose: the real socket
+ * Defined over an [AnyPeerDatagramChannel] rather than over a socket on purpose: the real socket
  * (`UdpSocket.bind(...)`) and an in-memory test channel are both valid inputs, so a consumer can test
  * its shared-port handling — including the QUIC branch — with no sockets, no ports and no timing.
  *
@@ -157,7 +165,7 @@ interface MultiplexedUdpSocket {
  * and QUIC share — see [TurnRelays]. [branchCapacity] is the per-branch buffer depth before the
  * oldest datagram is dropped.
  */
-fun AddressedDatagramChannel.demultiplex(
+fun AnyPeerDatagramChannel.demultiplex(
     scope: CoroutineScope,
     relays: TurnRelays = TurnRelays.None,
     branchCapacity: Int = DEFAULT_BRANCH_CAPACITY,
@@ -165,7 +173,7 @@ fun AddressedDatagramChannel.demultiplex(
 ): MultiplexedUdpSocket = DemultiplexingUdpSocket(this, scope, relays, branchCapacity, bufferFactory)
 
 private class DemultiplexingUdpSocket(
-    private val channel: AddressedDatagramChannel,
+    private val channel: AnyPeerDatagramChannel,
     scope: CoroutineScope,
     private val relays: TurnRelays,
     branchCapacity: Int,
@@ -209,7 +217,7 @@ private class DemultiplexingUdpSocket(
 
     override val datagrams: Flow<MultiplexedDatagram> = nonQuicInbox.consumeAsFlow()
 
-    override val quic: AddressedDatagramChannel = QuicBranch()
+    override val quic: AnyPeerDatagramChannel = QuicBranch()
 
     /** The single reader of the shared socket — the reason two stacks can coexist on it at all. */
     private suspend fun readLoop() {
@@ -284,10 +292,10 @@ private class DemultiplexingUdpSocket(
     }
 
     override suspend fun send(
-        payload: ReadBuffer,
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = sendLock.withLock { channel.send(payload, to, options) }
+    ): DatagramSend = sendLock.withLock { channel.send(to, payload, options) }
 
     override fun close() {
         // Closing the socket makes the in-flight receive return Closed, which ends the reader, which
@@ -304,14 +312,15 @@ private class DemultiplexingUdpSocket(
      * shared socket, so quiche sees an ordinary bound channel and needs to know nothing about the
      * arrangement. [close] detaches QUIC only — the socket keeps serving the other branch.
      */
-    private inner class QuicBranch : AddressedDatagramChannel {
+    private inner class QuicBranch : AnyPeerDatagramChannel {
         override val localAddress: SocketAddress get() = channel.localAddress
         override val capabilities: DatagramCapabilities get() = channel.capabilities
-        override val maxWritableSize: ByteCount get() = channel.maxWritableSize
+        override val maxPayload: ByteCount get() = channel.maxPayload
+        override val delivery: DatagramDelivery get() = channel.delivery
         override val isOpen: Boolean get() = !quicInbox.isClosedForSend && channel.isOpen
 
         private val lender = DatagramLender()
-        private val closed = UdpReceive.Closed()
+        private val closed = DatagramReceiveResult.Closed()
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val took = quicInbox.receiveCatching()
@@ -324,11 +333,19 @@ private class DemultiplexingUdpSocket(
             }
         }
 
-        override suspend fun send(
-            payload: ReadBuffer,
+        // Never waits: a send that finds the other branch mid-send is dropped as Full, which is what a busy socket answers anyway.
+        override fun send(
             to: SocketAddress,
+            payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) = sendLock.withLock { channel.send(payload, to, options) }
+        ): DatagramSend {
+            if (!sendLock.tryLock()) return DatagramSend.Dropped.Full
+            try {
+                return channel.send(to, payload, options)
+            } finally {
+                sendLock.unlock()
+            }
+        }
 
         override fun close() {
             // NOT the socket: the QUIC listener's shutdown must not take the media path down with it. What the branch

@@ -1,7 +1,6 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.SocketAddress
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.outcome.Value
@@ -138,7 +137,7 @@ sealed interface SourceAddress {
 
 /**
  * The send-side control plane. Every field defaults to "OS default". A field's real effect is bounded by
- * [DatagramSink.capabilities]: an **advisory** one the platform lacks ([dscp], [hopLimit]) is a documented no-op; a
+ * [OnePeerDatagramChannel.capabilities]: an **advisory** one the platform lacks ([dscp], [hopLimit]) is a documented no-op; a
  * **correctness-critical** one it lacks ([fragmentation]) is advertised absent and never silently no-op'd (see §7.2).
  * Reuse a single instance across sends to stay zero-alloc; [Default] is the shared "everything OS default" value.
  */
@@ -161,16 +160,3 @@ class DatagramSendOptions(
         val Default: DatagramSendOptions = DatagramSendOptions()
     }
 }
-
-/**
- * An outbound datagram for [AddressedDatagramSink.sendBatch]: payload, its REQUIRED destination, and
- * its control plane. Mirrors the arguments of [AddressedDatagramSink.send]; a connected batch has no
- * per-element type at all (see [ConnectedDatagramSink.sendBatch]) because a fixed-peer batch has
- * nothing per-element left but the payload.
- */
-@ExperimentalDatagramApi
-class OutboundDatagram(
-    val payload: ReadBuffer,
-    val to: SocketAddress,
-    val options: DatagramSendOptions = DatagramSendOptions.Default,
-)

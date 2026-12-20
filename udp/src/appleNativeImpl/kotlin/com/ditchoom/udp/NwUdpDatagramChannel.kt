@@ -9,10 +9,16 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_receive
 import com.ditchoom.udp.nw.nw_udp_send
@@ -30,7 +36,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import platform.Network.nw_connection_t
@@ -44,12 +49,11 @@ import platform.posix.getsockopt
 import platform.posix.memcpy
 import platform.posix.socket
 import kotlin.concurrent.AtomicInt
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Apple (K/N) [ConnectedDatagramChannel] over an `nw_connection_t` in UDP mode — the lift of the
+ * Apple (K/N) [OnePeerDatagramChannel] over an `nw_connection_t` in UDP mode — the lift of the
  * quiche `AppleNwUdpChannel`, reshaped to the public datagram trichotomy. NWConnection (not a raw POSIX
  * socket) keeps Apple's NWPath awareness (Wi-Fi↔cellular handoff) and a deterministic [close]. The peer
  * is fixed at construction (the connected refinement has no destination parameter at all), so
@@ -68,7 +72,7 @@ internal class NwUdpDatagramChannel(
     override val localAddress: LocalAddress,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-) : ConnectedDatagramChannel {
+) : OnePeerDatagramChannel {
     private val closedFlag = AtomicInt(0)
 
     // Completes when NW terminally closed/failed (a receive callback delivered nil content or an error).
@@ -82,7 +86,10 @@ internal class NwUdpDatagramChannel(
     // be a lie: a send at the advertised size fails EMSGSIZE
     // (surfaced as the POSIX-domain NW error 40). Report what the kernel will actually accept,
     // queried rather than hardcoded, since net.inet.udp.maxdgram is a tunable sysctl.
-    override val maxWritableSize: ByteCount = darwinUdpSendCeiling()
+    override val maxPayload: ByteCount = darwinUdpSendCeiling()
+
+    /** Raw UDP: a datagram may be lost, reordered or duplicated. */
+    override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     // No control plane (NW manages ECN/DF/PKTINFO itself, §7.1). `nw_udp_send` takes a raw base pointer
     // (a payload without native memory is copied into a pooled native buffer first, so none is refused).
@@ -113,7 +120,7 @@ internal class NwUdpDatagramChannel(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
-    private val closedResult = UdpReceive.Closed()
+    private val closedResult = DatagramReceiveResult.Closed()
 
     private suspend fun receiveInto(
         payload: PlatformBuffer,
@@ -166,44 +173,46 @@ internal class NwUdpDatagramChannel(
         }
     }
 
-    override suspend fun send(
+    /**
+     * What the network said about an earlier datagram, told to the next send: the kernel's own way with a connected socket (an ICMP
+     * unreachable is reported on the send after it). [DatagramSend.Sent] while nothing is waiting to be told.
+     */
+    private val news = AtomicReference<DatagramSend>(DatagramSend.Sent)
+
+    /** Sends handed to NW whose completion has not come yet; a send past [MAX_IN_FLIGHT] is dropped as full. */
+    private val inFlight = AtomicInt(0)
+
+    override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) {
-        check(closedFlag.value == 0) { "sink is closed" }
-        // Connected NW channel: every send targets the fixed peer (NW is point-to-point). nw_udp_send
-        // copies the bytes into a dispatch_data buffer synchronously, so the caller's buffer (or the native
-        // copy staged for one without native memory) is safe the moment that call returns, completion or not.
+    ): DatagramSend {
+        if (closedFlag.value != 0 || terminal.isCompleted) return DatagramSend.Dropped.Closed
         val len = payload.remaining()
-        // Parity guard: NW reports failures in its own (domain, code) namespace, so an oversized
-        // payload would surface as PlatformError rather than the TooLarge every other backend reports.
-        if (len.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len.bytes, maxWritableSize))
+        // Parity guard: NW reports failures in its own (domain, code) namespace, so an oversized payload would surface as a
+        // platform error rather than the drop every other backend reports.
+        if (len.bytes > maxPayload) return DatagramSend.Dropped.TooBig
+        val told = news.getAndSet(DatagramSend.Sent)
+        if (told !== DatagramSend.Sent) return told
+        if (inFlight.addAndGet(1) > MAX_IN_FLIGHT) {
+            inFlight.addAndGet(-1)
+            return DatagramSend.Dropped.Full
+        }
+        // nw_udp_send copies the bytes into a dispatch_data buffer synchronously, so the caller's buffer (or the native copy staged
+        // for one without native memory) is safe the moment that call returns, completion or not: it is borrowed, never kept.
         payload.withNativeWindow { ptr ->
-            suspendCancellableCoroutine<Unit> { continuation ->
-                nw_udp_send(conn, ptr, len) { errorDomain, errorCode ->
-                    // The completion carries (domain, code) and is never discarded as a non-fatal transient.
-                    // That is not the sink's call to make: resuming as if
-                    // the datagram went out tells quiche's congestion controller a packet is in flight that
-                    // never left the host. Report it and let the consumer decide.
-                    if (errorCode == 0) {
-                        continuation.resume(Unit)
-                    } else {
-                        // A POSIX-domain NW error carries a real errno, so it maps onto the same typed set
-                        // every other backend uses — otherwise the identical condition would surface as an
-                        // opaque PlatformError here and TooLarge everywhere else, and a consumer branching
-                        // on the reason could not rely on it. Non-POSIX domains (dns, tls) have no errno
-                        // and keep their own namespace.
-                        val error =
-                            if (errorDomain == NW_ERROR_DOMAIN_POSIX) {
-                                sendErrnoToError(errorCode, attempted = len.bytes, limit = maxWritableSize)
-                            } else {
-                                DatagramSendError.PlatformError(errorDomain, errorCode)
-                            }
-                        continuation.resumeWithException(DatagramSendException(error))
+            nw_udp_send(conn, ptr, len) { errorDomain, errorCode ->
+                inFlight.addAndGet(-1)
+                if (errorCode != 0 && errorDomain == NW_ERROR_DOMAIN_POSIX) {
+                    // The datagram was taken and the network refused it afterwards. A path that is gone is the one verdict a caller
+                    // acts on, and it is told on the next send; any other refusal is a loss like any other.
+                    when (sendErrnoToError(errorCode, attempted = len.bytes, limit = maxPayload)) {
+                        is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> news.value = DatagramSend.Dropped.PathGone
+                        else -> Unit
                     }
                 }
             }
         }
+        return DatagramSend.Sent
     }
 
     override fun close() {
@@ -216,6 +225,9 @@ internal class NwUdpDatagramChannel(
         private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
 
         private val CALLBACK_GRACE = 5.seconds
+
+        /** Datagrams NW may hold between the caller and the wire before a send is dropped as full. */
+        private const val MAX_IN_FLIGHT = 128
 
         /** `nw_error_domain_posix` — the NW error domain whose `code` is a plain POSIX errno. */
         private const val NW_ERROR_DOMAIN_POSIX = 1

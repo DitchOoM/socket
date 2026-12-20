@@ -1135,10 +1135,10 @@ public final class com/ditchoom/testkit/trace/TraceBudget$Companion {
 
 public final class com/ditchoom/testkit/udp/CopiedDatagram {
 	public synthetic fun <init> (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/io/datagram/Ecn;Lcom/ditchoom/address/SocketAddress;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/io/datagram/Ecn;Lcom/ditchoom/transport/LocalAddress;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/io/datagram/Ecn;Lcom/ditchoom/io/datagram/LocalAddress;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getEcn ()Lcom/ditchoom/io/datagram/Ecn;
 	public final fun getHopLimit-2fd_xt8 ()I
-	public final fun getLocalAddress-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
+	public final fun getLocalAddress-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getPayload ()Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun getPeer ()Lcom/ditchoom/address/SocketAddress;
 }
@@ -1148,10 +1148,10 @@ public abstract interface class com/ditchoom/testkit/udp/CopiedReceive {
 
 public final class com/ditchoom/testkit/udp/CopiedReceive$Closed : com/ditchoom/testkit/udp/CopiedReceive {
 	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;)V
-	public synthetic fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getReason ()Lcom/ditchoom/transport/DatagramCloseReason;
+	public final fun getReason ()Lcom/ditchoom/io/datagram/DatagramCloseReason;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1165,10 +1165,10 @@ public final class com/ditchoom/testkit/udp/CopiedReceive$Received : com/ditchoo
 }
 
 public final class com/ditchoom/testkit/udp/CopiedReceiveKt {
-	public static final fun lendAndFree (Lcom/ditchoom/udp/DatagramLender;Lcom/ditchoom/testkit/udp/CopiedDatagram;Lcom/ditchoom/udp/DatagramHandler;)Lcom/ditchoom/udp/ReceiveStep;
-	public static final fun lendTo (Lcom/ditchoom/testkit/udp/CopiedReceive;Lcom/ditchoom/udp/DatagramLender;Lcom/ditchoom/udp/DatagramHandler;)Lcom/ditchoom/udp/ReceiveStep;
-	public static final fun receiveCopied (Lcom/ditchoom/udp/DatagramSource;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun receiveCopied$default (Lcom/ditchoom/udp/DatagramSource;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun lendAndFree (Lcom/ditchoom/io/datagram/DatagramLender;Lcom/ditchoom/testkit/udp/CopiedDatagram;Lcom/ditchoom/io/datagram/DatagramHandler;)Lcom/ditchoom/io/datagram/ReceiveStep;
+	public static final fun lendTo (Lcom/ditchoom/testkit/udp/CopiedReceive;Lcom/ditchoom/io/datagram/DatagramLender;Lcom/ditchoom/io/datagram/DatagramHandler;)Lcom/ditchoom/io/datagram/ReceiveStep;
+	public static final fun receiveCopied (Lcom/ditchoom/io/datagram/DatagramReceiver;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun receiveCopied$default (Lcom/ditchoom/io/datagram/DatagramReceiver;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/testkit/walk/AttemptOutcome {

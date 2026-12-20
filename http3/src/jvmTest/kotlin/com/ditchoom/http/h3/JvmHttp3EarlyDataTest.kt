@@ -1,4 +1,9 @@
-@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.transport.InternalSocketApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(
+    ExperimentalDatagramApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+    InternalDatagramLoopApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+)
 
 package com.ditchoom.http.h3
 
@@ -17,6 +22,9 @@ import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
@@ -52,11 +60,8 @@ import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -345,8 +350,8 @@ class JvmHttp3EarlyDataTest {
  * the server never receives the client's Finished. [release] lets the client's retransmission through.
  */
 private class HandshakeDropChannel(
-    private val delegate: AddressedDatagramChannel,
-) : AddressedDatagramChannel by delegate {
+    private val delegate: AnyPeerDatagramChannel,
+) : AnyPeerDatagramChannel by delegate {
     @Volatile
     private var drop: Drop = Drop.Passing
 

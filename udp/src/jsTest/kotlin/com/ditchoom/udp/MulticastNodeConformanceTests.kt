@@ -119,7 +119,7 @@ class MulticastNodeConformanceTests {
                     receiver.joinGroup(MulticastMembership(group))
                     sender.setLoopback(MulticastLoopback.Delivered)
                     sender.setTimeToLive(HopLimitPreference.Hops(1))
-                    sender.send(payload("mc-node"), to = group)
+                    sender.send(group, payload("mc-node"))
                     withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {
                     null
@@ -152,7 +152,7 @@ class MulticastNodeConformanceTests {
                     receiver.joinGroup(MulticastMembership(group))
                     sender.setLoopback(MulticastLoopback.Delivered)
                     sender.setTimeToLive(HopLimitPreference.Hops(1))
-                    sender.send(payload("mc-node-v6"), to = group)
+                    sender.send(group, payload("mc-node-v6"))
                     withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {
                     null

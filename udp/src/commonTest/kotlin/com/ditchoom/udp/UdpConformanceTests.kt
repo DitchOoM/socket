@@ -13,6 +13,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -24,7 +26,6 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -34,16 +35,16 @@ import kotlin.time.Duration.Companion.seconds
  * The datagram trichotomy conformance contract (`DatagramChannelConformanceTests`) run
  * against **real** JVM/Android NIO sockets on loopback — RFC Phase 2's "re-run the Phase 1 conformance
  * suite against real sockets." The in-memory baseline is green; this proves the NIO actuals
- * ([AddressedNioDatagramChannel] / [ConnectedNioDatagramChannel]) satisfy the same contract.
+ * ([AnyPeerNioDatagramChannel] / [OnePeerNioDatagramChannel]) satisfy the same contract.
  *
  * Every channel binds to `127.0.0.1` so its `localAddress` is a routable loopback endpoint usable as
  * a send target (a wildcard bind would report `0.0.0.0`, which is not addressable). The `addr()`
- * helper is split per addressing mode: an [AddressedDatagramChannel]'s local address is plainly
- * non-null, a [ConnectedDatagramChannel]'s is the typed maybe-known `LocalAddress`.
+ * helper is split per addressing mode: an [AnyPeerDatagramChannel]'s local address is plainly
+ * non-null, a [OnePeerDatagramChannel]'s is the typed maybe-known `LocalAddress`.
  */
 @OptIn(ExperimentalDatagramApi::class)
 class UdpConformanceTests {
-    private val opened = mutableListOf<DatagramChannel>()
+    private val opened = mutableListOf<Datagrams>()
 
     @AfterTest
     fun tearDown() {
@@ -51,14 +52,14 @@ class UdpConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bind(): AddressedDatagramChannel =
+    private suspend fun bind(): AnyPeerDatagramChannel =
         UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also {
             opened.add(it)
         }
 
-    private fun AddressedDatagramChannel.addr(): SocketAddress = localAddress
+    private fun AnyPeerDatagramChannel.addr(): SocketAddress = localAddress
 
-    private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
+    private fun OnePeerDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
 
     // The factory a caller reaches for by default: every platform's send takes it.
     private fun payload(text: String): ReadBuffer {
@@ -76,7 +77,7 @@ class UdpConformanceTests {
 
     // withTimeout so a contract violation surfaces as a fast failure instead of hanging CI on a
     // never-arriving datagram. A timed-out receive cancels select() WITHOUT closing the socket.
-    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receiveCopied() }
+    private suspend fun Datagrams.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receiveCopied() }
 
     // Outer timeout bounds every test so a hung receive fails the run instead of stalling CI.
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) =
@@ -89,8 +90,8 @@ class UdpConformanceTests {
         udpTest {
             val a = bind()
             val b = bind()
-            b.send(payload("one"), to = a.addr())
-            b.send(payload("two"), to = a.addr())
+            b.send(a.addr(), payload("one"))
+            b.send(a.addr(), payload("two"))
             // Two sends → two whole datagrams, never "onetwo" or a fragment. Order is not part of the
             // contract: UDP does not promise it, and WSL2 mirrored networking routes 127.0.0.1 through a
             // multi-queue Hyper-V NIC that was measured delivering "two" first under load.
@@ -102,7 +103,7 @@ class UdpConformanceTests {
         udpTest {
             val a = bind()
             val b = bind()
-            b.send(payload("hi"), to = a.addr())
+            b.send(a.addr(), payload("hi"))
             val d = assertIs<CopiedReceive.Received>(a.recv()).datagram
             assertEquals(b.addr(), d.peer)
         }
@@ -113,8 +114,8 @@ class UdpConformanceTests {
             val a = bind()
             val b = bind()
             val c = bind()
-            a.send(payload("toB"), to = b.addr())
-            a.send(payload("toC"), to = c.addr())
+            a.send(b.addr(), payload("toB"))
+            a.send(c.addr(), payload("toC"))
             assertEquals("toB", b.recv().text())
             assertEquals("toC", c.recv().text())
         }
@@ -124,7 +125,7 @@ class UdpConformanceTests {
         udpTest {
             val a = bind()
             // Nothing bound at this loopback port — unreliable drop, must not throw.
-            a.send(payload("void"), to = UdpSocket.resolve(Host("127.0.0.1"), Port(1)))
+            a.send(UdpSocket.resolve(Host("127.0.0.1"), Port(1)), payload("void"))
         }
 
     @Test
@@ -142,7 +143,7 @@ class UdpConformanceTests {
             assertEquals(client.addr(), atServer.peer)
 
             // Server replies to the client's observed source; the connected client receives it.
-            server.send(payload("pong"), to = client.addr())
+            server.send(client.addr(), payload("pong"))
             val atClient = assertIs<CopiedReceive.Received>(client.recv()).datagram
             assertEquals(server.addr(), atClient.peer)
             assertEquals("pong", atClient.payload.readByteArray(atClient.payload.remaining()).decodeToString())
@@ -161,12 +162,12 @@ class UdpConformanceTests {
         }
 
     @Test
-    fun sendAfterCloseThrows() =
+    fun sendAfterCloseIsDroppedAsClosed() =
         udpTest {
             val a = bind()
             val b = bind()
             a.close()
-            assertFailsWith<IllegalStateException> { a.send(payload("x"), to = b.addr()) }
+            assertEquals(DatagramSend.Dropped.Closed, a.send(b.addr(), payload("x")))
         }
 
     @Test
@@ -176,7 +177,7 @@ class UdpConformanceTests {
             val b = bind()
             val buf = payload("keep")
             val before = buf.remaining()
-            a.send(buf, to = b.addr())
+            a.send(b.addr(), buf)
             assertEquals(before, buf.remaining(), "send must not consume the caller's payload buffer")
             assertEquals("keep", b.recv().text())
         }
@@ -184,7 +185,7 @@ class UdpConformanceTests {
     @Test
     fun maxWritableSizeIsPositive() =
         udpTest {
-            assertTrue(bind().maxWritableSize > ByteCount.ZERO)
+            assertTrue(bind().maxPayload > ByteCount.ZERO)
         }
 
     // ---- control plane (capability-gated §7.2; JVM NIO row of the §7.1 matrix) ----
@@ -197,8 +198,8 @@ class UdpConformanceTests {
             // ECN + DSCP (IP_TOS) and DF (IP_DONTFRAGMENT) all set — the socket options are applied and
             // the datagram still delivers. (JVM can't read them back; delivery + no-throw is the check.)
             b.send(
+                a.addr(),
                 payload("opts"),
-                to = a.addr(),
                 options =
                     DatagramSendOptions(
                         ecn = EcnPreference.Ect0,
@@ -211,20 +212,4 @@ class UdpConformanceTests {
         }
 
     // ---- batching hooks (§10.5) ----
-
-    @Test
-    fun sendBatchDefaultFansOut() =
-        udpTest {
-            val a = bind()
-            val b = bind()
-            a.sendBatch(
-                listOf(
-                    OutboundDatagram(payload("1"), to = b.addr()),
-                    OutboundDatagram(payload("2"), to = b.addr()),
-                    OutboundDatagram(payload("3"), to = b.addr()),
-                ),
-            )
-            // Every datagram of the batch arrives whole; arrival order is not part of the UDP contract.
-            assertEquals(listOf("1", "2", "3"), List(3) { b.recv().text() }.sorted())
-        }
 }

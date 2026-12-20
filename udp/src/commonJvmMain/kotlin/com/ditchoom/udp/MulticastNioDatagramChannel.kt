@@ -13,7 +13,7 @@ import java.nio.channels.DatagramChannel as NioChannel
 
 /**
  * JVM/Android [MulticastDatagramChannel]. The data plane (`receive`/`send`/`close`/`localAddress`) is a
- * plain [AddressedNioDatagramChannel] over the same [NioChannel] (delegated via `by base` — multicast is
+ * plain [AnyPeerNioDatagramChannel] over the same [NioChannel] (delegated via `by base` — multicast is
  * inherently addressed: sends name the group); this class adds only the NIO multicast control plane —
  * [NioChannel.join] → [MembershipKey] and the `IP_MULTICAST_*` socket options. The channel MUST have been
  * opened with a [java.net.StandardProtocolFamily] (see [UdpSocket.bindMulticast]) or `join` would throw;
@@ -25,9 +25,9 @@ import java.nio.channels.DatagramChannel as NioChannel
 @ExperimentalDatagramApi
 internal class MulticastNioDatagramChannel(
     private val channel: NioChannel,
-    private val base: AddressedNioDatagramChannel,
+    private val base: AnyPeerNioDatagramChannel,
 ) : MulticastDatagramChannel,
-    AddressedDatagramChannel by base {
+    AnyPeerDatagramChannel by base {
     /** (group address, interface) → live membership, so a leave targets the exact join. */
     private val memberships = mutableMapOf<MembershipPair, MembershipKey>()
 

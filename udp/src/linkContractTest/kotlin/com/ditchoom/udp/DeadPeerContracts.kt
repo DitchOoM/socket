@@ -17,6 +17,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.test.Test
@@ -94,7 +95,7 @@ private fun deadConnected(engine: DatagramEngine): LinkRig {
     val dead = LinkRig(openOn(engine, specOf(loopback4())))
     val deadKey = dead.local
     dead.close()
-    return LinkRig(openOn(engine, specOf(loopback4(), Peering.Connected(deadKey))))
+    return LinkRig(openOn(engine, specOf(loopback4(), Peering.OnePeer(deadKey))))
 }
 
 /**
