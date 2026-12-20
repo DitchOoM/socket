@@ -200,7 +200,8 @@ class ScrubTests {
             assertEquals(a.limit(), b.limit(), "the two files have one size")
             for (i in 0 until a.limit()) assertEquals(a[i], b[i], "the files differ at byte $i")
             assertTrue(contains(a, "session#1"), "the first session of a recording is session#1")
-            assertFalse(contains(a, "session#2"), "this app opens one connection")
+            val connections = read(a).connections
+            assertEquals(listOf("session#1", "session#2"), List(connections.size) { connections[it].session.name }, "numbered from 1, in the order they opened")
         }
 
     @Test
