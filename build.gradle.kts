@@ -771,6 +771,7 @@ val evidenceModules =
         "network-monitor",
         "transport-network",
         "webtransport",
+        "webtransport-testkit",
         "file",
         "testsuite",
         "testkit",
