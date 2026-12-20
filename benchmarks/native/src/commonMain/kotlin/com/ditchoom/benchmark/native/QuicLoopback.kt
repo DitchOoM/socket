@@ -10,6 +10,8 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.io.datagram.DatagramNegotiation
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramSupport
@@ -86,7 +88,7 @@ internal class QuicLoopback(
                                 listener.serve {
                                     val connection = this
                                     coroutineScope {
-                                        if (withDatagrams) launch { connection.datagrams.receiveEach { connection.datagrams.send(it.unguarded()) } }
+                                        if (withDatagrams) launch { connection.datagramEndpoint().let { datagrams -> datagrams.receiveEach { datagrams.send(it.unguarded()) } } }
                                         connection.handleStreams { sinkOrEcho(this) }
                                     }
                                 }
@@ -193,3 +195,10 @@ internal suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
         }
     }
 }
+
+/** The connection's datagram endpoint: these benchmarks enable datagrams on both ends, so the peer agreed to them. */
+internal fun QuicConnection.datagramEndpoint(): Datagrams.OnePeer =
+    when (val answer = datagrams) {
+        is DatagramNegotiation.Negotiated -> answer.datagrams
+        DatagramNegotiation.NotNegotiated -> error("datagrams were not negotiated")
+    }
