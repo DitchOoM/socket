@@ -312,7 +312,7 @@ actual object UdpSocket {
 
     /**
      * Raise `SO_SNDBUF` to the UDP payload ceiling so the socket can actually transmit a datagram of
-     * the [DatagramSink.maxWritableSize] this module advertises.
+     * the [com.ditchoom.io.datagram.Datagrams.maxPayload] this module advertises.
      *
      * Darwin's default `net.inet.udp.maxdgram` is 9216, so without this a send larger than ~9 KB fails
      * `EMSGSIZE` even though the API promises 65507 — measured on macosArm64 as a *silent* drop before

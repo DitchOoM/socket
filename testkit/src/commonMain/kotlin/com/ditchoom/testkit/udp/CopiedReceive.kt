@@ -1,4 +1,4 @@
-@file:OptIn(InternalDatagramLoopApi::class, ExperimentalIoApi::class)
+@file:OptIn(InternalDatagramLoopApi::class, ExperimentalIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.testkit.udp
 
@@ -8,6 +8,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.DatagramCloseReason
@@ -15,7 +16,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.udp.DatagramSource
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramReceive
@@ -74,7 +75,7 @@ fun CopiedReceive.lendTo(
 
 /** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
 @ExperimentalDatagramApi
-suspend fun DatagramSource.receiveCopied(factory: BufferFactory = BufferFactory.Default): CopiedReceive =
+suspend fun Datagrams.receiveCopied(factory: BufferFactory = BufferFactory.Default): CopiedReceive =
     when (
         val got =
             receive { datagram ->

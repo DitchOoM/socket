@@ -134,7 +134,7 @@ sealed interface SourceAddress {
 
 /**
  * The send-side control plane. Every field defaults to "OS default". A field's real effect is bounded by
- * [DatagramSink.capabilities]: an **advisory** one the platform lacks ([dscp], [hopLimit]) is a documented no-op; a
+ * [OnePeerDatagramChannel.capabilities]: an **advisory** one the platform lacks ([dscp], [hopLimit]) is a documented no-op; a
  * **correctness-critical** one it lacks ([fragmentation]) is advertised absent and never silently no-op'd (see §7.2).
  * Reuse a single instance across sends to stay zero-alloc; [Default] is the shared "everything OS default" value.
  */
