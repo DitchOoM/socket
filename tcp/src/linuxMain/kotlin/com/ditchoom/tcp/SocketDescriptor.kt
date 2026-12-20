@@ -272,12 +272,32 @@ internal class SocketDescriptor(
         }
     }
 
+    private sealed interface CloseAsk {
+        data object NotYet : CloseAsk
+
+        data object Asked : CloseAsk
+    }
+
+    private val closeAsk = AtomicReference<CloseAsk>(CloseAsk.NotYet)
+
+    /**
+     * Tells [IoUringManager] a close of this socket is under way, from the app's ask: a graceful close may leave its goodbye to the
+     * background, so the close that reaches [beginClosing] can come after the ask returned. Once, whichever of the two comes first;
+     * [release] ends it, which only a closing that began can reach.
+     */
+    fun askClose() {
+        if (closeAsk.compareAndSet(CloseAsk.NotYet, CloseAsk.Asked)) IoUringManager.onCloseBegun()
+    }
+
     /** Sets the closed bit and counts the closer in; false when closing had already begun. */
     private fun beginClosing(): Boolean {
         while (true) {
             val current = state.value
             if (current and CLOSED_BIT != 0) return false
-            if (state.compareAndSet(current, (current or CLOSED_BIT) + ONE_PARTY)) return true
+            if (state.compareAndSet(current, (current or CLOSED_BIT) + ONE_PARTY)) {
+                askClose()
+                return true
+            }
         }
     }
 
@@ -294,7 +314,10 @@ internal class SocketDescriptor(
     /** Reached by exactly one party. A descriptor that never arrived has nothing to tear down or uncount. */
     private fun release() {
         val fd = descriptor.value
-        if (fd < 0) return
+        if (fd < 0) {
+            IoUringManager.onCloseEnded()
+            return
+        }
         try {
             teardown()
         } finally {
@@ -328,6 +351,7 @@ internal class SocketDescriptor(
         if (reset) setLingerReset(fd)
         closeSocket(fd)
         IoUringManager.onSocketClosed()
+        IoUringManager.onCloseEnded()
     }
 
     private companion object {

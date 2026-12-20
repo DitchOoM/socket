@@ -295,6 +295,7 @@ open class LinuxSocketWrapper(
     }
 
     override suspend fun close() {
+        descriptor.askClose()
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
         scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
