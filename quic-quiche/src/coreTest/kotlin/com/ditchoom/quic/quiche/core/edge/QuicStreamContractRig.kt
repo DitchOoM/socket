@@ -163,7 +163,10 @@ internal class QuicStreamContractRig {
             accepting.await()
         }
         val left = (both.client.open() as StreamOpen.Opened).stream
-        left.write { writeText(PRIME) }.fold({ }, { error("priming write failed: $it") })
+        val prime = BufferFactory.deterministic().allocate(PRIME.length.bytes)
+        prime.writeText(PRIME)
+        prime.resetForRead()
+        left.write(prime).fold({ }, { error("priming write failed: $it") })
         val right = withTimeout(WAIT) { arrivals.receive() }
         right.read<String> { readString(PRIME.length) }.fold({ }, { error("priming read failed: $it") })
         return left to right
