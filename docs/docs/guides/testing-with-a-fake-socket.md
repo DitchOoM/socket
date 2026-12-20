@@ -90,6 +90,83 @@ one and what differs. A body must match the recording unless a field is ignored 
 candidates. A call made more often than recorded fails, unless `HttpPeer.Default.withRepeats(Repeats.LastAnswer)` says the
 app polls. HTTP/1.1 and HTTP/2 files are both served, as HTTP/1.1.
 
+## Bad networks on the same file: cut answers, slow, offline
+
+The file you recorded on a good day also tests the bad ones. `HttpPeer` serves an answer as the pieces it came in (a body read as
+three chunks is served as three, with their recorded gaps), and ends it as it ended:
+
+- An answer a recorded loss cut is cut at the same piece, by the same loss: the app reads the head, that much of the body, then the loss.
+- `withAnswersCutAfter(n)` cuts every answer after its first `n` body pieces (`0` is after the head), so one test per `n` cuts the
+  answer at every piece. A cut after the last piece is the whole answer.
+- `net` is the test's network: `net.path(oneWay = 300.milliseconds)` makes it slow, `net.offline()` and
+  `net.changeNetwork(NetworkKind.Cellular)` end the connections that are open, as a real network does. A call the network took
+  before its answer arrived is still the recording's, so the app's retry is answered by it and is not an unknown call.
+
+```kotlin top
+import com.ditchoom.http.testkit.HttpPeer
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.testkit.app.AppReplay
+import com.ditchoom.testkit.app.RealBytes
+import com.ditchoom.testkit.app.replayApp
+import kotlin.time.Duration.Companion.milliseconds
+
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+suspend fun kotlinx.coroutines.test.TestScope.theAppSurvivesEveryCut(
+    file: com.ditchoom.sansio.testkit.RecordingSource,
+    pieces: Int,
+    app: suspend AppReplay.() -> Unit,
+) {
+    for (cutAfter in 0 until pieces) {
+        replayApp(file, HttpPeer.Default.withAnswersCutAfter(cutAfter), realBytes = RealBytes.Allow, body = app)
+    }
+    replayApp(file, HttpPeer.Default, realBytes = RealBytes.Allow) {
+        net.path(oneWay = 300.milliseconds) // slow from here on
+        launch {
+            delay(400.milliseconds)
+            net.changeNetwork(NetworkKind.Cellular) // Wi-Fi to cellular in the middle of the next call
+        }
+        app()
+    }
+}
+```
+
+## Network changes in a recording
+
+What the app's network monitor told is recorded in the same file, in order with the calls. `recordedTo` wraps the monitor: it
+keeps its capability and each state it tells (and a gap line when the platform lost some), as lines of the trace format, so a
+recording and a device trace file are read by the same tools (`NetworkRecordings.eventsOf(recording)` and
+`networkMonitorScriptFromTrace`). The wrapper is the monitor itself when the recording is off.
+
+In a test, `NetworkPeer` tells the same states at the same virtual times. A recorded network change is a hint: the test network's
+monitor tells it and nothing else happens. A session waiting to dial again hears it and dials sooner; a connection that is open stays
+open until its own recorded end (`TcpPeer` plays the loss where the recording had one). The recording keeps what the monitor told, not
+why the system changed the network.
+
+```kotlin top
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.Replaying
+import com.ditchoom.testkit.app.NetworkPeer
+import com.ditchoom.testkit.app.TcpPeer
+import com.ditchoom.transport.network.NetworkRecordings
+import com.ditchoom.transport.network.connection
+import com.ditchoom.transport.network.recordedTo
+
+/** The monitor the app gives its config (`withNetworkMonitor { monitor }`) while it records; its states go to [replaying]'s recording. */
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+fun recordedMonitor(
+    monitor: NetworkMonitor,
+    replaying: Replaying,
+    scope: kotlinx.coroutines.CoroutineScope,
+): NetworkMonitor = monitor.recordedTo(replaying, scope) // the file's connection list adds NetworkRecordings.connection()
+
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+fun theAppMovesToCellular(file: com.ditchoom.sansio.testkit.RecordingSource) =
+    appReplayTest(file, TcpPeer.Default, NetworkPeer.Default, realBytes = RealBytes.Allow) {
+        // `net.monitor` tells the recorded states at the recorded times, on the same clock as the calls
+    }
+```
+
 ## Recording an app's real session: `recordApp`
 
 `recordApp` runs the app's own code once, on the real network, and saves what it did as the file `appReplayTest` replays. Two
