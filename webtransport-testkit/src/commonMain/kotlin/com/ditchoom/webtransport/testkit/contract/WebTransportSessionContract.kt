@@ -98,6 +98,8 @@ abstract class WebTransportSessionContract(
             for (code in codes) {
                 val stream = sessions.client.openedStream()
                 stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
+                // A reset drops what the stream has not sent yet, header included: the peer must have the stream before it.
+                reading.arrived.receive()
                 stream.reset(WebTransportAppErrorCode(code))
                 val reset = assertIs<End.PeerReset>(reading.cuts.receive().end, "the end the peer read after the reset with $code")
                 assertEquals(RawCode(code.toLong()), reset.code, "the code the peer read after the reset with $code")

@@ -288,8 +288,13 @@ private class NeutralSendStream(
         wait: Duration,
     ): Outcome<Unit> {
         (direction.load() as? Direction.Over)?.let { return Outcome.failed(it.end) }
+        val length = buffer.remaining()
         return when (val written = rich.write(buffer, policy = policyOf(wait))) {
-            WebTransportWrite.Written -> Outcome.ok(Unit)
+            // The rich write reads in place and never moves the cursor; a scoped send takes the bytes, so it moves past them.
+            WebTransportWrite.Written -> {
+                buffer.position(buffer.position() + length)
+                Outcome.ok(Unit)
+            }
             is WebTransportWrite.NotWritten -> Outcome.failed(refused(written))
         }
     }
