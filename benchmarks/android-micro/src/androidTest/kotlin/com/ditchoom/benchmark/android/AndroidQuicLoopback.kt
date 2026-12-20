@@ -116,11 +116,10 @@ internal class AndroidQuicLoopback : AutoCloseable {
                 .withIdleTimeout(IdleTimeout.After(10.minutes))
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(
-                    FlowControl(
-                        initialMaxData = (64L * 1024 * 1024).bytes,
-                        initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
-                        initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
-                    ),
+                    FlowControl.Default
+                        .withInitialMaxData((64L * 1024 * 1024).bytes)
+                        .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
+                        .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
                 ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
 
         /** quiche reads the certificate from a path, so the bundled resource is copied out first. */

@@ -304,11 +304,10 @@ class BatchedSendMeasurement {
             coreTestOptions.copy(
                 idleTimeout = IdleTimeout.After(60.seconds),
                 flowControl =
-                    FlowControl(
-                        initialMaxData = (64L * MIB).bytes,
-                        initialMaxStreamDataBidiLocal = (16L * MIB).bytes,
-                        initialMaxStreamDataBidiRemote = (16L * MIB).bytes,
-                    ),
+                    FlowControl.Default
+                        .withInitialMaxData((64L * MIB).bytes)
+                        .withInitialMaxStreamDataBidiLocal((16L * MIB).bytes)
+                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes),
             )
     }
 }

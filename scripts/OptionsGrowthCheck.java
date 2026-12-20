@@ -28,8 +28,11 @@ import java.util.regex.Pattern;
  *    `NoSuchMethodError`: that is what shows the fixture can see a break. (A japicmp-style comparison of the two dumps is not
  *    needed: the JVM linking the old caller is the comparison.)
  *
- * Covered: the public options, config and settings types of :tcp, :udp, :io, the root transport module, :http1 and :http-core.
- * QUIC, HTTP/3 and WebTransport types are added with the branch that converts them.
+ * Covered: the public options, config, settings and limits types of :tcp, :udp, :io, the root transport module, :http1, :http-core,
+ * :quic, :http3, :webtransport, :http2 and :http. Left out on purpose: `QuicOptions` (its constructor and `copy` are `@InternalQuicApi` seams the
+ * connect and bind entry points use; a caller reaches it through `Default` and the `with` functions), `Http3Settings` (the peer's parsed SETTINGS,
+ * a reading, not a setting a caller makes) and the sealed policy families of :quic (`IdleTimeout`, `Pacing`, ...: their cases with fields are
+ * `@Value` classes, which O1 allows).
  */
 public final class OptionsGrowthCheck {
     /** Dump file of each covered module, and the covered classes in it (JVM names, `/` separated, nested with `$`). */
@@ -40,13 +43,25 @@ public final class OptionsGrowthCheck {
             "com/ditchoom/udp/ShareLimits"},
         new String[] {"api/macos/jvm/socket.api", "com/ditchoom/transport/TransportConfig", "com/ditchoom/transport/IoTuning"},
         new String[] {"http1/api/macos/jvm/http1.api", "com/ditchoom/http/h1/H1Settings", "com/ditchoom/http/h1/H1ServerSettings"},
-        new String[] {"http-core/api/macos/jvm/http-core.api", "com/ditchoom/http/HeadLimits"});
+        new String[] {"http-core/api/macos/jvm/http-core.api", "com/ditchoom/http/HeadLimits"},
+        new String[] {"quic/api/macos/jvm/quic.api", "com/ditchoom/quic/DatagramOptions", "com/ditchoom/quic/QuicTlsConfig",
+            "com/ditchoom/quic/StreamPriority", "com/ditchoom/quic/QuicAbortCodes", "com/ditchoom/quic/trace/QlogBudget",
+            "com/ditchoom/quic/tuning/FlowControl"},
+        new String[] {"http3/api/macos/jvm/http3.api", "com/ditchoom/http/h3/DatagramQueueBound",
+            "com/ditchoom/http/h3/webtransport/WebTransportLimits"},
+        new String[] {"webtransport/api/macos/jvm/webtransport.api", "com/ditchoom/webtransport/WebTransportOptions"},
+        new String[] {"http2/api/macos/jvm/http2.api", "com/ditchoom/http/h2/H2Settings"},
+        new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/client/HttpSettings", "com/ditchoom/http/client/PoolLimits"});
 
     /** Dumps scanned for any further public class named like an options type: it must be covered, or be given the shape. */
     static final List<String> SCANNED = List.of("io/api/macos/jvm/io.api", "tcp/api/macos/jvm/tcp.api", "udp/api/macos/jvm/udp.api",
-        "api/macos/jvm/socket.api", "http1/api/macos/jvm/http1.api", "http-core/api/macos/jvm/http-core.api");
+        "api/macos/jvm/socket.api", "http1/api/macos/jvm/http1.api", "http-core/api/macos/jvm/http-core.api", "quic/api/macos/jvm/quic.api",
+        "http3/api/macos/jvm/http3.api", "webtransport/api/macos/jvm/webtransport.api", "http2/api/macos/jvm/http2.api", "http/api/macos/jvm/http.api");
 
-    static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$|/H1(Server)?Settings$");
+    /** Named like an options type, left alone on purpose (see the class comment): the scan skips it. */
+    static final Set<String> EXEMPT = Set.of("com/ditchoom/quic/QuicOptions");
+
+    static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$|/(H1|H2|Http)(Server)?Settings$|/(WebTransport|Pool|Share|Head)Limits$");
     static final Pattern CLASS = Pattern.compile("^public (?:final |abstract )?(?:synthetic )?(class|interface|annotation|enum class)? ?(?:class )?(\\S+)(?: .*)?\\{$");
     static final Pattern BAD_MEMBER = Pattern.compile("^\\s+public (?:static )?(?:final |synthetic |fun )*(?:fun )?(<init>|copy|copy\\$default|component\\d+) .*$");
 
@@ -100,7 +115,7 @@ public final class OptionsGrowthCheck {
                 Matcher m = Pattern.compile("^public (?:(?:final|abstract|synthetic) )*class (\\S+)").matcher(line);
                 if (m.find() && OPTIONS_NAME.matcher(m.group(1)).find() && !m.group(1).contains("$")) {
                     scanned++;
-                    if (!covered.contains(m.group(1))) problems.add(rel + ": " + m.group(1) + " is named like an options type and is not covered: give it the options shape and add it to COVERED");
+                    if (!covered.contains(m.group(1)) && !EXEMPT.contains(m.group(1))) problems.add(rel + ": " + m.group(1) + " is named like an options type and is not covered: give it the options shape and add it to COVERED");
                 }
             }
         }

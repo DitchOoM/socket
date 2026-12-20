@@ -146,7 +146,7 @@ class CorePublicSurfaceTests {
     @Test
     fun aHandlerThatThrowsResetsItsStreamWithTheApplicationsCodeAndTheConnectionGoesOn() =
         recordedBlocking {
-            val codes = QuicAbortCodes(handlerFailed = QuicAppErrorCode(HANDLER_CODE))
+            val codes = QuicAbortCodes.Default.withHandlerFailed(QuicAppErrorCode(HANDLER_CODE))
             withCoreServer(options = coreTestOptions.copy(abortCodes = codes), onConnection = { core ->
                 core.public().handleStreams {
                     when (id.id) {
@@ -228,7 +228,7 @@ class CorePublicSurfaceTests {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams {
                     when (this) {
-                        is QuicStream -> this.receive.stop(QuicAbortCodes().leftUnread)
+                        is QuicStream -> this.receive.stop(QuicAbortCodes.Default.leftUnread)
                         is QuicReceiveStream -> Unit
                     }
                 }

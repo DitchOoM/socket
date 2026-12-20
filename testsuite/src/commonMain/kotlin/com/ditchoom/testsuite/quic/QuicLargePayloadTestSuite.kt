@@ -66,12 +66,11 @@ abstract class QuicLargePayloadTestSuite {
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(IdleTimeout.After(30.seconds))
             .withFlowControl(
-                FlowControl(
-                    initialMaxData = CONN_WINDOW.bytes,
-                    initialMaxStreamDataBidiLocal = STREAM_WINDOW.bytes,
-                    initialMaxStreamDataBidiRemote = STREAM_WINDOW.bytes,
-                    initialMaxStreamDataUni = STREAM_WINDOW.bytes,
-                ),
+                FlowControl.Default
+                    .withInitialMaxData(CONN_WINDOW.bytes)
+                    .withInitialMaxStreamDataBidiLocal(STREAM_WINDOW.bytes)
+                    .withInitialMaxStreamDataBidiRemote(STREAM_WINDOW.bytes)
+                    .withInitialMaxStreamDataUni(STREAM_WINDOW.bytes),
             ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(64u)))
 
     /**

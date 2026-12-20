@@ -285,23 +285,32 @@ value class QuicStreamLimit(
  * The application error codes the library resets a stream with when it must do so itself. They are the application
  * protocol's codes, so the protocol chooses them.
  */
-class QuicAbortCodes(
+@Value
+class QuicAbortCodes private constructor(
     /** A stream whose handler threw. */
-    val handlerFailed: QuicAppErrorCode = QuicAppErrorCode(0x2L),
+    val handlerFailed: QuicAppErrorCode,
     /** A sending direction whose write stopped part way. */
-    val writeCut: QuicAppErrorCode = QuicAppErrorCode(0x0L),
+    val writeCut: QuicAppErrorCode,
     /** A stream that carried a frame a receive refused: the receive stops it with this code. */
-    val brokenFrame: QuicAppErrorCode = QuicAppErrorCode(0x1L),
+    val brokenFrame: QuicAppErrorCode,
     /** A receiving direction its handler returned from before reading it to the end. */
-    val leftUnread: QuicAppErrorCode = QuicAppErrorCode(0x0L),
+    val leftUnread: QuicAppErrorCode,
 ) {
-    override fun equals(other: Any?): Boolean =
-        other is QuicAbortCodes &&
-            handlerFailed == other.handlerFailed &&
-            writeCut == other.writeCut &&
-            brokenFrame == other.brokenFrame &&
-            leftUnread == other.leftUnread
+    /** These codes resetting a stream whose handler threw with [code]. */
+    fun withHandlerFailed(code: QuicAppErrorCode): QuicAbortCodes = QuicAbortCodes(code, writeCut, brokenFrame, leftUnread)
 
-    override fun hashCode(): Int =
-        ((handlerFailed.hashCode() * 31 + writeCut.hashCode()) * 31 + brokenFrame.hashCode()) * 31 + leftUnread.hashCode()
+    /** These codes resetting a sending direction whose write stopped part way with [code]. */
+    fun withWriteCut(code: QuicAppErrorCode): QuicAbortCodes = QuicAbortCodes(handlerFailed, code, brokenFrame, leftUnread)
+
+    /** These codes stopping a stream that carried a frame a receive refused with [code]. */
+    fun withBrokenFrame(code: QuicAppErrorCode): QuicAbortCodes = QuicAbortCodes(handlerFailed, writeCut, code, leftUnread)
+
+    /** These codes stopping a receiving direction its handler left unread with [code]. */
+    fun withLeftUnread(code: QuicAppErrorCode): QuicAbortCodes = QuicAbortCodes(handlerFailed, writeCut, brokenFrame, code)
+
+    companion object {
+        /** Handler failure 0x2, write cut 0x0, broken frame 0x1, left unread 0x0. */
+        val Default: QuicAbortCodes =
+            QuicAbortCodes(QuicAppErrorCode(0x2L), QuicAppErrorCode(0x0L), QuicAppErrorCode(0x1L), QuicAppErrorCode(0x0L))
+    }
 }

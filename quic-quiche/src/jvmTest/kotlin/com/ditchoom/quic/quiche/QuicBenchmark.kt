@@ -88,11 +88,10 @@ fun main(args: Array<String>) {
             idleTimeout = IdleTimeout.After(60.seconds),
             migration = MigrationPolicy.Forbidden,
             flowControl =
-                FlowControl(
-                    initialMaxData = (64L * 1024 * 1024).bytes,
-                    initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
-                    initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
-                ),
+                FlowControl.Default
+                    .withInitialMaxData((64L * 1024 * 1024).bytes)
+                    .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
+                    .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(10_000u)),
         )
     val results =

@@ -152,7 +152,11 @@ class CoreClosePointTests {
         val LIMIT = 10.seconds
         val OPTIONS =
             coreTestOptions.copy(
-                flowControl = FlowControl(initialMaxStreamDataBidiLocal = WINDOW.bytes, initialMaxStreamDataBidiRemote = WINDOW.bytes),
+                flowControl =
+                    FlowControl.Default
+                        .withInitialMaxStreamDataBidiLocal(
+                            WINDOW.bytes,
+                        ).withInitialMaxStreamDataBidiRemote(WINDOW.bytes),
             )
     }
 }

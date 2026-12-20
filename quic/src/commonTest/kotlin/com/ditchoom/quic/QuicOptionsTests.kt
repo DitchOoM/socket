@@ -41,28 +41,28 @@ class QuicOptionsTests {
     @Test
     fun negativeFlowControlData_throws() {
         assertFailsWith<NegativeByteCountException> {
-            FlowControl(initialMaxData = (-1).bytes)
+            FlowControl.Default.withInitialMaxData((-1).bytes)
         }
     }
 
     @Test
     fun negativeFlowControlBidiLocal_throws() {
         assertFailsWith<NegativeByteCountException> {
-            FlowControl(initialMaxStreamDataBidiLocal = (-1).bytes)
+            FlowControl.Default.withInitialMaxStreamDataBidiLocal((-1).bytes)
         }
     }
 
     @Test
     fun negativeFlowControlBidiRemote_throws() {
         assertFailsWith<NegativeByteCountException> {
-            FlowControl(initialMaxStreamDataBidiRemote = (-1).bytes)
+            FlowControl.Default.withInitialMaxStreamDataBidiRemote((-1).bytes)
         }
     }
 
     @Test
     fun negativeFlowControlUni_throws() {
         assertFailsWith<NegativeByteCountException> {
-            FlowControl(initialMaxStreamDataUni = (-1).bytes)
+            FlowControl.Default.withInitialMaxStreamDataUni((-1).bytes)
         }
     }
 
@@ -165,7 +165,7 @@ class QuicOptionsTests {
 
     @Test
     fun abortCodesAreComparedByValue() {
-        kotlin.test.assertEquals(QuicAbortCodes(), QuicAbortCodes())
+        kotlin.test.assertEquals(QuicAbortCodes.Default, QuicAbortCodes.Default)
         kotlin.test.assertEquals(
             QuicOptions(applicationProtocols = listOf(ApplicationProtocol("h3"))),
             QuicOptions(applicationProtocols = listOf(ApplicationProtocol("h3"))),
@@ -177,7 +177,7 @@ class QuicOptionsTests {
         val original =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol("h3")),
-                flowControl = FlowControl(initialMaxData = 5_000_000.bytes),
+                flowControl = FlowControl.Default.withInitialMaxData(5_000_000.bytes),
                 maxUdpPayloadSize = 1400.bytes,
                 migration = MigrationPolicy.Forbidden,
                 networkMonitor = NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable),

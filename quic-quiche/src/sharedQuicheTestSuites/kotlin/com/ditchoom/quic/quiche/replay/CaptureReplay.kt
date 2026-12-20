@@ -267,12 +267,11 @@ internal fun TransportSetup.toOptions(alpn: String): QuicOptions =
         applicationProtocols = listOf(ApplicationProtocol(alpn)),
         activeConnectionIdLimit = activeConnectionIdLimit,
         flowControl =
-            FlowControl(
-                initialMaxData = maxData.bytes,
-                initialMaxStreamDataBidiLocal = maxStreamDataBidiLocal.bytes,
-                initialMaxStreamDataBidiRemote = maxStreamDataBidiRemote.bytes,
-                initialMaxStreamDataUni = maxStreamDataUni.bytes,
-            ),
+            FlowControl.Default
+                .withInitialMaxData(maxData.bytes)
+                .withInitialMaxStreamDataBidiLocal(maxStreamDataBidiLocal.bytes)
+                .withInitialMaxStreamDataBidiRemote(maxStreamDataBidiRemote.bytes)
+                .withInitialMaxStreamDataUni(maxStreamDataUni.bytes),
         incomingStreams = IncomingStreams.Accept(QuicStreamLimit(maxStreamsBidi.toUInt()), QuicStreamLimit(maxStreamsUni.toUInt())),
     )
 

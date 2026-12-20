@@ -328,11 +328,10 @@ class A6SendBench {
             coreTestOptions.copy(
                 idleTimeout = IdleTimeout.After(60.seconds),
                 flowControl =
-                    FlowControl(
-                        initialMaxData = (64L * MIB_INT).bytes,
-                        initialMaxStreamDataBidiLocal = (16L * MIB_INT).bytes,
-                        initialMaxStreamDataBidiRemote = (16L * MIB_INT).bytes,
-                    ),
+                    FlowControl.Default
+                        .withInitialMaxData((64L * MIB_INT).bytes)
+                        .withInitialMaxStreamDataBidiLocal((16L * MIB_INT).bytes)
+                        .withInitialMaxStreamDataBidiRemote((16L * MIB_INT).bytes),
             )
 
         /** [size] bytes, each its index's low byte. */

@@ -158,7 +158,7 @@ connectHttp3(Quiche, Origin.Https("example.com", 443)) {
 }
 
 // WebTransport session with its own multiplexed streams + datagrams
-connectHttp3(Quiche, Origin.Https("example.com", 443), webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u))) {
+connectHttp3(Quiche, Origin.Https("example.com", 443), webTransport = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))) {
     connectWebTransport(WebTransportRequest(authority = "example.com", path = "/wt")) { // this: WebTransportSession
         openStream {
             write(Ping(1), PingEncoder, SendEnd.Finish)

@@ -2711,7 +2711,7 @@ public class CoreDefaultsCheck {
 
     static final Pattern OUTCOME_IMPORT = Pattern.compile("(?m)^import com\\.ditchoom\\.outcome\\.(\\w+)$");
 
-    static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$|^H1(Server)?Settings$");
+    static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$|^(H1|H2|Http)(Server)?Settings$|^(WebTransport|Pool|Head|Share)Limits$|^(FlowControl|QuicAbortCodes)$");
 
     /** What follows an options class's name when its primary constructor is not public: `private constructor` or `internal constructor`, or no primary constructor. */
     static final Pattern NON_PUBLIC_CONSTRUCTOR = Pattern.compile("^\\s*(<[^>]*>)?\\s*(?:(?:private|internal|protected)\\s+constructor\\b|[:{]|$)");
@@ -2726,7 +2726,7 @@ public class CoreDefaultsCheck {
      * exception's identity is its stack, not its fields), handles marked `@Handle` (identity is the object) and `@ProtocolMessage` and `@UnknownVariant` wire
      * messages (buffer-codec's processor generates their codec and accepts only a `data class` or `data object` there).
      *
-     * K-options: a public type named `...Options`, `...Config`, `...Configuration` (and the HTTP/1 settings, `H1Settings` and `H1ServerSettings`) is never a `data class`, sealed
+     * K-options: a public type named `...Options`, `...Config`, `...Configuration` (and the HTTP settings `H1Settings`, `H1ServerSettings`, `H2Settings` and `HttpSettings`, the limits `WebTransportLimits`, `PoolLimits`, `HeadLimits` and `ShareLimits`, and QUIC's `FlowControl` and `QuicAbortCodes`) is never a `data class`, sealed
      * variant or not, and its primary constructor is never public: it has a private constructor and `with` functions, so a new
      * setting never changes a compiled caller. (Not matched by name: `...Limits` and `...Budget`, and a parsed peer's `Http3Settings`: these are readings or budgets,
      * not settings a caller makes.)
@@ -2874,7 +2874,7 @@ public class CoreDefaultsCheck {
             }
         }
         for (String planted3 : List.of("class TcpOptions(val a: Int = 1)", "public class H1Settings(\n    val a: Int,\n)", "class SendConfig\n    constructor(val a: Int)",
-            "class GrowConfiguration<T>(val a: T)", "public class H1ServerSettings(val a: Int)", "@Value\nclass TlsServerConfig(val a: Int)")) {
+            "class GrowConfiguration<T>(val a: T)", "public class H1ServerSettings(val a: Int)", "@Value\nclass TlsServerConfig(val a: Int)", "class FlowControl(val a: Int)", "class WebTransportLimits(val a: Int = 1)", "class H2Settings(val a: Int)")) {
             if (ruleDataVariants(List.of(new Source(path, planted3 + "\n"))).stream().noneMatch(f -> f.rule().equals("K-options"))) {
                 System.err.println("SELFTEST: a planted K-options public constructor was not caught: " + planted3);
                 failures++;

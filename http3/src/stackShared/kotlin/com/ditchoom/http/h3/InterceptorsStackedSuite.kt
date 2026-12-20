@@ -132,7 +132,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
         }
     }
 
-    private val on = WebTransportUse.On(WebTransportLimits(sessions = 4u))
+    private val on = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))
 
     private suspend fun <T> http3(
         config: TransportConfig,
