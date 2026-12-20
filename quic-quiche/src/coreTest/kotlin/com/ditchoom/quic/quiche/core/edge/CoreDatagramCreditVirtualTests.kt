@@ -57,7 +57,10 @@ import kotlin.time.Duration.Companion.seconds
 class CoreDatagramCreditVirtualTests {
     private fun options(
         recvQueueLen: Int,
-        datagrams: DatagramSupport = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(recvQueueLen).withSendQueueLen(SEND_QUEUE)),
+        datagrams: DatagramSupport =
+            DatagramSupport.Enabled(
+                DatagramOptions.Default.withRecvQueueLen(recvQueueLen).withSendQueueLen(SEND_QUEUE),
+            ),
     ) = QuicOptions(
         applicationProtocols = listOf(ApplicationProtocol("test")),
         peerVerification = PeerVerification.Skipped,
@@ -93,7 +96,9 @@ class CoreDatagramCreditVirtualTests {
                 1L + delivered.size + stats.datagramDrops.receiveQueue,
                 "every datagram quiche received was delivered or counted dropped, none both",
             )
-            repeat(3) { assertEquals((FLOOD - QUEUE).toLong(), statsOf(pair, receiver).datagramDrops.receiveQueue, "read again: counted once") }
+            repeat(
+                3,
+            ) { assertEquals((FLOOD - QUEUE).toLong(), statsOf(pair, receiver).datagramDrops.receiveQueue, "read again: counted once") }
             receiver.closeNow(QuicError.NoError)
             pair.runUntil { receiver.end() is EdgeEnd.Ended }
             assertEquals((FLOOD - QUEUE).toLong(), receiver.counts.datagramsOverflowed, "and once more at the end: still once")

@@ -33,6 +33,9 @@ internal class DatagramBox(
 ) {
     private val spare = ReceiveSlots(factory)
     private val lentOut = ArrayDeque<ReceiveSlot>()
+
+    /** The length of each datagram of [lentOut], in the order lent. */
+    private val lentLengths = IntArray(LEND_WINDOW)
     private var reader: BatchReader = BatchReader.Away
 
     /** The pass time at which the batch reader was told datagrams arrived. */
@@ -112,7 +115,7 @@ internal class DatagramBox(
                 }
                 Expiry.Fresh -> {
                     lentOut.addLast(slot)
-                    slot.length = length
+                    lentLengths[lentOut.size - 1] = length
                     into.lent(slot.bytes.owner, length)
                 }
             }
@@ -189,7 +192,7 @@ internal class DatagramBox(
             }
             is BatchReader.Away, is BatchReader.Told -> Unit
         }
-        val unread = claimLent()
+        val unread = claimLent().slots
         if (unread.isNotEmpty()) counts.datagramsUnheldAtEnd(unread.size)
         unread.forEach { it.bytes.free() }
         spare.freeAll()
@@ -200,8 +203,8 @@ internal class DatagramBox(
      * still reads it (then the receiver frees it), and the datagrams it had not taken are returned, oldest first, for the
      * receives after the end. A receiver that comes back finds the hold ended and takes no more of the batch.
      */
-    private fun claimLent(): List<ReceiveSlot> {
-        if (lentOut.isEmpty()) return emptyList()
+    private fun claimLent(): UnreadLent {
+        if (lentOut.isEmpty()) return UnreadLent.None
         val at = lessee.ended()
         val taken = at.taken.coerceIn(0, lentOut.size)
         val unread = ArrayList<ReceiveSlot>(lentOut.size - taken)
@@ -217,8 +220,9 @@ internal class DatagramBox(
             }
             index++
         }
+        val lengths = lentLengths.copyOfRange(taken, taken + unread.size)
         lentOut.clear()
-        return unread
+        return UnreadLent(unread, lengths)
     }
 
     /**
@@ -243,12 +247,12 @@ internal class DatagramBox(
                 DatagramHold.Drop -> false
             }
         if (!keep) {
-            lent.forEach(spare::keep)
-            if (lent.isNotEmpty()) counts.datagramsUnheldAtEnd(lent.size)
+            lent.slots.forEach(spare::keep)
+            if (lent.slots.isNotEmpty()) counts.datagramsUnheldAtEnd(lent.slots.size)
             if (waiting > 0) counts.datagramsUnheldAtEnd(waiting)
             return HeldDatagrams.None
         }
-        if (waiting == 0 && lent.isEmpty()) return HeldDatagrams.None
+        if (waiting == 0 && lent.slots.isEmpty()) return HeldDatagrams.None
         val held =
             spare.readOut(q, lent, waiting) {
                 tally.pulled()

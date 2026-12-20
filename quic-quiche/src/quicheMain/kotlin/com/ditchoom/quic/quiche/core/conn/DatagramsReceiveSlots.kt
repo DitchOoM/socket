@@ -21,10 +21,7 @@ internal sealed interface ReceiveSlotTake {
 @Confined
 internal class ReceiveSlot(
     val bytes: NativeBytes,
-) : ReceiveSlotTake {
-    /** The length of the datagram the slot was last lent with. */
-    var length = 0
-}
+) : ReceiveSlotTake
 
 /** The spare receive slots of a connection's datagram box, and the memory made for more from [factory]. Inside only. */
 @Confined
@@ -55,14 +52,14 @@ internal class ReceiveSlots(
      */
     fun readOut(
         q: QuicheConnRef,
-        first: List<ReceiveSlot>,
+        first: UnreadLent,
         waiting: Int,
         judged: () -> Expiry,
     ): HeldDatagrams {
-        val out = ArrayList<ReceiveSlot>(first.size + waiting)
-        val lengths = IntArray(first.size + waiting)
-        for (slot in first) {
-            lengths[out.size] = slot.length
+        val out = ArrayList<ReceiveSlot>(first.slots.size + waiting)
+        val lengths = IntArray(first.slots.size + waiting)
+        first.slots.forEachIndexed { at, slot ->
+            lengths[at] = first.lengths[at]
             out.add(slot)
         }
         var read = ReadOut.Interrupted
@@ -133,6 +130,16 @@ internal sealed interface BatchReader {
     ) : BatchReader
 
     data object Told : BatchReader
+}
+
+/** The datagrams a batch was lent that its receiver had not taken when the connection ended: their slots, oldest first, and their lengths. */
+internal class UnreadLent(
+    val slots: List<ReceiveSlot>,
+    val lengths: IntArray,
+) {
+    companion object {
+        val None = UnreadLent(emptyList(), IntArray(0))
+    }
 }
 
 /** Who frees what a batch receive was last lent once the connection ended: its receiver, still reading it, or the connection. */
