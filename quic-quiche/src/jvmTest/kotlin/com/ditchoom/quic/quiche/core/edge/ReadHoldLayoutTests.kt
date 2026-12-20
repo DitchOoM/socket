@@ -8,12 +8,13 @@ import kotlin.test.assertEquals
 
 /**
  * A parked read's [ReadHold.Waiting] is made once per read that waits, so its size is pinned: with compressed
- * references, a 12-byte header, the continuation, the bound, the op id, the read's want, the cell it withdraws from and the
- * watch of its caller's job fill 40 bytes.
+ * references, a 12-byte header, the continuation, the bound, the op id, the read's want, its epoch, the cell it withdraws from
+ * and the watch of its caller's job fill 48 bytes. The read is its watch's completion handler, which costs 8 bytes more in the read
+ * and saves the 24-byte lambda a read used to make for the watch.
  */
 class ReadHoldLayoutTests {
     @Test
-    fun aParkedReadsHoldIsFortyBytes() {
+    fun aParkedReadsHoldIsFortyEightBytes() {
         assertEquals(WAITING_BYTES, shallowSize(ReadHold.Waiting::class.java))
     }
 
@@ -58,6 +59,6 @@ class ReadHoldLayoutTests {
         const val HEADER = 12L
         const val REFERENCE = 4L
         const val ALIGN = 8L
-        const val WAITING_BYTES = 40L
+        const val WAITING_BYTES = 48L
     }
 }

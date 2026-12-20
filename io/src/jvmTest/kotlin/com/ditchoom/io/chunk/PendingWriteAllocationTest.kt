@@ -36,7 +36,10 @@ class PendingWriteAllocationTest {
                 (threads.getThreadAllocatedBytes(id) - before) / COUNT
             }
         println("[pending write allocation] ${perWrite.joinToString()} B per write")
-        assertTrue(perWrite.min() <= MAX_BYTES_PER_WRITE, "a write costs ${perWrite.min()} B to make, over $MAX_BYTES_PER_WRITE B: $perWrite")
+        assertTrue(
+            perWrite.min() <= MAX_BYTES_PER_WRITE,
+            "a write costs ${perWrite.min()} B to make, over $MAX_BYTES_PER_WRITE B: $perWrite",
+        )
     }
 
     private companion object {

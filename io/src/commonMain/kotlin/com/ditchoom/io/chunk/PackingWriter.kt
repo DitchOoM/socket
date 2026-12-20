@@ -921,8 +921,7 @@ abstract class PendingWrite : QueueTop() {
     internal fun complete(): Boolean = move(TAKEN, DONE).also { if (it) wakeWatcher() }
 
     /** Ends a write that is queued or taken; a cancelled or done one is left alone. */
-    internal fun completeAny(): Boolean =
-        (move(QUEUED, DONE) || move(TAKEN, DONE)).also { if (it) wakeWatcher() }
+    internal fun completeAny(): Boolean = (move(QUEUED, DONE) || move(TAKEN, DONE)).also { if (it) wakeWatcher() }
 
     /** Set only by a cancelled caller that waits for its write to be over: a write nobody cancels never allocates it. */
     private val watcher = AtomicReference<CompletableDeferred<Unit>?>(null)

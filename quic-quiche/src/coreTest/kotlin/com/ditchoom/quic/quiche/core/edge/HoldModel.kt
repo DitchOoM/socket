@@ -88,7 +88,10 @@ internal class HoldModel(
         caller: Continuation<ReadNext>,
         need: Int,
     ) {
-        moved(ReadHold.Idle, ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), 0, this).also { it.watching(DisposableHandle {}) })
+        moved(
+            ReadHold.Idle,
+            ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), 0, this).also { it.watching(DisposableHandle {}) },
+        )
     }
 
     /** The loop wakes the parked read with what is kept and the stream's end, which it read with them. */
@@ -273,7 +276,10 @@ internal class HoldModel(
      */
     fun parks(need: Int): ParkedRead {
         val caller = CountingCaller()
-        val waiting = ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), epochs.incrementAndFetch(), this).also { it.watching(caller) }
+        val waiting =
+            ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), epochs.incrementAndFetch(), this).also {
+                it.watching(caller)
+            }
         return ParkedRead(waiting, caller, moved(ReadHold.Idle, waiting))
     }
 
