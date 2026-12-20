@@ -75,6 +75,8 @@ class CoreLentPeerTests {
                         resetForRead()
                     },
                     shared.localAddress,
+                    ,
+                    ,
                 )
                 assertTrue(eventually { lent.lentDrops(LentDrop.Foreign) == 1L }, "the stranger's datagram was counted")
                 assertSharedPortEchoes(lent.connection.public(), 0)

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -120,11 +121,11 @@ class CoreResetOnAReusedAddressTests {
         private var last = ByteArray(0)
         private var to: SocketAddress? = null
 
-        override suspend fun send(
-            payload: ReadBuffer,
+        override fun send(
             to: SocketAddress,
+            payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) {
+        ): DatagramSend {
             val at = payload.position()
             val bytes = payload.readByteArray(payload.remaining())
             payload.position(at)

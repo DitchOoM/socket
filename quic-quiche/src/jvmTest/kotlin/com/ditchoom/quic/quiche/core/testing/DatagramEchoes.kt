@@ -2,11 +2,14 @@
 
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.core.edge.CoreDatagramChannel
+import com.ditchoom.io.datagram.DatagramReceiver
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -31,11 +34,28 @@ import kotlin.time.Duration.Companion.milliseconds
  * [since] says whether a window had to.
  */
 internal class DatagramEchoes(
-    private val channel: CoreDatagramChannel,
+    private val channel: DatagramReceiver,
+    private val sendOne: (ReadBuffer) -> Unit,
     bytes: Int,
     private val bound: Duration = 500.milliseconds,
     private val attempts: Int = 20,
 ) : AutoCloseable {
+    /** Echoes over a QUIC connection's datagram channel. */
+    constructor(
+        channel: CoreDatagramChannel,
+        bytes: Int,
+        bound: Duration = 500.milliseconds,
+        attempts: Int = 20,
+    ) : this(channel, { datagram -> channel.send(datagram) }, bytes, bound, attempts)
+
+    /** Echoes over a connected UDP socket, the stand-in a script answers. */
+    constructor(
+        channel: OnePeerDatagramChannel,
+        bytes: Int,
+        bound: Duration = 500.milliseconds,
+        attempts: Int = 20,
+    ) : this(channel, { datagram -> channel.send(datagram) }, bytes, bound, attempts)
+
     private val payload = filled(bytes)
     private val again = filled(bytes)
 
@@ -60,7 +80,7 @@ internal class DatagramEchoes(
         payload[0] = sequence
         payload.position(0)
         awaited.set(sequence)
-        channel.send(payload)
+        sendOne(payload)
         while (true) {
             when (val result = channel.receiveCopied()) {
                 is CopiedReceive.Received -> {
@@ -103,7 +123,7 @@ internal class DatagramEchoes(
                         again[0] = sequence
                         again.position(0)
                         resent.incrementAndGet()
-                        resends.launch { channel.send(again) }
+                        resends.launch { sendOne(again) }
                         sends++
                     }
                     // Given up: the idle timeout ends the receive, which fails with this echo's counts.
