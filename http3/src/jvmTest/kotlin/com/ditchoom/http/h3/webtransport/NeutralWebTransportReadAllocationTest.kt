@@ -15,12 +15,8 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.QuicLink
-import com.ditchoom.io.read as ioRead
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.quic.QuicReadSeam
-import com.ditchoom.webtransport.WebTransportAppErrorCode
-import com.ditchoom.buffer.ReadBuffer as Buffer
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -28,6 +24,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
@@ -40,12 +37,12 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -57,6 +54,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.buffer.ReadBuffer as Buffer
+import com.ditchoom.io.read as ioRead
 
 /**
  * What a read of the neutral WebTransport stream costs on the caller's thread, on a real QUIC connection, beside the core's own stream
@@ -88,7 +87,9 @@ class NeutralWebTransportReadAllocationTest {
                         skip(TickCodec.SIZE)
                     }.fold({ }, { fail("no bytes: $it") })
             }
-            println("[neutral webtransport read copies] $reads reads, $same lent the buffer the QUIC stream answered, ${recording.buffers} answered")
+            println(
+                "[neutral webtransport read copies] $reads reads, $same lent the buffer the QUIC stream answered, ${recording.buffers} answered",
+            )
             assertEquals(reads, same, "a read was lent a buffer other than the one the QUIC stream answered: bytes were copied")
         }
 
@@ -107,10 +108,14 @@ class NeutralWebTransportReadAllocationTest {
             val cores = ArrayList<Long>()
             repeat(WARM_UP + ROUNDS) { round ->
                 var before = allocated()
-                repeat(READS) { raw.ioRead(atLeast = TickCodec.SIZE) { sink += readLong() + readLong() }.fold({ }, { fail("no bytes: $it") }) }
+                repeat(
+                    READS,
+                ) { raw.ioRead(atLeast = TickCodec.SIZE) { sink += readLong() + readLong() }.fold({ }, { fail("no bytes: $it") }) }
                 if (round >= WARM_UP) cores += allocated() - before
                 before = allocated()
-                repeat(READS) { neutral.ioRead(atLeast = TickCodec.SIZE) { sink += readLong() + readLong() }.fold({ }, { fail("no bytes: $it") }) }
+                repeat(
+                    READS,
+                ) { neutral.ioRead(atLeast = TickCodec.SIZE) { sink += readLong() + readLong() }.fold({ }, { fail("no bytes: $it") }) }
                 if (round >= WARM_UP) ours += allocated() - before
             }
             val extra = ours.sorted()[ours.size / 2] - cores.sorted()[cores.size / 2]
@@ -118,7 +123,10 @@ class NeutralWebTransportReadAllocationTest {
                 "[neutral webtransport read allocation] $READS reads per round, ours ${ours.joinToString()} B; " +
                     "the core's ${cores.joinToString()} B; ours adds ${extra.toDouble() / READS} B each ($sink)",
             )
-            assertTrue(extra <= READS * NEUTRAL_EXTRA_MAX_BYTES, "ours adds $extra B a round of $READS over the core's, more than $NEUTRAL_EXTRA_MAX_BYTES each")
+            assertTrue(
+                extra <= READS * NEUTRAL_EXTRA_MAX_BYTES,
+                "ours adds $extra B a round of $READS over the core's, more than $NEUTRAL_EXTRA_MAX_BYTES each",
+            )
         }
 
     private fun neutralOver(rich: WebTransportReceiveStream): com.ditchoom.webtransport.WebTransportReceiveStream {

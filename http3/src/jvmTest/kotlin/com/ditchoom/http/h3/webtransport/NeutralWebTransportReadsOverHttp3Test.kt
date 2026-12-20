@@ -4,12 +4,12 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.http.Url
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -88,7 +88,11 @@ class NeutralWebTransportReadsOverHttp3Test {
                 val units = session.openBidiStream()
                 val chunks = session.openBidiStream()
                 for (stream in listOf(units, chunks)) {
-                    val go = BufferFactory.managed().allocate(2.bytes).also { it.writeText("go"); it.resetForRead() }
+                    val go =
+                        BufferFactory.managed().allocate(2.bytes).also {
+                            it.writeText("go")
+                            it.resetForRead()
+                        }
                     stream.write(go)
                     go.freeIfNeeded()
                     withTimeout(30.seconds) { sent.receive() }
