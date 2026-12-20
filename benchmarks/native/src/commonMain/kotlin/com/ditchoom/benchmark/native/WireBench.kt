@@ -403,7 +403,7 @@ internal suspend fun serveWire(
     bind: String?,
     port: Int,
 ) {
-    val tls = QuicTlsConfig(certChainPath = "$certDir/cert.crt", privKeyPath = "$certDir/cert.key")
+    val tls = QuicTlsConfig.of("$certDir/cert.crt", "$certDir/cert.key")
     val host = bind ?: "::"
     coroutineScope {
         launch(Dispatchers.Default) {

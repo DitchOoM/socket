@@ -20,10 +20,7 @@ class AppleInterceptorsStackedTest : InterceptorsStackedSuite() {
         val available =
             certs as? TestCerts.Available
                 ?: error("testTlsConfig() reached with no fixtures; wrapTestBody should have skipped first")
-        return QuicTlsConfig(
-            certChainPath = available.certChainPath,
-            privKeyPath = available.privKeyPath,
-        )
+        return QuicTlsConfig.of(available.certChainPath, available.privKeyPath)
     }
 
     override suspend fun wrapTestBody(block: suspend () -> Unit) {

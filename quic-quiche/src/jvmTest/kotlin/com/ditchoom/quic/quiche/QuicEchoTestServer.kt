@@ -63,7 +63,7 @@ fun main(args: Array<String>) {
             // are unaffected — this only advertises the transport parameter.
             datagrams = DatagramSupport.Enabled(),
         )
-    val tlsConfig = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath)
+    val tlsConfig = QuicTlsConfig.of(certPath, keyPath)
 
     println(startLine(requestedPort))
     System.out.flush()

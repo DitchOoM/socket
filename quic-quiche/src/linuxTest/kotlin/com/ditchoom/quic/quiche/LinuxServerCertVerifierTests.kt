@@ -25,7 +25,7 @@ class LinuxServerCertVerifierTests : ServerCertVerifierTestSuite() {
     }
 
     override fun twoCertificateChainTlsConfig() =
-        QuicTlsConfig(certChainPath = certPath("two-cert-chain.crt"), privKeyPath = certPath("cert.key"))
+        QuicTlsConfig.of(certPath("two-cert-chain.crt"), certPath("cert.key"))
 
     override fun twoCertificateChainPem(): String =
         memScoped {

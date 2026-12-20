@@ -373,7 +373,7 @@ class EndingsGiveRunsBackTests {
             tweak(
                 coreTestOptions.copy(
                     idleTimeout = IdleTimeout.After(idle),
-                    datagrams = if (datagrams) DatagramSupport.Enabled(DatagramOptions()) else DatagramSupport.Disabled,
+                    datagrams = if (datagrams) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled,
                 ),
             )
 
@@ -823,7 +823,7 @@ class EndingsGiveRunsBackTests {
         serverDatagrams: Boolean = env.datagrams,
         clientDatagrams: Boolean = env.datagrams,
     ) {
-        val dg = DatagramSupport.Enabled(DatagramOptions())
+        val dg = DatagramSupport.Enabled(DatagramOptions.Default)
         withCoreServer(
             config = ServerConfig(addressValidation = validation, futureTokens = tokens),
             options = env.options { it.copy(datagrams = if (serverDatagrams) dg else DatagramSupport.Disabled) },

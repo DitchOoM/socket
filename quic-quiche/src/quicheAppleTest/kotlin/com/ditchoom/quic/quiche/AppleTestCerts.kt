@@ -111,7 +111,7 @@ internal object AppleTestCerts {
 
     /** The committed `cert.crt` + `cert.key` identity every Apple quiche suite here uses. */
     val tlsConfig: QuicTlsConfig
-        get() = QuicTlsConfig(certChainPath = path("cert.crt"), privKeyPath = path("cert.key"))
+        get() = QuicTlsConfig.of(path("cert.crt"), path("cert.key"))
 
     // --- build-GENERATED fixtures (localhost.*, pinned*) -------------------------------------------
     //

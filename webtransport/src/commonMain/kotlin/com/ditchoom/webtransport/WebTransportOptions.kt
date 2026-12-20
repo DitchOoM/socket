@@ -1,5 +1,7 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.outcome.Value
+
 /**
  * Options for opening a client WebTransport session (the connect side).
  *
@@ -24,7 +26,19 @@ package com.ditchoom.webtransport
  *   native-only `Http3WebTransportConfig` can opt into *also* requiring chain validation. Empty (the
  *   default) uses ordinary trust evaluation. See [WebTransportCertificateHash].
  */
-data class WebTransportOptions(
-    val allowPooling: Boolean = false,
-    val serverCertificateHashes: List<WebTransportCertificateHash> = emptyList(),
-)
+@Value
+class WebTransportOptions private constructor(
+    val allowPooling: Boolean,
+    val serverCertificateHashes: List<WebTransportCertificateHash>,
+) {
+    /** These options with [allowPooling] set as [allow]. */
+    fun withAllowPooling(allow: Boolean): WebTransportOptions = WebTransportOptions.Default.withAllowPooling(allow).withServerCertificateHashes(serverCertificateHashes)
+
+    /** These options accepting a peer whose leaf certificate hashes to one of [hashes]. */
+    fun withServerCertificateHashes(hashes: List<WebTransportCertificateHash>): WebTransportOptions = WebTransportOptions.Default.withAllowPooling(allowPooling).withServerCertificateHashes(hashes)
+
+    companion object {
+        /** A dedicated connection, ordinary trust evaluation. */
+        val Default: WebTransportOptions = WebTransportOptions.Default.withAllowPooling(false).withServerCertificateHashes(emptyList())
+    }
+}

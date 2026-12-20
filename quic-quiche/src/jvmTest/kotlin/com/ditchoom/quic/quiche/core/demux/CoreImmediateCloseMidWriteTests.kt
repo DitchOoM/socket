@@ -43,7 +43,7 @@ class CoreImmediateCloseMidWriteTests {
         val options =
             coreTestOptions.copy(
                 idleTimeout = IdleTimeout.After(30.seconds),
-                datagrams = if (datagrams) DatagramSupport.Enabled(DatagramOptions()) else DatagramSupport.Disabled,
+                datagrams = if (datagrams) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled,
             )
         val ended = (0 until clients).map { CompletableDeferred<Unit>() }
         val arrived =

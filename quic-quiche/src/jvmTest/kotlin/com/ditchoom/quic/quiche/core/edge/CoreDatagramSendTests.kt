@@ -65,7 +65,7 @@ class CoreDatagramSendTests {
 
     @Test
     fun everySendOutcomeIsAResultAndNoneIsAnException() =
-        VirtualPair.with(options(DatagramOptions(sendQueueLen = DEPTH))) { pair ->
+        VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen(DEPTH))) { pair ->
             pair.accept()
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
@@ -94,7 +94,7 @@ class CoreDatagramSendTests {
 
     @Test
     fun datagramsQueuedWhenAGracefulCloseBeginsAreDroppedAndCountedAndLaterSendsRefused() =
-        VirtualPair.with(options(DatagramOptions(sendQueueLen = DEPTH))) { pair ->
+        VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen(DEPTH))) { pair ->
             val serverSide = pair.accept()
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
@@ -123,7 +123,7 @@ class CoreDatagramSendTests {
 
     @Test
     fun aConnectionWithoutDatagramsAnswersNotNegotiated() =
-        VirtualPair.with(options(DatagramOptions()).copy(datagrams = DatagramSupport.Disabled)) { pair ->
+        VirtualPair.with(options(DatagramOptions.Default).copy(datagrams = DatagramSupport.Disabled)) { pair ->
             pair.accept()
             val channel = pair.client.connection.coreDatagrams
             assertSame(Gone.NotNegotiated, channel.send(payloadOf(SMALL)))
@@ -154,7 +154,7 @@ class CoreDatagramSendTests {
     private fun sendsAllocateNothing(
         kind: String,
         payload: ReadBuffer,
-    ) = VirtualPair.with(options(DatagramOptions(sendQueueLen = DEPTH))) { pair ->
+    ) = VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen(DEPTH))) { pair ->
         pair.accept()
         val channel = pair.client.connection.coreDatagrams
         // Every cell is given its memory, and every path through a send is run once.
@@ -193,7 +193,7 @@ class CoreDatagramSendTests {
 
     @Test
     fun aSecondReceiverWhileOneWaitsIsTypedMisuse() =
-        VirtualPair.with(options(DatagramOptions())) { pair ->
+        VirtualPair.with(options(DatagramOptions.Default)) { pair ->
             val serverSide = pair.accept()
             val server = serverSide.coreDatagrams
             val first = async(start = CoroutineStart.UNDISPATCHED) { server.receiveDatagram() }
@@ -217,7 +217,7 @@ class CoreDatagramSendTests {
 
     @Test
     fun aReceivedDatagramPastTheIncomingAgeIsDroppedWhenItWouldBeDeliveredAndCounted() =
-        VirtualPair.with(options(DatagramOptions(incomingMaxAge = DatagramMaxAge.Within(AGE)))) { pair ->
+        VirtualPair.with(options(DatagramOptions.Default.withIncomingMaxAge(DatagramMaxAge.Within(AGE)))) { pair ->
             val serverSide = pair.accept()
             val client = pair.client.connection.coreDatagrams
             repeat(STALE) { client.send(payloadOf(SMALL, seed = it)) }
@@ -240,7 +240,7 @@ class CoreDatagramSendTests {
 
     @Test
     fun aBufferSentThroughAnEncoderArrivesAsItWasAfterAnEncodersOwnPrefix() =
-        VirtualPair.with(options(DatagramOptions())) { pair ->
+        VirtualPair.with(options(DatagramOptions.Default)) { pair ->
             val serverSide = pair.accept()
             val client = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL, seed = 1)
@@ -269,18 +269,12 @@ class CoreDatagramSendTests {
 
     @Test
     fun anOverrunRefusingSenderAndASlowReceiverAccountForEveryDatagram() =
-        accountsForEveryDatagram(DatagramOptions(sendQueueLen = DEPTH, recvQueueLen = RECEIVE_DEPTH))
+        accountsForEveryDatagram(DatagramOptions.Default.withRecvQueueLen(RECEIVE_DEPTH).withSendQueueLen(DEPTH))
 
     @Test
     fun anOverrunEvictingSenderWithAMaximumAgeAccountsForEveryDatagram() =
         accountsForEveryDatagram(
-            DatagramOptions(
-                sendQueueLen = DEPTH,
-                recvQueueLen = RECEIVE_DEPTH,
-                overflow = DatagramOverflow.EvictOldest,
-                outgoingMaxAge = DatagramMaxAge.Within(AGE),
-                incomingMaxAge = DatagramMaxAge.Within(AGE),
-            ),
+            DatagramOptions.Default.withRecvQueueLen(RECEIVE_DEPTH).withSendQueueLen(DEPTH).withOverflow(DatagramOverflow.EvictOldest).withOutgoingMaxAge(DatagramMaxAge.Within(AGE)).withIncomingMaxAge(DatagramMaxAge.Within(AGE)),
         )
 
     /**

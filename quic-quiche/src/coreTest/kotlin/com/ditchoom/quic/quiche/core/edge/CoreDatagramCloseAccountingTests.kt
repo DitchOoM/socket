@@ -40,7 +40,7 @@ class CoreDatagramCloseAccountingTests {
 
     @Test
     fun aCloseWithQuichesQueueHeldByAFullWindowCountsEveryAcceptedDatagram() =
-        VirtualPair.with(options(DatagramOptions(sendQueueLen = DEPTH))) { pair ->
+        VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen(DEPTH))) { pair ->
             pair.accept()
             val connection = pair.client.connection
             val channel = connection.coreDatagrams

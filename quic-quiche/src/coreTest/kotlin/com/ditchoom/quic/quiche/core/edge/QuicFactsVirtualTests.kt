@@ -219,7 +219,7 @@ class QuicFactsVirtualTests {
         val chain = readTestText(own.certChainPath)
         val path = scratchDirectory("quic-facts-chain") + "/chain.crt"
         writeTestText(path, chain.repeat(40))
-        val run = unconfirmedServerClosing(QuicTlsConfig(certChainPath = path, privKeyPath = own.privKeyPath))
+        val run = unconfirmedServerClosing(QuicTlsConfig.of(path, own.privKeyPath))
         assertTrue(run.asked, "the close was asked: ${run.facts}")
         assertEquals(0, run.leftAfterTheAsk, "nothing could leave once the credit was spent: ${run.facts}")
         val outcome = run.facts.filter { it is CloseNotSent || it is CloseDatagramSent }

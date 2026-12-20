@@ -90,7 +90,7 @@ class CoreClientIpHostCertificateTests {
         body: suspend (port: Int, options: com.ditchoom.quic.QuicOptions) -> Unit,
     ) {
         val chain = resource("$identity.crt")
-        val tls = QuicTlsConfig(certChainPath = chain.absolutePath, privKeyPath = resource("$identity.key").absolutePath)
+        val tls = QuicTlsConfig.of(chain.absolutePath, resource("$identity.key").absolutePath)
         val options =
             coreTestOptions.copy(
                 peerVerification = PeerVerification.Required,

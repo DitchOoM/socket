@@ -62,14 +62,6 @@ class TlsConfig private constructor(
             is CertificateCheck.Required -> check.hostname == HostnameCheck.Skipped
         }
 
-    override fun equals(other: Any?): Boolean =
-        other is TlsConfig &&
-            certificateCheck == other.certificateCheck &&
-            applicationProtocols == other.applicationProtocols &&
-            clientIdentity == other.clientIdentity
-
-    override fun hashCode(): Int = (31 * certificateCheck.hashCode() + applicationProtocols.hashCode()) * 31 + clientIdentity.hashCode()
-
     override fun toString(): String =
         "TlsConfig(certificateCheck=$certificateCheck, applicationProtocols=$applicationProtocols, clientIdentity=${clientIdentity ?: "none"})"
 

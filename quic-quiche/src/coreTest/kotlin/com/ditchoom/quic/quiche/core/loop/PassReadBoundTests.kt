@@ -34,7 +34,7 @@ class PassReadBoundTests {
         val first = rig.loop.counts.datagramsIn
         rig.pass()
         val read = rig.loop.counts.datagramsIn
-        val depth = DatagramOptions().recvQueueLen
+        val depth = DatagramOptions.Default.recvQueueLen
         assertTrue(read <= depth, "two passes read $read datagrams of a flood ($first in the first); a receive queue holds $depth")
         val bound = 2 * MAX_PER_PASS
         assertTrue(read > bound - 2 * BATCH, "two passes read $read datagrams of a flood, short of $bound by more than a batch each")

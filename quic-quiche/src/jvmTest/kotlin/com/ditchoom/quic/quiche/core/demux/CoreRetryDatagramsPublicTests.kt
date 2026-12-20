@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreRetryDatagramsPublicTests {
     private fun options(on: Boolean): QuicOptions =
         coreTestOptions.copy(
-            datagrams = if (on) DatagramSupport.Enabled(DatagramOptions()) else DatagramSupport.Disabled,
+            datagrams = if (on) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled,
             handshakePolicy = HandshakePolicy.Bounded(5.seconds),
             idleTimeout =
                 com.ditchoom.quic.IdleTimeout

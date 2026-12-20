@@ -88,24 +88,46 @@ sealed interface QuicCloseLinger {
  * what [overflow] says. These are WebTransport's four datagram knobs, its two high-water marks and two
  * maximum ages, beside the overflow rule.
  */
-data class DatagramOptions(
+@Value
+class DatagramOptions private constructor(
     /** The receive queue's high-water mark: datagrams kept for a receiver; past it the oldest is dropped and counted. */
-    val recvQueueLen: Int = 1024,
+    val recvQueueLen: Int,
     /**
      * The send queue's high-water mark: datagrams queued to be sent, those already handed to the QUIC stack for its next
      * packets included; past it [overflow] decides. The core engine refuses a depth below 3.
      */
-    val sendQueueLen: Int = 128,
+    val sendQueueLen: Int,
     /** What a send does when the send queue is at its high-water mark. */
-    val overflow: DatagramOverflow = DatagramOverflow.RefuseNew,
+    val overflow: DatagramOverflow,
     /** How long a datagram may wait in the send queue; one older when it reaches the head is dropped and counted. */
-    val outgoingMaxAge: DatagramMaxAge = DatagramMaxAge.Unbounded,
+    val outgoingMaxAge: DatagramMaxAge,
     /** How long a received datagram may wait for a receiver; one older when it would be delivered is dropped and counted. */
-    val incomingMaxAge: DatagramMaxAge = DatagramMaxAge.Unbounded,
+    val incomingMaxAge: DatagramMaxAge,
 ) {
     init {
         require(recvQueueLen > 0) { "recvQueueLen must be positive" }
         require(sendQueueLen > 0) { "sendQueueLen must be positive" }
+    }
+
+    /** These options with a receive queue of [length] datagrams. */
+    fun withRecvQueueLen(length: Int): DatagramOptions = DatagramOptions.Default.withRecvQueueLen(length).withSendQueueLen(sendQueueLen).withOverflow(overflow).withOutgoingMaxAge(outgoingMaxAge).withIncomingMaxAge(incomingMaxAge)
+
+    /** These options with a send queue of [length] datagrams. */
+    fun withSendQueueLen(length: Int): DatagramOptions = DatagramOptions.Default.withRecvQueueLen(recvQueueLen).withSendQueueLen(length).withOverflow(overflow).withOutgoingMaxAge(outgoingMaxAge).withIncomingMaxAge(incomingMaxAge)
+
+    /** These options doing [rule] when a send finds the send queue full. */
+    fun withOverflow(rule: DatagramOverflow): DatagramOptions = DatagramOptions.Default.withRecvQueueLen(recvQueueLen).withSendQueueLen(sendQueueLen).withOverflow(rule).withOutgoingMaxAge(outgoingMaxAge).withIncomingMaxAge(incomingMaxAge)
+
+    /** These options dropping a queued outgoing datagram older than [age]. */
+    fun withOutgoingMaxAge(age: DatagramMaxAge): DatagramOptions = DatagramOptions.Default.withRecvQueueLen(recvQueueLen).withSendQueueLen(sendQueueLen).withOverflow(overflow).withOutgoingMaxAge(age).withIncomingMaxAge(incomingMaxAge)
+
+    /** These options dropping a received datagram older than [age] when it would be delivered. */
+    fun withIncomingMaxAge(age: DatagramMaxAge): DatagramOptions = DatagramOptions.Default.withRecvQueueLen(recvQueueLen).withSendQueueLen(sendQueueLen).withOverflow(overflow).withOutgoingMaxAge(outgoingMaxAge).withIncomingMaxAge(age)
+
+    companion object {
+        /** Receive queue 1024, send queue 128, new datagrams refused when it is full, no age limit. */
+        val Default: DatagramOptions =
+            DatagramOptions.Default.withRecvQueueLen(1024).withSendQueueLen(128).withOverflow(DatagramOverflow.RefuseNew).withOutgoingMaxAge(DatagramMaxAge.Unbounded).withIncomingMaxAge(DatagramMaxAge.Unbounded)
     }
 }
 
@@ -155,7 +177,7 @@ sealed interface DatagramSupport {
     /** Datagrams are carried: `max_datagram_frame_size` is advertised and the queues are bounded by [options]. */
     @Value
     class Enabled(
-        val options: DatagramOptions = DatagramOptions(),
+        val options: DatagramOptions = DatagramOptions.Default,
     ) : DatagramSupport
 }
 

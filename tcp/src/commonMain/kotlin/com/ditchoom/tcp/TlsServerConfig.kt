@@ -51,16 +51,6 @@ class TlsServerConfig private constructor(
     fun withMinimumVersion(version: MinimumTlsVersion): TlsServerConfig =
         TlsServerConfig(identity, applicationProtocols, clientAuth, version)
 
-    override fun equals(other: Any?): Boolean =
-        other is TlsServerConfig &&
-            identity == other.identity &&
-            applicationProtocols == other.applicationProtocols &&
-            clientAuth == other.clientAuth &&
-            minimumVersion == other.minimumVersion
-
-    override fun hashCode(): Int =
-        ((identity.hashCode() * 31 + applicationProtocols.hashCode()) * 31 + clientAuth.hashCode()) * 31 + minimumVersion.hashCode()
-
     override fun toString(): String =
         "TlsServerConfig(identity=$identity, applicationProtocols=$applicationProtocols, clientAuth=$clientAuth, minimumVersion=$minimumVersion)"
 

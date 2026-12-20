@@ -50,7 +50,7 @@ internal suspend fun <R> withPosixPemFiles(
             OnSetupLane.run {
                 val certificate = written.write(this, "ditchoom-peer-cert", certificatePem)
                 val key = written.write(this, "ditchoom-peer-key", privateKeyPem)
-                QuicTlsConfig(certChainPath = certificate, privKeyPath = key)
+                QuicTlsConfig.of(certificate, key)
             }
         return block(tls)
     } finally {

@@ -222,7 +222,7 @@ class QuicRetainedMemoryTest {
                 peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(30.minutes),
             )
-        val tls = QuicTlsConfig(certChainPath = certPath("cert.crt"), privKeyPath = certPath("cert.key"))
+        val tls = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
         val served = serveQuic(tls, options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val listener = (served as? QuicServe.Serving)?.value ?: fail("not serving: $served")
         val serving = scope.launch { listener.serve { echoConnection(this) } }

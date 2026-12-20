@@ -101,7 +101,7 @@ class CoreDatagramFlowTests {
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreDatagramFlowTests::class) {
-                val options = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = DEPTH)))
+                val options = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(DEPTH)))
                 withCoreServer(options = options, onConnection = { drain(it) }) { server ->
                     val client = connectCore(server.port, loops = loops, api = api, options = options)
                     val channel = client.connection.coreDatagrams

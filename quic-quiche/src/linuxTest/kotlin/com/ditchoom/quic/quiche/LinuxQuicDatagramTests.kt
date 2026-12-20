@@ -20,8 +20,5 @@ class LinuxQuicDatagramTests : QuicDatagramTestSuite() {
     }
 
     override fun testTlsConfig() =
-        QuicTlsConfig(
-            certChainPath = certPath("cert.crt"),
-            privKeyPath = certPath("cert.key"),
-        )
+        QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
 }
