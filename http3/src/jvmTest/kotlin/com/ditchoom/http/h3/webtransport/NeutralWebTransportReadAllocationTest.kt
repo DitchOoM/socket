@@ -40,8 +40,8 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.testshared.AllocationWindows
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.CompletableDeferred
