@@ -2708,7 +2708,8 @@ public class CoreDefaultsCheck {
      * `componentN` (a field added later would change both, and reorder the second silently). So it is a `data object` (no fields),
      * a `value class` (one field), or a final class marked `@Value` (fields: Poko generates equals, hashCode and toString and
      * nothing else). A `data class` fails, and so do an enum and a plain class or object. Exempt: failures that are exceptions (an
-     * exception's identity is its stack, not its fields) and handles marked `@Handle` (identity is the object).
+     * exception's identity is its stack, not its fields), handles marked `@Handle` (identity is the object) and `@ProtocolMessage` and `@UnknownVariant` wire
+     * messages (buffer-codec's processor generates their codec and accepts only a `data class` or `data object` there).
      *
      * K-options: a public type named `...Options`, `...Config` or `...Configuration` is never a `data class`, sealed variant or
      * not: it has a private constructor and `with` functions, so a new setting never changes a compiled caller.
@@ -2738,7 +2739,7 @@ public class CoreDefaultsCheck {
             // An opt-in internal API between :socket and :tcp is never a result an application compares: K's equality promise is not its to keep.
             if (internalSeam(d, texts) || parents.stream().anyMatch(p -> sealed.get(p).stream().anyMatch(s -> internalSeam(s, texts)))) continue;
             if (d.kind().equals("object") ? d.has("data") : !d.has("data") && (d.has("value") || annotatedWith(d, texts, "Value"))) continue;
-            if (isHandle(d, texts)) continue;
+            if (isHandle(d, texts) || annotatedWith(d, texts, "ProtocolMessage") || annotatedWith(d, texts, "UnknownVariant")) continue;
             out.add(new Finding(d.path(), d.line(), "K", d.mods().strip() + " " + d.kind() + " " + d.name()));
         }
         for (TypeDecl d : all) {
@@ -2811,6 +2812,7 @@ public class CoreDefaultsCheck {
         clean.put("sealed interface R {\n    @Value\n    @ConsistentCopyVisibility\n    class Held internal constructor(val x: Int) : R\n}", path);
         clean.put("sealed interface R {\n    @Value class Inline(val x: Int) : R\n}", path);
         clean.put("sealed interface R {\n    @JvmInline\n    value class Got(val x: Long) : R\n}", "udp/src/commonMain/kotlin/C.kt");
+        clean.put("sealed interface R {\n    @ProtocolMessage\n    data class Wire(val x: Int) : R\n    @UnknownVariant\n    data class Other(val x: Int) : R\n}", path);
         clean.put("sealed interface R {\n    @Handle\n    class Early(val stream: Stream) : R\n}", path);
         clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "quic-quiche-sim/src/main/kotlin/J.kt");
         clean.put("internal sealed interface R {\n    class Ended(val why: String) : R\n}", path);

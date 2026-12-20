@@ -12,7 +12,6 @@ import com.ditchoom.buffer.codec.annotations.UnknownVariant
 import com.ditchoom.buffer.codec.annotations.UseCodec
 import com.ditchoom.http.InternalHttpApi
 import kotlin.jvm.JvmInline
-import com.ditchoom.outcome.Value
 
 /**
  * An HTTP/3 frame (RFC 9114 §7.1): `Type (i)`, `Length (i)`, `Frame Payload`.
@@ -54,8 +53,7 @@ public sealed interface Http3Frame {
     /** DATA (type 0x00): opaque message-body bytes. */
     @PacketType(value = 0x00)
     @ProtocolMessage
-    @Value
-    public class Data(
+    public data class Data(
         val frameType: Http3FrameType = Http3FrameType(Http3FrameType.DATA),
         @RemainingBytes @UseCodec(ReadBufferViewCodec::class) val payload: ReadBuffer,
     ) : Http3Frame {
@@ -65,8 +63,7 @@ public sealed interface Http3Frame {
     /** HEADERS (type 0x01): a QPACK-encoded field section, opaque at this layer. */
     @PacketType(value = 0x01)
     @ProtocolMessage
-    @Value
-    public class Headers(
+    public data class Headers(
         val frameType: Http3FrameType = Http3FrameType(Http3FrameType.HEADERS),
         @RemainingBytes @UseCodec(ReadBufferViewCodec::class) val encodedFieldSection: ReadBuffer,
     ) : Http3Frame {
@@ -77,8 +74,7 @@ public sealed interface Http3Frame {
     /** SETTINGS (type 0x04): a sequence of identifier/value pairs (RFC 9114 §7.2.4). */
     @PacketType(value = 0x04)
     @ProtocolMessage
-    @Value
-    public class Settings(
+    public data class Settings(
         val frameType: Http3FrameType = Http3FrameType(Http3FrameType.SETTINGS),
         @RemainingBytes val entries: List<Http3Setting>,
     ) : Http3Frame {
@@ -92,8 +88,7 @@ public sealed interface Http3Frame {
      */
     @PacketType(value = 0x07)
     @ProtocolMessage
-    @Value
-    public class GoAway(
+    public data class GoAway(
         val frameType: Http3FrameType = Http3FrameType(Http3FrameType.GOAWAY),
         @UseCodec(VarIntCodec::class) val id: Long,
     ) : Http3Frame {
@@ -103,8 +98,7 @@ public sealed interface Http3Frame {
     /** MAX_PUSH_ID (type 0x0d): the maximum push id the client will accept (RFC 9114 §7.2.7). */
     @PacketType(value = 0x0d)
     @ProtocolMessage
-    @Value
-    public class MaxPushId(
+    public data class MaxPushId(
         val frameType: Http3FrameType = Http3FrameType(Http3FrameType.MAX_PUSH_ID),
         @UseCodec(VarIntCodec::class) val pushId: Long,
     ) : Http3Frame {
@@ -114,8 +108,7 @@ public sealed interface Http3Frame {
     /** CANCEL_PUSH (type 0x03): request cancellation of a server push (RFC 9114 §7.2.3). */
     @PacketType(value = 0x03)
     @ProtocolMessage
-    @Value
-    public class CancelPush(
+    public data class CancelPush(
         val frameType: Http3FrameType = Http3FrameType(Http3FrameType.CANCEL_PUSH),
         @UseCodec(VarIntCodec::class) val pushId: Long,
     ) : Http3Frame {
@@ -130,8 +123,7 @@ public sealed interface Http3Frame {
      */
     @PacketType(value = 0x05)
     @ProtocolMessage
-    @Value
-    public class PushPromise(
+    public data class PushPromise(
         val frameType: Http3FrameType = Http3FrameType(Http3FrameType.PUSH_PROMISE),
         @UseCodec(VarIntCodec::class) val pushId: Long,
         @RemainingBytes @UseCodec(ReadBufferViewCodec::class) val encodedFieldSection: ReadBuffer,
@@ -147,8 +139,7 @@ public sealed interface Http3Frame {
      * type's canonical minimal varint encoding) so receivers can round-trip frames they ignore.
      */
     @UnknownVariant
-    @Value
-    public class Unknown(
+    public data class Unknown(
         val type: Long,
         val payload: ReadBuffer,
     ) : Http3Frame

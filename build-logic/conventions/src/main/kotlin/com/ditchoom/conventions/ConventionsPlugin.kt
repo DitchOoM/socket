@@ -44,5 +44,8 @@ private fun applyPoko(project: Project) {
         project.extensions.configure(dev.drewhamilton.poko.gradle.PokoPluginExtension::class.java) {
             pokoAnnotation.set("com/ditchoom/outcome/Value")
         }
+        // The marker lives in :outcome. Compile-only: its retention is SOURCE, so it is never in a runtime graph or a published
+        // dependency list (a module's own `api(project(":outcome"))` is unaffected).
+        if (project.path != ":outcome") project.dependencies.add("commonMainCompileOnly", project.project(":outcome"))
     }
 }
