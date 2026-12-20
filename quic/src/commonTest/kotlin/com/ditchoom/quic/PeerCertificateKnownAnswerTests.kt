@@ -49,7 +49,7 @@ class PeerCertificateKnownAnswerTests {
             val backend = FixedBackend()
             val certificate = PeerCertificateSupport.Available(backend, Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
             val paths = certificate.withPemFiles { it }
-            assertEquals(QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"), paths)
+            assertEquals(QuicTlsConfig.of("cert.pem", "key.pem"), paths)
             assertEquals(CERTIFICATE_PEM, backend.presentedCertificatePem)
             assertEquals(PRIVATE_KEY_PEM, backend.presentedPrivateKeyPem)
         }
@@ -141,7 +141,7 @@ class PeerCertificateKnownAnswerTests {
             privateKeyPem: ReadBuffer,
             block: suspend (QuicTlsConfig) -> R,
         ): R {
-            val result = block(QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"))
+            val result = block(QuicTlsConfig.of("cert.pem", "key.pem"))
             // Read after the block, the way a TLS stack loading the files mid-bind would see them.
             presentedCertificatePem = certificatePem.ascii()
             presentedPrivateKeyPem = privateKeyPem.ascii()

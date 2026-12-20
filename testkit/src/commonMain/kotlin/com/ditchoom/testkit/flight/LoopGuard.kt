@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -34,7 +35,8 @@ sealed interface MonitorEvidence {
     data object Unknown : MonitorEvidence
 
     /** [lock] is the monitor's `lockInfo`; [holder] the thread that held it (its name, or a note when the JVM named none); [holderStack] its top frames. */
-    data class Held(
+    @Value
+    class Held(
         val lock: String,
         val holder: String,
         val holderStack: List<String>,

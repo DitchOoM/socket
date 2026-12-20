@@ -1,5 +1,6 @@
 package com.ditchoom.network
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /**
@@ -32,7 +33,8 @@ sealed interface MonitorMechanism {
      * fallback where no event-driven API exists — desktop JVM below JDK 21, JVM on Windows, Node.js,
      * and Android with the App Startup initializer stripped.
      */
-    data class Polled(
+    @Value
+    class Polled(
         val interval: Duration,
     ) : MonitorMechanism
 

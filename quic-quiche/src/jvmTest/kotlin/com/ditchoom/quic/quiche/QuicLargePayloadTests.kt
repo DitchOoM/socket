@@ -13,7 +13,7 @@ class QuicLargePayloadTests : QuicLargePayloadTestSuite() {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    override fun testTlsConfig() = QuicTlsConfig(certChainPath = certPath("cert.crt"), privKeyPath = certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
 
     override suspend fun wrapTestBody(block: suspend () -> Unit) = skipOnMissingNativeLib(QuicLargePayloadTests::class, block)
 }

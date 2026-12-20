@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 
 /**
  * Why a datagram send failed, as a concrete type rather than a parsed message.
@@ -71,7 +72,8 @@ import com.ditchoom.buffer.ByteCount
  */
 sealed interface DatagramSendError {
     /** The payload exceeded what this socket can transmit in one datagram (`EMSGSIZE`). */
-    data class TooLarge(
+    @Value
+    class TooLarge(
         val attempted: ByteCount,
         val limit: ByteCount,
     ) : DatagramSendError
@@ -90,7 +92,8 @@ sealed interface DatagramSendError {
      * Node reports a name. The member is the contract; the number is a diagnostic for the backends
      * that have one.
      */
-    data class Unreachable(
+    @Value
+    class Unreachable(
         val errno: Int,
     ) : DatagramSendError
 
@@ -114,7 +117,8 @@ sealed interface DatagramSendError {
      * that dropped the datagram on its way out (`EPERM`). [errno] is
      * [ERRNO_NOT_SURFACED] on the backends that do not expose one; see [Unreachable].
      */
-    data class NotPermitted(
+    @Value
+    class NotPermitted(
         val errno: Int,
     ) : DatagramSendError
 
@@ -137,7 +141,8 @@ sealed interface DatagramSendError {
      * absence of a request and the platform chooses, exactly as [SourceAddress.Os] does — a decision,
      * not a silent no-op reported as an honoured request.
      */
-    data class SourceAddressUnavailable(
+    @Value
+    class SourceAddressUnavailable(
         /** The numeric host of the refused [SourceAddress.From] — a diagnostic. Branch on [reason]. */
         val requestedHost: String,
         val reason: SourceAddressRejection,
@@ -151,12 +156,14 @@ sealed interface DatagramSendError {
      * constructed on JVM/Android or Node, which have no errno to carry — their raw member is
      * [Transport].
      */
-    data class OsError(
+    @Value
+    class OsError(
         val errno: Int,
     ) : DatagramSendError
 
     /** A failure reported in a platform's own namespace: Network.framework's `(domain, code)`. */
-    data class PlatformError(
+    @Value
+    class PlatformError(
         val domain: Int,
         val code: Int,
     ) : DatagramSendError
@@ -166,7 +173,8 @@ sealed interface DatagramSendError {
      * the detail (a JVM `IOException`, a Node `Error`). On JVM/Android this includes a close racing the
      * send (`ClosedChannelException` and its subtypes) — the JDK's own type is the detail there.
      */
-    data class Transport(
+    @Value
+    class Transport(
         val cause: Throwable,
     ) : DatagramSendError
 
@@ -228,7 +236,8 @@ sealed interface SourceAddressRejection {
      * Only stated when the backend positively established it. When it could not, the answer is
      * [Undetermined] rather than this one on the balance of probability.
      */
-    data class NotAssigned(
+    @Value
+    class NotAssigned(
         val errno: Int,
     ) : SourceAddressRejection
 
@@ -244,7 +253,8 @@ sealed interface SourceAddressRejection {
      * about a peer that may be perfectly reachable. Both were real defects here; this member is what
      * removed the need to choose between them.
      */
-    data class Undetermined(
+    @Value
+    class Undetermined(
         val sendErrno: Int,
         val probeErrno: Int,
     ) : SourceAddressRejection
@@ -266,7 +276,8 @@ sealed interface SourceAddressRejection {
      * The Darwin IPv4 path: a socket that has already sent to a destination sends from any
      * `IP_PKTINFO` source without checking it, so the check is this library's.
      */
-    data class Unverified(
+    @Value
+    class Unverified(
         val probeErrno: Int,
     ) : SourceAddressRejection
 

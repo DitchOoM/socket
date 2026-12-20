@@ -1,5 +1,7 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
+
 /**
  * Why a stream read could not complete, when the peer did **not** abort the stream.
  *
@@ -39,7 +41,8 @@ sealed interface QuicStreamReadError {
      * silently mapped onto one of the named cases: an unexpected code should arrive intact and
      * obviously unexpected, not disguised as something understood.
      */
-    data class Quiche(
+    @Value
+    class Quiche(
         val code: Int,
     ) : QuicStreamReadError
 }

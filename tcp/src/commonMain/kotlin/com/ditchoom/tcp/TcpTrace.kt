@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -27,8 +28,8 @@ object Tcp : Layer<SocketObserved>("Tcp", { it is SocketObserved })
 sealed interface TcpFact : SocketLayerFact
 
 /** [bytes] arrived on the link [at] and went to its session. Their content is never in a fact. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class Received internal constructor(
+@Value
+class Received internal constructor(
     override val at: Where.Link,
     val bytes: ByteCount,
 ) : Fact(),
@@ -39,8 +40,8 @@ data class Received internal constructor(
 }
 
 /** [bytes] were written to the link [at]; the write returned. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class Sent internal constructor(
+@Value
+class Sent internal constructor(
     override val at: Where.Link,
     val bytes: ByteCount,
 ) : Fact(),
@@ -51,8 +52,8 @@ data class Sent internal constructor(
 }
 
 /** Our direction of the link [at] ended (a FIN); reads go on. A [Level.Debug] fact. */
-@ConsistentCopyVisibility
-data class HalfClosed internal constructor(
+@Value
+class HalfClosed internal constructor(
     override val at: Where.Link,
 ) : Fact(),
     TcpFact {

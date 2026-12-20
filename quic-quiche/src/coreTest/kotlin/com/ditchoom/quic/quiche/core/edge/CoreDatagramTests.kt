@@ -151,7 +151,7 @@ class CoreDatagramTests {
     @Test
     fun aReceiverThatStopsReadingKeepsTheNewestDatagramsAndCountsTheRest() =
         recordedBlocking {
-            val small = on.copy(datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = QUEUE, sendQueueLen = SENT)))
+            val small = on.copy(datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(QUEUE).withSendQueueLen(SENT)))
             withCoreServer(options = small, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 send(channel, payloadOf(SERVER_FIRST, 0))
@@ -190,7 +190,7 @@ class CoreDatagramTests {
     @Test
     fun aServerHandlerSendingWhileItsLoopIsBusyHasTheWholeSendQueue() =
         recordedBlocking {
-            val small = on.copy(datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = SENT)))
+            val small = on.copy(datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(SENT)))
             val stall = AtomicReference<Stall>(Stall.Off)
             val go = CompletableDeferred<Unit>()
             val refused = CompletableDeferred<List<Int>>()

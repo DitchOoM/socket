@@ -3,6 +3,7 @@
 package com.ditchoom.quic.trust
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicOptions
 import kotlin.time.Instant
 
@@ -41,7 +42,8 @@ sealed interface ServerCertVerdict {
     data object Trusted : ServerCertVerdict
 
     /** Not trusted, for [reason], which the connect's [ServerCertificateRejectedException] carries. */
-    data class Rejected(
+    @Value
+    class Rejected(
         val reason: String,
     ) : ServerCertVerdict
 }

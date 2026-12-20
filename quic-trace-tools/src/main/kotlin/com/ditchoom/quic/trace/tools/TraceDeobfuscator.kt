@@ -27,8 +27,8 @@ class TraceDeobfuscator(
     /** Deobfuscate one event: remap the FQN token of STATE / ERROR, pass everything else through. */
     fun deobfuscate(event: TraceEvent): TraceEvent =
         when (event) {
-            is TraceEvent.State -> event.copy(name = resolve(event.name))
-            is TraceEvent.Error -> event.copy(type = resolve(event.type))
+            is TraceEvent.State -> TraceEvent.State(at = event.at, name = resolve(event.name), detail = event.detail)
+            is TraceEvent.Error -> TraceEvent.Error(at = event.at, type = resolve(event.type), message = event.message)
             else -> event
         }
 

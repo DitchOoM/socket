@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
@@ -20,7 +21,8 @@ sealed interface QuicRefusal {
              * [requested], below the [smallest] payload every QUIC path carries (RFC 9000): the peer would be told this
              * endpoint accepts packets too small to hold a handshake.
              */
-            data class TooSmall(
+            @Value
+            class TooSmall(
                 val requested: ByteCount,
                 val smallest: ByteCount,
             ) : MaxUdpPayload
@@ -29,7 +31,8 @@ sealed interface QuicRefusal {
              * [requested], above the [largest] payload this stack receives: the peer would be told packets that big are
              * accepted, and they would arrive truncated.
              */
-            data class TooLarge(
+            @Value
+            class TooLarge(
                 val requested: ByteCount,
                 val largest: ByteCount,
             ) : MaxUdpPayload
@@ -38,7 +41,8 @@ sealed interface QuicRefusal {
         /** A [com.ditchoom.quic.DatagramMaxAge.Within] out of range. */
         sealed interface DatagramMaxAge : Option {
             /** [age] is not positive: every datagram would be dropped. */
-            data class NotPositive(
+            @Value
+            class NotPositive(
                 val age: Duration,
             ) : DatagramMaxAge
         }
@@ -49,7 +53,8 @@ sealed interface QuicRefusal {
              * [sendQueueLen], below the [minimum] a send queue holds: one datagram handed to the QUIC stack, one waiting
              * for it, and one in the queue a send copies into.
              */
-            data class TooShort(
+            @Value
+            class TooShort(
                 val sendQueueLen: Int,
                 val minimum: Int,
             ) : DatagramSendQueue
@@ -62,7 +67,8 @@ sealed interface QuicRefusal {
              * [QuicOptions.applicationProtocols] — does not list it: the connection would speak a protocol the caller did not
              * ask for.
              */
-            data class ProtocolNotOffered(
+            @Value
+            class ProtocolNotOffered(
                 val sessionProtocol: ApplicationProtocol,
                 val offered: List<ApplicationProtocol>,
             ) : EarlyData
@@ -96,7 +102,8 @@ sealed interface QuicRefusal {
         }
 
         /** A [MigrationPolicy.Pinned] connection cannot be pinned to [radio], for [reason]. */
-        data class RadioNotPinnable(
+        @Value
+        class RadioNotPinnable(
             val radio: NetworkKind.Radio,
             val reason: PinnedRadioRefusal,
         ) : Platform

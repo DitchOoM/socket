@@ -5,11 +5,11 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.RadioNetworkRequest
 import com.ditchoom.network.RadioNetworkState
-import com.ditchoom.network.RadioRequestRefusal
 import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.handleOf
+import com.ditchoom.quic.quiche.unavailableOf
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -103,10 +103,3 @@ private fun statesOf(
 
 /** [network] in the form Android's stack pins a socket with: its stack is the native one, `qnet`, on every device. */
 internal fun pinOf(network: Network): PinHandle = handleOf(network)
-
-private fun unavailableOf(reason: RadioRequestRefusal): PinnedRadioUnavailable =
-    when (reason) {
-        is RadioRequestRefusal.MissingPermission -> reason.let { (refused) -> PinnedRadioUnavailable.NotPermitted(refused) }
-        is RadioRequestRefusal.NoApplicationContext -> PinnedRadioUnavailable.NoPlatformContext
-        is RadioRequestRefusal.TooManyRequests -> reason.let { (refused) -> PinnedRadioUnavailable.NotPermitted(refused) }
-    }

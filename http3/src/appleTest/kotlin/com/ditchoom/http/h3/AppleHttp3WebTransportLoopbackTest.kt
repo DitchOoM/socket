@@ -23,10 +23,7 @@ class AppleHttp3WebTransportLoopbackTest : Http3WebTransportLoopbackTestSuite() 
         val available =
             certs as? TestCerts.Available
                 ?: error("testTlsConfig() reached with no fixtures; wrapTestBody should have skipped first")
-        return QuicTlsConfig(
-            certChainPath = available.certChainPath,
-            privKeyPath = available.privKeyPath,
-        )
+        return QuicTlsConfig.of(available.certChainPath, available.privKeyPath)
     }
 
     /**

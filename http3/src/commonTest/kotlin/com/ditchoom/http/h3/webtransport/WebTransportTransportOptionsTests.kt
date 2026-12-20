@@ -38,7 +38,7 @@ class WebTransportTransportOptionsTests {
 
     @Test
     fun aCallersOwnDatagramBoundsAndStreamLimitsAreKept() {
-        val bounds = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = 7))
+        val bounds = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(7))
         val limits = IncomingStreams.Accept(bidirectional = QuicStreamLimit(3u), unidirectional = QuicStreamLimit(5u))
         val own = base.withDatagrams(bounds).withIncomingStreams(limits)
         assertEquals(bounds, own.forHttp3Client(WebTransportTransport.On).datagrams)

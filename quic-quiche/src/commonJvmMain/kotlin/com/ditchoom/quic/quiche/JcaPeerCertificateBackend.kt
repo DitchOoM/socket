@@ -60,7 +60,7 @@ internal object JcaPeerCertificateBackend : PeerCertificateBackend {
                 OnSetupLane.run {
                     val certificate = written.write(this, "ditchoom-peer-cert", certificatePem)
                     val key = written.write(this, "ditchoom-peer-key", privateKeyPem)
-                    QuicTlsConfig(certChainPath = certificate.absolutePath, privKeyPath = key.absolutePath)
+                    QuicTlsConfig.of(certificate.absolutePath, key.absolutePath)
                 }
             return block(tls)
         } finally {

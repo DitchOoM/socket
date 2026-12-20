@@ -227,7 +227,7 @@ class WebTransportDatagramAllocationTest {
             java.io
                 .File((this::class.java.classLoader.getResource("certs/$name") ?: error("Test cert not found: certs/$name")).toURI())
                 .absolutePath
-        return QuicTlsConfig(certChainPath = path("cert.crt"), privKeyPath = path("cert.key"))
+        return QuicTlsConfig.of(path("cert.crt"), path("cert.key"))
     }
 
     /** Lends [datagram] [PER_ROUND] times in one batch per receive, rewound each time, then ends: the core's one buffer. */

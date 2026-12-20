@@ -285,7 +285,6 @@ sealed interface com.ditchoom.tcp/KernelBuffer { // com.ditchoom.tcp/KernelBuffe
         final val size // com.ditchoom.tcp/KernelBuffer.Bytes.size|{}size[0]
             final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/KernelBuffer.Bytes.size.<get-size>|<get-size>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/KernelBuffer.Bytes.component1|component1(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/KernelBuffer.Bytes.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/KernelBuffer.Bytes.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.tcp/KernelBuffer.Bytes.toString|toString(){}[0]
@@ -332,9 +331,6 @@ sealed interface com.ditchoom.tcp/NoLimitReason { // com.ditchoom.tcp/NoLimitRea
         final val detail // com.ditchoom.tcp/NoLimitReason.NativeCallUnavailable.detail|{}detail[0]
             final fun <get-detail>(): kotlin/String // com.ditchoom.tcp/NoLimitReason.NativeCallUnavailable.detail.<get-detail>|<get-detail>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.tcp/NoLimitReason.NativeCallUnavailable.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.tcp/NoLimitReason.NativeCallUnavailable.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.tcp/NoLimitReason.NativeCallUnavailable // com.ditchoom.tcp/NoLimitReason.NativeCallUnavailable.copy|copy(kotlin.String;kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/NoLimitReason.NativeCallUnavailable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/NoLimitReason.NativeCallUnavailable.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.tcp/NoLimitReason.NativeCallUnavailable.toString|toString(){}[0]
@@ -346,8 +342,6 @@ sealed interface com.ditchoom.tcp/NoLimitReason { // com.ditchoom.tcp/NoLimitRea
         final val osName // com.ditchoom.tcp/NoLimitReason.UnsupportedHost.osName|{}osName[0]
             final fun <get-osName>(): kotlin/String // com.ditchoom.tcp/NoLimitReason.UnsupportedHost.osName.<get-osName>|<get-osName>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.tcp/NoLimitReason.UnsupportedHost.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.tcp/NoLimitReason.UnsupportedHost // com.ditchoom.tcp/NoLimitReason.UnsupportedHost.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/NoLimitReason.UnsupportedHost.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/NoLimitReason.UnsupportedHost.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.tcp/NoLimitReason.UnsupportedHost.toString|toString(){}[0]
@@ -469,8 +463,6 @@ sealed interface com.ditchoom.tcp/TcpReceiving { // com.ditchoom.tcp/TcpReceivin
             final val end // com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended.end|{}end[0]
                 final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended.end.<get-end>|<get-end>(){}[0]
 
-            final fun component1(): com.ditchoom.outcome/End // com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended.component1|component1(){}[0]
-            final fun copy(com.ditchoom.outcome/End = ...): com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended // com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended.copy|copy(com.ditchoom.outcome.End){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended.toString|toString(){}[0]
@@ -484,9 +476,6 @@ sealed interface com.ditchoom.tcp/TcpReceiving { // com.ditchoom.tcp/TcpReceivin
             final val codecMax // com.ditchoom.tcp/TcpReceiving.NotReceiving.ReplyTooLarge.codecMax|{}codecMax[0]
                 final fun <get-codecMax>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/TcpReceiving.NotReceiving.ReplyTooLarge.codecMax.<get-codecMax>|<get-codecMax>(){}[0]
 
-            final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/TcpReceiving.NotReceiving.ReplyTooLarge.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/TcpReceiving.NotReceiving.ReplyTooLarge.component2|component2(){}[0]
-            final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.tcp/TcpReceiving.NotReceiving.ReplyTooLarge // com.ditchoom.tcp/TcpReceiving.NotReceiving.ReplyTooLarge.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpReceiving.NotReceiving.ReplyTooLarge.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpReceiving.NotReceiving.ReplyTooLarge.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.tcp/TcpReceiving.NotReceiving.ReplyTooLarge.toString|toString(){}[0]
@@ -566,7 +555,6 @@ final class com.ditchoom.tcp/HalfClosed : com.ditchoom.sansio/Fact, com.ditchoom
     final val level // com.ditchoom.tcp/HalfClosed.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.tcp/HalfClosed.level.<get-level>|<get-level>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/HalfClosed.component1|component1(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/HalfClosed.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/HalfClosed.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/HalfClosed.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -667,8 +655,6 @@ final class com.ditchoom.tcp/Received : com.ditchoom.sansio/Fact, com.ditchoom.t
     final val level // com.ditchoom.tcp/Received.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.tcp/Received.level.<get-level>|<get-level>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/Received.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/Received.component2|component2(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/Received.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/Received.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/Received.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -682,8 +668,6 @@ final class com.ditchoom.tcp/Sent : com.ditchoom.sansio/Fact, com.ditchoom.tcp/T
     final val level // com.ditchoom.tcp/Sent.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.tcp/Sent.level.<get-level>|<get-level>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/Sent.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/Sent.component2|component2(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/Sent.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/Sent.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/Sent.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -824,10 +808,6 @@ final class com.ditchoom.tcp/TlsConfig : com.ditchoom.tcp/ClientTls { // com.dit
     final val clientIdentity // com.ditchoom.tcp/TlsConfig.clientIdentity|{}clientIdentity[0]
         final fun <get-clientIdentity>(): com.ditchoom.transport.tls/TlsIdentity? // com.ditchoom.tcp/TlsConfig.clientIdentity.<get-clientIdentity>|<get-clientIdentity>(){}[0]
 
-    final fun component1(): com.ditchoom.transport.tls/CertificateCheck // com.ditchoom.tcp/TlsConfig.component1|component1(){}[0]
-    final fun component2(): kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> // com.ditchoom.tcp/TlsConfig.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.transport.tls/TlsIdentity? // com.ditchoom.tcp/TlsConfig.component3|component3(){}[0]
-    final fun copy(com.ditchoom.transport.tls/CertificateCheck = ..., kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> = ..., com.ditchoom.transport.tls/TlsIdentity? = ...): com.ditchoom.tcp/TlsConfig // com.ditchoom.tcp/TlsConfig.copy|copy(com.ditchoom.transport.tls.CertificateCheck;kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>;com.ditchoom.transport.tls.TlsIdentity?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsConfig.hashCode|hashCode(){}[0]
     final fun isInsecure(): kotlin/Boolean // com.ditchoom.tcp/TlsConfig.isInsecure|isInsecure(){}[0]
@@ -855,11 +835,6 @@ final class com.ditchoom.tcp/TlsServerConfig : com.ditchoom.tcp/ServerTls { // c
     final val minimumVersion // com.ditchoom.tcp/TlsServerConfig.minimumVersion|{}minimumVersion[0]
         final fun <get-minimumVersion>(): com.ditchoom.transport.tls/MinimumTlsVersion // com.ditchoom.tcp/TlsServerConfig.minimumVersion.<get-minimumVersion>|<get-minimumVersion>(){}[0]
 
-    final fun component1(): com.ditchoom.transport.tls/TlsIdentity // com.ditchoom.tcp/TlsServerConfig.component1|component1(){}[0]
-    final fun component2(): kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> // com.ditchoom.tcp/TlsServerConfig.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.transport.tls/ClientAuth // com.ditchoom.tcp/TlsServerConfig.component3|component3(){}[0]
-    final fun component4(): com.ditchoom.transport.tls/MinimumTlsVersion // com.ditchoom.tcp/TlsServerConfig.component4|component4(){}[0]
-    final fun copy(com.ditchoom.transport.tls/TlsIdentity = ..., kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> = ..., com.ditchoom.transport.tls/ClientAuth = ..., com.ditchoom.transport.tls/MinimumTlsVersion = ...): com.ditchoom.tcp/TlsServerConfig // com.ditchoom.tcp/TlsServerConfig.copy|copy(com.ditchoom.transport.tls.TlsIdentity;kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>;com.ditchoom.transport.tls.ClientAuth;com.ditchoom.transport.tls.MinimumTlsVersion){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsServerConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsServerConfig.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.tcp/TlsServerConfig.toString|toString(){}[0]
@@ -885,10 +860,6 @@ final class com.ditchoom.tcp/UnsentLimitMoved : com.ditchoom.sansio/Fact, com.di
     final val rate // com.ditchoom.tcp/UnsentLimitMoved.rate|{}rate[0]
         final fun <get-rate>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/UnsentLimitMoved.rate.<get-rate>|<get-rate>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/UnsentLimitMoved.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/UnsentLimitMoved.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/UnsentLimitMoved.component3|component3(){}[0]
-    final fun component4(): kotlin.time/Duration // com.ditchoom.tcp/UnsentLimitMoved.component4|component4(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/UnsentLimitMoved.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/UnsentLimitMoved.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/UnsentLimitMoved.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -902,8 +873,6 @@ final class com.ditchoom.tcp/UnsentLimitUnavailable : com.ditchoom.sansio/Fact, 
     final val why // com.ditchoom.tcp/UnsentLimitUnavailable.why|{}why[0]
         final fun <get-why>(): com.ditchoom.tcp/NoLimitReason // com.ditchoom.tcp/UnsentLimitUnavailable.why.<get-why>|<get-why>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/UnsentLimitUnavailable.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.tcp/NoLimitReason // com.ditchoom.tcp/UnsentLimitUnavailable.component2|component2(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/UnsentLimitUnavailable.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/UnsentLimitUnavailable.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/UnsentLimitUnavailable.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -919,9 +888,6 @@ final class com.ditchoom.tcp/UnsentWait : com.ditchoom.sansio/Fact, com.ditchoom
     final val unsent // com.ditchoom.tcp/UnsentWait.unsent|{}unsent[0]
         final fun <get-unsent>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/UnsentWait.unsent.<get-unsent>|<get-unsent>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/UnsentWait.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/UnsentWait.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/UnsentWait.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/UnsentWait.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/UnsentWait.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/UnsentWait.write|write(com.ditchoom.sansio.FactWriter){}[0]

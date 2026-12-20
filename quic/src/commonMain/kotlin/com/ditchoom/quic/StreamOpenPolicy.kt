@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /**
@@ -27,7 +28,8 @@ sealed interface StreamOpenPolicy {
      * [com.ditchoom.transport.SocketTimeoutException] whose context is
      * [com.ditchoom.transport.TimeoutContext.StreamOpen]. No stream id is consumed by the failed open.
      */
-    data class Bounded(
+    @Value
+    class Bounded(
         val deadline: Duration,
     ) : StreamOpenPolicy {
         init {

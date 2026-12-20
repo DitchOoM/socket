@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.fault
 
+import com.ditchoom.outcome.Value
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -28,7 +29,8 @@ sealed interface UnitDecision {
      * The unit is delivered as [copies] — exactly one normally, two when duplicated (the duplicate is a
      * second [Delivery] trailing by its spacing). Each copy carries its own delay and byte edits.
      */
-    data class Delivered(
+    @Value
+    class Delivered(
         val copies: List<Delivery>,
     ) : UnitDecision {
         init {

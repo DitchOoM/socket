@@ -304,8 +304,6 @@ sealed interface com.ditchoom.transport.tls/CertificateCheck { // com.ditchoom.t
         final val hostname // com.ditchoom.transport.tls/CertificateCheck.Required.hostname|{}hostname[0]
             final fun <get-hostname>(): com.ditchoom.transport.tls/HostnameCheck // com.ditchoom.transport.tls/CertificateCheck.Required.hostname.<get-hostname>|<get-hostname>(){}[0]
 
-        final fun component1(): com.ditchoom.transport.tls/HostnameCheck // com.ditchoom.transport.tls/CertificateCheck.Required.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport.tls/HostnameCheck = ...): com.ditchoom.transport.tls/CertificateCheck.Required // com.ditchoom.transport.tls/CertificateCheck.Required.copy|copy(com.ditchoom.transport.tls.HostnameCheck){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/CertificateCheck.Required.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/CertificateCheck.Required.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/CertificateCheck.Required.toString|toString(){}[0]
@@ -325,8 +323,6 @@ sealed interface com.ditchoom.transport.tls/ClientAuth { // com.ditchoom.transpo
         final val trust // com.ditchoom.transport.tls/ClientAuth.Optional.trust|{}trust[0]
             final fun <get-trust>(): com.ditchoom.transport.tls/ClientTrust // com.ditchoom.transport.tls/ClientAuth.Optional.trust.<get-trust>|<get-trust>(){}[0]
 
-        final fun component1(): com.ditchoom.transport.tls/ClientTrust // com.ditchoom.transport.tls/ClientAuth.Optional.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport.tls/ClientTrust = ...): com.ditchoom.transport.tls/ClientAuth.Optional // com.ditchoom.transport.tls/ClientAuth.Optional.copy|copy(com.ditchoom.transport.tls.ClientTrust){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/ClientAuth.Optional.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/ClientAuth.Optional.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/ClientAuth.Optional.toString|toString(){}[0]
@@ -338,8 +334,6 @@ sealed interface com.ditchoom.transport.tls/ClientAuth { // com.ditchoom.transpo
         final val trust // com.ditchoom.transport.tls/ClientAuth.Required.trust|{}trust[0]
             final fun <get-trust>(): com.ditchoom.transport.tls/ClientTrust // com.ditchoom.transport.tls/ClientAuth.Required.trust.<get-trust>|<get-trust>(){}[0]
 
-        final fun component1(): com.ditchoom.transport.tls/ClientTrust // com.ditchoom.transport.tls/ClientAuth.Required.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport.tls/ClientTrust = ...): com.ditchoom.transport.tls/ClientAuth.Required // com.ditchoom.transport.tls/ClientAuth.Required.copy|copy(com.ditchoom.transport.tls.ClientTrust){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/ClientAuth.Required.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/ClientAuth.Required.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/ClientAuth.Required.toString|toString(){}[0]
@@ -359,8 +353,6 @@ sealed interface com.ditchoom.transport.tls/ClientTrust { // com.ditchoom.transp
         final val pem // com.ditchoom.transport.tls/ClientTrust.Anchors.pem|{}pem[0]
             final fun <get-pem>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport.tls/ClientTrust.Anchors.pem.<get-pem>|<get-pem>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport.tls/ClientTrust.Anchors.component1|component1(){}[0]
-        final fun copy(com.ditchoom.buffer/ReadBuffer = ...): com.ditchoom.transport.tls/ClientTrust.Anchors // com.ditchoom.transport.tls/ClientTrust.Anchors.copy|copy(com.ditchoom.buffer.ReadBuffer){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/ClientTrust.Anchors.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/ClientTrust.Anchors.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/ClientTrust.Anchors.toString|toString(){}[0]
@@ -380,8 +372,6 @@ sealed interface com.ditchoom.transport.tls/InvalidApplicationProtocol { // com.
         final val octets // com.ditchoom.transport.tls/InvalidApplicationProtocol.OfferTooLong.octets|{}octets[0]
             final fun <get-octets>(): kotlin/Int // com.ditchoom.transport.tls/InvalidApplicationProtocol.OfferTooLong.octets.<get-octets>|<get-octets>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport.tls/InvalidApplicationProtocol.OfferTooLong.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport.tls/InvalidApplicationProtocol.OfferTooLong // com.ditchoom.transport.tls/InvalidApplicationProtocol.OfferTooLong.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/InvalidApplicationProtocol.OfferTooLong.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/InvalidApplicationProtocol.OfferTooLong.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/InvalidApplicationProtocol.OfferTooLong.toString|toString(){}[0]
@@ -393,8 +383,6 @@ sealed interface com.ditchoom.transport.tls/InvalidApplicationProtocol { // com.
         final val octets // com.ditchoom.transport.tls/InvalidApplicationProtocol.TooLong.octets|{}octets[0]
             final fun <get-octets>(): kotlin/Int // com.ditchoom.transport.tls/InvalidApplicationProtocol.TooLong.octets.<get-octets>|<get-octets>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport.tls/InvalidApplicationProtocol.TooLong.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport.tls/InvalidApplicationProtocol.TooLong // com.ditchoom.transport.tls/InvalidApplicationProtocol.TooLong.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/InvalidApplicationProtocol.TooLong.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/InvalidApplicationProtocol.TooLong.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/InvalidApplicationProtocol.TooLong.toString|toString(){}[0]
@@ -406,8 +394,6 @@ sealed interface com.ditchoom.transport.tls/InvalidApplicationProtocol { // com.
         final val index // com.ditchoom.transport.tls/InvalidApplicationProtocol.UnpairedSurrogate.index|{}index[0]
             final fun <get-index>(): kotlin/Int // com.ditchoom.transport.tls/InvalidApplicationProtocol.UnpairedSurrogate.index.<get-index>|<get-index>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport.tls/InvalidApplicationProtocol.UnpairedSurrogate.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport.tls/InvalidApplicationProtocol.UnpairedSurrogate // com.ditchoom.transport.tls/InvalidApplicationProtocol.UnpairedSurrogate.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/InvalidApplicationProtocol.UnpairedSurrogate.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/InvalidApplicationProtocol.UnpairedSurrogate.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/InvalidApplicationProtocol.UnpairedSurrogate.toString|toString(){}[0]
@@ -427,8 +413,6 @@ sealed interface com.ditchoom.transport.tls/PeerCertificates { // com.ditchoom.t
         final val chain // com.ditchoom.transport.tls/PeerCertificates.Presented.chain|{}chain[0]
             final fun <get-chain>(): kotlin.collections/List<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.transport.tls/PeerCertificates.Presented.chain.<get-chain>|<get-chain>(){}[0]
 
-        final fun component1(): kotlin.collections/List<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.transport.tls/PeerCertificates.Presented.component1|component1(){}[0]
-        final fun copy(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer> = ...): com.ditchoom.transport.tls/PeerCertificates.Presented // com.ditchoom.transport.tls/PeerCertificates.Presented.copy|copy(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/PeerCertificates.Presented.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/PeerCertificates.Presented.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/PeerCertificates.Presented.toString|toString(){}[0]
@@ -454,8 +438,6 @@ sealed interface com.ditchoom.transport.tls/ProtocolNegotiation { // com.ditchoo
         final val protocol // com.ditchoom.transport.tls/ProtocolNegotiation.Agreed.protocol|{}protocol[0]
             final fun <get-protocol>(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.transport.tls/ProtocolNegotiation.Agreed.protocol.<get-protocol>|<get-protocol>(){}[0]
 
-        final fun component1(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.transport.tls/ProtocolNegotiation.Agreed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport.tls/ApplicationProtocol = ...): com.ditchoom.transport.tls/ProtocolNegotiation.Agreed // com.ditchoom.transport.tls/ProtocolNegotiation.Agreed.copy|copy(com.ditchoom.transport.tls.ApplicationProtocol){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/ProtocolNegotiation.Agreed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/ProtocolNegotiation.Agreed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/ProtocolNegotiation.Agreed.toString|toString(){}[0]
@@ -519,9 +501,6 @@ sealed interface com.ditchoom.transport.tls/TlsIdentity { // com.ditchoom.transp
         final val privateKey // com.ditchoom.transport.tls/TlsIdentity.Pem.privateKey|{}privateKey[0]
             final fun <get-privateKey>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport.tls/TlsIdentity.Pem.privateKey.<get-privateKey>|<get-privateKey>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport.tls/TlsIdentity.Pem.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport.tls/TlsIdentity.Pem.component2|component2(){}[0]
-        final fun copy(com.ditchoom.buffer/ReadBuffer = ..., com.ditchoom.buffer/ReadBuffer = ...): com.ditchoom.transport.tls/TlsIdentity.Pem // com.ditchoom.transport.tls/TlsIdentity.Pem.copy|copy(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.ReadBuffer){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/TlsIdentity.Pem.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/TlsIdentity.Pem.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/TlsIdentity.Pem.toString|toString(){}[0]
@@ -535,9 +514,6 @@ sealed interface com.ditchoom.transport.tls/TlsIdentity { // com.ditchoom.transp
         final val store // com.ditchoom.transport.tls/TlsIdentity.Pkcs12.store|{}store[0]
             final fun <get-store>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport.tls/TlsIdentity.Pkcs12.store.<get-store>|<get-store>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport.tls/TlsIdentity.Pkcs12.component1|component1(){}[0]
-        final fun component2(): kotlin/CharArray // com.ditchoom.transport.tls/TlsIdentity.Pkcs12.component2|component2(){}[0]
-        final fun copy(com.ditchoom.buffer/ReadBuffer = ..., kotlin/CharArray = ...): com.ditchoom.transport.tls/TlsIdentity.Pkcs12 // com.ditchoom.transport.tls/TlsIdentity.Pkcs12.copy|copy(com.ditchoom.buffer.ReadBuffer;kotlin.CharArray){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/TlsIdentity.Pkcs12.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/TlsIdentity.Pkcs12.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/TlsIdentity.Pkcs12.toString|toString(){}[0]
@@ -586,7 +562,6 @@ sealed interface com.ditchoom.transport/AttemptResult { // com.ditchoom.transpor
         final val failure // com.ditchoom.transport/AttemptResult.Lost.failure|{}failure[0]
             final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.transport/AttemptResult.Lost.failure.<get-failure>|<get-failure>(){}[0]
 
-        final fun component1(): com.ditchoom.outcome/Failure // com.ditchoom.transport/AttemptResult.Lost.component1|component1(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/AttemptResult.Lost.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/AttemptResult.Lost.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/AttemptResult.Lost.toString|toString(){}[0]
@@ -637,8 +612,6 @@ sealed interface com.ditchoom.transport/CertificateHashPinningFailure { // com.d
         final val detail // com.ditchoom.transport/CertificateHashPinningFailure.CertificateParseFailed.detail|{}detail[0]
             final fun <get-detail>(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.CertificateParseFailed.detail.<get-detail>|<get-detail>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.CertificateParseFailed.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.transport/CertificateHashPinningFailure.CertificateParseFailed // com.ditchoom.transport/CertificateHashPinningFailure.CertificateParseFailed.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/CertificateHashPinningFailure.CertificateParseFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/CertificateHashPinningFailure.CertificateParseFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.CertificateParseFailed.toString|toString(){}[0]
@@ -654,9 +627,6 @@ sealed interface com.ditchoom.transport/CertificateHashPinningFailure { // com.d
         final val sizeBytes // com.ditchoom.transport/CertificateHashPinningFailure.CertificateTooLarge.sizeBytes|{}sizeBytes[0]
             final fun <get-sizeBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/CertificateHashPinningFailure.CertificateTooLarge.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/CertificateHashPinningFailure.CertificateTooLarge.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/CertificateHashPinningFailure.CertificateTooLarge.component2|component2(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/CertificateHashPinningFailure.CertificateTooLarge // com.ditchoom.transport/CertificateHashPinningFailure.CertificateTooLarge.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/CertificateHashPinningFailure.CertificateTooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/CertificateHashPinningFailure.CertificateTooLarge.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.CertificateTooLarge.toString|toString(){}[0]
@@ -672,9 +642,6 @@ sealed interface com.ditchoom.transport/CertificateHashPinningFailure { // com.d
         final val pinnedCount // com.ditchoom.transport/CertificateHashPinningFailure.HashMismatch.pinnedCount|{}pinnedCount[0]
             final fun <get-pinnedCount>(): kotlin/Int // com.ditchoom.transport/CertificateHashPinningFailure.HashMismatch.pinnedCount.<get-pinnedCount>|<get-pinnedCount>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/CertificateHashPinningFailure.HashMismatch.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.HashMismatch.component2|component2(){}[0]
-        final fun copy(kotlin/Int = ..., kotlin/String = ...): com.ditchoom.transport/CertificateHashPinningFailure.HashMismatch // com.ditchoom.transport/CertificateHashPinningFailure.HashMismatch.copy|copy(kotlin.Int;kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/CertificateHashPinningFailure.HashMismatch.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/CertificateHashPinningFailure.HashMismatch.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.HashMismatch.toString|toString(){}[0]
@@ -692,10 +659,6 @@ sealed interface com.ditchoom.transport/CertificateHashPinningFailure { // com.d
         final val now // com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid.now|{}now[0]
             final fun <get-now>(): kotlin.time/Instant // com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid.now.<get-now>|<get-now>(){}[0]
 
-        final fun component1(): kotlin.time/Instant // com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid.component1|component1(){}[0]
-        final fun component2(): kotlin.time/Instant // com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid.component2|component2(){}[0]
-        final fun component3(): kotlin.time/Instant // com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid.component3|component3(){}[0]
-        final fun copy(kotlin.time/Instant = ..., kotlin.time/Instant = ..., kotlin.time/Instant = ...): com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid // com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid.copy|copy(kotlin.time.Instant;kotlin.time.Instant;kotlin.time.Instant){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.NotTemporallyValid.toString|toString(){}[0]
@@ -709,8 +672,6 @@ sealed interface com.ditchoom.transport/CertificateHashPinningFailure { // com.d
         final val detail // com.ditchoom.transport/CertificateHashPinningFailure.UnsupportedPublicKey.detail|{}detail[0]
             final fun <get-detail>(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.UnsupportedPublicKey.detail.<get-detail>|<get-detail>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.UnsupportedPublicKey.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.transport/CertificateHashPinningFailure.UnsupportedPublicKey // com.ditchoom.transport/CertificateHashPinningFailure.UnsupportedPublicKey.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/CertificateHashPinningFailure.UnsupportedPublicKey.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/CertificateHashPinningFailure.UnsupportedPublicKey.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.UnsupportedPublicKey.toString|toString(){}[0]
@@ -726,9 +687,6 @@ sealed interface com.ditchoom.transport/CertificateHashPinningFailure { // com.d
         final val validity // com.ditchoom.transport/CertificateHashPinningFailure.ValidityPeriodTooLong.validity|{}validity[0]
             final fun <get-validity>(): kotlin.time/Duration // com.ditchoom.transport/CertificateHashPinningFailure.ValidityPeriodTooLong.validity.<get-validity>|<get-validity>(){}[0]
 
-        final fun component1(): kotlin.time/Duration // com.ditchoom.transport/CertificateHashPinningFailure.ValidityPeriodTooLong.component1|component1(){}[0]
-        final fun component2(): kotlin.time/Duration // com.ditchoom.transport/CertificateHashPinningFailure.ValidityPeriodTooLong.component2|component2(){}[0]
-        final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ...): com.ditchoom.transport/CertificateHashPinningFailure.ValidityPeriodTooLong // com.ditchoom.transport/CertificateHashPinningFailure.ValidityPeriodTooLong.copy|copy(kotlin.time.Duration;kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/CertificateHashPinningFailure.ValidityPeriodTooLong.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/CertificateHashPinningFailure.ValidityPeriodTooLong.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/CertificateHashPinningFailure.ValidityPeriodTooLong.toString|toString(){}[0]
@@ -759,8 +717,6 @@ sealed interface com.ditchoom.transport/ClosedFault : com.ditchoom.transport/Tra
         final val state // com.ditchoom.transport/ClosedFault.Answered.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/ClosedFault.Answered.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.outcome/Failure // com.ditchoom.transport/ClosedFault.Answered.component1|component1(){}[0]
-        final fun copy(com.ditchoom.outcome/Failure = ...): com.ditchoom.transport/ClosedFault.Answered // com.ditchoom.transport/ClosedFault.Answered.copy|copy(com.ditchoom.outcome.Failure){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ClosedFault.Answered.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ClosedFault.Answered.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ClosedFault.Answered.toString|toString(){}[0]
@@ -780,8 +736,6 @@ sealed interface com.ditchoom.transport/ClosedFault : com.ditchoom.transport/Tra
         final val state // com.ditchoom.transport/ClosedFault.ClosedDuring.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/ClosedFault.ClosedDuring.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/SocketOperation // com.ditchoom.transport/ClosedFault.ClosedDuring.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport/SocketOperation = ...): com.ditchoom.transport/ClosedFault.ClosedDuring // com.ditchoom.transport/ClosedFault.ClosedDuring.copy|copy(com.ditchoom.transport.SocketOperation){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ClosedFault.ClosedDuring.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ClosedFault.ClosedDuring.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ClosedFault.ClosedDuring.toString|toString(){}[0]
@@ -801,8 +755,6 @@ sealed interface com.ditchoom.transport/ClosedFault : com.ditchoom.transport/Tra
         final val state // com.ditchoom.transport/ClosedFault.Platform.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/ClosedFault.Platform.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/ClosedFault.Platform.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/ClosedFault.Platform // com.ditchoom.transport/ClosedFault.Platform.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ClosedFault.Platform.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ClosedFault.Platform.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ClosedFault.Platform.toString|toString(){}[0]
@@ -891,8 +843,6 @@ sealed interface com.ditchoom.transport/ConnectPacing { // com.ditchoom.transpor
         final val attemptDelay // com.ditchoom.transport/ConnectPacing.Staggered.attemptDelay|{}attemptDelay[0]
             final fun <get-attemptDelay>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPacing.Staggered.attemptDelay.<get-attemptDelay>|<get-attemptDelay>(){}[0]
 
-        final fun component1(): kotlin.time/Duration // com.ditchoom.transport/ConnectPacing.Staggered.component1|component1(){}[0]
-        final fun copy(kotlin.time/Duration = ...): com.ditchoom.transport/ConnectPacing.Staggered // com.ditchoom.transport/ConnectPacing.Staggered.copy|copy(kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPacing.Staggered.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPacing.Staggered.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPacing.Staggered.toString|toString(){}[0]
@@ -957,8 +907,6 @@ sealed interface com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport
         final val took // com.ditchoom.transport/ConnectPhase.Handshake.took|{}took[0]
             final fun <get-took>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Handshake.took.<get-took>|<get-took>(){}[0]
 
-        final fun component1(): kotlin.time/Instant // com.ditchoom.transport/ConnectPhase.Handshake.component1|component1(){}[0]
-        final fun component2(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Handshake.component2|component2(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPhase.Handshake.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPhase.Handshake.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPhase.Handshake.toString|toString(){}[0]
@@ -994,9 +942,6 @@ sealed interface com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport
         final val took // com.ditchoom.transport/ConnectPhase.Tls.took|{}took[0]
             final fun <get-took>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Tls.took.<get-took>|<get-took>(){}[0]
 
-        final fun component1(): com.ditchoom.transport.tls/Tls.Negotiated // com.ditchoom.transport/ConnectPhase.Tls.component1|component1(){}[0]
-        final fun component2(): kotlin.time/Instant // com.ditchoom.transport/ConnectPhase.Tls.component2|component2(){}[0]
-        final fun component3(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Tls.component3|component3(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPhase.Tls.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPhase.Tls.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPhase.Tls.toString|toString(){}[0]
@@ -1010,8 +955,6 @@ sealed interface com.ditchoom.transport/Counted { // com.ditchoom.transport/Coun
         final val bytes // com.ditchoom.transport/Counted.Known.bytes|{}bytes[0]
             final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/Counted.Known.bytes.<get-bytes>|<get-bytes>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/Counted.Known.component1|component1(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/Counted.Known // com.ditchoom.transport/Counted.Known.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Counted.Known.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/Counted.Known.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/Counted.Known.toString|toString(){}[0]
@@ -1091,8 +1034,6 @@ sealed interface com.ditchoom.transport/IoFault : com.ditchoom.transport/Transpo
         final val state // com.ditchoom.transport/IoFault.InvalidAddress.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/IoFault.InvalidAddress.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/IoFault.InvalidAddress.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.transport/IoFault.InvalidAddress // com.ditchoom.transport/IoFault.InvalidAddress.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/IoFault.InvalidAddress.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/IoFault.InvalidAddress.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/IoFault.InvalidAddress.toString|toString(){}[0]
@@ -1112,8 +1053,6 @@ sealed interface com.ditchoom.transport/IoFault : com.ditchoom.transport/Transpo
         final val state // com.ditchoom.transport/IoFault.NoEphemeralPort.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/IoFault.NoEphemeralPort.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/IoFault.NoEphemeralPort.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport/IoFault.NoEphemeralPort // com.ditchoom.transport/IoFault.NoEphemeralPort.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/IoFault.NoEphemeralPort.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/IoFault.NoEphemeralPort.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/IoFault.NoEphemeralPort.toString|toString(){}[0]
@@ -1133,8 +1072,6 @@ sealed interface com.ditchoom.transport/IoFault : com.ditchoom.transport/Transpo
         final val state // com.ditchoom.transport/IoFault.Platform.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/IoFault.Platform.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/IoFault.Platform.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/IoFault.Platform // com.ditchoom.transport/IoFault.Platform.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/IoFault.Platform.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/IoFault.Platform.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/IoFault.Platform.toString|toString(){}[0]
@@ -1156,9 +1093,6 @@ sealed interface com.ditchoom.transport/IoFault : com.ditchoom.transport/Transpo
         final val state // com.ditchoom.transport/IoFault.PortUnavailable.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/IoFault.PortUnavailable.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Port // com.ditchoom.transport/IoFault.PortUnavailable.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/IoFault.PortUnavailable.component2|component2(){}[0]
-        final fun copy(com.ditchoom.address/Port = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/IoFault.PortUnavailable // com.ditchoom.transport/IoFault.PortUnavailable.copy|copy(com.ditchoom.address.Port;com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/IoFault.PortUnavailable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/IoFault.PortUnavailable.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/IoFault.PortUnavailable.toString|toString(){}[0]
@@ -1178,8 +1112,6 @@ sealed interface com.ditchoom.transport/IoFault : com.ditchoom.transport/Transpo
         final val state // com.ditchoom.transport/IoFault.SendAllocationFailed.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/IoFault.SendAllocationFailed.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/IoFault.SendAllocationFailed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/IoFault.SendAllocationFailed // com.ditchoom.transport/IoFault.SendAllocationFailed.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/IoFault.SendAllocationFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/IoFault.SendAllocationFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/IoFault.SendAllocationFailed.toString|toString(){}[0]
@@ -1199,8 +1131,6 @@ sealed interface com.ditchoom.transport/IoFault : com.ditchoom.transport/Transpo
         final val state // com.ditchoom.transport/IoFault.StreamFailed.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/IoFault.StreamFailed.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.outcome/Failure // com.ditchoom.transport/IoFault.StreamFailed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.outcome/Failure = ...): com.ditchoom.transport/IoFault.StreamFailed // com.ditchoom.transport/IoFault.StreamFailed.copy|copy(com.ditchoom.outcome.Failure){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/IoFault.StreamFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/IoFault.StreamFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/IoFault.StreamFailed.toString|toString(){}[0]
@@ -1312,8 +1242,6 @@ sealed interface com.ditchoom.transport/NameResolution { // com.ditchoom.transpo
         final val resolver // com.ditchoom.transport/NameResolution.Via.resolver|{}resolver[0]
             final fun <get-resolver>(): com.ditchoom.transport/HostResolver // com.ditchoom.transport/NameResolution.Via.resolver.<get-resolver>|<get-resolver>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/HostResolver // com.ditchoom.transport/NameResolution.Via.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport/HostResolver = ...): com.ditchoom.transport/NameResolution.Via // com.ditchoom.transport/NameResolution.Via.copy|copy(com.ditchoom.transport.HostResolver){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NameResolution.Via.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/NameResolution.Via.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/NameResolution.Via.toString|toString(){}[0]
@@ -1436,9 +1364,6 @@ sealed interface com.ditchoom.transport/PeerCertificateRejection { // com.ditcho
         final val sizeBytes // com.ditchoom.transport/PeerCertificateRejection.CertificateTooLarge.sizeBytes|{}sizeBytes[0]
             final fun <get-sizeBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/PeerCertificateRejection.CertificateTooLarge.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/PeerCertificateRejection.CertificateTooLarge.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/PeerCertificateRejection.CertificateTooLarge.component2|component2(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/PeerCertificateRejection.CertificateTooLarge // com.ditchoom.transport/PeerCertificateRejection.CertificateTooLarge.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PeerCertificateRejection.CertificateTooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PeerCertificateRejection.CertificateTooLarge.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.CertificateTooLarge.toString|toString(){}[0]
@@ -1458,11 +1383,6 @@ sealed interface com.ditchoom.transport/PeerCertificateRejection { // com.ditcho
         final val verdict // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.verdict|{}verdict[0]
             final fun <get-verdict>(): com.ditchoom.transport/ChainVerdict // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.verdict.<get-verdict>|<get-verdict>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.transport/ChainVerdict // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.component2|component2(){}[0]
-        final fun component3(): com.ditchoom.transport/TrustStoreUsed // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.component3|component3(){}[0]
-        final fun component4(): com.ditchoom.transport/PresentedChain // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.component4|component4(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.transport/ChainVerdict = ..., com.ditchoom.transport/TrustStoreUsed = ..., com.ditchoom.transport/PresentedChain = ...): com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.copy|copy(kotlin.String;com.ditchoom.transport.ChainVerdict;com.ditchoom.transport.TrustStoreUsed;com.ditchoom.transport.PresentedChain){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.ChainNotVerified.toString|toString(){}[0]
@@ -1476,8 +1396,6 @@ sealed interface com.ditchoom.transport/PeerCertificateRejection { // com.ditcho
         final val maxCertificates // com.ditchoom.transport/PeerCertificateRejection.ChainTooLong.maxCertificates|{}maxCertificates[0]
             final fun <get-maxCertificates>(): kotlin/Int // com.ditchoom.transport/PeerCertificateRejection.ChainTooLong.maxCertificates.<get-maxCertificates>|<get-maxCertificates>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/PeerCertificateRejection.ChainTooLong.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport/PeerCertificateRejection.ChainTooLong // com.ditchoom.transport/PeerCertificateRejection.ChainTooLong.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PeerCertificateRejection.ChainTooLong.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PeerCertificateRejection.ChainTooLong.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.ChainTooLong.toString|toString(){}[0]
@@ -1491,8 +1409,6 @@ sealed interface com.ditchoom.transport/PeerCertificateRejection { // com.ditcho
         final val reason // com.ditchoom.transport/PeerCertificateRejection.RejectedByVerifier.reason|{}reason[0]
             final fun <get-reason>(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.RejectedByVerifier.reason.<get-reason>|<get-reason>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.RejectedByVerifier.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.transport/PeerCertificateRejection.RejectedByVerifier // com.ditchoom.transport/PeerCertificateRejection.RejectedByVerifier.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PeerCertificateRejection.RejectedByVerifier.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PeerCertificateRejection.RejectedByVerifier.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.RejectedByVerifier.toString|toString(){}[0]
@@ -1508,9 +1424,6 @@ sealed interface com.ditchoom.transport/PeerCertificateRejection { // com.ditcho
         final val serverName // com.ditchoom.transport/PeerCertificateRejection.UntrustedBySystem.serverName|{}serverName[0]
             final fun <get-serverName>(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.UntrustedBySystem.serverName.<get-serverName>|<get-serverName>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.UntrustedBySystem.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.transport/SystemTrustFailure // com.ditchoom.transport/PeerCertificateRejection.UntrustedBySystem.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.transport/SystemTrustFailure = ...): com.ditchoom.transport/PeerCertificateRejection.UntrustedBySystem // com.ditchoom.transport/PeerCertificateRejection.UntrustedBySystem.copy|copy(kotlin.String;com.ditchoom.transport.SystemTrustFailure){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PeerCertificateRejection.UntrustedBySystem.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PeerCertificateRejection.UntrustedBySystem.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.UntrustedBySystem.toString|toString(){}[0]
@@ -1573,8 +1486,6 @@ sealed interface com.ditchoom.transport/PlatformDetail { // com.ditchoom.transpo
         final val text // com.ditchoom.transport/PlatformDetail.Text.text|{}text[0]
             final fun <get-text>(): kotlin/String // com.ditchoom.transport/PlatformDetail.Text.text.<get-text>|<get-text>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/PlatformDetail.Text.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.transport/PlatformDetail.Text // com.ditchoom.transport/PlatformDetail.Text.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformDetail.Text.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformDetail.Text.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PlatformDetail.Text.toString|toString(){}[0]
@@ -1605,9 +1516,6 @@ sealed interface com.ditchoom.transport/PlatformVerifyError { // com.ditchoom.tr
         final val text // com.ditchoom.transport/PlatformVerifyError.CertPath.text|{}text[0]
             final fun <get-text>(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.CertPath.text.<get-text>|<get-text>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.CertPath.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.CertPath.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.transport/PlatformVerifyError.CertPath // com.ditchoom.transport/PlatformVerifyError.CertPath.copy|copy(kotlin.String;kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformVerifyError.CertPath.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformVerifyError.CertPath.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.CertPath.toString|toString(){}[0]
@@ -1623,9 +1531,6 @@ sealed interface com.ditchoom.transport/PlatformVerifyError { // com.ditchoom.tr
         final val text // com.ditchoom.transport/PlatformVerifyError.SecTrust.text|{}text[0]
             final fun <get-text>(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.SecTrust.text.<get-text>|<get-text>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/PlatformVerifyError.SecTrust.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.SecTrust.component2|component2(){}[0]
-        final fun copy(kotlin/Int = ..., kotlin/String = ...): com.ditchoom.transport/PlatformVerifyError.SecTrust // com.ditchoom.transport/PlatformVerifyError.SecTrust.copy|copy(kotlin.Int;kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformVerifyError.SecTrust.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformVerifyError.SecTrust.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.SecTrust.toString|toString(){}[0]
@@ -1641,9 +1546,6 @@ sealed interface com.ditchoom.transport/PlatformVerifyError { // com.ditchoom.tr
         final val text // com.ditchoom.transport/PlatformVerifyError.X509.text|{}text[0]
             final fun <get-text>(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.X509.text.<get-text>|<get-text>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/PlatformVerifyError.X509.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.X509.component2|component2(){}[0]
-        final fun copy(kotlin/Int = ..., kotlin/String = ...): com.ditchoom.transport/PlatformVerifyError.X509 // com.ditchoom.transport/PlatformVerifyError.X509.copy|copy(kotlin.Int;kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformVerifyError.X509.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformVerifyError.X509.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.X509.toString|toString(){}[0]
@@ -1662,8 +1564,6 @@ sealed interface com.ditchoom.transport/PresentedChain { // com.ditchoom.transpo
         final val description // com.ditchoom.transport/PresentedChain.Certificates.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.transport/PresentedChain.Certificates.description.<get-description>|<get-description>(){}[0]
 
-        final fun component1(): kotlin.collections/List<com.ditchoom.transport/PresentedCertificate> // com.ditchoom.transport/PresentedChain.Certificates.component1|component1(){}[0]
-        final fun copy(kotlin.collections/List<com.ditchoom.transport/PresentedCertificate> = ...): com.ditchoom.transport/PresentedChain.Certificates // com.ditchoom.transport/PresentedChain.Certificates.copy|copy(kotlin.collections.List<com.ditchoom.transport.PresentedCertificate>){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PresentedChain.Certificates.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/PresentedChain.Certificates.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/PresentedChain.Certificates.toString|toString(){}[0]
@@ -1688,9 +1588,6 @@ sealed interface com.ditchoom.transport/Resolution { // com.ditchoom.transport/R
         final val why // com.ditchoom.transport/Resolution.Failed.why|{}why[0]
             final fun <get-why>(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/Resolution.Failed.why.<get-why>|<get-why>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Host.Name // com.ditchoom.transport/Resolution.Failed.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/Resolution.Failed.component2|component2(){}[0]
-        final fun copy(com.ditchoom.address/Host.Name = ..., com.ditchoom.transport/ResolveFailure = ...): com.ditchoom.transport/Resolution.Failed // com.ditchoom.transport/Resolution.Failed.copy|copy(com.ditchoom.address.Host.Name;com.ditchoom.transport.ResolveFailure){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Resolution.Failed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/Resolution.Failed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/Resolution.Failed.toString|toString(){}[0]
@@ -1702,8 +1599,6 @@ sealed interface com.ditchoom.transport/Resolution { // com.ditchoom.transport/R
         final val name // com.ditchoom.transport/Resolution.NoAddress.name|{}name[0]
             final fun <get-name>(): com.ditchoom.address/Host.Name // com.ditchoom.transport/Resolution.NoAddress.name.<get-name>|<get-name>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Host.Name // com.ditchoom.transport/Resolution.NoAddress.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/Host.Name = ...): com.ditchoom.transport/Resolution.NoAddress // com.ditchoom.transport/Resolution.NoAddress.copy|copy(com.ditchoom.address.Host.Name){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Resolution.NoAddress.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/Resolution.NoAddress.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/Resolution.NoAddress.toString|toString(){}[0]
@@ -1715,8 +1610,6 @@ sealed interface com.ditchoom.transport/Resolution { // com.ditchoom.transport/R
         final val candidates // com.ditchoom.transport/Resolution.Resolved.candidates|{}candidates[0]
             final fun <get-candidates>(): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/Resolution.Resolved.candidates.<get-candidates>|<get-candidates>(){}[0]
 
-        final fun component1(): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/Resolution.Resolved.component1|component1(){}[0]
-        final fun copy(kotlin.collections/List<com.ditchoom.address/IpAddress> = ...): com.ditchoom.transport/Resolution.Resolved // com.ditchoom.transport/Resolution.Resolved.copy|copy(kotlin.collections.List<com.ditchoom.address.IpAddress>){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Resolution.Resolved.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/Resolution.Resolved.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/Resolution.Resolved.toString|toString(){}[0]
@@ -1730,8 +1623,6 @@ sealed interface com.ditchoom.transport/ResolveFailure { // com.ditchoom.transpo
         final val code // com.ditchoom.transport/ResolveFailure.Os.code|{}code[0]
             final fun <get-code>(): kotlin/Int // com.ditchoom.transport/ResolveFailure.Os.code.<get-code>|<get-code>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/ResolveFailure.Os.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport/ResolveFailure.Os // com.ditchoom.transport/ResolveFailure.Os.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ResolveFailure.Os.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ResolveFailure.Os.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ResolveFailure.Os.toString|toString(){}[0]
@@ -1771,8 +1662,6 @@ sealed interface com.ditchoom.transport/ScopeState { // com.ditchoom.transport/S
         final val report // com.ditchoom.transport/ScopeState.Ended.report|{}report[0]
             final fun <get-report>(): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/ScopeState.Ended.report.<get-report>|<get-report>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/ScopeState.Ended.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.sansio/ScopeEnd // com.ditchoom.transport/ScopeState.Ended.component2|component2(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeState.Ended.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeState.Ended.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ScopeState.Ended.toString|toString(){}[0]
@@ -1784,8 +1673,6 @@ sealed interface com.ditchoom.transport/ScopeState { // com.ditchoom.transport/S
         final val how // com.ditchoom.transport/ScopeState.Ending.how|{}how[0]
             final fun <get-how>(): com.ditchoom.transport/Shutdown // com.ditchoom.transport/ScopeState.Ending.how.<get-how>|<get-how>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/Shutdown // com.ditchoom.transport/ScopeState.Ending.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.sansio/ScopeEnd // com.ditchoom.transport/ScopeState.Ending.component2|component2(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeState.Ending.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeState.Ending.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ScopeState.Ending.toString|toString(){}[0]
@@ -1805,8 +1692,6 @@ sealed interface com.ditchoom.transport/Shutdown { // com.ditchoom.transport/Shu
         final val within // com.ditchoom.transport/Shutdown.Graceful.within|{}within[0]
             final fun <get-within>(): kotlin.time/Duration // com.ditchoom.transport/Shutdown.Graceful.within.<get-within>|<get-within>(){}[0]
 
-        final fun component1(): kotlin.time/Duration // com.ditchoom.transport/Shutdown.Graceful.component1|component1(){}[0]
-        final fun copy(kotlin.time/Duration = ...): com.ditchoom.transport/Shutdown.Graceful // com.ditchoom.transport/Shutdown.Graceful.copy|copy(kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Shutdown.Graceful.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/Shutdown.Graceful.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/Shutdown.Graceful.toString|toString(){}[0]
@@ -1831,8 +1716,6 @@ sealed interface com.ditchoom.transport/ShutdownReport { // com.ditchoom.transpo
         final val unseen // com.ditchoom.transport/ShutdownReport.Incomplete.unseen|{}unseen[0]
             final fun <get-unseen>(): kotlin/Int // com.ditchoom.transport/ShutdownReport.Incomplete.unseen.<get-unseen>|<get-unseen>(){}[0]
 
-        final fun component1(): kotlin.collections/List<com.ditchoom.sansio/Unfinished> // com.ditchoom.transport/ShutdownReport.Incomplete.component1|component1(){}[0]
-        final fun component2(): kotlin/Int // com.ditchoom.transport/ShutdownReport.Incomplete.component2|component2(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ShutdownReport.Incomplete.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ShutdownReport.Incomplete.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ShutdownReport.Incomplete.toString|toString(){}[0]
@@ -1852,8 +1735,6 @@ sealed interface com.ditchoom.transport/SlowStep { // com.ditchoom.transport/Slo
         final val bound // com.ditchoom.transport/SlowStep.Over.bound|{}bound[0]
             final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.transport/SlowStep.Over.bound.<get-bound>|<get-bound>(){}[0]
 
-        final fun component1(): kotlin.time/Duration // com.ditchoom.transport/SlowStep.Over.component1|component1(){}[0]
-        final fun copy(kotlin.time/Duration = ...): com.ditchoom.transport/SlowStep.Over // com.ditchoom.transport/SlowStep.Over.copy|copy(kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/SlowStep.Over.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/SlowStep.Over.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/SlowStep.Over.toString|toString(){}[0]
@@ -1873,7 +1754,6 @@ sealed interface com.ditchoom.transport/StepSite { // com.ditchoom.transport/Ste
         final val id // com.ditchoom.transport/StepSite.Stream.id|{}id[0]
             final fun <get-id>(): kotlin/Long // com.ditchoom.transport/StepSite.Stream.id.<get-id>|<get-id>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.transport/StepSite.Stream.component1|component1(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/StepSite.Stream.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/StepSite.Stream.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/StepSite.Stream.toString|toString(){}[0]
@@ -1930,8 +1810,6 @@ sealed interface com.ditchoom.transport/SystemTrustFailure { // com.ditchoom.tra
         final val index // com.ditchoom.transport/SystemTrustFailure.CopyFailed.index|{}index[0]
             final fun <get-index>(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.CopyFailed.index.<get-index>|<get-index>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.CopyFailed.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport/SystemTrustFailure.CopyFailed // com.ditchoom.transport/SystemTrustFailure.CopyFailed.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/SystemTrustFailure.CopyFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.CopyFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/SystemTrustFailure.CopyFailed.toString|toString(){}[0]
@@ -1947,9 +1825,6 @@ sealed interface com.ditchoom.transport/SystemTrustFailure { // com.ditchoom.tra
         final val platformDescription // com.ditchoom.transport/SystemTrustFailure.Refused.platformDescription|{}platformDescription[0]
             final fun <get-platformDescription>(): kotlin/String // com.ditchoom.transport/SystemTrustFailure.Refused.platformDescription.<get-platformDescription>|<get-platformDescription>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.transport/SystemTrustFailure.Refused.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.transport/SystemTrustFailure.Refused.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/String = ...): com.ditchoom.transport/SystemTrustFailure.Refused // com.ditchoom.transport/SystemTrustFailure.Refused.copy|copy(kotlin.Long;kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/SystemTrustFailure.Refused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.Refused.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/SystemTrustFailure.Refused.toString|toString(){}[0]
@@ -1963,8 +1838,6 @@ sealed interface com.ditchoom.transport/SystemTrustFailure { // com.ditchoom.tra
         final val osStatus // com.ditchoom.transport/SystemTrustFailure.TrustCreationFailed.osStatus|{}osStatus[0]
             final fun <get-osStatus>(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.TrustCreationFailed.osStatus.<get-osStatus>|<get-osStatus>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.TrustCreationFailed.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport/SystemTrustFailure.TrustCreationFailed // com.ditchoom.transport/SystemTrustFailure.TrustCreationFailed.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/SystemTrustFailure.TrustCreationFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.TrustCreationFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/SystemTrustFailure.TrustCreationFailed.toString|toString(){}[0]
@@ -1978,8 +1851,6 @@ sealed interface com.ditchoom.transport/SystemTrustFailure { // com.ditchoom.tra
         final val index // com.ditchoom.transport/SystemTrustFailure.UnreadableCertificate.index|{}index[0]
             final fun <get-index>(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.UnreadableCertificate.index.<get-index>|<get-index>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.UnreadableCertificate.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport/SystemTrustFailure.UnreadableCertificate // com.ditchoom.transport/SystemTrustFailure.UnreadableCertificate.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/SystemTrustFailure.UnreadableCertificate.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/SystemTrustFailure.UnreadableCertificate.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/SystemTrustFailure.UnreadableCertificate.toString|toString(){}[0]
@@ -2010,8 +1881,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val state // com.ditchoom.transport/TlsFault.ApplicationProtocolNotOffered.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TlsFault.ApplicationProtocolNotOffered.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/TlsFault.ApplicationProtocolNotOffered.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.transport/TlsFault.ApplicationProtocolNotOffered // com.ditchoom.transport/TlsFault.ApplicationProtocolNotOffered.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.ApplicationProtocolNotOffered.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.ApplicationProtocolNotOffered.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.ApplicationProtocolNotOffered.toString|toString(){}[0]
@@ -2031,8 +1900,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val state // com.ditchoom.transport/TlsFault.CertificateInvalid.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TlsFault.CertificateInvalid.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TlsFault.CertificateInvalid.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TlsFault.CertificateInvalid // com.ditchoom.transport/TlsFault.CertificateInvalid.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.CertificateInvalid.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.CertificateInvalid.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.CertificateInvalid.toString|toString(){}[0]
@@ -2052,8 +1919,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val state // com.ditchoom.transport/TlsFault.CertificateTooLarge.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TlsFault.CertificateTooLarge.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/TlsFault.CertificateTooLarge.component1|component1(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/TlsFault.CertificateTooLarge // com.ditchoom.transport/TlsFault.CertificateTooLarge.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.CertificateTooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.CertificateTooLarge.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.CertificateTooLarge.toString|toString(){}[0]
@@ -2073,8 +1938,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val state // com.ditchoom.transport/TlsFault.HandshakeFailed.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TlsFault.HandshakeFailed.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TlsFault.HandshakeFailed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TlsFault.HandshakeFailed // com.ditchoom.transport/TlsFault.HandshakeFailed.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.HandshakeFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.HandshakeFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.HandshakeFailed.toString|toString(){}[0]
@@ -2094,8 +1957,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val state // com.ditchoom.transport/TlsFault.HandshakeTimedOut.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TlsFault.HandshakeTimedOut.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): kotlin.time/Duration // com.ditchoom.transport/TlsFault.HandshakeTimedOut.component1|component1(){}[0]
-        final fun copy(kotlin.time/Duration = ...): com.ditchoom.transport/TlsFault.HandshakeTimedOut // com.ditchoom.transport/TlsFault.HandshakeTimedOut.copy|copy(kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.HandshakeTimedOut.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.HandshakeTimedOut.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.HandshakeTimedOut.toString|toString(){}[0]
@@ -2117,9 +1978,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val state // com.ditchoom.transport/TlsFault.IoFailed.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TlsFault.IoFailed.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/TlsIoPhase // com.ditchoom.transport/TlsFault.IoFailed.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TlsFault.IoFailed.component2|component2(){}[0]
-        final fun copy(com.ditchoom.transport/TlsIoPhase = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TlsFault.IoFailed // com.ditchoom.transport/TlsFault.IoFailed.copy|copy(com.ditchoom.transport.TlsIoPhase;com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.IoFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.IoFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.IoFailed.toString|toString(){}[0]
@@ -2139,8 +1997,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val state // com.ditchoom.transport/TlsFault.NotATlsVersion.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TlsFault.NotATlsVersion.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/TlsFault.NotATlsVersion.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.transport/TlsFault.NotATlsVersion // com.ditchoom.transport/TlsFault.NotATlsVersion.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.NotATlsVersion.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.NotATlsVersion.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.NotATlsVersion.toString|toString(){}[0]
@@ -2160,8 +2016,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val wire // com.ditchoom.transport/TlsFault.NotATlsWireVersion.wire|{}wire[0]
             final fun <get-wire>(): kotlin/Int // com.ditchoom.transport/TlsFault.NotATlsWireVersion.wire.<get-wire>|<get-wire>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/TlsFault.NotATlsWireVersion.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport/TlsFault.NotATlsWireVersion // com.ditchoom.transport/TlsFault.NotATlsWireVersion.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.NotATlsWireVersion.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.NotATlsWireVersion.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.NotATlsWireVersion.toString|toString(){}[0]
@@ -2181,8 +2035,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val state // com.ditchoom.transport/TlsFault.Platform.state|{}state[0]
             final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TlsFault.Platform.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TlsFault.Platform.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TlsFault.Platform // com.ditchoom.transport/TlsFault.Platform.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.Platform.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.Platform.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.Platform.toString|toString(){}[0]
@@ -2202,8 +2054,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val step // com.ditchoom.transport/TlsFault.SetupFailed.step|{}step[0]
             final fun <get-step>(): com.ditchoom.transport/TlsSetupStep // com.ditchoom.transport/TlsFault.SetupFailed.step.<get-step>|<get-step>(){}[0]
 
-        final fun component1(): com.ditchoom.transport/TlsSetupStep // com.ditchoom.transport/TlsFault.SetupFailed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport/TlsSetupStep = ...): com.ditchoom.transport/TlsFault.SetupFailed // com.ditchoom.transport/TlsFault.SetupFailed.copy|copy(com.ditchoom.transport.TlsSetupStep){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.SetupFailed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.SetupFailed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.SetupFailed.toString|toString(){}[0]
@@ -2223,8 +2073,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final val tried // com.ditchoom.transport/TlsFault.TrustStoreNotLoaded.tried|{}tried[0]
             final fun <get-tried>(): kotlin.collections/List<kotlin/String> // com.ditchoom.transport/TlsFault.TrustStoreNotLoaded.tried.<get-tried>|<get-tried>(){}[0]
 
-        final fun component1(): kotlin.collections/List<kotlin/String> // com.ditchoom.transport/TlsFault.TrustStoreNotLoaded.component1|component1(){}[0]
-        final fun copy(kotlin.collections/List<kotlin/String> = ...): com.ditchoom.transport/TlsFault.TrustStoreNotLoaded // com.ditchoom.transport/TlsFault.TrustStoreNotLoaded.copy|copy(kotlin.collections.List<kotlin.String>){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.TrustStoreNotLoaded.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.TrustStoreNotLoaded.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.TrustStoreNotLoaded.toString|toString(){}[0]
@@ -2265,8 +2113,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Closed.BrokenPipe.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Closed.BrokenPipe.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Closed.BrokenPipe.component1|component1(){}[0]
-            final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Closed.BrokenPipe // com.ditchoom.transport/TransportFailure.Closed.BrokenPipe.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Closed.BrokenPipe.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Closed.BrokenPipe.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Closed.BrokenPipe.toString|toString(){}[0]
@@ -2286,8 +2132,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Closed.ConnectionReset.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Closed.ConnectionReset.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Closed.ConnectionReset.component1|component1(){}[0]
-            final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Closed.ConnectionReset // com.ditchoom.transport/TransportFailure.Closed.ConnectionReset.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Closed.ConnectionReset.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Closed.ConnectionReset.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Closed.ConnectionReset.toString|toString(){}[0]
@@ -2369,10 +2213,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Connect.AccessDenied.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.AccessDenied.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.AccessDenied.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.transport/NetworkAccess // com.ditchoom.transport/TransportFailure.Connect.AccessDenied.component2|component2(){}[0]
-            final fun component3(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.AccessDenied.component3|component3(){}[0]
-            final fun copy(com.ditchoom.address/Dialed = ..., com.ditchoom.transport/NetworkAccess = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Connect.AccessDenied // com.ditchoom.transport/TransportFailure.Connect.AccessDenied.copy|copy(com.ditchoom.address.Dialed;com.ditchoom.transport.NetworkAccess;com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.AccessDenied.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.AccessDenied.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.AccessDenied.toString|toString(){}[0]
@@ -2396,10 +2236,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.component2|component2(){}[0]
-            final fun component3(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.component3|component3(){}[0]
-            final fun copy(com.ditchoom.address/Dialed = ..., com.ditchoom.io/DescriptorExhaustion = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.copy|copy(com.ditchoom.address.Dialed;com.ditchoom.io.DescriptorExhaustion;com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.toString|toString(){}[0]
@@ -2421,9 +2257,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.component2|component2(){}[0]
-            final fun copy(com.ditchoom.address/Dialed = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Connect.HostUnreachable // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.copy|copy(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.toString|toString(){}[0]
@@ -2445,9 +2278,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable.component2|component2(){}[0]
-            final fun copy(com.ditchoom.address/Dialed = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable // com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable.copy|copy(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.NetworkUnreachable.toString|toString(){}[0]
@@ -2469,9 +2299,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Connect.OutOfMemory.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.OutOfMemory.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.OutOfMemory.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.OutOfMemory.component2|component2(){}[0]
-            final fun copy(com.ditchoom.address/Dialed = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Connect.OutOfMemory // com.ditchoom.transport/TransportFailure.Connect.OutOfMemory.copy|copy(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.OutOfMemory.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.OutOfMemory.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.OutOfMemory.toString|toString(){}[0]
@@ -2493,9 +2320,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Connect.Refused.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.Refused.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.Refused.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.Refused.component2|component2(){}[0]
-            final fun copy(com.ditchoom.address/Dialed = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Connect.Refused // com.ditchoom.transport/TransportFailure.Connect.Refused.copy|copy(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.Refused.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.Refused.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.Refused.toString|toString(){}[0]
@@ -2517,9 +2341,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Connect.ResetWhileConnecting.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.ResetWhileConnecting.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.ResetWhileConnecting.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.ResetWhileConnecting.component2|component2(){}[0]
-            final fun copy(com.ditchoom.address/Dialed = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Connect.ResetWhileConnecting // com.ditchoom.transport/TransportFailure.Connect.ResetWhileConnecting.copy|copy(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.ResetWhileConnecting.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.ResetWhileConnecting.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.ResetWhileConnecting.toString|toString(){}[0]
@@ -2541,9 +2362,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Connect.Unclassified.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.Unclassified.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.Unclassified.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.Unclassified.component2|component2(){}[0]
-            final fun copy(com.ditchoom.address/Dialed = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Connect.Unclassified // com.ditchoom.transport/TransportFailure.Connect.Unclassified.copy|copy(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.Unclassified.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.Unclassified.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.Unclassified.toString|toString(){}[0]
@@ -2572,9 +2390,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Resource.DescriptorsExhausted.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Resource.DescriptorsExhausted.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.transport/TransportFailure.Resource.DescriptorsExhausted.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Resource.DescriptorsExhausted.component2|component2(){}[0]
-            final fun copy(com.ditchoom.io/DescriptorExhaustion = ..., com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Resource.DescriptorsExhausted // com.ditchoom.transport/TransportFailure.Resource.DescriptorsExhausted.copy|copy(com.ditchoom.io.DescriptorExhaustion;com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Resource.DescriptorsExhausted.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Resource.DescriptorsExhausted.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Resource.DescriptorsExhausted.toString|toString(){}[0]
@@ -2594,8 +2409,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Resource.OutOfMemory.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Resource.OutOfMemory.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Resource.OutOfMemory.component1|component1(){}[0]
-            final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.transport/TransportFailure.Resource.OutOfMemory // com.ditchoom.transport/TransportFailure.Resource.OutOfMemory.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Resource.OutOfMemory.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Resource.OutOfMemory.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Resource.OutOfMemory.toString|toString(){}[0]
@@ -2624,10 +2437,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Timeout.Connect.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Timeout.Connect.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): kotlin.time/Duration // com.ditchoom.transport/TransportFailure.Timeout.Connect.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Timeout.Connect.component2|component2(){}[0]
-            final fun component3(): com.ditchoom.io/LocalStall // com.ditchoom.transport/TransportFailure.Timeout.Connect.component3|component3(){}[0]
-            final fun copy(kotlin.time/Duration = ..., com.ditchoom.address/Dialed = ..., com.ditchoom.io/LocalStall = ...): com.ditchoom.transport/TransportFailure.Timeout.Connect // com.ditchoom.transport/TransportFailure.Timeout.Connect.copy|copy(kotlin.time.Duration;com.ditchoom.address.Dialed;com.ditchoom.io.LocalStall){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Timeout.Connect.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Timeout.Connect.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Timeout.Connect.toString|toString(){}[0]
@@ -2647,8 +2456,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Timeout.Handshake.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Timeout.Handshake.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.io/LocalStall // com.ditchoom.transport/TransportFailure.Timeout.Handshake.component1|component1(){}[0]
-            final fun copy(com.ditchoom.io/LocalStall = ...): com.ditchoom.transport/TransportFailure.Timeout.Handshake // com.ditchoom.transport/TransportFailure.Timeout.Handshake.copy|copy(com.ditchoom.io.LocalStall){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Timeout.Handshake.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Timeout.Handshake.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Timeout.Handshake.toString|toString(){}[0]
@@ -2670,9 +2477,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Timeout.Platform.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Timeout.Platform.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Timeout.Platform.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.io/LocalStall // com.ditchoom.transport/TransportFailure.Timeout.Platform.component2|component2(){}[0]
-            final fun copy(com.ditchoom.transport/PlatformDetail = ..., com.ditchoom.io/LocalStall = ...): com.ditchoom.transport/TransportFailure.Timeout.Platform // com.ditchoom.transport/TransportFailure.Timeout.Platform.copy|copy(com.ditchoom.transport.PlatformDetail;com.ditchoom.io.LocalStall){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Timeout.Platform.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Timeout.Platform.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Timeout.Platform.toString|toString(){}[0]
@@ -2694,9 +2498,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Timeout.Read.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Timeout.Read.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): kotlin.time/Duration // com.ditchoom.transport/TransportFailure.Timeout.Read.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.io/LocalStall // com.ditchoom.transport/TransportFailure.Timeout.Read.component2|component2(){}[0]
-            final fun copy(kotlin.time/Duration = ..., com.ditchoom.io/LocalStall = ...): com.ditchoom.transport/TransportFailure.Timeout.Read // com.ditchoom.transport/TransportFailure.Timeout.Read.copy|copy(kotlin.time.Duration;com.ditchoom.io.LocalStall){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Timeout.Read.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Timeout.Read.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Timeout.Read.toString|toString(){}[0]
@@ -2718,9 +2519,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): kotlin.time/Duration // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.io/LocalStall // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.component2|component2(){}[0]
-            final fun copy(kotlin.time/Duration = ..., com.ditchoom.io/LocalStall = ...): com.ditchoom.transport/TransportFailure.Timeout.StreamOpen // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.copy|copy(kotlin.time.Duration;com.ditchoom.io.LocalStall){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.toString|toString(){}[0]
@@ -2742,9 +2540,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Timeout.Write.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Timeout.Write.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): kotlin.time/Duration // com.ditchoom.transport/TransportFailure.Timeout.Write.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.io/LocalStall // com.ditchoom.transport/TransportFailure.Timeout.Write.component2|component2(){}[0]
-            final fun copy(kotlin.time/Duration = ..., com.ditchoom.io/LocalStall = ...): com.ditchoom.transport/TransportFailure.Timeout.Write // com.ditchoom.transport/TransportFailure.Timeout.Write.copy|copy(kotlin.time.Duration;com.ditchoom.io.LocalStall){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Timeout.Write.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Timeout.Write.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Timeout.Write.toString|toString(){}[0]
@@ -2766,8 +2561,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Tls.CertificateHashPinning.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Tls.CertificateHashPinning.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.transport/CertificateHashPinningFailure // com.ditchoom.transport/TransportFailure.Tls.CertificateHashPinning.component1|component1(){}[0]
-            final fun copy(com.ditchoom.transport/CertificateHashPinningFailure = ...): com.ditchoom.transport/TransportFailure.Tls.CertificateHashPinning // com.ditchoom.transport/TransportFailure.Tls.CertificateHashPinning.copy|copy(com.ditchoom.transport.CertificateHashPinningFailure){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Tls.CertificateHashPinning.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Tls.CertificateHashPinning.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Tls.CertificateHashPinning.toString|toString(){}[0]
@@ -2787,8 +2580,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Tls.ClientCertificateRejected.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Tls.ClientCertificateRejected.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.transport/PeerCertificateRejection // com.ditchoom.transport/TransportFailure.Tls.ClientCertificateRejected.component1|component1(){}[0]
-            final fun copy(com.ditchoom.transport/PeerCertificateRejection = ...): com.ditchoom.transport/TransportFailure.Tls.ClientCertificateRejected // com.ditchoom.transport/TransportFailure.Tls.ClientCertificateRejected.copy|copy(com.ditchoom.transport.PeerCertificateRejection){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Tls.ClientCertificateRejected.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Tls.ClientCertificateRejected.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Tls.ClientCertificateRejected.toString|toString(){}[0]
@@ -2808,8 +2599,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Tls.IdentityUnusable.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Tls.IdentityUnusable.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.transport/TlsIdentityFault // com.ditchoom.transport/TransportFailure.Tls.IdentityUnusable.component1|component1(){}[0]
-            final fun copy(com.ditchoom.transport/TlsIdentityFault = ...): com.ditchoom.transport/TransportFailure.Tls.IdentityUnusable // com.ditchoom.transport/TransportFailure.Tls.IdentityUnusable.copy|copy(com.ditchoom.transport.TlsIdentityFault){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Tls.IdentityUnusable.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Tls.IdentityUnusable.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Tls.IdentityUnusable.toString|toString(){}[0]
@@ -2829,8 +2618,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Tls.NoApplicationProtocol.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Tls.NoApplicationProtocol.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> // com.ditchoom.transport/TransportFailure.Tls.NoApplicationProtocol.component1|component1(){}[0]
-            final fun copy(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> = ...): com.ditchoom.transport/TransportFailure.Tls.NoApplicationProtocol // com.ditchoom.transport/TransportFailure.Tls.NoApplicationProtocol.copy|copy(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Tls.NoApplicationProtocol.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Tls.NoApplicationProtocol.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Tls.NoApplicationProtocol.toString|toString(){}[0]
@@ -2850,8 +2637,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.Tls.ServerCertificateRejected.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Tls.ServerCertificateRejected.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.transport/PeerCertificateRejection // com.ditchoom.transport/TransportFailure.Tls.ServerCertificateRejected.component1|component1(){}[0]
-            final fun copy(com.ditchoom.transport/PeerCertificateRejection = ...): com.ditchoom.transport/TransportFailure.Tls.ServerCertificateRejected // com.ditchoom.transport/TransportFailure.Tls.ServerCertificateRejected.copy|copy(com.ditchoom.transport.PeerCertificateRejection){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Tls.ServerCertificateRejected.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Tls.ServerCertificateRejected.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Tls.ServerCertificateRejected.toString|toString(){}[0]
@@ -2876,8 +2661,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val state // com.ditchoom.transport/TransportFailure.UnknownHost.NoAddress.state|{}state[0]
                 final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.UnknownHost.NoAddress.state.<get-state>|<get-state>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Host.Name // com.ditchoom.transport/TransportFailure.UnknownHost.NoAddress.component1|component1(){}[0]
-            final fun copy(com.ditchoom.address/Host.Name = ...): com.ditchoom.transport/TransportFailure.UnknownHost.NoAddress // com.ditchoom.transport/TransportFailure.UnknownHost.NoAddress.copy|copy(com.ditchoom.address.Host.Name){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.UnknownHost.NoAddress.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.UnknownHost.NoAddress.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.UnknownHost.NoAddress.toString|toString(){}[0]
@@ -2899,9 +2682,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final val why // com.ditchoom.transport/TransportFailure.UnknownHost.ResolveFailed.why|{}why[0]
                 final fun <get-why>(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/TransportFailure.UnknownHost.ResolveFailed.why.<get-why>|<get-why>(){}[0]
 
-            final fun component1(): com.ditchoom.address/Host.Name // com.ditchoom.transport/TransportFailure.UnknownHost.ResolveFailed.component1|component1(){}[0]
-            final fun component2(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/TransportFailure.UnknownHost.ResolveFailed.component2|component2(){}[0]
-            final fun copy(com.ditchoom.address/Host.Name = ..., com.ditchoom.transport/ResolveFailure = ...): com.ditchoom.transport/TransportFailure.UnknownHost.ResolveFailed // com.ditchoom.transport/TransportFailure.UnknownHost.ResolveFailed.copy|copy(com.ditchoom.address.Host.Name;com.ditchoom.transport.ResolveFailure){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.UnknownHost.ResolveFailed.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.UnknownHost.ResolveFailed.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.UnknownHost.ResolveFailed.toString|toString(){}[0]
@@ -2960,10 +2740,6 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
         final val roots // com.ditchoom.transport/TrustStoreUsed.CaFile.roots|{}roots[0]
             final fun <get-roots>(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.CaFile.roots.<get-roots>|<get-roots>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.CaFile.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.CaFile.component2|component2(){}[0]
-        final fun component3(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.CaFile.component3|component3(){}[0]
-        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Int = ...): com.ditchoom.transport/TrustStoreUsed.CaFile // com.ditchoom.transport/TrustStoreUsed.CaFile.copy|copy(kotlin.String;kotlin.String;kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TrustStoreUsed.CaFile.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.CaFile.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.CaFile.toString|toString(){}[0]
@@ -2977,8 +2753,6 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
         final val roots // com.ditchoom.transport/TrustStoreUsed.DefaultPaths.roots|{}roots[0]
             final fun <get-roots>(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.DefaultPaths.roots.<get-roots>|<get-roots>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.DefaultPaths.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.transport/TrustStoreUsed.DefaultPaths // com.ditchoom.transport/TrustStoreUsed.DefaultPaths.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TrustStoreUsed.DefaultPaths.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.DefaultPaths.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.DefaultPaths.toString|toString(){}[0]
@@ -2994,9 +2768,6 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
         final val roots // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.roots|{}roots[0]
             final fun <get-roots>(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.roots.<get-roots>|<get-roots>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.component1|component1(){}[0]
-        final fun component2(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., kotlin/Int = ...): com.ditchoom.transport/TrustStoreUsed.KeyStoreFile // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.copy|copy(kotlin.String;kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.KeyStoreFile.toString|toString(){}[0]
@@ -3010,8 +2781,6 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
         final val file // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.file|{}file[0]
             final fun <get-file>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.file.<get-file>|<get-file>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.UnreadableKeyStoreFile.toString|toString(){}[0]
@@ -3161,8 +2930,6 @@ final class com.ditchoom.transport/BufferGivenBack : com.ditchoom.sansio/Fact, c
     final val size // com.ditchoom.transport/BufferGivenBack.size|{}size[0]
         final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferGivenBack.size.<get-size>|<get-size>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/BufferGivenBack.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferGivenBack.component2|component2(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/BufferGivenBack.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/BufferGivenBack.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/BufferGivenBack.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3178,9 +2945,6 @@ final class com.ditchoom.transport/BufferGrew : com.ditchoom.sansio/Fact, com.di
     final val to // com.ditchoom.transport/BufferGrew.to|{}to[0]
         final fun <get-to>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferGrew.to.<get-to>|<get-to>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/BufferGrew.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferGrew.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferGrew.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/BufferGrew.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/BufferGrew.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/BufferGrew.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3196,9 +2960,6 @@ final class com.ditchoom.transport/BufferNotAllocated : com.ditchoom.sansio/Fact
     final val size // com.ditchoom.transport/BufferNotAllocated.size|{}size[0]
         final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferNotAllocated.size.<get-size>|<get-size>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/BufferNotAllocated.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferNotAllocated.component2|component2(){}[0]
-    final fun component3(): kotlin/Throwable // com.ditchoom.transport/BufferNotAllocated.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/BufferNotAllocated.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/BufferNotAllocated.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/BufferNotAllocated.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3212,8 +2973,6 @@ final class com.ditchoom.transport/BufferTaken : com.ditchoom.sansio/Fact, com.d
     final val size // com.ditchoom.transport/BufferTaken.size|{}size[0]
         final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferTaken.size.<get-size>|<get-size>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/BufferTaken.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BufferTaken.component2|component2(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/BufferTaken.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/BufferTaken.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/BufferTaken.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3233,11 +2992,6 @@ final class com.ditchoom.transport/BuffersEnded : com.ditchoom.sansio/Fact, com.
     final val took // com.ditchoom.transport/BuffersEnded.took|{}took[0]
         final fun <get-took>(): com.ditchoom.transport/BufferCounts // com.ditchoom.transport/BuffersEnded.took.<get-took>|<get-took>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/BuffersEnded.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.transport/BufferCounts // com.ditchoom.transport/BuffersEnded.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.transport/BufferCounts // com.ditchoom.transport/BuffersEnded.component3|component3(){}[0]
-    final fun component4(): com.ditchoom.transport/BufferCounts // com.ditchoom.transport/BuffersEnded.component4|component4(){}[0]
-    final fun component5(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BuffersEnded.component5|component5(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/BuffersEnded.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/BuffersEnded.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/BuffersEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3253,9 +3007,6 @@ final class com.ditchoom.transport/BuffersGrowing : com.ditchoom.sansio/Fact, co
     final val out // com.ditchoom.transport/BuffersGrowing.out|{}out[0]
         final fun <get-out>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BuffersGrowing.out.<get-out>|<get-out>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/BuffersGrowing.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/BuffersGrowing.component2|component2(){}[0]
-    final fun component3(): kotlin/Long // com.ditchoom.transport/BuffersGrowing.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/BuffersGrowing.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/BuffersGrowing.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/BuffersGrowing.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3386,8 +3137,6 @@ final class com.ditchoom.transport/Defect : com.ditchoom.sansio/Fact, com.ditcho
     final val level // com.ditchoom.transport/Defect.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/Defect.level.<get-level>|<get-level>(){}[0]
 
-    final fun component1(): kotlin/Throwable // com.ditchoom.transport/Defect.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.transport/Defect.component2|component2(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Defect.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/Defect.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Defect.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3416,10 +3165,6 @@ final class com.ditchoom.transport/DescriptorLimitLow : com.ditchoom.sansio/Fact
     final val threshold // com.ditchoom.transport/DescriptorLimitLow.threshold|{}threshold[0]
         final fun <get-threshold>(): kotlin/Long // com.ditchoom.transport/DescriptorLimitLow.threshold.<get-threshold>|<get-threshold>(){}[0]
 
-    final fun component1(): com.ditchoom.io/DescriptorLimits // com.ditchoom.transport/DescriptorLimitLow.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.io/DescriptorRaise // com.ditchoom.transport/DescriptorLimitLow.component2|component2(){}[0]
-    final fun component3(): kotlin/Long // com.ditchoom.transport/DescriptorLimitLow.component3|component3(){}[0]
-    final fun component4(): com.ditchoom.sansio/Where // com.ditchoom.transport/DescriptorLimitLow.component4|component4(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorLimitLow.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorLimitLow.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/DescriptorLimitLow.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3459,9 +3204,6 @@ final class com.ditchoom.transport/Goodbye : com.ditchoom.sansio/Fact, com.ditch
     final val outcome // com.ditchoom.transport/Goodbye.outcome|{}outcome[0]
         final fun <get-outcome>(): com.ditchoom.transport/GoodbyeOutcome // com.ditchoom.transport/Goodbye.outcome.<get-outcome>|<get-outcome>(){}[0]
 
-    final fun component1(): com.ditchoom.transport/GoodbyeOutcome // com.ditchoom.transport/Goodbye.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/Goodbye.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.transport/Goodbye.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Goodbye.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/Goodbye.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Goodbye.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3530,9 +3272,6 @@ final class com.ditchoom.transport/LoopLate : com.ditchoom.io/LateLoopFact, com.
     final val waitedOn // com.ditchoom.transport/LoopLate.waitedOn|{}waitedOn[0]
         final fun <get-waitedOn>(): com.ditchoom.io/LoopWaitedOn // com.ditchoom.transport/LoopLate.waitedOn.<get-waitedOn>|<get-waitedOn>(){}[0]
 
-    final fun component1(): kotlin.time/Duration // com.ditchoom.transport/LoopLate.component1|component1(){}[0]
-    final fun component2(): kotlin.time/Duration // com.ditchoom.transport/LoopLate.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.transport/LoopLate.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/LoopLate.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/LoopLate.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/LoopLate.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3616,8 +3355,6 @@ final class com.ditchoom.transport/PhaseEnded : com.ditchoom.sansio/Fact, com.di
     final val phase // com.ditchoom.transport/PhaseEnded.phase|{}phase[0]
         final fun <get-phase>(): com.ditchoom.transport/ConnectPhase // com.ditchoom.transport/PhaseEnded.phase.<get-phase>|<get-phase>(){}[0]
 
-    final fun component1(): com.ditchoom.transport/ConnectPhase // com.ditchoom.transport/PhaseEnded.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.transport/PhaseEnded.component2|component2(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PhaseEnded.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/PhaseEnded.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/PhaseEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3633,9 +3370,6 @@ final class com.ditchoom.transport/PhaseStarted : com.ditchoom.sansio/Fact, com.
     final val startedAt // com.ditchoom.transport/PhaseStarted.startedAt|{}startedAt[0]
         final fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.transport/PhaseStarted.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
 
-    final fun component1(): com.ditchoom.transport/PhaseKind // com.ditchoom.transport/PhaseStarted.component1|component1(){}[0]
-    final fun component2(): kotlin.time/Instant // com.ditchoom.transport/PhaseStarted.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.transport/PhaseStarted.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PhaseStarted.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/PhaseStarted.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/PhaseStarted.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3668,9 +3402,6 @@ final class com.ditchoom.transport/ScopeDrainThrew : com.ditchoom.sansio/Fact, c
     final val level // com.ditchoom.transport/ScopeDrainThrew.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/ScopeDrainThrew.level.<get-level>|<get-level>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeDrainThrew.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/ScopeDrainThrew.component2|component2(){}[0]
-    final fun component3(): kotlin/Throwable // com.ditchoom.transport/ScopeDrainThrew.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeDrainThrew.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeDrainThrew.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeDrainThrew.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3699,11 +3430,6 @@ final class com.ditchoom.transport/ScopeItemEnded : com.ditchoom.sansio/Fact, co
     final val why // com.ditchoom.transport/ScopeItemEnded.why|{}why[0]
         final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy? // com.ditchoom.transport/ScopeItemEnded.why.<get-why>|<get-why>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeItemEnded.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/ScopeItemEnded.component2|component2(){}[0]
-    final fun component3(): kotlin/Int // com.ditchoom.transport/ScopeItemEnded.component3|component3(){}[0]
-    final fun component4(): kotlin/Int // com.ditchoom.transport/ScopeItemEnded.component4|component4(){}[0]
-    final fun component5(): com.ditchoom.sansio/UnfinishedWhy? // com.ditchoom.transport/ScopeItemEnded.component5|component5(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeItemEnded.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeItemEnded.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeItemEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3721,10 +3447,6 @@ final class com.ditchoom.transport/ScopeShutdownAsked : com.ditchoom.sansio/Fact
     final val open // com.ditchoom.transport/ScopeShutdownAsked.open|{}open[0]
         final fun <get-open>(): kotlin/Int // com.ditchoom.transport/ScopeShutdownAsked.open.<get-open>|<get-open>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeShutdownAsked.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.transport/Shutdown // com.ditchoom.transport/ScopeShutdownAsked.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.sansio/ScopeEnd // com.ditchoom.transport/ScopeShutdownAsked.component3|component3(){}[0]
-    final fun component4(): kotlin/Int // com.ditchoom.transport/ScopeShutdownAsked.component4|component4(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeShutdownAsked.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeShutdownAsked.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeShutdownAsked.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3742,10 +3464,6 @@ final class com.ditchoom.transport/ScopeShutdownEnded : com.ditchoom.sansio/Fact
     final val unseen // com.ditchoom.transport/ScopeShutdownEnded.unseen|{}unseen[0]
         final fun <get-unseen>(): kotlin/Int // com.ditchoom.transport/ScopeShutdownEnded.unseen.<get-unseen>|<get-unseen>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeShutdownEnded.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // com.ditchoom.transport/ScopeShutdownEnded.component2|component2(){}[0]
-    final fun component3(): kotlin/Int // com.ditchoom.transport/ScopeShutdownEnded.component3|component3(){}[0]
-    final fun component4(): kotlin.time/Duration // com.ditchoom.transport/ScopeShutdownEnded.component4|component4(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeShutdownEnded.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeShutdownEnded.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeShutdownEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3759,8 +3477,6 @@ final class com.ditchoom.transport/ScopeStillEnding : com.ditchoom.sansio/Fact, 
     final val level // com.ditchoom.transport/ScopeStillEnding.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/ScopeStillEnding.level.<get-level>|<get-level>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeStillEnding.component1|component1(){}[0]
-    final fun component2(): kotlin.time/Duration // com.ditchoom.transport/ScopeStillEnding.component2|component2(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeStillEnding.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeStillEnding.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeStillEnding.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3774,8 +3490,6 @@ final class com.ditchoom.transport/ScopeUnfinishedTold : com.ditchoom.sansio/Fac
     final val unfinished // com.ditchoom.transport/ScopeUnfinishedTold.unfinished|{}unfinished[0]
         final fun <get-unfinished>(): com.ditchoom.sansio/Unfinished // com.ditchoom.transport/ScopeUnfinishedTold.unfinished.<get-unfinished>|<get-unfinished>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeUnfinishedTold.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.sansio/Unfinished // com.ditchoom.transport/ScopeUnfinishedTold.component2|component2(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeUnfinishedTold.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeUnfinishedTold.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeUnfinishedTold.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3791,9 +3505,6 @@ final class com.ditchoom.transport/SocketCloseAsked : com.ditchoom.sansio/Fact, 
     final val waits // com.ditchoom.transport/SocketCloseAsked.waits|{}waits[0]
         final fun <get-waits>(): com.ditchoom.sansio/CloseWaits // com.ditchoom.transport/SocketCloseAsked.waits.<get-waits>|<get-waits>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/SocketCloseAsked.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.sansio/CloseAsker // com.ditchoom.transport/SocketCloseAsked.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.sansio/CloseWaits // com.ditchoom.transport/SocketCloseAsked.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/SocketCloseAsked.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/SocketCloseAsked.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/SocketCloseAsked.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3834,10 +3545,6 @@ final class com.ditchoom.transport/StepHeld : com.ditchoom.sansio/Fact, com.ditc
     final val site // com.ditchoom.transport/StepHeld.site|{}site[0]
         final fun <get-site>(): com.ditchoom.transport/StepSite // com.ditchoom.transport/StepHeld.site.<get-site>|<get-site>(){}[0]
 
-    final fun component1(): com.ditchoom.transport/StepSite // com.ditchoom.transport/StepHeld.component1|component1(){}[0]
-    final fun component2(): kotlin.time/Duration // com.ditchoom.transport/StepHeld.component2|component2(){}[0]
-    final fun component3(): kotlin.time/Duration // com.ditchoom.transport/StepHeld.component3|component3(){}[0]
-    final fun component4(): com.ditchoom.sansio/Where // com.ditchoom.transport/StepHeld.component4|component4(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/StepHeld.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/StepHeld.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/StepHeld.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -3853,9 +3560,6 @@ final class com.ditchoom.transport/StillWaiting : com.ditchoom.sansio/Fact, com.
     final val what // com.ditchoom.transport/StillWaiting.what|{}what[0]
         final fun <get-what>(): com.ditchoom.transport/WaitKind // com.ditchoom.transport/StillWaiting.what.<get-what>|<get-what>(){}[0]
 
-    final fun component1(): com.ditchoom.transport/WaitKind // com.ditchoom.transport/StillWaiting.component1|component1(){}[0]
-    final fun component2(): kotlin.time/Duration // com.ditchoom.transport/StillWaiting.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.transport/StillWaiting.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/StillWaiting.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/StillWaiting.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/StillWaiting.write|write(com.ditchoom.sansio.FactWriter){}[0]

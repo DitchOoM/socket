@@ -48,17 +48,9 @@ class LinuxQuicServerTests : QuicServerTestSuite() {
             }
         }
 
-    override fun testTlsConfig() =
-        QuicTlsConfig(
-            certChainPath = certPath("cert.crt"),
-            privKeyPath = certPath("cert.key"),
-        )
+    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
 
-    override fun localhostTlsConfig() =
-        QuicTlsConfig(
-            certChainPath = certPath("localhost.crt"),
-            privKeyPath = certPath("localhost.key"),
-        )
+    override fun localhostTlsConfig() = QuicTlsConfig.of(certPath("localhost.crt"), certPath("localhost.key"))
 
     override fun localhostCertPem() = readFileText(certPath("localhost.crt"))
 

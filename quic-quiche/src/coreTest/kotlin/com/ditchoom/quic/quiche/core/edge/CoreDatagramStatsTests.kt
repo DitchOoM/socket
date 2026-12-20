@@ -69,7 +69,7 @@ class CoreDatagramStatsTests {
     @Test
     fun aBurstWhileTheConnectionIsBusyIsTakenUpToTheWholeSendQueue() =
         recordedBlocking {
-            val options = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = SEND_QUEUE)))
+            val options = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(SEND_QUEUE)))
             val stall = AtomicReference<Stall>(Stall.Off)
             val serverSide = CompletableDeferred<CoreConnection>()
             withCoreServer(options = options, onConnection = { serverSide.complete(it) }) { server ->
@@ -115,7 +115,7 @@ class CoreDatagramStatsTests {
         recordedBlocking {
             val options =
                 coreTestOptions.copy(
-                    datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = RECV_QUEUE, sendQueueLen = SEND_QUEUE)),
+                    datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(RECV_QUEUE).withSendQueueLen(SEND_QUEUE)),
                 )
             val acks = AtomicReference<Acks>(Acks.Flowing)
             val serverSide = CompletableDeferred<CoreConnection>()

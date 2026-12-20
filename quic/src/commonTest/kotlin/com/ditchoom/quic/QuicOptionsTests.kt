@@ -139,7 +139,7 @@ class QuicOptionsTests {
         assertEquals<DatagramSupport>(DatagramSupport.Disabled, options.datagrams)
         assertEquals<Tracing>(Tracing.Off, options.trace)
         assertEquals<DatagramSupport>(
-            DatagramSupport.Enabled(DatagramOptions()),
+            DatagramSupport.Enabled(DatagramOptions.Default),
             options.copy(datagrams = DatagramSupport.Enabled()).datagrams,
         )
     }

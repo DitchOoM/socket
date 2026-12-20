@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 
@@ -10,12 +11,14 @@ import com.ditchoom.quic.session.QuicSessionTicketKeys
  */
 sealed interface QuicResumptionOutcome {
     /** The server resumed the session (RFC 8446 §2.2): no certificate was exchanged. [earlyData] is 0-RTT's fate. */
-    data class Resumed(
+    @Value
+    class Resumed(
         val earlyData: QuicEarlyDataOutcome,
     ) : QuicResumptionOutcome
 
     /** The handshake was full, for [reason]. Any 0-RTT data was discarded by the server and replayed in 1-RTT. */
-    data class FullHandshake(
+    @Value
+    class FullHandshake(
         val reason: QuicFullHandshakeReason,
     ) : QuicResumptionOutcome
 }
@@ -29,7 +32,8 @@ sealed interface QuicFullHandshakeReason {
      * The client passed a ticket the engine could not load — [quicheError] is its error code — so no
      * session was offered. Discard the stored ticket. Reported by the client only.
      */
-    data class TicketUnusable(
+    @Value
+    class TicketUnusable(
         val quicheError: Int,
     ) : QuicFullHandshakeReason
 

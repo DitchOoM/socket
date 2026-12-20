@@ -53,7 +53,7 @@ class DatagramsAfterEndVirtualTests {
             peerVerification = PeerVerification.Skipped,
             idleTimeout = idle,
             pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = QUEUE, sendQueueLen = SEND_QUEUE)),
+            datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(QUEUE).withSendQueueLen(SEND_QUEUE)),
         )
 
     @Test

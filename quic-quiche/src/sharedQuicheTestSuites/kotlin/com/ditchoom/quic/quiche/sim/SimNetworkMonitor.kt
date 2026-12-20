@@ -54,7 +54,7 @@ internal class SimNetworkMonitor(
         _state.value =
             when (val current = _state.value) {
                 is NetworkState.LinkLocal -> NetworkState.LinkLocal(value)
-                is NetworkState.Routable -> current.copy(id = value)
+                is NetworkState.Routable -> NetworkState.Routable(id = value, internet = current.internet)
                 NetworkState.Offline, NetworkState.Unknown ->
                     NetworkState.Routable(value, InternetAccess.Unobserved)
             }

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.copyRemainingTo
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InvalidSessionTicketKeyException
 
 /**
@@ -28,8 +29,8 @@ sealed interface QuicSessionTicketKeys {
      *
      * @throws InvalidSessionTicketKeyException when the material is any other length.
      */
-    @ConsistentCopyVisibility
-    data class Shared private constructor(
+    @Value
+    class Shared private constructor(
         private val key: ReadBuffer,
     ) : QuicSessionTicketKeys {
         /** The key material: a read-only view positioned at its first byte. */

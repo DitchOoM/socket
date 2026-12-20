@@ -48,7 +48,7 @@ class QuicOptionsAtTheQuicheEdgeTests {
     fun disabledDatagramsEnableNothingAndEnabledOnesHandTheirQueueLengths() {
         assertEquals(emptyList(), handed(base).filter { it.startsWith("dgram") })
         assertIs<DatagramRule.Off>(datagramRuleOf(base))
-        val enabled = base.copy(datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = 7, sendQueueLen = 5)))
+        val enabled = base.copy(datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(7).withSendQueueLen(5)))
         assertEquals(listOf("dgram 7 5"), handed(enabled).filter { it.startsWith("dgram") })
         val rule = assertIs<DatagramRule.On>(datagramRuleOf(enabled))
         assertEquals(7, rule.bound)

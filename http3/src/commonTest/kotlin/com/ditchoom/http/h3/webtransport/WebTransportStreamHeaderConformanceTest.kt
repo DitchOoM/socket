@@ -246,7 +246,8 @@ internal class WebTransportStreamHeaderConformanceTest : ConformanceTable<Stream
                     when (stream) {
                         is WebTransportReceiveStream -> stream.read { delivered = taken(this) }
                         is WebTransportStream -> {
-                            val (_, receive) = stream
+                            val receivePair = stream
+                            val receive = receivePair.receive
                             receive.read { delivered = taken(this) }
                         }
                         else -> Unit

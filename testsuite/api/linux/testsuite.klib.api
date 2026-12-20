@@ -86,8 +86,6 @@ sealed interface com.ditchoom.testsuite.quic/ImpairAction { // com.ditchoom.test
         final val delayMs // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.delayMs|{}delayMs[0]
             final fun <get-delayMs>(): kotlin/Long // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.delayMs.<get-delayMs>|<get-delayMs>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.copy|copy(kotlin.Long){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.toString|toString(){}[0]
@@ -127,9 +125,6 @@ sealed interface com.ditchoom.testsuite.quic/QuicHarnessAvailability { // com.di
         final val reason // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.testkit.skip/SkipReason // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.reason.<get-reason>|<get-reason>(){}[0]
 
-        final fun component1(): com.ditchoom.testkit.skip/SkipReason // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.testkit.skip/SkipGate // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.component2|component2(){}[0]
-        final fun copy(com.ditchoom.testkit.skip/SkipReason = ..., com.ditchoom.testkit.skip/SkipGate = ...): com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.copy|copy(com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.toString|toString(){}[0]
@@ -370,8 +365,6 @@ final class com.ditchoom.testsuite.harness/HarnessUnavailable : kotlin/IllegalSt
             final val status // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.status|{}status[0]
                 final fun <get-status>(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.status.<get-status>|<get-status>(){}[0]
 
-            final fun component1(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.component1|component1(){}[0]
-            final fun copy(kotlin/Int = ...): com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.copy|copy(kotlin.Int){}[0]
             final fun describe(): kotlin/String // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.describe|describe(){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.hashCode|hashCode(){}[0]

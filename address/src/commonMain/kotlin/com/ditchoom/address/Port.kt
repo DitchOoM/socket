@@ -1,5 +1,6 @@
 package com.ditchoom.address
 
+import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
 /** A port to dial or to bind: 1 to 65535. Port 0 is not a port: binding "any port" is [LocalPort.Ephemeral]. */
@@ -43,7 +44,8 @@ public sealed interface LocalPort {
     }
 
     /** Exactly this port. */
-    public data class At(
+    @Value
+    public class At(
         public val port: Port,
     ) : LocalPort {
         override fun toString(): String = port.toString()
@@ -53,12 +55,14 @@ public sealed interface LocalPort {
 /** What [Port.parse] made of a text. */
 public sealed interface PortParse {
     /** The text is the port [port]. */
-    public data class Parsed(
+    @Value
+    public class Parsed(
         public val port: Port,
     ) : PortParse
 
     /** The text is no port, for [problem]. */
-    public data class Invalid(
+    @Value
+    public class Invalid(
         public val text: String,
         public val problem: PortProblem,
     ) : PortParse
@@ -87,7 +91,8 @@ public sealed interface Backlog {
     public data object OsDefault : Backlog
 
     /** At most [connections] queued; at least 1. */
-    public data class AtMost(
+    @Value
+    public class AtMost(
         public val connections: Int,
     ) : Backlog {
         init {

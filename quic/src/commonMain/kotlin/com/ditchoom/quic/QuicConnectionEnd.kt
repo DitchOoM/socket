@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.LocalStall
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.quic.session.QuicResumption
@@ -17,7 +18,8 @@ sealed interface QuicConnectionEnd {
     /** One side closed the connection with a CONNECTION_CLOSE: this one, or the peer. */
     sealed interface ByASide : QuicConnectionEnd {
         /** The application closed the connection with [error]. */
-        data class ByLocal(
+        @Value
+        class ByLocal(
             val error: QuicError,
         ) : ByASide
 
@@ -25,7 +27,8 @@ sealed interface QuicConnectionEnd {
          * The peer closed the connection with an application error (CONNECTION_CLOSE type 0x1d): [code], and said
          * [reason], as [ByPeerTransport.reason] does. An application close blames no frame.
          */
-        data class ByPeerApplication(
+        @Value
+        class ByPeerApplication(
             val code: QuicAppErrorCode,
             val reason: String = "",
         ) : ByASide
@@ -34,7 +37,8 @@ sealed interface QuicConnectionEnd {
          * The peer closed the connection with a transport error (CONNECTION_CLOSE type 0x1c): [error], blaming [frame],
          * and said [reason]: its reason phrase (RFC 9000 §19.19), decoded as UTF-8, empty when it sent none.
          */
-        data class ByPeerTransport(
+        @Value
+        class ByPeerTransport(
             val error: QuicTransportError,
             val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
             val reason: String = "",
@@ -48,12 +52,14 @@ sealed interface QuicConnectionEnd {
          * so a connection a stalled loop let lapse is told from one the network went quiet on. Match with `is`: this is
          * a class, and `== TimedOut.Idle` is never true.
          */
-        data class Idle(
+        @Value
+        class Idle(
             val localStall: LocalStall,
         ) : TimedOut
 
         /** The handshake did not complete within its bound; [progress] says what it had reached. */
-        data class Handshake(
+        @Value
+        class Handshake(
             val progress: QuicHandshakeProgress,
         ) : TimedOut
     }
@@ -78,7 +84,8 @@ sealed interface QuicConnectionEnd {
         data object NoUsablePath : Network
 
         /** The connection's UDP socket failed as [fault] says. */
-        data class SocketFailed(
+        @Value
+        class SocketFailed(
             val fault: QuicSocketFault,
         ) : Network
 
@@ -95,7 +102,8 @@ sealed interface QuicConnectionEnd {
          * The handshake ended before its bound because the operating system withholds network access from this app:
          * [denial] says which access, how that is known, and its remedy.
          */
-        data class AccessDenied(
+        @Value
+        class AccessDenied(
             val denial: QuicAccessDenial,
         ) : Refused
 
@@ -104,7 +112,8 @@ sealed interface QuicConnectionEnd {
          * never handed over, and the server was told with the TLS alert the refusal calls for
          * (`bad_certificate`, or `certificate_unknown` for the trust store).
          */
-        data class ServerCertificate(
+        @Value
+        class ServerCertificate(
             val refusal: TrustFailure,
         ) : Refused
 
@@ -114,7 +123,8 @@ sealed interface QuicConnectionEnd {
          * ended the connection rather than replay it (RFC 9001 §4.6.2). Connect again; the block runs again on that
          * connection.
          */
-        data class EarlyData(
+        @Value
+        class EarlyData(
             val reason: QuicEarlyDataRejection,
             val change: QuicEarlyDataChange,
         ) : Refused
@@ -124,7 +134,8 @@ sealed interface QuicConnectionEnd {
          * nothing was sent, as distinct from [TimedOut.Handshake], where the peer was sent to and never answered.
          * [refusal] is the last refusal.
          */
-        data class HandshakeSend(
+        @Value
+        class HandshakeSend(
             val progress: QuicHandshakeProgress,
             val refusal: QuicSendRefusal,
         ) : Refused
@@ -133,17 +144,20 @@ sealed interface QuicConnectionEnd {
     /** This library failed, or its owner stopped it. */
     sealed interface OurFailure : QuicConnectionEnd {
         /** The connection's loop thread threw [thrown]. */
-        data class Loop(
+        @Value
+        class Loop(
             val thrown: Throwable,
         ) : OurFailure
 
         /** A caller's thread that was inside the connection threw [thrown]. */
-        data class Caller(
+        @Value
+        class Caller(
             val thrown: Throwable,
         ) : OurFailure
 
         /** Work inside the connection threw [thrown]. */
-        data class Processing(
+        @Value
+        class Processing(
             val thrown: Throwable,
         ) : OurFailure
 
@@ -167,7 +181,8 @@ sealed interface QuicConnectionEnd {
          * from [TimedOut.Handshake], where the first Initial was sent and the handshake ran out of time. [waited] is how
          * long the connect waited in all, and [held] the step that still held it.
          */
-        data class NeverSent(
+        @Value
+        class NeverSent(
             val waited: Duration,
             val held: QuicPreSendHold,
         ) : Lifecycle
@@ -180,7 +195,8 @@ sealed interface QuicCloseFrameType {
     data object NotNamed : QuicCloseFrameType
 
     /** A transport close (type 0x1c) blamed a frame of [type]: 0x06, CRYPTO, for something in the handshake. */
-    data class Named(
+    @Value
+    class Named(
         val type: Long,
     ) : QuicCloseFrameType
 }
@@ -306,7 +322,8 @@ sealed interface QuicRttSample {
     /** No acknowledgement has produced a sample. */
     data object None : QuicRttSample
 
-    data class Sampled(
+    @Value
+    class Sampled(
         val rtt: Duration,
     ) : QuicRttSample
 }
@@ -328,12 +345,14 @@ sealed interface QuicPreSendHold {
     }
 
     /** The lane never took the connect: it queued for [queued] behind other connects' setups. */
-    data class SetupQueued(
+    @Value
+    class SetupQueued(
         override val queued: Duration,
     ) : SetupLane
 
     /** The lane took the connect after it queued for [queued], and the connect's own setup had not finished. */
-    data class InSetup(
+    @Value
+    class InSetup(
         override val queued: Duration,
     ) : SetupLane
 }
@@ -358,7 +377,8 @@ sealed interface QuicSendRefusal {
     data object PermissionDenied : QuicSendRefusal
 
     /** An error the library does not name; [thrown] is the platform's own. */
-    data class Unnamed(
+    @Value
+    class Unnamed(
         val thrown: Throwable,
     ) : QuicSendRefusal
 }
@@ -369,22 +389,26 @@ sealed interface QuicSocketFault {
     data object Closed : QuicSocketFault
 
     /** The socket reported closed after an error the library does not name; [thrown] is that error. */
-    data class Unnamed(
+    @Value
+    class Unnamed(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** The network changed and no socket could be opened again on the same local address and port. */
-    data class ReopenRefused(
+    @Value
+    class ReopenRefused(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** The local address changed and no socket could be opened at the new one. */
-    data class MoveRefused(
+    @Value
+    class MoveRefused(
         val thrown: Throwable,
     ) : QuicSocketFault
 
     /** No socket could be opened at the address asked for; [thrown] is why: the address is in use, or not this host's. */
-    data class OpenRefused(
+    @Value
+    class OpenRefused(
         val thrown: Throwable,
     ) : QuicSocketFault
 
@@ -392,14 +416,16 @@ sealed interface QuicSocketFault {
      * No socket could be opened because no file descriptor was left, as [exhaustion] says (`EMFILE` / `ENFILE`): close
      * connections or raise the process's limit (`ulimit -n`).
      */
-    data class DescriptorsExhausted(
+    @Value
+    class DescriptorsExhausted(
         val exhaustion: DescriptorExhaustion,
     ) : QuicSocketFault {
         override fun toString(): String = "DescriptorsExhausted(${exhaustion.description})"
     }
 
     /** [count] unnamed errors in a row with no datagram taken in between; [thrown] is the last. */
-    data class Repeated(
+    @Value
+    class Repeated(
         val count: Int,
         val thrown: Throwable,
     ) : QuicSocketFault

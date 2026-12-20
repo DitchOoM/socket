@@ -1,5 +1,6 @@
 package com.ditchoom.io
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -26,7 +27,8 @@ sealed interface LocalStall {
     /** The transport watched its own loop. */
     sealed interface Observed : LocalStall {
         /** The loop ran late: a deadline ran, or a pass has run, for [worst] longer than it should have. */
-        data class Seen(
+        @Value
+        class Seen(
             val worst: Duration,
         ) : Observed
 

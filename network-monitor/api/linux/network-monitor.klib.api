@@ -40,8 +40,6 @@ sealed interface com.ditchoom.network/AddressOwner { // com.ditchoom.network/Add
         final val id // com.ditchoom.network/AddressOwner.Link.id|{}id[0]
             final fun <get-id>(): com.ditchoom.network/NetworkId // com.ditchoom.network/AddressOwner.Link.id.<get-id>|<get-id>(){}[0]
 
-        final fun component1(): com.ditchoom.network/NetworkId // com.ditchoom.network/AddressOwner.Link.component1|component1(){}[0]
-        final fun copy(com.ditchoom.network/NetworkId = ...): com.ditchoom.network/AddressOwner.Link // com.ditchoom.network/AddressOwner.Link.copy|copy(com.ditchoom.network.NetworkId){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/AddressOwner.Link.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/AddressOwner.Link.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/AddressOwner.Link.toString|toString(){}[0]
@@ -82,8 +80,6 @@ sealed interface com.ditchoom.network/InternetAccess { // com.ditchoom.network/I
             final val reason // com.ditchoom.network/InternetAccess.Observed.Blocked.reason|{}reason[0]
                 final fun <get-reason>(): com.ditchoom.network/BlockReason // com.ditchoom.network/InternetAccess.Observed.Blocked.reason.<get-reason>|<get-reason>(){}[0]
 
-            final fun component1(): com.ditchoom.network/BlockReason // com.ditchoom.network/InternetAccess.Observed.Blocked.component1|component1(){}[0]
-            final fun copy(com.ditchoom.network/BlockReason = ...): com.ditchoom.network/InternetAccess.Observed.Blocked // com.ditchoom.network/InternetAccess.Observed.Blocked.copy|copy(com.ditchoom.network.BlockReason){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/InternetAccess.Observed.Blocked.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.network/InternetAccess.Observed.Blocked.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.network/InternetAccess.Observed.Blocked.toString|toString(){}[0]
@@ -122,8 +118,6 @@ sealed interface com.ditchoom.network/LinkAddresses { // com.ditchoom.network/Li
         final val byLink // com.ditchoom.network/LinkAddresses.Reported.byLink|{}byLink[0]
             final fun <get-byLink>(): kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.address/IpAddress>> // com.ditchoom.network/LinkAddresses.Reported.byLink.<get-byLink>|<get-byLink>(){}[0]
 
-        final fun component1(): kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.address/IpAddress>> // com.ditchoom.network/LinkAddresses.Reported.component1|component1(){}[0]
-        final fun copy(kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.address/IpAddress>> = ...): com.ditchoom.network/LinkAddresses.Reported // com.ditchoom.network/LinkAddresses.Reported.copy|copy(kotlin.collections.Map<com.ditchoom.network.NetworkId,kotlin.collections.Set<com.ditchoom.address.IpAddress>>){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/LinkAddresses.Reported.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/LinkAddresses.Reported.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/LinkAddresses.Reported.toString|toString(){}[0]
@@ -143,8 +137,6 @@ sealed interface com.ditchoom.network/LinkQuality { // com.ditchoom.network/Link
         final val dbm // com.ditchoom.network/LinkQuality.Rssi.dbm|{}dbm[0]
             final fun <get-dbm>(): kotlin/Int // com.ditchoom.network/LinkQuality.Rssi.dbm.<get-dbm>|<get-dbm>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.network/LinkQuality.Rssi.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.network/LinkQuality.Rssi // com.ditchoom.network/LinkQuality.Rssi.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/LinkQuality.Rssi.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/LinkQuality.Rssi.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/LinkQuality.Rssi.toString|toString(){}[0]
@@ -178,8 +170,6 @@ sealed interface com.ditchoom.network/MonitorMechanism { // com.ditchoom.network
         final val interval // com.ditchoom.network/MonitorMechanism.Polled.interval|{}interval[0]
             final fun <get-interval>(): kotlin.time/Duration // com.ditchoom.network/MonitorMechanism.Polled.interval.<get-interval>|<get-interval>(){}[0]
 
-        final fun component1(): kotlin.time/Duration // com.ditchoom.network/MonitorMechanism.Polled.component1|component1(){}[0]
-        final fun copy(kotlin.time/Duration = ...): com.ditchoom.network/MonitorMechanism.Polled // com.ditchoom.network/MonitorMechanism.Polled.copy|copy(kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/MonitorMechanism.Polled.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/MonitorMechanism.Polled.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/MonitorMechanism.Polled.toString|toString(){}[0]
@@ -211,8 +201,6 @@ sealed interface com.ditchoom.network/NetworkId { // com.ditchoom.network/Networ
         final val kind // com.ditchoom.network/NetworkId.KindOnly.kind|{}kind[0]
             final fun <get-kind>(): com.ditchoom.network/NetworkKind // com.ditchoom.network/NetworkId.KindOnly.kind.<get-kind>|<get-kind>(){}[0]
 
-        final fun component1(): com.ditchoom.network/NetworkKind // com.ditchoom.network/NetworkId.KindOnly.component1|component1(){}[0]
-        final fun copy(com.ditchoom.network/NetworkKind = ...): com.ditchoom.network/NetworkId.KindOnly // com.ditchoom.network/NetworkId.KindOnly.copy|copy(com.ditchoom.network.NetworkKind){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkId.KindOnly.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkId.KindOnly.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/NetworkId.KindOnly.toString|toString(){}[0]
@@ -226,9 +214,6 @@ sealed interface com.ditchoom.network/NetworkId { // com.ditchoom.network/Networ
         final val kind // com.ditchoom.network/NetworkId.Link.kind|{}kind[0]
             final fun <get-kind>(): com.ditchoom.network/NetworkKind // com.ditchoom.network/NetworkId.Link.kind.<get-kind>|<get-kind>(){}[0]
 
-        final fun component1(): com.ditchoom.network/NetworkKind // com.ditchoom.network/NetworkId.Link.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.network/NetworkId.Link.component2|component2(){}[0]
-        final fun copy(com.ditchoom.network/NetworkKind = ..., kotlin/Long = ...): com.ditchoom.network/NetworkId.Link // com.ditchoom.network/NetworkId.Link.copy|copy(com.ditchoom.network.NetworkKind;kotlin.Long){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkId.Link.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkId.Link.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/NetworkId.Link.toString|toString(){}[0]
@@ -250,8 +235,6 @@ sealed interface com.ditchoom.network/NetworkKind { // com.ditchoom.network/Netw
         final val raw // com.ditchoom.network/NetworkKind.Other.raw|{}raw[0]
             final fun <get-raw>(): kotlin/String // com.ditchoom.network/NetworkKind.Other.raw.<get-raw>|<get-raw>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.network/NetworkKind.Other.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.network/NetworkKind.Other // com.ditchoom.network/NetworkKind.Other.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkKind.Other.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkKind.Other.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/NetworkKind.Other.toString|toString(){}[0]
@@ -263,8 +246,6 @@ sealed interface com.ditchoom.network/NetworkKind { // com.ditchoom.network/Netw
         final val transports // com.ditchoom.network/NetworkKind.Vpn.transports|{}transports[0]
             final fun <get-transports>(): kotlin.collections/Set<com.ditchoom.network/NetworkKind> // com.ditchoom.network/NetworkKind.Vpn.transports.<get-transports>|<get-transports>(){}[0]
 
-        final fun component1(): kotlin.collections/Set<com.ditchoom.network/NetworkKind> // com.ditchoom.network/NetworkKind.Vpn.component1|component1(){}[0]
-        final fun copy(kotlin.collections/Set<com.ditchoom.network/NetworkKind> = ...): com.ditchoom.network/NetworkKind.Vpn // com.ditchoom.network/NetworkKind.Vpn.copy|copy(kotlin.collections.Set<com.ditchoom.network.NetworkKind>){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkKind.Vpn.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkKind.Vpn.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/NetworkKind.Vpn.toString|toString(){}[0]
@@ -301,9 +282,6 @@ sealed interface com.ditchoom.network/NetworkObservation { // com.ditchoom.netwo
         final val state // com.ditchoom.network/NetworkObservation.Sequenced.state|{}state[0]
             final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.network/NetworkObservation.Sequenced.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.network/NetworkState // com.ditchoom.network/NetworkObservation.Sequenced.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.network/ObservationSequence // com.ditchoom.network/NetworkObservation.Sequenced.component2|component2(){}[0]
-        final fun copy(com.ditchoom.network/NetworkState = ..., com.ditchoom.network/ObservationSequence = ...): com.ditchoom.network/NetworkObservation.Sequenced // com.ditchoom.network/NetworkObservation.Sequenced.copy|copy(com.ditchoom.network.NetworkState;com.ditchoom.network.ObservationSequence){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkObservation.Sequenced.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkObservation.Sequenced.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/NetworkObservation.Sequenced.toString|toString(){}[0]
@@ -315,8 +293,6 @@ sealed interface com.ditchoom.network/NetworkObservation { // com.ditchoom.netwo
         final val state // com.ditchoom.network/NetworkObservation.Unsequenced.state|{}state[0]
             final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.network/NetworkObservation.Unsequenced.state.<get-state>|<get-state>(){}[0]
 
-        final fun component1(): com.ditchoom.network/NetworkState // com.ditchoom.network/NetworkObservation.Unsequenced.component1|component1(){}[0]
-        final fun copy(com.ditchoom.network/NetworkState = ...): com.ditchoom.network/NetworkObservation.Unsequenced // com.ditchoom.network/NetworkObservation.Unsequenced.copy|copy(com.ditchoom.network.NetworkState){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkObservation.Unsequenced.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkObservation.Unsequenced.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/NetworkObservation.Unsequenced.toString|toString(){}[0]
@@ -335,8 +311,6 @@ sealed interface com.ditchoom.network/NetworkState { // com.ditchoom.network/Net
         final val id // com.ditchoom.network/NetworkState.LinkLocal.id|{}id[0]
             final fun <get-id>(): com.ditchoom.network/NetworkId // com.ditchoom.network/NetworkState.LinkLocal.id.<get-id>|<get-id>(){}[0]
 
-        final fun component1(): com.ditchoom.network/NetworkId // com.ditchoom.network/NetworkState.LinkLocal.component1|component1(){}[0]
-        final fun copy(com.ditchoom.network/NetworkId = ...): com.ditchoom.network/NetworkState.LinkLocal // com.ditchoom.network/NetworkState.LinkLocal.copy|copy(com.ditchoom.network.NetworkId){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkState.LinkLocal.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkState.LinkLocal.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/NetworkState.LinkLocal.toString|toString(){}[0]
@@ -350,9 +324,6 @@ sealed interface com.ditchoom.network/NetworkState { // com.ditchoom.network/Net
         final val internet // com.ditchoom.network/NetworkState.Routable.internet|{}internet[0]
             final fun <get-internet>(): com.ditchoom.network/InternetAccess // com.ditchoom.network/NetworkState.Routable.internet.<get-internet>|<get-internet>(){}[0]
 
-        final fun component1(): com.ditchoom.network/NetworkId // com.ditchoom.network/NetworkState.Routable.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.network/InternetAccess // com.ditchoom.network/NetworkState.Routable.component2|component2(){}[0]
-        final fun copy(com.ditchoom.network/NetworkId = ..., com.ditchoom.network/InternetAccess = ...): com.ditchoom.network/NetworkState.Routable // com.ditchoom.network/NetworkState.Routable.copy|copy(com.ditchoom.network.NetworkId;com.ditchoom.network.InternetAccess){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkState.Routable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkState.Routable.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/NetworkState.Routable.toString|toString(){}[0]

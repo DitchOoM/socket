@@ -3,6 +3,7 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -52,7 +53,8 @@ sealed interface QuicCloseLinger {
      * elapses the close goes out anyway. It is a ceiling, not a delay — a well-behaved exchange
      * finishes in about a round trip and never approaches it.
      */
-    data class UntilPeerDone(
+    @Value
+    class UntilPeerDone(
         val bound: Duration,
     ) : QuicCloseLinger {
         init {
@@ -86,31 +88,57 @@ sealed interface QuicCloseLinger {
  * what [overflow] says. These are WebTransport's four datagram knobs, its two high-water marks and two
  * maximum ages, beside the overflow rule.
  */
-data class DatagramOptions(
+@Value
+class DatagramOptions private constructor(
     /** The receive queue's high-water mark: datagrams kept for a receiver; past it the oldest is dropped and counted. */
-    val recvQueueLen: Int = 1024,
+    val recvQueueLen: Int,
     /**
      * The send queue's high-water mark: datagrams queued to be sent, those already handed to the QUIC stack for its next
      * packets included; past it [overflow] decides. The core engine refuses a depth below 3.
      */
-    val sendQueueLen: Int = 128,
+    val sendQueueLen: Int,
     /** What a send does when the send queue is at its high-water mark. */
-    val overflow: DatagramOverflow = DatagramOverflow.RefuseNew,
+    val overflow: DatagramOverflow,
     /** How long a datagram may wait in the send queue; one older when it reaches the head is dropped and counted. */
-    val outgoingMaxAge: DatagramMaxAge = DatagramMaxAge.Unbounded,
+    val outgoingMaxAge: DatagramMaxAge,
     /** How long a received datagram may wait for a receiver; one older when it would be delivered is dropped and counted. */
-    val incomingMaxAge: DatagramMaxAge = DatagramMaxAge.Unbounded,
+    val incomingMaxAge: DatagramMaxAge,
 ) {
     init {
         require(recvQueueLen > 0) { "recvQueueLen must be positive" }
         require(sendQueueLen > 0) { "sendQueueLen must be positive" }
+    }
+
+    /** These options with a receive queue of [length] datagrams. */
+    fun withRecvQueueLen(length: Int): DatagramOptions = DatagramOptions(length, sendQueueLen, overflow, outgoingMaxAge, incomingMaxAge)
+
+    /** These options with a send queue of [length] datagrams. */
+    fun withSendQueueLen(length: Int): DatagramOptions = DatagramOptions(recvQueueLen, length, overflow, outgoingMaxAge, incomingMaxAge)
+
+    /** These options doing [rule] when a send finds the send queue full. */
+    fun withOverflow(rule: DatagramOverflow): DatagramOptions =
+        DatagramOptions(recvQueueLen, sendQueueLen, rule, outgoingMaxAge, incomingMaxAge)
+
+    /** These options dropping a queued outgoing datagram older than [age]. */
+    fun withOutgoingMaxAge(age: DatagramMaxAge): DatagramOptions =
+        DatagramOptions(recvQueueLen, sendQueueLen, overflow, age, incomingMaxAge)
+
+    /** These options dropping a received datagram older than [age] when it would be delivered. */
+    fun withIncomingMaxAge(age: DatagramMaxAge): DatagramOptions =
+        DatagramOptions(recvQueueLen, sendQueueLen, overflow, outgoingMaxAge, age)
+
+    companion object {
+        /** Receive queue 1024, send queue 128, new datagrams refused when it is full, no age limit. */
+        val Default: DatagramOptions =
+            DatagramOptions(1024, 128, DatagramOverflow.RefuseNew, DatagramMaxAge.Unbounded, DatagramMaxAge.Unbounded)
     }
 }
 
 /** How long a connection may go without receiving anything before it ends (RFC 9000 §10.1, `max_idle_timeout`). */
 sealed interface IdleTimeout {
     /** The connection ends after [duration] without receiving a packet. [duration] is positive. */
-    data class After(
+    @Value
+    class After(
         val duration: Duration,
     ) : IdleTimeout {
         init {
@@ -134,7 +162,8 @@ sealed interface KeepAlivePolicy {
      * A PING after [interval] with nothing sent or received, on the connection's own timer. [interval] is positive and, when
      * [QuicOptions.idleTimeout] is [IdleTimeout.After], shorter than it.
      */
-    data class Every(
+    @Value
+    class Every(
         val interval: Duration,
     ) : KeepAlivePolicy {
         init {
@@ -149,8 +178,9 @@ sealed interface DatagramSupport {
     data object Disabled : DatagramSupport
 
     /** Datagrams are carried: `max_datagram_frame_size` is advertised and the queues are bounded by [options]. */
-    data class Enabled(
-        val options: DatagramOptions = DatagramOptions(),
+    @Value
+    class Enabled(
+        val options: DatagramOptions = DatagramOptions.Default,
     ) : DatagramSupport
 }
 
@@ -160,7 +190,8 @@ sealed interface Tracing {
     data object Off : Tracing
 
     /** The traffic of each connection is recorded onto the sink [capture] mints for it. */
-    data class Captured(
+    @Value
+    class Captured(
         val capture: QuicTraceCapture,
     ) : Tracing
 }

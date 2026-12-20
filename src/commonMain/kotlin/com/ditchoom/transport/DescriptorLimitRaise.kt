@@ -10,6 +10,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.raiseDescriptorLimit
 import com.ditchoom.io.readDescriptorCeiling
 import com.ditchoom.io.readDescriptorLimit
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -46,8 +47,8 @@ sealed interface DescriptorLimitPolicy {
  * (a shell), `LimitNOFILE=` (a systemd unit), `launchctl limit maxfiles` (macOS) or the container's `--ulimit nofile`.
  * A [Level.Warning], told once per bind to the observer of the config ([TransportConfig.observe]).
  */
-@ConsistentCopyVisibility
-data class DescriptorLimitLow internal constructor(
+@Value
+class DescriptorLimitLow internal constructor(
     val limits: DescriptorLimits,
     val raise: DescriptorRaise,
     val threshold: Long,

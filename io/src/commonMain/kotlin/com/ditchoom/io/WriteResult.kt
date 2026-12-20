@@ -1,6 +1,7 @@
 package com.ditchoom.io
 
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
 /** Counts from one up to this are one shared [WriteResult.Wrote] each. */
@@ -18,8 +19,8 @@ value class BytesWritten(
  */
 sealed interface WriteResult {
     /** The sink took [count] bytes, at least one; the cursor of the buffer written has moved past them. */
-    @ConsistentCopyVisibility
-    data class Wrote private constructor(
+    @Value
+    class Wrote private constructor(
         val count: Int,
     ) : WriteResult {
         companion object {
@@ -46,12 +47,14 @@ sealed interface WriteResult {
     data object NothingToWrite : WriteResult
 
     /** The deadline passed with [pending] bytes not taken; the stream is still open. */
-    data class TimedOut(
+    @Value
+    class TimedOut(
         val pending: Int,
     ) : WriteResult
 
     /** The stream is over, for [end], and takes no more bytes. */
-    data class Ended(
+    @Value
+    class Ended(
         val end: End,
     ) : WriteResult
 }

@@ -69,7 +69,6 @@ public final class com/ditchoom/tcp/FrameFeed {
 }
 
 public final class com/ditchoom/tcp/HalfClosed : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -223,7 +222,6 @@ public abstract interface class com/ditchoom/tcp/KernelBuffer {
 }
 
 public final class com/ditchoom/tcp/KernelBuffer$Bytes : com/ditchoom/tcp/KernelBuffer {
-	public final fun component1-6dmygjs ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getSize-6dmygjs ()J
 	public fun hashCode ()I
@@ -345,10 +343,6 @@ public final class com/ditchoom/tcp/NoLimitReason$LinuxNative : com/ditchoom/tcp
 
 public final class com/ditchoom/tcp/NoLimitReason$NativeCallUnavailable : com/ditchoom/tcp/NoLimitReason {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/tcp/NoLimitReason$NativeCallUnavailable;
-	public static synthetic fun copy$default (Lcom/ditchoom/tcp/NoLimitReason$NativeCallUnavailable;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/tcp/NoLimitReason$NativeCallUnavailable;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArtifact ()Ljava/lang/String;
 	public final fun getDetail ()Ljava/lang/String;
@@ -372,9 +366,6 @@ public final class com/ditchoom/tcp/NoLimitReason$Node : com/ditchoom/tcp/NoLimi
 
 public final class com/ditchoom/tcp/NoLimitReason$UnsupportedHost : com/ditchoom/tcp/NoLimitReason {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/tcp/NoLimitReason$UnsupportedHost;
-	public static synthetic fun copy$default (Lcom/ditchoom/tcp/NoLimitReason$UnsupportedHost;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/tcp/NoLimitReason$UnsupportedHost;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOsName ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -462,8 +453,6 @@ public final class com/ditchoom/tcp/ReadBufferSource {
 }
 
 public final class com/ditchoom/tcp/Received : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2-6dmygjs ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -478,8 +467,6 @@ public abstract interface class com/ditchoom/tcp/ReplyNow {
 }
 
 public final class com/ditchoom/tcp/Sent : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2-6dmygjs ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -822,9 +809,6 @@ public final class com/ditchoom/tcp/TcpReceiving$NotReceiving$AlreadyReading : c
 
 public final class com/ditchoom/tcp/TcpReceiving$NotReceiving$Ended : com/ditchoom/tcp/TcpReceiving$NotReceiving {
 	public fun <init> (Lcom/ditchoom/outcome/End;)V
-	public final fun component1 ()Lcom/ditchoom/outcome/End;
-	public final fun copy (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/tcp/TcpReceiving$NotReceiving$Ended;
-	public static synthetic fun copy$default (Lcom/ditchoom/tcp/TcpReceiving$NotReceiving$Ended;Lcom/ditchoom/outcome/End;ILjava/lang/Object;)Lcom/ditchoom/tcp/TcpReceiving$NotReceiving$Ended;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun hashCode ()I
@@ -833,10 +817,6 @@ public final class com/ditchoom/tcp/TcpReceiving$NotReceiving$Ended : com/ditcho
 
 public final class com/ditchoom/tcp/TcpReceiving$NotReceiving$ReplyTooLarge : com/ditchoom/tcp/TcpReceiving$NotReceiving {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun component2-6dmygjs ()J
-	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/tcp/TcpReceiving$NotReceiving$ReplyTooLarge;
-	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/tcp/TcpReceiving$NotReceiving$ReplyTooLarge;JJILjava/lang/Object;)Lcom/ditchoom/tcp/TcpReceiving$NotReceiving$ReplyTooLarge;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCap-6dmygjs ()J
 	public final fun getCodecMax-6dmygjs ()J
@@ -883,11 +863,6 @@ public final class com/ditchoom/tcp/TlsAgreedKt {
 
 public final class com/ditchoom/tcp/TlsConfig : com/ditchoom/tcp/ClientTls {
 	public static final field Companion Lcom/ditchoom/tcp/TlsConfig$Companion;
-	public final fun component1 ()Lcom/ditchoom/transport/tls/CertificateCheck;
-	public final fun component2 ()Ljava/util/List;
-	public final fun component3 ()Lcom/ditchoom/transport/tls/TlsIdentity;
-	public final fun copy (Lcom/ditchoom/transport/tls/CertificateCheck;Ljava/util/List;Lcom/ditchoom/transport/tls/TlsIdentity;)Lcom/ditchoom/tcp/TlsConfig;
-	public static synthetic fun copy$default (Lcom/ditchoom/tcp/TlsConfig;Lcom/ditchoom/transport/tls/CertificateCheck;Ljava/util/List;Lcom/ditchoom/transport/tls/TlsIdentity;ILjava/lang/Object;)Lcom/ditchoom/tcp/TlsConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApplicationProtocols ()Ljava/util/List;
 	public final fun getCertificateCheck ()Lcom/ditchoom/transport/tls/CertificateCheck;
@@ -908,12 +883,6 @@ public final class com/ditchoom/tcp/TlsConfig$Companion {
 
 public final class com/ditchoom/tcp/TlsServerConfig : com/ditchoom/tcp/ServerTls {
 	public static final field Companion Lcom/ditchoom/tcp/TlsServerConfig$Companion;
-	public final fun component1 ()Lcom/ditchoom/transport/tls/TlsIdentity;
-	public final fun component2 ()Ljava/util/List;
-	public final fun component3 ()Lcom/ditchoom/transport/tls/ClientAuth;
-	public final fun component4 ()Lcom/ditchoom/transport/tls/MinimumTlsVersion;
-	public final fun copy (Lcom/ditchoom/transport/tls/TlsIdentity;Ljava/util/List;Lcom/ditchoom/transport/tls/ClientAuth;Lcom/ditchoom/transport/tls/MinimumTlsVersion;)Lcom/ditchoom/tcp/TlsServerConfig;
-	public static synthetic fun copy$default (Lcom/ditchoom/tcp/TlsServerConfig;Lcom/ditchoom/transport/tls/TlsIdentity;Ljava/util/List;Lcom/ditchoom/transport/tls/ClientAuth;Lcom/ditchoom/transport/tls/MinimumTlsVersion;ILjava/lang/Object;)Lcom/ditchoom/tcp/TlsServerConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApplicationProtocols ()Ljava/util/List;
 	public final fun getClientAuth ()Lcom/ditchoom/transport/tls/ClientAuth;
@@ -942,10 +911,6 @@ public final class com/ditchoom/tcp/TransportKind : java/lang/Enum {
 }
 
 public final class com/ditchoom/tcp/UnsentLimitMoved : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2-6dmygjs ()J
-	public final fun component3-6dmygjs ()J
-	public final fun component4-UwyO8pc ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAbsence-UwyO8pc ()J
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
@@ -958,8 +923,6 @@ public final class com/ditchoom/tcp/UnsentLimitMoved : com/ditchoom/sansio/Fact,
 }
 
 public final class com/ditchoom/tcp/UnsentLimitUnavailable : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/tcp/NoLimitReason;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -970,9 +933,6 @@ public final class com/ditchoom/tcp/UnsentLimitUnavailable : com/ditchoom/sansio
 }
 
 public final class com/ditchoom/tcp/UnsentWait : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2-6dmygjs ()J
-	public final fun component3-6dmygjs ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;

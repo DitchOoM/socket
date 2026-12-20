@@ -82,7 +82,7 @@ import com.ditchoom.http.h3.server.bindHttp3
 bindHttp3(
     Quiche,
     at = BindTo.Ephemeral, // ephemeral; read it back from `port`
-    tls = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"),
+    tls = QuicTlsConfig.of("cert.pem", "key.pem"),
     onRequest = {
         when (request.path) {
             "/hello" -> {

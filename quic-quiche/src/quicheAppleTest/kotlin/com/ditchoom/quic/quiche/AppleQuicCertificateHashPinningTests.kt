@@ -43,10 +43,7 @@ import com.ditchoom.testsuite.quic.QuicCertificateHashPinningTestSuite
  */
 class AppleQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSuite() {
     override fun fixtureTlsConfig(name: String) =
-        QuicTlsConfig(
-            certChainPath = AppleTestCerts.requireGenerated("$name.crt"),
-            privKeyPath = AppleTestCerts.requireGenerated("$name.key"),
-        )
+        QuicTlsConfig.of(AppleTestCerts.requireGenerated("$name.crt"), AppleTestCerts.requireGenerated("$name.key"))
 
     override fun fixtureLeafHash(name: String): CertificateHash {
         val hex = AppleTestCerts.readText(AppleTestCerts.requireGenerated("$name.sha256")).trim()

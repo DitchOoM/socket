@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.handleStreams
 import kotlinx.coroutines.CancellationException
@@ -144,12 +145,14 @@ sealed interface WebTransportLife {
     data object Open : WebTransportLife
 
     /** Established and usable; [by] asked first that it be wound down. */
-    data class Draining(
+    @Value
+    class Draining(
         val by: DrainBy,
     ) : WebTransportLife
 
     /** Over, as [end] says. */
-    data class Ended(
+    @Value
+    class Ended(
         val end: WebTransportSessionEnd,
     ) : WebTransportLife
 }

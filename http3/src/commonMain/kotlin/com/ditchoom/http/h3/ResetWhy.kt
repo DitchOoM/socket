@@ -4,6 +4,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.http.h3.webtransport.WebTransportStreamCode
 import com.ditchoom.http.h3.webtransport.WebTransportWire
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Shown
@@ -26,17 +27,20 @@ sealed interface ResetWhy {
     data object LeftUnread : ResetWhy
 
     /** The peer sent nothing within [deadline] of what it owed: a head, a message, a type prefix. */
-    data class PeerStalled(
+    @Value
+    class PeerStalled(
         val deadline: Duration,
     ) : ResetWhy
 
     /** The message on it broke a rule that is the stream's alone, as [violation] says. */
-    data class MessageMalformed(
+    @Value
+    class MessageMalformed(
         val violation: Http3Violation,
     ) : ResetWhy
 
     /** The stream arrived after this side aborted the connection with [code]; it is answered with that code. */
-    data class AfterAbort(
+    @Value
+    class AfterAbort(
         val code: Long,
     ) : ResetWhy
 

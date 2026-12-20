@@ -12,6 +12,7 @@ import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.natives.InternalQnetApi
@@ -134,12 +135,14 @@ class QnetDatagramEngine(
 /** Whether this host has the native engine. */
 @InternalDatagramLoopApi
 sealed interface QnetEngineLoad {
-    data class Ready(
+    @Value
+    class Ready(
         val engine: QnetDatagramEngine,
     ) : QnetEngineLoad
 
     /** [why] names what is missing; the artifact to add is in its message. */
-    data class Absent(
+    @Value
+    class Absent(
         val why: QnetLoadRefusal,
     ) : QnetEngineLoad
 }

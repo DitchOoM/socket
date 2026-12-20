@@ -1,6 +1,7 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
@@ -342,7 +343,8 @@ sealed interface QuicHarnessAvailability {
      * This lane cannot open a QUIC connection to the harness, for [reason]. [gate] says whether a lane that must run every
      * test fails on it: the default does, as a lane that provisions the harness has no reason to skip.
      */
-    data class Unavailable(
+    @Value
+    class Unavailable(
         val reason: SkipReason,
         val gate: SkipGate = SkipGate.LaneMustRunEveryTest,
     ) : QuicHarnessAvailability

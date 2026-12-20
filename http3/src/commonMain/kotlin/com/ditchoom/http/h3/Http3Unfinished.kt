@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.outcome.Delivery
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
@@ -39,14 +40,16 @@ sealed interface Http3RequestUnfinished {
     val delivery: Http3RequestDelivery.Undelivered
 
     /** No byte of the request went out: it is safe to send again. */
-    data class NotSent(
+    @Value
+    class NotSent(
         override val streamId: QuicStreamId,
     ) : Http3RequestUnfinished {
         override val delivery: Http3RequestDelivery.Undelivered get() = Http3RequestDelivery.NotSent
     }
 
     /** The request started to reach the peer and had no end: the peer may have acted on it. */
-    data class SentNoAck(
+    @Value
+    class SentNoAck(
         override val streamId: QuicStreamId,
     ) : Http3RequestUnfinished {
         override val delivery: Http3RequestDelivery.Undelivered get() = Http3RequestDelivery.SentNoAck

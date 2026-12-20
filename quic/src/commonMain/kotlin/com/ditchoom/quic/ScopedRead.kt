@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
 /**
@@ -48,7 +49,8 @@ value class ScopedRead<out R>
             data object PeerFinished : End
 
             /** The peer reset the stream with [code]. */
-            data class PeerReset(
+            @Value
+            class PeerReset(
                 val code: QuicAppErrorCode,
             ) : End {
                 override fun toString(): String = "PeerReset($code)"
@@ -58,7 +60,8 @@ value class ScopedRead<out R>
              * The connection ended with [end] before the peer finished or reset the stream, and every byte the
              * connection held for it was read.
              */
-            data class ConnectionEnded(
+            @Value
+            class ConnectionEnded(
                 val end: QuicConnectionEnd,
             ) : End {
                 override fun toString(): String = "ConnectionEnded($end)"
@@ -69,7 +72,8 @@ value class ScopedRead<out R>
         data object DeadlinePassed : NoData
 
         /** A frame a receive took broke its rule as [failure] says. The stream was stopped and gives no more. */
-        data class Broken(
+        @Value
+        class Broken(
             val failure: QuicFrameFailure,
         ) : NoData {
             override fun toString(): String = "Broken($failure)"
@@ -98,18 +102,21 @@ inline fun <R, T : R> ScopedRead<T>.getOrElse(onNoData: (ScopedRead.NoData) -> R
 @InternalQuicApi
 sealed interface QuicFrameFailure {
     /** The frame declares [declaredBytes], more than the [capBytes] the stream holds to assemble one. */
-    data class Oversized(
+    @Value
+    class Oversized(
         val declaredBytes: ByteCount,
         val capBytes: ByteCount,
     ) : QuicFrameFailure
 
     /** [capBytes] are held and the decoder still cannot tell the frame's size. */
-    data class Unsized(
+    @Value
+    class Unsized(
         val capBytes: ByteCount,
     ) : QuicFrameFailure
 
     /** The decoder rejected the frame's bytes with [rejection]. */
-    data class Rejected(
+    @Value
+    class Rejected(
         val rejection: Exception,
     ) : QuicFrameFailure
 
@@ -117,13 +124,15 @@ sealed interface QuicFrameFailure {
     data object Unframed : QuicFrameFailure
 
     /** The receive's bound, [boundBytes], is outside one to the [mostBytes] a stream holds for one frame. */
-    data class BoundOutOfRange(
+    @Value
+    class BoundOutOfRange(
         val boundBytes: ByteCount,
         val mostBytes: ByteCount,
     ) : QuicFrameFailure
 
     /** The peer finished the stream with [heldBytes] of an incomplete frame. */
-    data class Truncated(
+    @Value
+    class Truncated(
         val heldBytes: ByteCount,
     ) : QuicFrameFailure
 }

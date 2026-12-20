@@ -1,5 +1,7 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
+
 /**
  * Why a single QUIC stream was aborted by the peer while the connection itself stays healthy
  * (RFC 9000 §19.4-19.5).
@@ -20,17 +22,20 @@ sealed interface QuicStreamAbort {
     val applicationErrorCode: QuicAppErrorCode
 
     /** Peer sent STOP_SENDING (RFC 9000 §19.5): it no longer wants what we're sending. */
-    data class StopSending(
+    @Value
+    class StopSending(
         override val applicationErrorCode: QuicAppErrorCode,
     ) : QuicStreamAbort
 
     /** Peer sent RESET_STREAM (RFC 9000 §19.4): it abruptly ended its send side. */
-    data class ResetStream(
+    @Value
+    class ResetStream(
         override val applicationErrorCode: QuicAppErrorCode,
     ) : QuicStreamAbort
 
     /** The backend signalled a stream abort but couldn't resolve the direction. */
-    data class Unspecified(
+    @Value
+    class Unspecified(
         override val applicationErrorCode: QuicAppErrorCode,
     ) : QuicStreamAbort
 }

@@ -10,6 +10,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
@@ -39,12 +40,14 @@ class CopiedDatagram(
 @ExperimentalDatagramApi
 sealed interface CopiedReceive {
     /** A datagram was received. */
-    data class Received(
+    @Value
+    class Received(
         val datagram: CopiedDatagram,
     ) : CopiedReceive
 
     /** The source is closed. */
-    data class Closed(
+    @Value
+    class Closed(
         val reason: DatagramCloseReason = DatagramCloseReason.Normal,
     ) : CopiedReceive
 }

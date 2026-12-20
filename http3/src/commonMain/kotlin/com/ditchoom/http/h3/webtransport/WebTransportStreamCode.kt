@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
 /**
@@ -15,7 +16,8 @@ value class WebTransportAppErrorCode(
 /** What a peer's RESET_STREAM or STOP_SENDING carried on a session's stream: an [Application] code, or one of WebTransport's own. */
 sealed interface WebTransportStreamCode {
     /** An application code inside WebTransport's slice of the HTTP/3 code space. */
-    data class Application(
+    @Value
+    class Application(
         val code: WebTransportAppErrorCode,
     ) : WebTransportStreamCode
 
@@ -26,7 +28,8 @@ sealed interface WebTransportStreamCode {
     data object BufferedStreamRejected : WebTransportStreamCode
 
     /** A code outside WebTransport's slice (an HTTP/3 code), or a reserved slot inside it; [wire] is the raw code. */
-    data class Other(
+    @Value
+    class Other(
         val wire: Long,
     ) : WebTransportStreamCode
 }

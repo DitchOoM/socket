@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Unfinished
@@ -16,7 +17,8 @@ sealed interface Shutdown {
      * Stop accepting, refuse opens, let handlers finish, send what was written, wait for acks, say goodbye, close; what is
      * left at [within] ends as with [Immediate].
      */
-    data class Graceful(
+    @Value
+    class Graceful(
         val within: Duration = DEFAULT_WITHIN,
     ) : Shutdown {
         override fun toString(): String = "Graceful($within)"
@@ -65,8 +67,8 @@ sealed interface ShutdownReport {
     data object Clean : ShutdownReport
 
     /** At least one of [unfinished] or [unseen] is not empty. */
-    @ConsistentCopyVisibility
-    data class Incomplete internal constructor(
+    @Value
+    class Incomplete internal constructor(
         val unfinished: List<Unfinished>,
         val unseen: Int,
     ) : ShutdownReport {
@@ -86,7 +88,8 @@ fun shutdownReportOf(
 
 /** Bytes counted at the end. A layer that cannot see a count says so; it never guesses. */
 sealed interface Counted {
-    data class Known(
+    @Value
+    class Known(
         val bytes: ByteCount,
     ) : Counted
 

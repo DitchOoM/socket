@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.fault
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -98,7 +99,8 @@ sealed interface Fault {
      * `[0, jitter)` layered on the fixed [by] — [Duration.ZERO] (the default) means none. The jitter
      * value is drawn from the schedule seed as part of the per-unit fixed draw order.
      */
-    data class Delay(
+    @Value
+    class Delay(
         val by: Duration,
         val jitter: Duration = Duration.ZERO,
     ) : Fault
@@ -111,7 +113,8 @@ sealed interface Fault {
      * the Tier-B pipe). Meaningful for datagram transports (UDP/QUIC); a TCP byte-run duplicate is
      * not expressible on the wire and is rejected by the TCP binding.
      */
-    data class Duplicate(
+    @Value
+    class Duplicate(
         val spacing: Duration = 1.milliseconds,
     ) : Fault
 
@@ -120,7 +123,8 @@ sealed interface Fault {
      * deterministic single-byte corruption. An [offset] past the unit's length is a no-op on that
      * unit (short units pass through uncorrupted), never an error.
      */
-    data class Corrupt(
+    @Value
+    class Corrupt(
         val offset: Int,
         val flipMask: Int,
     ) : Fault {
@@ -135,7 +139,8 @@ sealed interface Fault {
      * so later units can overtake it — deterministic reordering that never stalls a lone in-flight
      * unit. The stream-wide `reorder(window)` DSL expands to this over [UnitSelector.All].
      */
-    data class Reorder(
+    @Value
+    class Reorder(
         val maxHoldSlots: Int,
     ) : Fault {
         init {
@@ -152,7 +157,8 @@ sealed interface Fault {
  */
 sealed interface UnitSelector {
     /** Exactly the [nth] unit (0-based). The canonical, bit-deterministic selector. */
-    data class Index(
+    @Value
+    class Index(
         val nth: Int,
     ) : UnitSelector {
         init {
@@ -161,7 +167,8 @@ sealed interface UnitSelector {
     }
 
     /** Every [n]-th unit starting at [offset]: `offset, offset+n, offset+2n, …` ([n] ≥ 1). */
-    data class Every(
+    @Value
+    class Every(
         val n: Int,
         val offset: Int = 0,
     ) : UnitSelector {
@@ -172,7 +179,8 @@ sealed interface UnitSelector {
     }
 
     /** The half-open unit range `[fromInclusive, untilExclusive)`. */
-    data class Range(
+    @Value
+    class Range(
         val fromInclusive: Int,
         val untilExclusive: Int,
     ) : UnitSelector {
@@ -185,7 +193,8 @@ sealed interface UnitSelector {
     }
 
     /** [fromInclusive] and every unit after it — the shape a blackhole uses (`From(k) → Drop`). */
-    data class From(
+    @Value
+    class From(
         val fromInclusive: Int,
     ) : UnitSelector {
         init {
@@ -198,7 +207,8 @@ sealed interface UnitSelector {
      * order. Reproducible in distribution, **not** bit-exact across differing unit counts — Tier-A
      * prefers the index selectors.
      */
-    data class Probabilistic(
+    @Value
+    class Probabilistic(
         val probability: Double,
     ) : UnitSelector {
         init {
@@ -212,7 +222,8 @@ sealed interface UnitSelector {
      * in unit order (a unit inside a burst still draws, so the draw order never depends on what fired), reproducible in
      * distribution, not bit-exact across differing unit counts.
      */
-    data class Burst(
+    @Value
+    class Burst(
         val probability: Double,
         val length: Int,
     ) : UnitSelector {
@@ -239,7 +250,8 @@ sealed interface Termination {
      * Datagram transports have no connection to reset — the UDP/QUIC bindings reject this and a
      * blackhole (`From(count) → Drop`) is the datagram analogue.
      */
-    data class ResetAfterUnits(
+    @Value
+    class ResetAfterUnits(
         val count: Int,
     ) : Termination {
         init {

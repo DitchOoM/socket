@@ -276,9 +276,6 @@ public final class com/ditchoom/quic/DatagramMaxAge$Unbounded : com/ditchoom/qui
 
 public final class com/ditchoom/quic/DatagramMaxAge$Within : com/ditchoom/quic/DatagramMaxAge {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/DatagramMaxAge$Within;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/DatagramMaxAge$Within;JILjava/lang/Object;)Lcom/ditchoom/quic/DatagramMaxAge$Within;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAge-UwyO8pc ()J
 	public fun hashCode ()I
@@ -286,16 +283,7 @@ public final class com/ditchoom/quic/DatagramMaxAge$Within : com/ditchoom/quic/D
 }
 
 public final class com/ditchoom/quic/DatagramOptions {
-	public fun <init> ()V
-	public fun <init> (IILcom/ditchoom/quic/DatagramOverflow;Lcom/ditchoom/quic/DatagramMaxAge;Lcom/ditchoom/quic/DatagramMaxAge;)V
-	public synthetic fun <init> (IILcom/ditchoom/quic/DatagramOverflow;Lcom/ditchoom/quic/DatagramMaxAge;Lcom/ditchoom/quic/DatagramMaxAge;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun component3 ()Lcom/ditchoom/quic/DatagramOverflow;
-	public final fun component4 ()Lcom/ditchoom/quic/DatagramMaxAge;
-	public final fun component5 ()Lcom/ditchoom/quic/DatagramMaxAge;
-	public final fun copy (IILcom/ditchoom/quic/DatagramOverflow;Lcom/ditchoom/quic/DatagramMaxAge;Lcom/ditchoom/quic/DatagramMaxAge;)Lcom/ditchoom/quic/DatagramOptions;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/DatagramOptions;IILcom/ditchoom/quic/DatagramOverflow;Lcom/ditchoom/quic/DatagramMaxAge;Lcom/ditchoom/quic/DatagramMaxAge;ILjava/lang/Object;)Lcom/ditchoom/quic/DatagramOptions;
+	public static final field Companion Lcom/ditchoom/quic/DatagramOptions$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getIncomingMaxAge ()Lcom/ditchoom/quic/DatagramMaxAge;
 	public final fun getOutgoingMaxAge ()Lcom/ditchoom/quic/DatagramMaxAge;
@@ -304,6 +292,15 @@ public final class com/ditchoom/quic/DatagramOptions {
 	public final fun getSendQueueLen ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withIncomingMaxAge (Lcom/ditchoom/quic/DatagramMaxAge;)Lcom/ditchoom/quic/DatagramOptions;
+	public final fun withOutgoingMaxAge (Lcom/ditchoom/quic/DatagramMaxAge;)Lcom/ditchoom/quic/DatagramOptions;
+	public final fun withOverflow (Lcom/ditchoom/quic/DatagramOverflow;)Lcom/ditchoom/quic/DatagramOptions;
+	public final fun withRecvQueueLen (I)Lcom/ditchoom/quic/DatagramOptions;
+	public final fun withSendQueueLen (I)Lcom/ditchoom/quic/DatagramOptions;
+}
+
+public final class com/ditchoom/quic/DatagramOptions$Companion {
+	public final fun getDefault ()Lcom/ditchoom/quic/DatagramOptions;
 }
 
 public abstract interface class com/ditchoom/quic/DatagramOverflow {
@@ -328,10 +325,6 @@ public abstract interface class com/ditchoom/quic/DatagramReceive {
 
 public final class com/ditchoom/quic/DatagramReceive$Batch : com/ditchoom/quic/DatagramReceive {
 	public fun <init> (Ljava/lang/Object;I)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun component2 ()I
-	public final fun copy (Ljava/lang/Object;I)Lcom/ditchoom/quic/DatagramReceive$Batch;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/DatagramReceive$Batch;Ljava/lang/Object;IILjava/lang/Object;)Lcom/ditchoom/quic/DatagramReceive$Batch;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCount ()I
 	public final fun getValue ()Ljava/lang/Object;
@@ -354,9 +347,6 @@ public abstract interface class com/ditchoom/quic/DatagramReceive$NotReceived$Un
 
 public final class com/ditchoom/quic/DatagramReceive$NotReceived$Unavailable$ConnectionEnded : com/ditchoom/quic/DatagramReceive$NotReceived$Unavailable {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
-	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;)Lcom/ditchoom/quic/DatagramReceive$NotReceived$Unavailable$ConnectionEnded;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/DatagramReceive$NotReceived$Unavailable$ConnectionEnded;Lcom/ditchoom/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/DatagramReceive$NotReceived$Unavailable$ConnectionEnded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
 	public fun hashCode ()I
@@ -439,9 +429,6 @@ public final class com/ditchoom/quic/DatagramSupport$Enabled : com/ditchoom/quic
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/quic/DatagramOptions;)V
 	public synthetic fun <init> (Lcom/ditchoom/quic/DatagramOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/quic/DatagramOptions;
-	public final fun copy (Lcom/ditchoom/quic/DatagramOptions;)Lcom/ditchoom/quic/DatagramSupport$Enabled;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/DatagramSupport$Enabled;Lcom/ditchoom/quic/DatagramOptions;ILjava/lang/Object;)Lcom/ditchoom/quic/DatagramSupport$Enabled;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOptions ()Lcom/ditchoom/quic/DatagramOptions;
 	public fun hashCode ()I
@@ -539,9 +526,6 @@ public abstract interface class com/ditchoom/quic/Gone {
 
 public final class com/ditchoom/quic/Gone$ConnectionEnded : com/ditchoom/quic/DatagramSend$NotSent, com/ditchoom/quic/Gone$Over {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
-	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;)Lcom/ditchoom/quic/Gone$ConnectionEnded;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/Gone$ConnectionEnded;Lcom/ditchoom/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/Gone$ConnectionEnded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
 	public final fun getFailure ()Lcom/ditchoom/outcome/End;
@@ -551,9 +535,6 @@ public final class com/ditchoom/quic/Gone$ConnectionEnded : com/ditchoom/quic/Da
 
 public final class com/ditchoom/quic/Gone$DeadlinePassed : com/ditchoom/quic/Gone, com/ditchoom/quic/StreamWrite$NotWritten {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/quic/Gone$DeadlinePassed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/Gone$DeadlinePassed;JILjava/lang/Object;)Lcom/ditchoom/quic/Gone$DeadlinePassed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytesTaken ()J
 	public fun hashCode ()I
@@ -579,9 +560,6 @@ public abstract interface class com/ditchoom/quic/Gone$Over : com/ditchoom/quic/
 
 public final class com/ditchoom/quic/Gone$PeerStopped : com/ditchoom/quic/Gone$Over {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-ZfUltVU ()J
-	public final fun copy-OqLjwTk (J)Lcom/ditchoom/quic/Gone$PeerStopped;
-	public static synthetic fun copy-OqLjwTk$default (Lcom/ditchoom/quic/Gone$PeerStopped;JILjava/lang/Object;)Lcom/ditchoom/quic/Gone$PeerStopped;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode-ZfUltVU ()J
 	public final fun getFailure ()Lcom/ditchoom/outcome/End;
@@ -611,9 +589,6 @@ public abstract interface class com/ditchoom/quic/HandshakePolicy {
 
 public final class com/ditchoom/quic/HandshakePolicy$Bounded : com/ditchoom/quic/HandshakePolicy {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/HandshakePolicy$Bounded;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/HandshakePolicy$Bounded;JILjava/lang/Object;)Lcom/ditchoom/quic/HandshakePolicy$Bounded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBound-UwyO8pc ()J
 	public fun hashCode ()I
@@ -658,9 +633,6 @@ public abstract interface class com/ditchoom/quic/IdleTimeout {
 
 public final class com/ditchoom/quic/IdleTimeout$After : com/ditchoom/quic/IdleTimeout {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/IdleTimeout$After;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/IdleTimeout$After;JILjava/lang/Object;)Lcom/ditchoom/quic/IdleTimeout$After;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDuration-UwyO8pc ()J
 	public fun hashCode ()I
@@ -681,10 +653,6 @@ public final class com/ditchoom/quic/IncomingStreams$Accept : com/ditchoom/quic/
 	public fun <init> ()V
 	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-bJkDVcw ()I
-	public final fun component2-bJkDVcw ()I
-	public final fun copy-1Vs_v5g (II)Lcom/ditchoom/quic/IncomingStreams$Accept;
-	public static synthetic fun copy-1Vs_v5g$default (Lcom/ditchoom/quic/IncomingStreams$Accept;IIILjava/lang/Object;)Lcom/ditchoom/quic/IncomingStreams$Accept;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBidirectional-bJkDVcw ()I
 	public final fun getUnidirectional-bJkDVcw ()I
@@ -718,9 +686,6 @@ public abstract interface class com/ditchoom/quic/InvalidQuicOption {
 
 public final class com/ditchoom/quic/InvalidQuicOption$IdleTimeoutNotPositive : com/ditchoom/quic/InvalidQuicOption {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/InvalidQuicOption$IdleTimeoutNotPositive;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/InvalidQuicOption$IdleTimeoutNotPositive;JILjava/lang/Object;)Lcom/ditchoom/quic/InvalidQuicOption$IdleTimeoutNotPositive;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDuration-UwyO8pc ()J
 	public fun hashCode ()I
@@ -729,9 +694,6 @@ public final class com/ditchoom/quic/InvalidQuicOption$IdleTimeoutNotPositive : 
 
 public final class com/ditchoom/quic/InvalidQuicOption$InitialCongestionWindowNotPositive : com/ditchoom/quic/InvalidQuicOption {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/quic/InvalidQuicOption$InitialCongestionWindowNotPositive;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/InvalidQuicOption$InitialCongestionWindowNotPositive;JILjava/lang/Object;)Lcom/ditchoom/quic/InvalidQuicOption$InitialCongestionWindowNotPositive;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPackets ()J
 	public fun hashCode ()I
@@ -740,10 +702,6 @@ public final class com/ditchoom/quic/InvalidQuicOption$InitialCongestionWindowNo
 
 public final class com/ditchoom/quic/InvalidQuicOption$KeepAliveNotBelowIdleTimeout : com/ditchoom/quic/InvalidQuicOption {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2-UwyO8pc ()J
-	public final fun copy-QTBD994 (JJ)Lcom/ditchoom/quic/InvalidQuicOption$KeepAliveNotBelowIdleTimeout;
-	public static synthetic fun copy-QTBD994$default (Lcom/ditchoom/quic/InvalidQuicOption$KeepAliveNotBelowIdleTimeout;JJILjava/lang/Object;)Lcom/ditchoom/quic/InvalidQuicOption$KeepAliveNotBelowIdleTimeout;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getIdleTimeout-UwyO8pc ()J
 	public final fun getInterval-UwyO8pc ()J
@@ -753,9 +711,6 @@ public final class com/ditchoom/quic/InvalidQuicOption$KeepAliveNotBelowIdleTime
 
 public final class com/ditchoom/quic/InvalidQuicOption$KeepAliveNotPositive : com/ditchoom/quic/InvalidQuicOption {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/InvalidQuicOption$KeepAliveNotPositive;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/InvalidQuicOption$KeepAliveNotPositive;JILjava/lang/Object;)Lcom/ditchoom/quic/InvalidQuicOption$KeepAliveNotPositive;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getInterval-UwyO8pc ()J
 	public fun hashCode ()I
@@ -777,9 +732,6 @@ public abstract interface class com/ditchoom/quic/KeepAlivePolicy {
 
 public final class com/ditchoom/quic/KeepAlivePolicy$Every : com/ditchoom/quic/KeepAlivePolicy {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/KeepAlivePolicy$Every;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/KeepAlivePolicy$Every;JILjava/lang/Object;)Lcom/ditchoom/quic/KeepAlivePolicy$Every;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getInterval-UwyO8pc ()J
 	public fun hashCode ()I
@@ -887,9 +839,6 @@ public final class com/ditchoom/quic/MigrationPolicy$Manual : com/ditchoom/quic/
 
 public final class com/ditchoom/quic/MigrationPolicy$Pinned : com/ditchoom/quic/MigrationPolicy {
 	public fun <init> (Lcom/ditchoom/network/NetworkKind$Radio;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkKind$Radio;
-	public final fun copy (Lcom/ditchoom/network/NetworkKind$Radio;)Lcom/ditchoom/quic/MigrationPolicy$Pinned;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/MigrationPolicy$Pinned;Lcom/ditchoom/network/NetworkKind$Radio;ILjava/lang/Object;)Lcom/ditchoom/quic/MigrationPolicy$Pinned;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRadio ()Lcom/ditchoom/network/NetworkKind$Radio;
 	public fun hashCode ()I
@@ -908,10 +857,6 @@ public final class com/ditchoom/quic/NetworkAtClose$NotObserved : com/ditchoom/q
 
 public final class com/ditchoom/quic/NetworkAtClose$Observed : com/ditchoom/quic/NetworkAtClose {
 	public synthetic fun <init> (Lcom/ditchoom/network/NetworkObservation;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkObservation;
-	public final fun component2-UwyO8pc ()J
-	public final fun copy-HG0u8IE (Lcom/ditchoom/network/NetworkObservation;J)Lcom/ditchoom/quic/NetworkAtClose$Observed;
-	public static synthetic fun copy-HG0u8IE$default (Lcom/ditchoom/quic/NetworkAtClose$Observed;Lcom/ditchoom/network/NetworkObservation;JILjava/lang/Object;)Lcom/ditchoom/quic/NetworkAtClose$Observed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getObservation ()Lcom/ditchoom/network/NetworkObservation;
 	public final fun getSinceLastChange-UwyO8pc ()J
@@ -943,9 +888,6 @@ public final class com/ditchoom/quic/NetworkMonitorSource$ProcessDefault : com/d
 
 public final class com/ditchoom/quic/NetworkMonitorSource$Supplied : com/ditchoom/quic/NetworkMonitorSource {
 	public fun <init> (Lcom/ditchoom/network/NetworkMonitor;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkMonitor;
-	public final fun copy (Lcom/ditchoom/network/NetworkMonitor;)Lcom/ditchoom/quic/NetworkMonitorSource$Supplied;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/NetworkMonitorSource$Supplied;Lcom/ditchoom/network/NetworkMonitor;ILjava/lang/Object;)Lcom/ditchoom/quic/NetworkMonitorSource$Supplied;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMonitor ()Lcom/ditchoom/network/NetworkMonitor;
 	public fun hashCode ()I
@@ -972,10 +914,6 @@ public abstract interface class com/ditchoom/quic/NeverThis {
 
 public final class com/ditchoom/quic/NeverThis$TooLarge : com/ditchoom/quic/DatagramSend$NotSent, com/ditchoom/quic/NeverThis, com/ditchoom/quic/StreamSend$NotSent, com/ditchoom/quic/StreamWrite$NotWritten {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun component2-6dmygjs ()J
-	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/quic/NeverThis$TooLarge;
-	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/quic/NeverThis$TooLarge;JJILjava/lang/Object;)Lcom/ditchoom/quic/NeverThis$TooLarge;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxBytes-6dmygjs ()J
 	public final fun getNeededBytes-6dmygjs ()J
@@ -997,8 +935,6 @@ public abstract interface class com/ditchoom/quic/NotNow {
 public final class com/ditchoom/quic/NotNow$QueueFull : com/ditchoom/quic/DatagramSend$NotSent, com/ditchoom/quic/NotNow {
 	public fun <init> (Lcom/ditchoom/quic/DatagramRoomWait;)V
 	public final fun awaitRoom (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun copy (Lcom/ditchoom/quic/DatagramRoomWait;)Lcom/ditchoom/quic/NotNow$QueueFull;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/NotNow$QueueFull;Lcom/ditchoom/quic/DatagramRoomWait;ILjava/lang/Object;)Lcom/ditchoom/quic/NotNow$QueueFull;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1015,8 +951,6 @@ public final class com/ditchoom/quic/NotNow$WindowFull : com/ditchoom/quic/NotNo
 	public fun <init> (Lcom/ditchoom/quic/StreamRoomWait;)V
 	public final fun awaitRoom (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun awaitRoom$default (Lcom/ditchoom/quic/NotNow$WindowFull;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun copy (Lcom/ditchoom/quic/StreamRoomWait;)Lcom/ditchoom/quic/NotNow$WindowFull;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/NotNow$WindowFull;Lcom/ditchoom/quic/StreamRoomWait;ILjava/lang/Object;)Lcom/ditchoom/quic/NotNow$WindowFull;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1252,9 +1186,6 @@ public abstract interface class com/ditchoom/quic/PinnedRadioUnavailable {
 
 public final class com/ditchoom/quic/PinnedRadioUnavailable$NoPath : com/ditchoom/quic/PinnedRadioUnavailable {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/PinnedRadioUnavailable$NoPath;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/PinnedRadioUnavailable$NoPath;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/PinnedRadioUnavailable$NoPath;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCause ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -1270,9 +1201,6 @@ public final class com/ditchoom/quic/PinnedRadioUnavailable$NoPlatformContext : 
 
 public final class com/ditchoom/quic/PinnedRadioUnavailable$NotAttached : com/ditchoom/quic/PinnedRadioUnavailable {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/PinnedRadioUnavailable$NotAttached;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/PinnedRadioUnavailable$NotAttached;JILjava/lang/Object;)Lcom/ditchoom/quic/PinnedRadioUnavailable$NotAttached;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBound-UwyO8pc ()J
 	public fun hashCode ()I
@@ -1281,9 +1209,6 @@ public final class com/ditchoom/quic/PinnedRadioUnavailable$NotAttached : com/di
 
 public final class com/ditchoom/quic/PinnedRadioUnavailable$NotPermitted : com/ditchoom/quic/PinnedRadioUnavailable {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/PinnedRadioUnavailable$NotPermitted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/PinnedRadioUnavailable$NotPermitted;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/PinnedRadioUnavailable$NotPermitted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCause ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -1342,9 +1267,6 @@ public abstract interface class com/ditchoom/quic/QuicAccept {
 
 public final class com/ditchoom/quic/QuicAccept$Accepted : com/ditchoom/quic/QuicAccept {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnection;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicConnection;
-	public final fun copy (Lcom/ditchoom/quic/QuicConnection;)Lcom/ditchoom/quic/QuicAccept$Accepted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicAccept$Accepted;Lcom/ditchoom/quic/QuicConnection;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicAccept$Accepted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConnection ()Lcom/ditchoom/quic/QuicConnection;
 	public fun hashCode ()I
@@ -1397,9 +1319,6 @@ public final class com/ditchoom/quic/QuicAccessDenial$AndroidSendsNotPermitted :
 
 public final class com/ditchoom/quic/QuicAccessDenial$AppleSettings : com/ditchoom/quic/QuicAccessDenial$Reported {
 	public fun <init> (Lcom/ditchoom/transport/NetworkAccess;)V
-	public final fun component1 ()Lcom/ditchoom/transport/NetworkAccess;
-	public final fun copy (Lcom/ditchoom/transport/NetworkAccess;)Lcom/ditchoom/quic/QuicAccessDenial$AppleSettings;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicAccessDenial$AppleSettings;Lcom/ditchoom/transport/NetworkAccess;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicAccessDenial$AppleSettings;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAccess ()Lcom/ditchoom/transport/NetworkAccess;
 	public fun getRemedy ()Lcom/ditchoom/quic/QuicAccessRemedy;
@@ -1445,19 +1364,6 @@ public final class com/ditchoom/quic/QuicActivePathStats$BetweenPaths : com/ditc
 
 public final class com/ditchoom/quic/QuicActivePathStats$Measured : com/ditchoom/quic/QuicActivePathStats {
 	public synthetic fun <init> (JJJJJJJJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component10 ()J
-	public final fun component11 ()J
-	public final fun component2-UwyO8pc ()J
-	public final fun component3-UwyO8pc ()J
-	public final fun component4-UwyO8pc ()J
-	public final fun component5-6dmygjs ()J
-	public final fun component6-6dmygjs ()J
-	public final fun component7 ()J
-	public final fun component8 ()J
-	public final fun component9 ()J
-	public final fun copy-EK2kXX0 (JJJJJJJJJJJ)Lcom/ditchoom/quic/QuicActivePathStats$Measured;
-	public static synthetic fun copy-EK2kXX0$default (Lcom/ditchoom/quic/QuicActivePathStats$Measured;JJJJJJJJJJJILjava/lang/Object;)Lcom/ditchoom/quic/QuicActivePathStats$Measured;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCongestionWindowBytes-6dmygjs ()J
 	public final fun getDeliveryRateBytesPerSecond ()J
@@ -1514,9 +1420,6 @@ public abstract interface class com/ditchoom/quic/QuicCandidateLoss {
 
 public final class com/ditchoom/quic/QuicCandidateLoss$Abandoned : com/ditchoom/quic/QuicCandidateLoss {
 	public fun <init> (Lcom/ditchoom/address/SocketAddress;)V
-	public final fun component1 ()Lcom/ditchoom/address/SocketAddress;
-	public final fun copy (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/quic/QuicCandidateLoss$Abandoned;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicCandidateLoss$Abandoned;Lcom/ditchoom/address/SocketAddress;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicCandidateLoss$Abandoned;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEndpoint ()Lcom/ditchoom/address/SocketAddress;
 	public fun hashCode ()I
@@ -1525,9 +1428,6 @@ public final class com/ditchoom/quic/QuicCandidateLoss$Abandoned : com/ditchoom/
 
 public final class com/ditchoom/quic/QuicCandidateLoss$ClosedAsLate : com/ditchoom/quic/QuicCandidateLoss {
 	public fun <init> (Lcom/ditchoom/address/SocketAddress;)V
-	public final fun component1 ()Lcom/ditchoom/address/SocketAddress;
-	public final fun copy (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/quic/QuicCandidateLoss$ClosedAsLate;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicCandidateLoss$ClosedAsLate;Lcom/ditchoom/address/SocketAddress;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicCandidateLoss$ClosedAsLate;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEndpoint ()Lcom/ditchoom/address/SocketAddress;
 	public fun hashCode ()I
@@ -1536,10 +1436,6 @@ public final class com/ditchoom/quic/QuicCandidateLoss$ClosedAsLate : com/ditcho
 
 public final class com/ditchoom/quic/QuicCandidateLoss$HandshakeFailed : com/ditchoom/quic/QuicCandidateLoss {
 	public fun <init> (Lcom/ditchoom/address/SocketAddress;Ljava/lang/Throwable;)V
-	public final fun component1 ()Lcom/ditchoom/address/SocketAddress;
-	public final fun component2 ()Ljava/lang/Throwable;
-	public final fun copy (Lcom/ditchoom/address/SocketAddress;Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicCandidateLoss$HandshakeFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicCandidateLoss$HandshakeFailed;Lcom/ditchoom/address/SocketAddress;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicCandidateLoss$HandshakeFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEndpoint ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getError ()Ljava/lang/Throwable;
@@ -1549,9 +1445,6 @@ public final class com/ditchoom/quic/QuicCandidateLoss$HandshakeFailed : com/dit
 
 public final class com/ditchoom/quic/QuicCandidateLoss$NeverAttempted : com/ditchoom/quic/QuicCandidateLoss {
 	public fun <init> (Lcom/ditchoom/address/SocketAddress;)V
-	public final fun component1 ()Lcom/ditchoom/address/SocketAddress;
-	public final fun copy (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/quic/QuicCandidateLoss$NeverAttempted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicCandidateLoss$NeverAttempted;Lcom/ditchoom/address/SocketAddress;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicCandidateLoss$NeverAttempted;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEndpoint ()Lcom/ditchoom/address/SocketAddress;
 	public fun hashCode ()I
@@ -1563,10 +1456,6 @@ public abstract interface class com/ditchoom/quic/QuicCandidateRace {
 
 public final class com/ditchoom/quic/QuicCandidateRace$Raced : com/ditchoom/quic/QuicCandidateRace {
 	public fun <init> (Lcom/ditchoom/address/SocketAddress;Ljava/util/List;)V
-	public final fun component1 ()Lcom/ditchoom/address/SocketAddress;
-	public final fun component2 ()Ljava/util/List;
-	public final fun copy (Lcom/ditchoom/address/SocketAddress;Ljava/util/List;)Lcom/ditchoom/quic/QuicCandidateRace$Raced;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicCandidateRace$Raced;Lcom/ditchoom/address/SocketAddress;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicCandidateRace$Raced;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLost ()Ljava/util/List;
 	public final fun getWinner ()Lcom/ditchoom/address/SocketAddress;
@@ -1576,9 +1465,6 @@ public final class com/ditchoom/quic/QuicCandidateRace$Raced : com/ditchoom/quic
 
 public final class com/ditchoom/quic/QuicCandidateRace$Unopposed : com/ditchoom/quic/QuicCandidateRace {
 	public fun <init> (Lcom/ditchoom/address/SocketAddress;)V
-	public final fun component1 ()Lcom/ditchoom/address/SocketAddress;
-	public final fun copy (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/quic/QuicCandidateRace$Unopposed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicCandidateRace$Unopposed;Lcom/ditchoom/address/SocketAddress;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicCandidateRace$Unopposed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEndpoint ()Lcom/ditchoom/address/SocketAddress;
 	public fun hashCode ()I
@@ -1651,9 +1537,6 @@ public abstract interface class com/ditchoom/quic/QuicCloseFrameType {
 
 public final class com/ditchoom/quic/QuicCloseFrameType$Named : com/ditchoom/quic/QuicCloseFrameType {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/quic/QuicCloseFrameType$Named;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicCloseFrameType$Named;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicCloseFrameType$Named;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getType ()J
 	public fun hashCode ()I
@@ -1691,9 +1574,6 @@ public final class com/ditchoom/quic/QuicCloseLinger$UntilAcked : com/ditchoom/q
 
 public final class com/ditchoom/quic/QuicCloseLinger$UntilPeerDone : com/ditchoom/quic/QuicCloseLinger {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/QuicCloseLinger$UntilPeerDone;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/QuicCloseLinger$UntilPeerDone;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicCloseLinger$UntilPeerDone;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBound-UwyO8pc ()J
 	public fun hashCode ()I
@@ -1705,10 +1585,6 @@ public abstract interface class com/ditchoom/quic/QuicConnect {
 
 public final class com/ditchoom/quic/QuicConnect$Connected : com/ditchoom/quic/QuicConnect {
 	public fun <init> (Ljava/lang/Object;Lcom/ditchoom/quic/QuicCandidateRace;)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun component2 ()Lcom/ditchoom/quic/QuicCandidateRace;
-	public final fun copy (Ljava/lang/Object;Lcom/ditchoom/quic/QuicCandidateRace;)Lcom/ditchoom/quic/QuicConnect$Connected;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnect$Connected;Ljava/lang/Object;Lcom/ditchoom/quic/QuicCandidateRace;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnect$Connected;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRace ()Lcom/ditchoom/quic/QuicCandidateRace;
 	public final fun getValue ()Ljava/lang/Object;
@@ -1718,9 +1594,6 @@ public final class com/ditchoom/quic/QuicConnect$Connected : com/ditchoom/quic/Q
 
 public final class com/ditchoom/quic/QuicConnect$Failed : com/ditchoom/quic/QuicConnect$NotConnected {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
-	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;)Lcom/ditchoom/quic/QuicConnect$Failed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnect$Failed;Lcom/ditchoom/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnect$Failed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
 	public fun hashCode ()I
@@ -1739,9 +1612,6 @@ public abstract interface class com/ditchoom/quic/QuicConnect$NotConnected : com
 
 public final class com/ditchoom/quic/QuicConnect$Refused : com/ditchoom/quic/QuicConnect$NotConnected {
 	public fun <init> (Lcom/ditchoom/quic/QuicRefusal;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicRefusal;
-	public final fun copy (Lcom/ditchoom/quic/QuicRefusal;)Lcom/ditchoom/quic/QuicConnect$Refused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnect$Refused;Lcom/ditchoom/quic/QuicRefusal;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnect$Refused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRefusal ()Lcom/ditchoom/quic/QuicRefusal;
 	public fun hashCode ()I
@@ -1749,9 +1619,6 @@ public final class com/ditchoom/quic/QuicConnect$Refused : com/ditchoom/quic/Qui
 }
 
 public final class com/ditchoom/quic/QuicConnectFailed : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved, com/ditchoom/transport/ConnectSummary {
-	public final fun component1 ()Lcom/ditchoom/outcome/Failure;
-	public final fun component2 ()Lcom/ditchoom/transport/ConnectTiming;
-	public final fun component3 ()Lcom/ditchoom/sansio/Where;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
@@ -1786,9 +1653,6 @@ public final class com/ditchoom/quic/QuicConnectRaceKt {
 }
 
 public final class com/ditchoom/quic/QuicConnected : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved, com/ditchoom/transport/ConnectSummary {
-	public final fun component1 ()Lcom/ditchoom/quic/QuicHandshakeFacts;
-	public final fun component2 ()Lcom/ditchoom/transport/ConnectTiming;
-	public final fun component3 ()Lcom/ditchoom/sansio/Where;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public final fun getFacts ()Lcom/ditchoom/quic/QuicHandshakeFacts;
@@ -1845,9 +1709,6 @@ public abstract interface class com/ditchoom/quic/QuicConnectionEnd$ByASide : co
 
 public final class com/ditchoom/quic/QuicConnectionEnd$ByASide$ByLocal : com/ditchoom/quic/QuicConnectionEnd$ByASide {
 	public fun <init> (Lcom/ditchoom/quic/QuicError;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicError;
-	public final fun copy (Lcom/ditchoom/quic/QuicError;)Lcom/ditchoom/quic/QuicConnectionEnd$ByASide$ByLocal;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$ByASide$ByLocal;Lcom/ditchoom/quic/QuicError;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$ByASide$ByLocal;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getError ()Lcom/ditchoom/quic/QuicError;
 	public fun hashCode ()I
@@ -1857,10 +1718,6 @@ public final class com/ditchoom/quic/QuicConnectionEnd$ByASide$ByLocal : com/dit
 public final class com/ditchoom/quic/QuicConnectionEnd$ByASide$ByPeerApplication : com/ditchoom/quic/QuicConnectionEnd$ByASide {
 	public synthetic fun <init> (JLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-ZfUltVU ()J
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy-n2Z7yns (JLjava/lang/String;)Lcom/ditchoom/quic/QuicConnectionEnd$ByASide$ByPeerApplication;
-	public static synthetic fun copy-n2Z7yns$default (Lcom/ditchoom/quic/QuicConnectionEnd$ByASide$ByPeerApplication;JLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$ByASide$ByPeerApplication;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode-ZfUltVU ()J
 	public final fun getReason ()Ljava/lang/String;
@@ -1871,11 +1728,6 @@ public final class com/ditchoom/quic/QuicConnectionEnd$ByASide$ByPeerApplication
 public final class com/ditchoom/quic/QuicConnectionEnd$ByASide$ByPeerTransport : com/ditchoom/quic/QuicConnectionEnd$ByASide {
 	public fun <init> (Lcom/ditchoom/quic/QuicTransportError;Lcom/ditchoom/quic/QuicCloseFrameType;Ljava/lang/String;)V
 	public synthetic fun <init> (Lcom/ditchoom/quic/QuicTransportError;Lcom/ditchoom/quic/QuicCloseFrameType;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicTransportError;
-	public final fun component2 ()Lcom/ditchoom/quic/QuicCloseFrameType;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Lcom/ditchoom/quic/QuicTransportError;Lcom/ditchoom/quic/QuicCloseFrameType;Ljava/lang/String;)Lcom/ditchoom/quic/QuicConnectionEnd$ByASide$ByPeerTransport;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$ByASide$ByPeerTransport;Lcom/ditchoom/quic/QuicTransportError;Lcom/ditchoom/quic/QuicCloseFrameType;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$ByASide$ByPeerTransport;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getError ()Lcom/ditchoom/quic/QuicTransportError;
 	public final fun getFrame ()Lcom/ditchoom/quic/QuicCloseFrameType;
@@ -1889,10 +1741,6 @@ public abstract interface class com/ditchoom/quic/QuicConnectionEnd$Lifecycle : 
 
 public final class com/ditchoom/quic/QuicConnectionEnd$Lifecycle$NeverSent : com/ditchoom/quic/QuicConnectionEnd$Lifecycle {
 	public synthetic fun <init> (JLcom/ditchoom/quic/QuicPreSendHold;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2 ()Lcom/ditchoom/quic/QuicPreSendHold;
-	public final fun copy-VtjQ1oo (JLcom/ditchoom/quic/QuicPreSendHold;)Lcom/ditchoom/quic/QuicConnectionEnd$Lifecycle$NeverSent;
-	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/quic/QuicConnectionEnd$Lifecycle$NeverSent;JLcom/ditchoom/quic/QuicPreSendHold;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$Lifecycle$NeverSent;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHeld ()Lcom/ditchoom/quic/QuicPreSendHold;
 	public final fun getWaited-UwyO8pc ()J
@@ -1954,9 +1802,6 @@ public final class com/ditchoom/quic/QuicConnectionEnd$Network$NoUsablePath : co
 
 public final class com/ditchoom/quic/QuicConnectionEnd$Network$SocketFailed : com/ditchoom/quic/QuicConnectionEnd$Network {
 	public fun <init> (Lcom/ditchoom/quic/QuicSocketFault;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicSocketFault;
-	public final fun copy (Lcom/ditchoom/quic/QuicSocketFault;)Lcom/ditchoom/quic/QuicConnectionEnd$Network$SocketFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$Network$SocketFailed;Lcom/ditchoom/quic/QuicSocketFault;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$Network$SocketFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFault ()Lcom/ditchoom/quic/QuicSocketFault;
 	public fun hashCode ()I
@@ -1968,9 +1813,6 @@ public abstract interface class com/ditchoom/quic/QuicConnectionEnd$OurFailure :
 
 public final class com/ditchoom/quic/QuicConnectionEnd$OurFailure$Caller : com/ditchoom/quic/QuicConnectionEnd$OurFailure {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicConnectionEnd$OurFailure$Caller;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$OurFailure$Caller;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$OurFailure$Caller;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -1979,9 +1821,6 @@ public final class com/ditchoom/quic/QuicConnectionEnd$OurFailure$Caller : com/d
 
 public final class com/ditchoom/quic/QuicConnectionEnd$OurFailure$Loop : com/ditchoom/quic/QuicConnectionEnd$OurFailure {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicConnectionEnd$OurFailure$Loop;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$OurFailure$Loop;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$OurFailure$Loop;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -1997,9 +1836,6 @@ public final class com/ditchoom/quic/QuicConnectionEnd$OurFailure$LoopStopped : 
 
 public final class com/ditchoom/quic/QuicConnectionEnd$OurFailure$Processing : com/ditchoom/quic/QuicConnectionEnd$OurFailure {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicConnectionEnd$OurFailure$Processing;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$OurFailure$Processing;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$OurFailure$Processing;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -2011,9 +1847,6 @@ public abstract interface class com/ditchoom/quic/QuicConnectionEnd$Refused : co
 
 public final class com/ditchoom/quic/QuicConnectionEnd$Refused$AccessDenied : com/ditchoom/quic/QuicConnectionEnd$Refused {
 	public fun <init> (Lcom/ditchoom/quic/QuicAccessDenial;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicAccessDenial;
-	public final fun copy (Lcom/ditchoom/quic/QuicAccessDenial;)Lcom/ditchoom/quic/QuicConnectionEnd$Refused$AccessDenied;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$Refused$AccessDenied;Lcom/ditchoom/quic/QuicAccessDenial;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$Refused$AccessDenied;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDenial ()Lcom/ditchoom/quic/QuicAccessDenial;
 	public fun hashCode ()I
@@ -2022,10 +1855,6 @@ public final class com/ditchoom/quic/QuicConnectionEnd$Refused$AccessDenied : co
 
 public final class com/ditchoom/quic/QuicConnectionEnd$Refused$EarlyData : com/ditchoom/quic/QuicConnectionEnd$Refused {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicEarlyDataRejection;Lcom/ditchoom/quic/session/QuicEarlyDataChange;)V
-	public final fun component1 ()Lcom/ditchoom/quic/session/QuicEarlyDataRejection;
-	public final fun component2 ()Lcom/ditchoom/quic/session/QuicEarlyDataChange;
-	public final fun copy (Lcom/ditchoom/quic/session/QuicEarlyDataRejection;Lcom/ditchoom/quic/session/QuicEarlyDataChange;)Lcom/ditchoom/quic/QuicConnectionEnd$Refused$EarlyData;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$Refused$EarlyData;Lcom/ditchoom/quic/session/QuicEarlyDataRejection;Lcom/ditchoom/quic/session/QuicEarlyDataChange;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$Refused$EarlyData;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChange ()Lcom/ditchoom/quic/session/QuicEarlyDataChange;
 	public final fun getReason ()Lcom/ditchoom/quic/session/QuicEarlyDataRejection;
@@ -2035,10 +1864,6 @@ public final class com/ditchoom/quic/QuicConnectionEnd$Refused$EarlyData : com/d
 
 public final class com/ditchoom/quic/QuicConnectionEnd$Refused$HandshakeSend : com/ditchoom/quic/QuicConnectionEnd$Refused {
 	public fun <init> (Lcom/ditchoom/quic/QuicHandshakeProgress;Lcom/ditchoom/quic/QuicSendRefusal;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicHandshakeProgress;
-	public final fun component2 ()Lcom/ditchoom/quic/QuicSendRefusal;
-	public final fun copy (Lcom/ditchoom/quic/QuicHandshakeProgress;Lcom/ditchoom/quic/QuicSendRefusal;)Lcom/ditchoom/quic/QuicConnectionEnd$Refused$HandshakeSend;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$Refused$HandshakeSend;Lcom/ditchoom/quic/QuicHandshakeProgress;Lcom/ditchoom/quic/QuicSendRefusal;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$Refused$HandshakeSend;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getProgress ()Lcom/ditchoom/quic/QuicHandshakeProgress;
 	public final fun getRefusal ()Lcom/ditchoom/quic/QuicSendRefusal;
@@ -2048,9 +1873,6 @@ public final class com/ditchoom/quic/QuicConnectionEnd$Refused$HandshakeSend : c
 
 public final class com/ditchoom/quic/QuicConnectionEnd$Refused$ServerCertificate : com/ditchoom/quic/QuicConnectionEnd$Refused {
 	public fun <init> (Lcom/ditchoom/transport/TrustFailure;)V
-	public final fun component1 ()Lcom/ditchoom/transport/TrustFailure;
-	public final fun copy (Lcom/ditchoom/transport/TrustFailure;)Lcom/ditchoom/quic/QuicConnectionEnd$Refused$ServerCertificate;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$Refused$ServerCertificate;Lcom/ditchoom/transport/TrustFailure;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$Refused$ServerCertificate;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRefusal ()Lcom/ditchoom/transport/TrustFailure;
 	public fun hashCode ()I
@@ -2062,9 +1884,6 @@ public abstract interface class com/ditchoom/quic/QuicConnectionEnd$TimedOut : c
 
 public final class com/ditchoom/quic/QuicConnectionEnd$TimedOut$Handshake : com/ditchoom/quic/QuicConnectionEnd$TimedOut {
 	public fun <init> (Lcom/ditchoom/quic/QuicHandshakeProgress;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicHandshakeProgress;
-	public final fun copy (Lcom/ditchoom/quic/QuicHandshakeProgress;)Lcom/ditchoom/quic/QuicConnectionEnd$TimedOut$Handshake;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$TimedOut$Handshake;Lcom/ditchoom/quic/QuicHandshakeProgress;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$TimedOut$Handshake;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getProgress ()Lcom/ditchoom/quic/QuicHandshakeProgress;
 	public fun hashCode ()I
@@ -2073,9 +1892,6 @@ public final class com/ditchoom/quic/QuicConnectionEnd$TimedOut$Handshake : com/
 
 public final class com/ditchoom/quic/QuicConnectionEnd$TimedOut$Idle : com/ditchoom/quic/QuicConnectionEnd$TimedOut {
 	public fun <init> (Lcom/ditchoom/io/LocalStall;)V
-	public final fun component1 ()Lcom/ditchoom/io/LocalStall;
-	public final fun copy (Lcom/ditchoom/io/LocalStall;)Lcom/ditchoom/quic/QuicConnectionEnd$TimedOut$Idle;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionEnd$TimedOut$Idle;Lcom/ditchoom/io/LocalStall;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionEnd$TimedOut$Idle;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLocalStall ()Lcom/ditchoom/io/LocalStall;
 	public fun hashCode ()I
@@ -2119,10 +1935,6 @@ public abstract interface class com/ditchoom/quic/QuicConnectionLife {
 
 public final class com/ditchoom/quic/QuicConnectionLife$Ended : com/ditchoom/quic/QuicConnectionLife {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;Lcom/ditchoom/quic/NetworkAtClose;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
-	public final fun component2 ()Lcom/ditchoom/quic/NetworkAtClose;
-	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;Lcom/ditchoom/quic/NetworkAtClose;)Lcom/ditchoom/quic/QuicConnectionLife$Ended;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicConnectionLife$Ended;Lcom/ditchoom/quic/QuicConnectionEnd;Lcom/ditchoom/quic/NetworkAtClose;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicConnectionLife$Ended;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
 	public final fun getNetwork ()Lcom/ditchoom/quic/NetworkAtClose;
@@ -2233,10 +2045,6 @@ public final class com/ditchoom/quic/QuicDefect : com/ditchoom/sansio/Fact, com/
 }
 
 public final class com/ditchoom/quic/QuicDescriptorLimitLow : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
-	public final fun component1 ()Lcom/ditchoom/io/DescriptorLimits;
-	public final fun component2 ()Lcom/ditchoom/io/DescriptorRaise;
-	public final fun component3 ()J
-	public final fun component4 ()Lcom/ditchoom/sansio/Where;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
@@ -2300,9 +2108,6 @@ public final class com/ditchoom/quic/QuicError$AeadLimitReached : com/ditchoom/q
 
 public final class com/ditchoom/quic/QuicError$ApplicationError : com/ditchoom/quic/QuicError {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/quic/QuicError$ApplicationError;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicError$ApplicationError;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$ApplicationError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApplicationCode ()J
@@ -2344,9 +2149,6 @@ public final class com/ditchoom/quic/QuicError$CryptoBufferExceeded : com/ditcho
 
 public final class com/ditchoom/quic/QuicError$CryptoError : com/ditchoom/quic/QuicTransportError {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/quic/QuicError$CryptoError;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicError$CryptoError;IILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$CryptoError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCode ()J
@@ -2388,9 +2190,6 @@ public final class com/ditchoom/quic/QuicError$FrameEncodingError : com/ditchoom
 
 public final class com/ditchoom/quic/QuicError$HandshakeTimeout : com/ditchoom/quic/QuicError {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/QuicError$HandshakeTimeout;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/QuicError$HandshakeTimeout;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$HandshakeTimeout;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBound-UwyO8pc ()J
@@ -2437,10 +2236,6 @@ public final class com/ditchoom/quic/QuicError$KeyUpdateError : com/ditchoom/qui
 
 public final class com/ditchoom/quic/QuicError$NeverSent : com/ditchoom/quic/QuicError {
 	public synthetic fun <init> (JLcom/ditchoom/quic/QuicPreSendHold;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2 ()Lcom/ditchoom/quic/QuicPreSendHold;
-	public final fun copy-VtjQ1oo (JLcom/ditchoom/quic/QuicPreSendHold;)Lcom/ditchoom/quic/QuicError$NeverSent;
-	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/quic/QuicError$NeverSent;JLcom/ditchoom/quic/QuicPreSendHold;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$NeverSent;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCode ()J
@@ -2470,9 +2265,6 @@ public final class com/ditchoom/quic/QuicError$NoViablePath : com/ditchoom/quic/
 
 public final class com/ditchoom/quic/QuicError$PlatformError : com/ditchoom/quic/QuicError {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicError$PlatformError;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicError$PlatformError;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$PlatformError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCause ()Ljava/lang/Throwable;
@@ -2519,9 +2311,6 @@ public final class com/ditchoom/quic/QuicError$StreamLimitError : com/ditchoom/q
 
 public final class com/ditchoom/quic/QuicError$StreamStateError : com/ditchoom/quic/QuicTransportError {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-_eCsS1Y ()J
-	public final fun copy-1QneY8g (J)Lcom/ditchoom/quic/QuicError$StreamStateError;
-	public static synthetic fun copy-1QneY8g$default (Lcom/ditchoom/quic/QuicError$StreamStateError;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$StreamStateError;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCode ()J
@@ -2550,9 +2339,6 @@ public final class com/ditchoom/quic/QuicError$TransportParameterError : com/dit
 
 public final class com/ditchoom/quic/QuicError$UnknownTransport : com/ditchoom/quic/QuicTransportError {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/quic/QuicError$UnknownTransport;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicError$UnknownTransport;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicError$UnknownTransport;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCode ()J
@@ -2583,10 +2369,6 @@ public abstract interface class com/ditchoom/quic/QuicFrameFailure {
 
 public final class com/ditchoom/quic/QuicFrameFailure$BoundOutOfRange : com/ditchoom/quic/QuicFrameFailure {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun component2-6dmygjs ()J
-	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/quic/QuicFrameFailure$BoundOutOfRange;
-	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/quic/QuicFrameFailure$BoundOutOfRange;JJILjava/lang/Object;)Lcom/ditchoom/quic/QuicFrameFailure$BoundOutOfRange;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBoundBytes-6dmygjs ()J
 	public final fun getMostBytes-6dmygjs ()J
@@ -2596,10 +2378,6 @@ public final class com/ditchoom/quic/QuicFrameFailure$BoundOutOfRange : com/ditc
 
 public final class com/ditchoom/quic/QuicFrameFailure$Oversized : com/ditchoom/quic/QuicFrameFailure {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun component2-6dmygjs ()J
-	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/quic/QuicFrameFailure$Oversized;
-	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/quic/QuicFrameFailure$Oversized;JJILjava/lang/Object;)Lcom/ditchoom/quic/QuicFrameFailure$Oversized;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCapBytes-6dmygjs ()J
 	public final fun getDeclaredBytes-6dmygjs ()J
@@ -2609,9 +2387,6 @@ public final class com/ditchoom/quic/QuicFrameFailure$Oversized : com/ditchoom/q
 
 public final class com/ditchoom/quic/QuicFrameFailure$Rejected : com/ditchoom/quic/QuicFrameFailure {
 	public fun <init> (Ljava/lang/Exception;)V
-	public final fun component1 ()Ljava/lang/Exception;
-	public final fun copy (Ljava/lang/Exception;)Lcom/ditchoom/quic/QuicFrameFailure$Rejected;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicFrameFailure$Rejected;Ljava/lang/Exception;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicFrameFailure$Rejected;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRejection ()Ljava/lang/Exception;
 	public fun hashCode ()I
@@ -2620,9 +2395,6 @@ public final class com/ditchoom/quic/QuicFrameFailure$Rejected : com/ditchoom/qu
 
 public final class com/ditchoom/quic/QuicFrameFailure$Truncated : com/ditchoom/quic/QuicFrameFailure {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun copy-LRkh7Os (J)Lcom/ditchoom/quic/QuicFrameFailure$Truncated;
-	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/quic/QuicFrameFailure$Truncated;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicFrameFailure$Truncated;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHeldBytes-6dmygjs ()J
 	public fun hashCode ()I
@@ -2638,9 +2410,6 @@ public final class com/ditchoom/quic/QuicFrameFailure$Unframed : com/ditchoom/qu
 
 public final class com/ditchoom/quic/QuicFrameFailure$Unsized : com/ditchoom/quic/QuicFrameFailure {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun copy-LRkh7Os (J)Lcom/ditchoom/quic/QuicFrameFailure$Unsized;
-	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/quic/QuicFrameFailure$Unsized;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicFrameFailure$Unsized;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCapBytes-6dmygjs ()J
 	public fun hashCode ()I
@@ -2673,9 +2442,6 @@ public final class com/ditchoom/quic/QuicFullHandshakeReason$TicketNotResumed : 
 
 public final class com/ditchoom/quic/QuicFullHandshakeReason$TicketUnusable : com/ditchoom/quic/QuicFullHandshakeReason {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/quic/QuicFullHandshakeReason$TicketUnusable;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicFullHandshakeReason$TicketUnusable;IILjava/lang/Object;)Lcom/ditchoom/quic/QuicFullHandshakeReason$TicketUnusable;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getQuicheError ()I
 	public fun hashCode ()I
@@ -2771,9 +2537,6 @@ public abstract interface class com/ditchoom/quic/QuicName {
 
 public final class com/ditchoom/quic/QuicName$Named : com/ditchoom/quic/QuicName {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;)Lcom/ditchoom/quic/QuicName$Named;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicName$Named;Lcom/ditchoom/sansio/Where$Link;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicName$Named;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLink ()Lcom/ditchoom/sansio/Where$Link;
 	public fun hashCode ()I
@@ -2904,9 +2667,6 @@ public final class com/ditchoom/quic/QuicPeerLeaf$NotPresented : com/ditchoom/qu
 
 public final class com/ditchoom/quic/QuicPeerLeaf$Presented : com/ditchoom/quic/QuicPeerLeaf {
 	public fun <init> (Lcom/ditchoom/quic/trust/CertificateHash;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trust/CertificateHash;
-	public final fun copy (Lcom/ditchoom/quic/trust/CertificateHash;)Lcom/ditchoom/quic/QuicPeerLeaf$Presented;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicPeerLeaf$Presented;Lcom/ditchoom/quic/trust/CertificateHash;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicPeerLeaf$Presented;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getSha256 ()Lcom/ditchoom/quic/trust/CertificateHash;
 	public fun hashCode ()I
@@ -2928,8 +2688,6 @@ public final class com/ditchoom/quic/QuicPeerViolated : com/ditchoom/sansio/Fact
 }
 
 public final class com/ditchoom/quic/QuicPhaseEnded : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved, com/ditchoom/transport/ConnectStep {
-	public final fun component1 ()Lcom/ditchoom/transport/ConnectPhase;
-	public final fun component2 ()Lcom/ditchoom/sansio/Where;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
@@ -2939,9 +2697,6 @@ public final class com/ditchoom/quic/QuicPhaseEnded : com/ditchoom/sansio/Fact, 
 }
 
 public final class com/ditchoom/quic/QuicPhaseStarted : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved, com/ditchoom/transport/ConnectStep {
-	public final fun component1 ()Lcom/ditchoom/transport/PhaseKind;
-	public final fun component2 ()Lkotlin/time/Instant;
-	public final fun component3 ()Lcom/ditchoom/sansio/Where;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
@@ -2956,9 +2711,6 @@ public abstract interface class com/ditchoom/quic/QuicPreSendHold {
 
 public final class com/ditchoom/quic/QuicPreSendHold$InSetup : com/ditchoom/quic/QuicPreSendHold$SetupLane {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/QuicPreSendHold$InSetup;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/QuicPreSendHold$InSetup;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicPreSendHold$InSetup;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getQueued-UwyO8pc ()J
 	public fun hashCode ()I
@@ -2985,9 +2737,6 @@ public abstract interface class com/ditchoom/quic/QuicPreSendHold$SetupLane : co
 
 public final class com/ditchoom/quic/QuicPreSendHold$SetupQueued : com/ditchoom/quic/QuicPreSendHold$SetupLane {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/QuicPreSendHold$SetupQueued;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/QuicPreSendHold$SetupQueued;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicPreSendHold$SetupQueued;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getQueued-UwyO8pc ()J
 	public fun hashCode ()I
@@ -3063,9 +2812,6 @@ public abstract interface class com/ditchoom/quic/QuicRefusal$Option$DatagramMax
 
 public final class com/ditchoom/quic/QuicRefusal$Option$DatagramMaxAge$NotPositive : com/ditchoom/quic/QuicRefusal$Option$DatagramMaxAge {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/QuicRefusal$Option$DatagramMaxAge$NotPositive;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/QuicRefusal$Option$DatagramMaxAge$NotPositive;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicRefusal$Option$DatagramMaxAge$NotPositive;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAge-UwyO8pc ()J
 	public fun hashCode ()I
@@ -3077,10 +2823,6 @@ public abstract interface class com/ditchoom/quic/QuicRefusal$Option$DatagramSen
 
 public final class com/ditchoom/quic/QuicRefusal$Option$DatagramSendQueue$TooShort : com/ditchoom/quic/QuicRefusal$Option$DatagramSendQueue {
 	public fun <init> (II)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun copy (II)Lcom/ditchoom/quic/QuicRefusal$Option$DatagramSendQueue$TooShort;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicRefusal$Option$DatagramSendQueue$TooShort;IIILjava/lang/Object;)Lcom/ditchoom/quic/QuicRefusal$Option$DatagramSendQueue$TooShort;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMinimum ()I
 	public final fun getSendQueueLen ()I
@@ -3093,10 +2835,6 @@ public abstract interface class com/ditchoom/quic/QuicRefusal$Option$EarlyData :
 
 public final class com/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered : com/ditchoom/quic/QuicRefusal$Option$EarlyData {
 	public fun <init> (Lcom/ditchoom/transport/tls/ApplicationProtocol;Ljava/util/List;)V
-	public final fun component1 ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
-	public final fun component2 ()Ljava/util/List;
-	public final fun copy (Lcom/ditchoom/transport/tls/ApplicationProtocol;Ljava/util/List;)Lcom/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;Lcom/ditchoom/transport/tls/ApplicationProtocol;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOffered ()Ljava/util/List;
 	public final fun getSessionProtocol ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
@@ -3109,10 +2847,6 @@ public abstract interface class com/ditchoom/quic/QuicRefusal$Option$MaxUdpPaylo
 
 public final class com/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooLarge : com/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun component2-6dmygjs ()J
-	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooLarge;
-	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooLarge;JJILjava/lang/Object;)Lcom/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooLarge;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLargest-6dmygjs ()J
 	public final fun getRequested-6dmygjs ()J
@@ -3122,10 +2856,6 @@ public final class com/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooLarge :
 
 public final class com/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooSmall : com/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun component2-6dmygjs ()J
-	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooSmall;
-	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooSmall;JJILjava/lang/Object;)Lcom/ditchoom/quic/QuicRefusal$Option$MaxUdpPayload$TooSmall;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRequested-6dmygjs ()J
 	public final fun getSmallest-6dmygjs ()J
@@ -3181,10 +2911,6 @@ public final class com/ditchoom/quic/QuicRefusal$Platform$NoQuic : com/ditchoom/
 
 public final class com/ditchoom/quic/QuicRefusal$Platform$RadioNotPinnable : com/ditchoom/quic/QuicRefusal$Platform {
 	public fun <init> (Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/quic/PinnedRadioRefusal;)V
-	public final fun component1 ()Lcom/ditchoom/network/NetworkKind$Radio;
-	public final fun component2 ()Lcom/ditchoom/quic/PinnedRadioRefusal;
-	public final fun copy (Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/quic/PinnedRadioRefusal;)Lcom/ditchoom/quic/QuicRefusal$Platform$RadioNotPinnable;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicRefusal$Platform$RadioNotPinnable;Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/quic/PinnedRadioRefusal;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicRefusal$Platform$RadioNotPinnable;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRadio ()Lcom/ditchoom/network/NetworkKind$Radio;
 	public final fun getReason ()Lcom/ditchoom/quic/PinnedRadioRefusal;
@@ -3220,9 +2946,6 @@ public abstract interface class com/ditchoom/quic/QuicResumptionOutcome {
 
 public final class com/ditchoom/quic/QuicResumptionOutcome$FullHandshake : com/ditchoom/quic/QuicResumptionOutcome {
 	public fun <init> (Lcom/ditchoom/quic/QuicFullHandshakeReason;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicFullHandshakeReason;
-	public final fun copy (Lcom/ditchoom/quic/QuicFullHandshakeReason;)Lcom/ditchoom/quic/QuicResumptionOutcome$FullHandshake;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicResumptionOutcome$FullHandshake;Lcom/ditchoom/quic/QuicFullHandshakeReason;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicResumptionOutcome$FullHandshake;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Lcom/ditchoom/quic/QuicFullHandshakeReason;
 	public fun hashCode ()I
@@ -3231,9 +2954,6 @@ public final class com/ditchoom/quic/QuicResumptionOutcome$FullHandshake : com/d
 
 public final class com/ditchoom/quic/QuicResumptionOutcome$Resumed : com/ditchoom/quic/QuicResumptionOutcome {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicEarlyDataOutcome;)V
-	public final fun component1 ()Lcom/ditchoom/quic/session/QuicEarlyDataOutcome;
-	public final fun copy (Lcom/ditchoom/quic/session/QuicEarlyDataOutcome;)Lcom/ditchoom/quic/QuicResumptionOutcome$Resumed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicResumptionOutcome$Resumed;Lcom/ditchoom/quic/session/QuicEarlyDataOutcome;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicResumptionOutcome$Resumed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEarlyData ()Lcom/ditchoom/quic/session/QuicEarlyDataOutcome;
 	public fun hashCode ()I
@@ -3252,9 +2972,6 @@ public final class com/ditchoom/quic/QuicRttSample$None : com/ditchoom/quic/Quic
 
 public final class com/ditchoom/quic/QuicRttSample$Sampled : com/ditchoom/quic/QuicRttSample {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/QuicRttSample$Sampled;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/QuicRttSample$Sampled;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicRttSample$Sampled;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRtt-UwyO8pc ()J
 	public fun hashCode ()I
@@ -3308,9 +3025,6 @@ public final class com/ditchoom/quic/QuicSendRefusal$PortUnreachable : com/ditch
 
 public final class com/ditchoom/quic/QuicSendRefusal$Unnamed : com/ditchoom/quic/QuicSendRefusal {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicSendRefusal$Unnamed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicSendRefusal$Unnamed;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicSendRefusal$Unnamed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -3388,9 +3102,6 @@ public abstract interface class com/ditchoom/quic/QuicServe {
 
 public final class com/ditchoom/quic/QuicServe$Failed : com/ditchoom/quic/QuicServe$NotServing {
 	public fun <init> (Lcom/ditchoom/quic/QuicSocketFault;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicSocketFault;
-	public final fun copy (Lcom/ditchoom/quic/QuicSocketFault;)Lcom/ditchoom/quic/QuicServe$Failed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicServe$Failed;Lcom/ditchoom/quic/QuicSocketFault;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicServe$Failed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFault ()Lcom/ditchoom/quic/QuicSocketFault;
 	public fun hashCode ()I
@@ -3402,9 +3113,6 @@ public abstract interface class com/ditchoom/quic/QuicServe$NotServing : com/dit
 
 public final class com/ditchoom/quic/QuicServe$Refused : com/ditchoom/quic/QuicServe$NotServing {
 	public fun <init> (Lcom/ditchoom/quic/QuicRefusal;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicRefusal;
-	public final fun copy (Lcom/ditchoom/quic/QuicRefusal;)Lcom/ditchoom/quic/QuicServe$Refused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicServe$Refused;Lcom/ditchoom/quic/QuicRefusal;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicServe$Refused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRefusal ()Lcom/ditchoom/quic/QuicRefusal;
 	public fun hashCode ()I
@@ -3413,9 +3121,6 @@ public final class com/ditchoom/quic/QuicServe$Refused : com/ditchoom/quic/QuicS
 
 public final class com/ditchoom/quic/QuicServe$Serving : com/ditchoom/quic/QuicServe {
 	public fun <init> (Ljava/lang/Object;)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun copy (Ljava/lang/Object;)Lcom/ditchoom/quic/QuicServe$Serving;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicServe$Serving;Ljava/lang/Object;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicServe$Serving;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/Object;
 	public fun hashCode ()I
@@ -3434,16 +3139,6 @@ public final class com/ditchoom/quic/QuicSocketDrops$KernelOnly : com/ditchoom/q
 
 public final class com/ditchoom/quic/QuicSocketDrops$LentChannel : com/ditchoom/quic/QuicSocketDrops {
 	public fun <init> (JJJJJJJJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun component3 ()J
-	public final fun component4 ()J
-	public final fun component5 ()J
-	public final fun component6 ()J
-	public final fun component7 ()J
-	public final fun component8 ()J
-	public final fun copy (JJJJJJJJ)Lcom/ditchoom/quic/QuicSocketDrops$LentChannel;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicSocketDrops$LentChannel;JJJJJJJJILjava/lang/Object;)Lcom/ditchoom/quic/QuicSocketDrops$LentChannel;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArrivalsFull ()J
 	public final fun getForeignSource ()J
@@ -3469,9 +3164,6 @@ public final class com/ditchoom/quic/QuicSocketFault$Closed : com/ditchoom/quic/
 
 public final class com/ditchoom/quic/QuicSocketFault$DescriptorsExhausted : com/ditchoom/quic/QuicSocketFault {
 	public fun <init> (Lcom/ditchoom/io/DescriptorExhaustion;)V
-	public final fun component1 ()Lcom/ditchoom/io/DescriptorExhaustion;
-	public final fun copy (Lcom/ditchoom/io/DescriptorExhaustion;)Lcom/ditchoom/quic/QuicSocketFault$DescriptorsExhausted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicSocketFault$DescriptorsExhausted;Lcom/ditchoom/io/DescriptorExhaustion;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicSocketFault$DescriptorsExhausted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getExhaustion ()Lcom/ditchoom/io/DescriptorExhaustion;
 	public fun hashCode ()I
@@ -3480,9 +3172,6 @@ public final class com/ditchoom/quic/QuicSocketFault$DescriptorsExhausted : com/
 
 public final class com/ditchoom/quic/QuicSocketFault$MoveRefused : com/ditchoom/quic/QuicSocketFault {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicSocketFault$MoveRefused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicSocketFault$MoveRefused;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicSocketFault$MoveRefused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -3491,9 +3180,6 @@ public final class com/ditchoom/quic/QuicSocketFault$MoveRefused : com/ditchoom/
 
 public final class com/ditchoom/quic/QuicSocketFault$OpenRefused : com/ditchoom/quic/QuicSocketFault {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicSocketFault$OpenRefused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicSocketFault$OpenRefused;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicSocketFault$OpenRefused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -3502,9 +3188,6 @@ public final class com/ditchoom/quic/QuicSocketFault$OpenRefused : com/ditchoom/
 
 public final class com/ditchoom/quic/QuicSocketFault$ReopenRefused : com/ditchoom/quic/QuicSocketFault {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicSocketFault$ReopenRefused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicSocketFault$ReopenRefused;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicSocketFault$ReopenRefused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -3513,10 +3196,6 @@ public final class com/ditchoom/quic/QuicSocketFault$ReopenRefused : com/ditchoo
 
 public final class com/ditchoom/quic/QuicSocketFault$Repeated : com/ditchoom/quic/QuicSocketFault {
 	public fun <init> (ILjava/lang/Throwable;)V
-	public final fun component1 ()I
-	public final fun component2 ()Ljava/lang/Throwable;
-	public final fun copy (ILjava/lang/Throwable;)Lcom/ditchoom/quic/QuicSocketFault$Repeated;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicSocketFault$Repeated;ILjava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicSocketFault$Repeated;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCount ()I
 	public final fun getThrown ()Ljava/lang/Throwable;
@@ -3526,9 +3205,6 @@ public final class com/ditchoom/quic/QuicSocketFault$Repeated : com/ditchoom/qui
 
 public final class com/ditchoom/quic/QuicSocketFault$Unnamed : com/ditchoom/quic/QuicSocketFault {
 	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/quic/QuicSocketFault$Unnamed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicSocketFault$Unnamed;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicSocketFault$Unnamed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getThrown ()Ljava/lang/Throwable;
 	public fun hashCode ()I
@@ -3547,9 +3223,6 @@ public final class com/ditchoom/quic/QuicStatsRead$Ended : com/ditchoom/quic/Qui
 
 public final class com/ditchoom/quic/QuicStatsRead$Read : com/ditchoom/quic/QuicStatsRead {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionStats;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionStats;
-	public final fun copy (Lcom/ditchoom/quic/QuicConnectionStats;)Lcom/ditchoom/quic/QuicStatsRead$Read;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicStatsRead$Read;Lcom/ditchoom/quic/QuicConnectionStats;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicStatsRead$Read;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getStats ()Lcom/ditchoom/quic/QuicConnectionStats;
 	public fun hashCode ()I
@@ -3575,9 +3248,6 @@ public final class com/ditchoom/quic/QuicStepHeld : com/ditchoom/sansio/Fact, co
 }
 
 public final class com/ditchoom/quic/QuicStillWaiting : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
-	public final fun component1-MDM-v6k ()I
-	public final fun component2-UwyO8pc ()J
-	public final fun component3 ()Lcom/ditchoom/sansio/Where;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAfter-UwyO8pc ()J
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -3622,9 +3292,6 @@ public abstract interface class com/ditchoom/quic/QuicStreamAbort {
 
 public final class com/ditchoom/quic/QuicStreamAbort$ResetStream : com/ditchoom/quic/QuicStreamAbort {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-ZfUltVU ()J
-	public final fun copy-OqLjwTk (J)Lcom/ditchoom/quic/QuicStreamAbort$ResetStream;
-	public static synthetic fun copy-OqLjwTk$default (Lcom/ditchoom/quic/QuicStreamAbort$ResetStream;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicStreamAbort$ResetStream;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getApplicationErrorCode-ZfUltVU ()J
 	public fun hashCode ()I
@@ -3633,9 +3300,6 @@ public final class com/ditchoom/quic/QuicStreamAbort$ResetStream : com/ditchoom/
 
 public final class com/ditchoom/quic/QuicStreamAbort$StopSending : com/ditchoom/quic/QuicStreamAbort {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-ZfUltVU ()J
-	public final fun copy-OqLjwTk (J)Lcom/ditchoom/quic/QuicStreamAbort$StopSending;
-	public static synthetic fun copy-OqLjwTk$default (Lcom/ditchoom/quic/QuicStreamAbort$StopSending;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicStreamAbort$StopSending;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getApplicationErrorCode-ZfUltVU ()J
 	public fun hashCode ()I
@@ -3644,9 +3308,6 @@ public final class com/ditchoom/quic/QuicStreamAbort$StopSending : com/ditchoom/
 
 public final class com/ditchoom/quic/QuicStreamAbort$Unspecified : com/ditchoom/quic/QuicStreamAbort {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-ZfUltVU ()J
-	public final fun copy-OqLjwTk (J)Lcom/ditchoom/quic/QuicStreamAbort$Unspecified;
-	public static synthetic fun copy-OqLjwTk$default (Lcom/ditchoom/quic/QuicStreamAbort$Unspecified;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicStreamAbort$Unspecified;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getApplicationErrorCode-ZfUltVU ()J
 	public fun hashCode ()I
@@ -3775,8 +3436,6 @@ public final class com/ditchoom/quic/QuicStreamOrigin$Confirmed : com/ditchoom/q
 public final class com/ditchoom/quic/QuicStreamOrigin$Early : com/ditchoom/quic/QuicStreamOrigin {
 	public fun <init> (Lkotlin/jvm/functions/Function1;)V
 	public final fun awaitConfirmation (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun copy (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/quic/QuicStreamOrigin$Early;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicStreamOrigin$Early;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicStreamOrigin$Early;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -3794,9 +3453,6 @@ public final class com/ditchoom/quic/QuicStreamReadError$InvalidStreamState : co
 
 public final class com/ditchoom/quic/QuicStreamReadError$Quiche : com/ditchoom/quic/QuicStreamReadError {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/quic/QuicStreamReadError$Quiche;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicStreamReadError$Quiche;IILjava/lang/Object;)Lcom/ditchoom/quic/QuicStreamReadError$Quiche;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode ()I
 	public fun hashCode ()I
@@ -3894,19 +3550,18 @@ public final class com/ditchoom/quic/QuicTimerLate : com/ditchoom/sansio/Fact, c
 }
 
 public final class com/ditchoom/quic/QuicTlsConfig {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Lcom/ditchoom/quic/session/QuicSessionTicketKeys;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;)Lcom/ditchoom/quic/QuicTlsConfig;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicTlsConfig;
+	public static final field Companion Lcom/ditchoom/quic/QuicTlsConfig$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCertChainPath ()Ljava/lang/String;
 	public final fun getPrivKeyPath ()Ljava/lang/String;
 	public final fun getSessionTicketKeys ()Lcom/ditchoom/quic/session/QuicSessionTicketKeys;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withSessionTicketKeys (Lcom/ditchoom/quic/session/QuicSessionTicketKeys;)Lcom/ditchoom/quic/QuicTlsConfig;
+}
+
+public final class com/ditchoom/quic/QuicTlsConfig$Companion {
+	public final fun of (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/quic/QuicTlsConfig;
 }
 
 public abstract interface class com/ditchoom/quic/QuicTransportError : com/ditchoom/quic/QuicError {
@@ -3960,9 +3615,6 @@ public final class com/ditchoom/quic/QuicUnreadAtClose$ConnectionOpen : com/ditc
 
 public final class com/ditchoom/quic/QuicUnreadAtClose$Unread : com/ditchoom/quic/QuicUnreadAtClose {
 	public fun <init> (Ljava/util/Set;)V
-	public final fun component1 ()Ljava/util/Set;
-	public final fun copy (Ljava/util/Set;)Lcom/ditchoom/quic/QuicUnreadAtClose$Unread;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicUnreadAtClose$Unread;Ljava/util/Set;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicUnreadAtClose$Unread;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getStreams ()Ljava/util/Set;
 	public fun hashCode ()I
@@ -3997,9 +3649,6 @@ public final class com/ditchoom/quic/QuicViolation$DefaultImpls {
 
 public final class com/ditchoom/quic/QuicViolation$EngineClosed : com/ditchoom/quic/QuicViolation {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/quic/QuicViolation$EngineClosed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicViolation$EngineClosed;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicViolation$EngineClosed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-Sj986dQ ()I
 	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
@@ -4016,9 +3665,6 @@ public abstract interface class com/ditchoom/quic/QuicWireConnectionId {
 
 public final class com/ditchoom/quic/QuicWireConnectionId$Known : com/ditchoom/quic/QuicWireConnectionId {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/QuicWireConnectionId$Known;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicWireConnectionId$Known;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicWireConnectionId$Known;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHex ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -4044,9 +3690,6 @@ public final class com/ditchoom/quic/QuicWriteTarget$Datagram : com/ditchoom/qui
 
 public final class com/ditchoom/quic/QuicWriteTarget$Stream : com/ditchoom/quic/QuicWriteTarget {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/quic/QuicWriteTarget$Stream;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicWriteTarget$Stream;JILjava/lang/Object;)Lcom/ditchoom/quic/QuicWriteTarget$Stream;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getStreamId ()J
 	public fun hashCode ()I
@@ -4092,9 +3735,6 @@ public abstract interface class com/ditchoom/quic/RejectedBuffer {
 
 public final class com/ditchoom/quic/RejectedBuffer$ManagedHeap : com/ditchoom/quic/RejectedBuffer {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/RejectedBuffer$ManagedHeap;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/RejectedBuffer$ManagedHeap;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/RejectedBuffer$ManagedHeap;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getBufferType ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -4103,9 +3743,6 @@ public final class com/ditchoom/quic/RejectedBuffer$ManagedHeap : com/ditchoom/q
 
 public final class com/ditchoom/quic/RejectedBuffer$NoNativeAddress : com/ditchoom/quic/RejectedBuffer {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/RejectedBuffer$NoNativeAddress;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/RejectedBuffer$NoNativeAddress;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/RejectedBuffer$NoNativeAddress;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getBufferType ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -4129,9 +3766,6 @@ public final class com/ditchoom/quic/ScopedRead {
 
 public final class com/ditchoom/quic/ScopedRead$Broken : com/ditchoom/quic/ScopedRead$NoData {
 	public fun <init> (Lcom/ditchoom/quic/QuicFrameFailure;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicFrameFailure;
-	public final fun copy (Lcom/ditchoom/quic/QuicFrameFailure;)Lcom/ditchoom/quic/ScopedRead$Broken;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/ScopedRead$Broken;Lcom/ditchoom/quic/QuicFrameFailure;ILjava/lang/Object;)Lcom/ditchoom/quic/ScopedRead$Broken;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFailure ()Lcom/ditchoom/quic/QuicFrameFailure;
 	public fun hashCode ()I
@@ -4155,9 +3789,6 @@ public abstract interface class com/ditchoom/quic/ScopedRead$End : com/ditchoom/
 
 public final class com/ditchoom/quic/ScopedRead$End$ConnectionEnded : com/ditchoom/quic/ScopedRead$End {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
-	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;)Lcom/ditchoom/quic/ScopedRead$End$ConnectionEnded;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/ScopedRead$End$ConnectionEnded;Lcom/ditchoom/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/ScopedRead$End$ConnectionEnded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
 	public fun hashCode ()I
@@ -4173,9 +3804,6 @@ public final class com/ditchoom/quic/ScopedRead$End$PeerFinished : com/ditchoom/
 
 public final class com/ditchoom/quic/ScopedRead$End$PeerReset : com/ditchoom/quic/ScopedRead$End {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-ZfUltVU ()J
-	public final fun copy-OqLjwTk (J)Lcom/ditchoom/quic/ScopedRead$End$PeerReset;
-	public static synthetic fun copy-OqLjwTk$default (Lcom/ditchoom/quic/ScopedRead$End$PeerReset;JILjava/lang/Object;)Lcom/ditchoom/quic/ScopedRead$End$PeerReset;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode-ZfUltVU ()J
 	public fun hashCode ()I
@@ -4295,9 +3923,6 @@ public final class com/ditchoom/quic/StandbyLinkChange$Ended : com/ditchoom/quic
 
 public final class com/ditchoom/quic/StandbyLinkChange$Refused : com/ditchoom/quic/StandbyLinkChange {
 	public fun <init> (Lcom/ditchoom/quic/QuicRefusal;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicRefusal;
-	public final fun copy (Lcom/ditchoom/quic/QuicRefusal;)Lcom/ditchoom/quic/StandbyLinkChange$Refused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StandbyLinkChange$Refused;Lcom/ditchoom/quic/QuicRefusal;ILjava/lang/Object;)Lcom/ditchoom/quic/StandbyLinkChange$Refused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRefusal ()Lcom/ditchoom/quic/QuicRefusal;
 	public fun hashCode ()I
@@ -4454,9 +4079,6 @@ public abstract interface class com/ditchoom/quic/StreamOpen$NotOpened {
 
 public final class com/ditchoom/quic/StreamOpen$NotOpened$ConnectionEnded : com/ditchoom/quic/StreamOpen$NotOpened {
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
-	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
-	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;)Lcom/ditchoom/quic/StreamOpen$NotOpened$ConnectionEnded;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StreamOpen$NotOpened$ConnectionEnded;Lcom/ditchoom/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamOpen$NotOpened$ConnectionEnded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
 	public fun hashCode ()I
@@ -4472,9 +4094,6 @@ public final class com/ditchoom/quic/StreamOpen$NotOpened$DeadlinePassed : com/d
 
 public final class com/ditchoom/quic/StreamOpen$NotOpened$Intercepted : com/ditchoom/quic/StreamOpen$NotOpened {
 	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
-	public final fun component1 ()Lcom/ditchoom/outcome/Failure;
-	public final fun copy (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/quic/StreamOpen$NotOpened$Intercepted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StreamOpen$NotOpened$Intercepted;Lcom/ditchoom/outcome/Failure;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamOpen$NotOpened$Intercepted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I
@@ -4491,9 +4110,6 @@ public abstract interface class com/ditchoom/quic/StreamOpenPolicy {
 
 public final class com/ditchoom/quic/StreamOpenPolicy$Bounded : com/ditchoom/quic/StreamOpenPolicy {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/StreamOpenPolicy$Bounded;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/StreamOpenPolicy$Bounded;JILjava/lang/Object;)Lcom/ditchoom/quic/StreamOpenPolicy$Bounded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDeadline-UwyO8pc ()J
 	public fun hashCode ()I
@@ -4594,9 +4210,6 @@ public final class com/ditchoom/quic/StreamReceive$NotReceiving$AlreadyReading :
 
 public final class com/ditchoom/quic/StreamReceive$NotReceiving$Ended : com/ditchoom/quic/StreamReceive$NotReceiving {
 	public fun <init> (Lcom/ditchoom/outcome/End;)V
-	public final fun component1 ()Lcom/ditchoom/outcome/End;
-	public final fun copy (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/quic/StreamReceive$NotReceiving$Ended;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/StreamReceive$NotReceiving$Ended;Lcom/ditchoom/outcome/End;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamReceive$NotReceiving$Ended;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun hashCode ()I
@@ -4718,9 +4331,6 @@ public abstract interface class com/ditchoom/quic/Tracing {
 
 public final class com/ditchoom/quic/Tracing$Captured : com/ditchoom/quic/Tracing {
 	public fun <init> (Lcom/ditchoom/quic/trace/QuicTraceCapture;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trace/QuicTraceCapture;
-	public final fun copy (Lcom/ditchoom/quic/trace/QuicTraceCapture;)Lcom/ditchoom/quic/Tracing$Captured;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/Tracing$Captured;Lcom/ditchoom/quic/trace/QuicTraceCapture;ILjava/lang/Object;)Lcom/ditchoom/quic/Tracing$Captured;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCapture ()Lcom/ditchoom/quic/trace/QuicTraceCapture;
 	public fun hashCode ()I
@@ -4755,10 +4365,6 @@ public abstract interface class com/ditchoom/quic/session/QuicEarlyDataChange {
 
 public final class com/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol : com/ditchoom/quic/session/QuicEarlyDataChange {
 	public fun <init> (Lcom/ditchoom/transport/tls/ApplicationProtocol;Lcom/ditchoom/transport/tls/ApplicationProtocol;)V
-	public final fun component1 ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
-	public final fun component2 ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
-	public final fun copy (Lcom/ditchoom/transport/tls/ApplicationProtocol;Lcom/ditchoom/transport/tls/ApplicationProtocol;)Lcom/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol;Lcom/ditchoom/transport/tls/ApplicationProtocol;Lcom/ditchoom/transport/tls/ApplicationProtocol;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getNegotiated ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
 	public final fun getRemembered ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
@@ -4768,11 +4374,6 @@ public final class com/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProt
 
 public final class com/ditchoom/quic/session/QuicEarlyDataChange$BidirectionalStreams : com/ditchoom/quic/session/QuicEarlyDataChange {
 	public fun <init> (JJJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun component3 ()J
-	public final fun copy (JJJ)Lcom/ditchoom/quic/session/QuicEarlyDataChange$BidirectionalStreams;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicEarlyDataChange$BidirectionalStreams;JJJILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicEarlyDataChange$BidirectionalStreams;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getGranted ()J
 	public final fun getOpened ()J
@@ -4783,10 +4384,6 @@ public final class com/ditchoom/quic/session/QuicEarlyDataChange$BidirectionalSt
 
 public final class com/ditchoom/quic/session/QuicEarlyDataChange$DatagramFrameSize : com/ditchoom/quic/session/QuicEarlyDataChange {
 	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/quic/session/QuicEarlyDataChange$DatagramFrameSize;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicEarlyDataChange$DatagramFrameSize;JJILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicEarlyDataChange$DatagramFrameSize;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getGranted ()J
 	public final fun getRemembered ()J
@@ -4796,11 +4393,6 @@ public final class com/ditchoom/quic/session/QuicEarlyDataChange$DatagramFrameSi
 
 public final class com/ditchoom/quic/session/QuicEarlyDataChange$UnidirectionalStreams : com/ditchoom/quic/session/QuicEarlyDataChange {
 	public fun <init> (JJJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun component3 ()J
-	public final fun copy (JJJ)Lcom/ditchoom/quic/session/QuicEarlyDataChange$UnidirectionalStreams;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicEarlyDataChange$UnidirectionalStreams;JJJILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicEarlyDataChange$UnidirectionalStreams;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getGranted ()J
 	public final fun getOpened ()J
@@ -4821,9 +4413,6 @@ public final class com/ditchoom/quic/session/QuicEarlyDataOutcome$Accepted : com
 
 public final class com/ditchoom/quic/session/QuicEarlyDataOutcome$NotAccepted : com/ditchoom/quic/session/QuicEarlyDataOutcome {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicEarlyDataRejection;)V
-	public final fun component1 ()Lcom/ditchoom/quic/session/QuicEarlyDataRejection;
-	public final fun copy (Lcom/ditchoom/quic/session/QuicEarlyDataRejection;)Lcom/ditchoom/quic/session/QuicEarlyDataOutcome$NotAccepted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicEarlyDataOutcome$NotAccepted;Lcom/ditchoom/quic/session/QuicEarlyDataRejection;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicEarlyDataOutcome$NotAccepted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Lcom/ditchoom/quic/session/QuicEarlyDataRejection;
 	public fun hashCode ()I
@@ -4884,9 +4473,6 @@ public final class com/ditchoom/quic/session/QuicEarlyDataRejection$TransportPar
 
 public final class com/ditchoom/quic/session/QuicEarlyDataRejection$Unrecognized : com/ditchoom/quic/session/QuicEarlyDataRejection {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/quic/session/QuicEarlyDataRejection$Unrecognized;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicEarlyDataRejection$Unrecognized;IILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicEarlyDataRejection$Unrecognized;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode ()I
 	public fun hashCode ()I
@@ -4911,9 +4497,6 @@ public final class com/ditchoom/quic/session/QuicResumption$None : com/ditchoom/
 
 public final class com/ditchoom/quic/session/QuicResumption$Resume : com/ditchoom/quic/session/QuicResumption {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicSessionTicket;)V
-	public final fun component1 ()Lcom/ditchoom/quic/session/QuicSessionTicket;
-	public final fun copy (Lcom/ditchoom/quic/session/QuicSessionTicket;)Lcom/ditchoom/quic/session/QuicResumption$Resume;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicResumption$Resume;Lcom/ditchoom/quic/session/QuicSessionTicket;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicResumption$Resume;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getTicket ()Lcom/ditchoom/quic/session/QuicSessionTicket;
 	public fun hashCode ()I
@@ -4922,10 +4505,6 @@ public final class com/ditchoom/quic/session/QuicResumption$Resume : com/ditchoo
 
 public final class com/ditchoom/quic/session/QuicResumption$ResumeWithEarlyData : com/ditchoom/quic/session/QuicResumption {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicSessionTicket;Lkotlin/jvm/functions/Function2;)V
-	public final fun component1 ()Lcom/ditchoom/quic/session/QuicSessionTicket;
-	public final fun component2 ()Lkotlin/jvm/functions/Function2;
-	public final fun copy (Lcom/ditchoom/quic/session/QuicSessionTicket;Lkotlin/jvm/functions/Function2;)Lcom/ditchoom/quic/session/QuicResumption$ResumeWithEarlyData;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicResumption$ResumeWithEarlyData;Lcom/ditchoom/quic/session/QuicSessionTicket;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicResumption$ResumeWithEarlyData;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getTicket ()Lcom/ditchoom/quic/session/QuicSessionTicket;
 	public final fun getWrite ()Lkotlin/jvm/functions/Function2;
@@ -4989,9 +4568,6 @@ public final class com/ditchoom/quic/session/QuicSessionStore$Companion {
 
 public final class com/ditchoom/quic/session/QuicSessionStore$InMemory : com/ditchoom/quic/session/QuicSessionStore {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicSessionMemory;)V
-	public final fun component1 ()Lcom/ditchoom/quic/session/QuicSessionMemory;
-	public final fun copy (Lcom/ditchoom/quic/session/QuicSessionMemory;)Lcom/ditchoom/quic/session/QuicSessionStore$InMemory;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicSessionStore$InMemory;Lcom/ditchoom/quic/session/QuicSessionMemory;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicSessionStore$InMemory;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMemory ()Lcom/ditchoom/quic/session/QuicSessionMemory;
 	public fun hashCode ()I
@@ -5007,9 +4583,6 @@ public final class com/ditchoom/quic/session/QuicSessionStore$NotKept : com/ditc
 
 public final class com/ditchoom/quic/session/QuicSessionStore$Supplied : com/ditchoom/quic/session/QuicSessionStore {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicSessionCache;)V
-	public final fun component1 ()Lcom/ditchoom/quic/session/QuicSessionCache;
-	public final fun copy (Lcom/ditchoom/quic/session/QuicSessionCache;)Lcom/ditchoom/quic/session/QuicSessionStore$Supplied;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicSessionStore$Supplied;Lcom/ditchoom/quic/session/QuicSessionCache;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicSessionStore$Supplied;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCache ()Lcom/ditchoom/quic/session/QuicSessionCache;
 	public fun hashCode ()I
@@ -5057,9 +4630,6 @@ public abstract interface class com/ditchoom/quic/session/QuicSessionTicketState
 
 public final class com/ditchoom/quic/session/QuicSessionTicketState$Issued : com/ditchoom/quic/session/QuicSessionTicketState {
 	public fun <init> (Lcom/ditchoom/quic/session/QuicSessionTicket;)V
-	public final fun component1 ()Lcom/ditchoom/quic/session/QuicSessionTicket;
-	public final fun copy (Lcom/ditchoom/quic/session/QuicSessionTicket;)Lcom/ditchoom/quic/session/QuicSessionTicketState$Issued;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicSessionTicketState$Issued;Lcom/ditchoom/quic/session/QuicSessionTicket;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicSessionTicketState$Issued;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getTicket ()Lcom/ditchoom/quic/session/QuicSessionTicket;
 	public fun hashCode ()I
@@ -5108,10 +4678,6 @@ public final class com/ditchoom/quic/trace/QlogBudgetOrigin$Explicit : com/ditch
 
 public final class com/ditchoom/quic/trace/QlogBudgetOrigin$Fitted : com/ditchoom/quic/trace/QlogBudgetOrigin {
 	public synthetic fun <init> (Lcom/ditchoom/quic/trace/QlogBudgetOrigin;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trace/QlogBudgetOrigin;
-	public final fun component2-6dmygjs ()J
-	public final fun copy-IKPSbEI (Lcom/ditchoom/quic/trace/QlogBudgetOrigin;J)Lcom/ditchoom/quic/trace/QlogBudgetOrigin$Fitted;
-	public static synthetic fun copy-IKPSbEI$default (Lcom/ditchoom/quic/trace/QlogBudgetOrigin$Fitted;Lcom/ditchoom/quic/trace/QlogBudgetOrigin;JILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogBudgetOrigin$Fitted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAvailableBytes-6dmygjs ()J
 	public fun getLine ()Ljava/lang/String;
@@ -5122,12 +4688,6 @@ public final class com/ditchoom/quic/trace/QlogBudgetOrigin$Fitted : com/ditchoo
 
 public final class com/ditchoom/quic/trace/QlogBudgetOrigin$Walk : com/ditchoom/quic/trace/QlogBudgetOrigin {
 	public fun <init> (IJIJ)V
-	public final fun component1 ()I
-	public final fun component2 ()J
-	public final fun component3 ()I
-	public final fun component4 ()J
-	public final fun copy (IJIJ)Lcom/ditchoom/quic/trace/QlogBudgetOrigin$Walk;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogBudgetOrigin$Walk;IJIJILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogBudgetOrigin$Walk;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEchoIntervalMs ()J
 	public final fun getLanes ()I
@@ -5181,9 +4741,6 @@ public abstract interface class com/ditchoom/quic/trace/QlogEvent {
 
 public final class com/ditchoom/quic/trace/QlogEvent$DeleteFailed : com/ditchoom/quic/trace/QlogEvent {
 	public fun <init> (Lcom/ditchoom/quic/trace/QlogFile;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trace/QlogFile;
-	public final fun copy (Lcom/ditchoom/quic/trace/QlogFile;)Lcom/ditchoom/quic/trace/QlogEvent$DeleteFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogEvent$DeleteFailed;Lcom/ditchoom/quic/trace/QlogFile;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogEvent$DeleteFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFile ()Lcom/ditchoom/quic/trace/QlogFile;
 	public fun getLine ()Ljava/lang/String;
@@ -5193,12 +4750,6 @@ public final class com/ditchoom/quic/trace/QlogEvent$DeleteFailed : com/ditchoom
 
 public final class com/ditchoom/quic/trace/QlogEvent$Evicted : com/ditchoom/quic/trace/QlogEvent {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/quic/trace/QlogClosed;Lcom/ditchoom/quic/trace/QlogPressure;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/util/List;
-	public final fun component3 ()Lcom/ditchoom/quic/trace/QlogClosed;
-	public final fun component4 ()Lcom/ditchoom/quic/trace/QlogPressure;
-	public final fun copy (Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/quic/trace/QlogClosed;Lcom/ditchoom/quic/trace/QlogPressure;)Lcom/ditchoom/quic/trace/QlogEvent$Evicted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogEvent$Evicted;Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/quic/trace/QlogClosed;Lcom/ditchoom/quic/trace/QlogPressure;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogEvent$Evicted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getClosed ()Lcom/ditchoom/quic/trace/QlogClosed;
 	public final fun getConnection ()Ljava/lang/String;
@@ -5211,11 +4762,6 @@ public final class com/ditchoom/quic/trace/QlogEvent$Evicted : com/ditchoom/quic
 
 public final class com/ditchoom/quic/trace/QlogEvent$Inherited : com/ditchoom/quic/trace/QlogEvent {
 	public synthetic fun <init> (IIJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun component3-6dmygjs ()J
-	public final fun copy-7y6eFX0 (IIJ)Lcom/ditchoom/quic/trace/QlogEvent$Inherited;
-	public static synthetic fun copy-7y6eFX0$default (Lcom/ditchoom/quic/trace/QlogEvent$Inherited;IIJILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogEvent$Inherited;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytes-6dmygjs ()J
 	public final fun getConnections ()I
@@ -5227,10 +4773,6 @@ public final class com/ditchoom/quic/trace/QlogEvent$Inherited : com/ditchoom/qu
 
 public final class com/ditchoom/quic/trace/QlogEvent$QuicheRefused : com/ditchoom/quic/trace/QlogEvent {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/quic/trace/QlogEvent$QuicheRefused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogEvent$QuicheRefused;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogEvent$QuicheRefused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConnection ()Ljava/lang/String;
 	public fun getLine ()Ljava/lang/String;
@@ -5241,10 +4783,6 @@ public final class com/ditchoom/quic/trace/QlogEvent$QuicheRefused : com/ditchoo
 
 public final class com/ditchoom/quic/trace/QlogEvent$Refused : com/ditchoom/quic/trace/QlogEvent {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogRefusal;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/quic/trace/QlogRefusal;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogRefusal;)Lcom/ditchoom/quic/trace/QlogEvent$Refused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogEvent$Refused;Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogRefusal;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogEvent$Refused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConnection ()Ljava/lang/String;
 	public fun getLine ()Ljava/lang/String;
@@ -5255,10 +4793,6 @@ public final class com/ditchoom/quic/trace/QlogEvent$Refused : com/ditchoom/quic
 
 public final class com/ditchoom/quic/trace/QlogEvent$RotationRefused : com/ditchoom/quic/trace/QlogEvent {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/quic/trace/QlogEvent$RotationRefused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogEvent$RotationRefused;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogEvent$RotationRefused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConnection ()Ljava/lang/String;
 	public fun getLine ()Ljava/lang/String;
@@ -5269,10 +4803,6 @@ public final class com/ditchoom/quic/trace/QlogEvent$RotationRefused : com/ditch
 
 public final class com/ditchoom/quic/trace/QlogEvent$Segmented : com/ditchoom/quic/trace/QlogEvent {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogSegment;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/quic/trace/QlogSegment;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogSegment;)Lcom/ditchoom/quic/trace/QlogEvent$Segmented;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogEvent$Segmented;Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogSegment;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogEvent$Segmented;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConnection ()Ljava/lang/String;
 	public fun getLine ()Ljava/lang/String;
@@ -5283,11 +4813,6 @@ public final class com/ditchoom/quic/trace/QlogEvent$Segmented : com/ditchoom/qu
 
 public final class com/ditchoom/quic/trace/QlogEvent$Truncated : com/ditchoom/quic/trace/QlogEvent {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogFile;Lcom/ditchoom/quic/trace/QlogPressure;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/quic/trace/QlogFile;
-	public final fun component3 ()Lcom/ditchoom/quic/trace/QlogPressure;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogFile;Lcom/ditchoom/quic/trace/QlogPressure;)Lcom/ditchoom/quic/trace/QlogEvent$Truncated;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogEvent$Truncated;Ljava/lang/String;Lcom/ditchoom/quic/trace/QlogFile;Lcom/ditchoom/quic/trace/QlogPressure;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogEvent$Truncated;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConnection ()Ljava/lang/String;
 	public final fun getDropped ()Lcom/ditchoom/quic/trace/QlogFile;
@@ -5315,9 +4840,6 @@ public abstract interface class com/ditchoom/quic/trace/QlogLifecycle {
 
 public final class com/ditchoom/quic/trace/QlogLifecycle$Closed : com/ditchoom/quic/trace/QlogLifecycle {
 	public fun <init> (Lcom/ditchoom/quic/trace/QlogClosed;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trace/QlogClosed;
-	public final fun copy (Lcom/ditchoom/quic/trace/QlogClosed;)Lcom/ditchoom/quic/trace/QlogLifecycle$Closed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogLifecycle$Closed;Lcom/ditchoom/quic/trace/QlogClosed;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogLifecycle$Closed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHow ()Lcom/ditchoom/quic/trace/QlogClosed;
 	public fun hashCode ()I
@@ -5346,11 +4868,6 @@ public abstract interface class com/ditchoom/quic/trace/QlogOpening {
 
 public final class com/ditchoom/quic/trace/QlogOpening$Admitted : com/ditchoom/quic/trace/QlogOpening {
 	public fun <init> (Lcom/ditchoom/quic/trace/QlogRecord;Lcom/ditchoom/quic/trace/QlogSegment;Ljava/util/List;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trace/QlogRecord;
-	public final fun component2 ()Lcom/ditchoom/quic/trace/QlogSegment;
-	public final fun component3 ()Ljava/util/List;
-	public final fun copy (Lcom/ditchoom/quic/trace/QlogRecord;Lcom/ditchoom/quic/trace/QlogSegment;Ljava/util/List;)Lcom/ditchoom/quic/trace/QlogOpening$Admitted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogOpening$Admitted;Lcom/ditchoom/quic/trace/QlogRecord;Lcom/ditchoom/quic/trace/QlogSegment;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogOpening$Admitted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEvicted ()Ljava/util/List;
 	public final fun getHead ()Lcom/ditchoom/quic/trace/QlogSegment;
@@ -5361,9 +4878,6 @@ public final class com/ditchoom/quic/trace/QlogOpening$Admitted : com/ditchoom/q
 
 public final class com/ditchoom/quic/trace/QlogOpening$Refused : com/ditchoom/quic/trace/QlogOpening {
 	public fun <init> (Lcom/ditchoom/quic/trace/QlogRefusal;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trace/QlogRefusal;
-	public final fun copy (Lcom/ditchoom/quic/trace/QlogRefusal;)Lcom/ditchoom/quic/trace/QlogOpening$Refused;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogOpening$Refused;Lcom/ditchoom/quic/trace/QlogRefusal;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogOpening$Refused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Lcom/ditchoom/quic/trace/QlogRefusal;
 	public fun hashCode ()I
@@ -5396,10 +4910,6 @@ public abstract interface class com/ditchoom/quic/trace/QlogRefusal {
 
 public final class com/ditchoom/quic/trace/QlogRefusal$DirectoryBytes : com/ditchoom/quic/trace/QlogRefusal {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun component2-6dmygjs ()J
-	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/quic/trace/QlogRefusal$DirectoryBytes;
-	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/quic/trace/QlogRefusal$DirectoryBytes;JJILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogRefusal$DirectoryBytes;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLimit-6dmygjs ()J
 	public fun getLine ()Ljava/lang/String;
@@ -5410,10 +4920,6 @@ public final class com/ditchoom/quic/trace/QlogRefusal$DirectoryBytes : com/ditc
 
 public final class com/ditchoom/quic/trace/QlogRefusal$DirectoryConnections : com/ditchoom/quic/trace/QlogRefusal {
 	public fun <init> (II)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun copy (II)Lcom/ditchoom/quic/trace/QlogRefusal$DirectoryConnections;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogRefusal$DirectoryConnections;IIILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogRefusal$DirectoryConnections;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLimit ()I
 	public fun getLine ()Ljava/lang/String;
@@ -5464,9 +4970,6 @@ public abstract interface class com/ditchoom/quic/trace/QlogStep {
 
 public final class com/ditchoom/quic/trace/QlogStep$Keep : com/ditchoom/quic/trace/QlogStep {
 	public fun <init> (Ljava/util/List;)V
-	public final fun component1 ()Ljava/util/List;
-	public final fun copy (Ljava/util/List;)Lcom/ditchoom/quic/trace/QlogStep$Keep;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogStep$Keep;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogStep$Keep;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEvicted ()Ljava/util/List;
 	public fun hashCode ()I
@@ -5475,10 +4978,6 @@ public final class com/ditchoom/quic/trace/QlogStep$Keep : com/ditchoom/quic/tra
 
 public final class com/ditchoom/quic/trace/QlogStep$RotateDue : com/ditchoom/quic/trace/QlogStep {
 	public fun <init> (Lcom/ditchoom/quic/trace/QlogSegment;Ljava/util/List;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trace/QlogSegment;
-	public final fun component2 ()Ljava/util/List;
-	public final fun copy (Lcom/ditchoom/quic/trace/QlogSegment;Ljava/util/List;)Lcom/ditchoom/quic/trace/QlogStep$RotateDue;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogStep$RotateDue;Lcom/ditchoom/quic/trace/QlogSegment;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogStep$RotateDue;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEvicted ()Ljava/util/List;
 	public final fun getNext ()Lcom/ditchoom/quic/trace/QlogSegment;
@@ -5491,10 +4990,6 @@ public abstract interface class com/ditchoom/quic/trace/QlogTarget {
 
 public final class com/ditchoom/quic/trace/QlogTarget$Budgeted : com/ditchoom/quic/trace/QlogTarget {
 	public fun <init> (Lcom/ditchoom/quic/trace/QlogDirectory;Ljava/lang/String;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trace/QlogDirectory;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Lcom/ditchoom/quic/trace/QlogDirectory;Ljava/lang/String;)Lcom/ditchoom/quic/trace/QlogTarget$Budgeted;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogTarget$Budgeted;Lcom/ditchoom/quic/trace/QlogDirectory;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogTarget$Budgeted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDirectory ()Lcom/ditchoom/quic/trace/QlogDirectory;
 	public final fun getName ()Ljava/lang/String;
@@ -5504,9 +4999,6 @@ public final class com/ditchoom/quic/trace/QlogTarget$Budgeted : com/ditchoom/qu
 
 public final class com/ditchoom/quic/trace/QlogTarget$File : com/ditchoom/quic/trace/QlogTarget {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/trace/QlogTarget$File;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/QlogTarget$File;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/QlogTarget$File;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPath ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -5557,9 +5049,6 @@ public abstract interface class com/ditchoom/quic/trace/TrafficSecretsLog {
 
 public final class com/ditchoom/quic/trace/TrafficSecretsLog$File : com/ditchoom/quic/trace/TrafficSecretsLog {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/trace/TrafficSecretsLog$File;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trace/TrafficSecretsLog$File;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trace/TrafficSecretsLog$File;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPath ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -5640,9 +5129,6 @@ public final class com/ditchoom/quic/trust/PeerCertificateFailure$Closed : com/d
 
 public final class com/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed : com/ditchoom/quic/trust/PeerCertificateFailure {
 	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
-	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
-	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
@@ -5652,10 +5138,6 @@ public final class com/ditchoom/quic/trust/PeerCertificateFailure$KeyGenerationF
 
 public final class com/ditchoom/quic/trust/PeerCertificateFailure$MalformedKeyMaterial : com/ditchoom/quic/trust/PeerCertificateFailure {
 	public synthetic fun <init> (Lcom/ditchoom/quic/KeyMaterialPart;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/quic/KeyMaterialPart;
-	public final fun component2-6dmygjs ()J
-	public final fun copy-IKPSbEI (Lcom/ditchoom/quic/KeyMaterialPart;J)Lcom/ditchoom/quic/trust/PeerCertificateFailure$MalformedKeyMaterial;
-	public static synthetic fun copy-IKPSbEI$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$MalformedKeyMaterial;Lcom/ditchoom/quic/KeyMaterialPart;JILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$MalformedKeyMaterial;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActualBytes-6dmygjs ()J
 	public fun getDescription ()Ljava/lang/String;
@@ -5666,9 +5148,6 @@ public final class com/ditchoom/quic/trust/PeerCertificateFailure$MalformedKeyMa
 
 public final class com/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed : com/ditchoom/quic/trust/PeerCertificateFailure {
 	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
-	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
-	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
@@ -5678,9 +5157,6 @@ public final class com/ditchoom/quic/trust/PeerCertificateFailure$PemFilesFailed
 
 public final class com/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed : com/ditchoom/quic/trust/PeerCertificateFailure {
 	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
-	public final fun component1 ()Lcom/ditchoom/transport/PlatformDetail;
-	public final fun copy (Lcom/ditchoom/transport/PlatformDetail;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed;Lcom/ditchoom/transport/PlatformDetail;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
@@ -5690,9 +5166,6 @@ public final class com/ditchoom/quic/trust/PeerCertificateFailure$SigningFailed 
 
 public final class com/ditchoom/quic/trust/PeerCertificateFailure$TimeNotEncodable : com/ditchoom/quic/trust/PeerCertificateFailure {
 	public fun <init> (Lkotlin/time/Instant;)V
-	public final fun component1 ()Lkotlin/time/Instant;
-	public final fun copy (Lkotlin/time/Instant;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$TimeNotEncodable;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateFailure$TimeNotEncodable;Lkotlin/time/Instant;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateFailure$TimeNotEncodable;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getInstant ()Lkotlin/time/Instant;
@@ -5743,9 +5216,6 @@ public abstract interface class com/ditchoom/quic/trust/PeerCertificateValidity$
 
 public final class com/ditchoom/quic/trust/PeerCertificateValidity$Result$ExceedsMaximum : com/ditchoom/quic/trust/PeerCertificateValidity$Result {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/trust/PeerCertificateValidity$Result$ExceedsMaximum;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/trust/PeerCertificateValidity$Result$ExceedsMaximum;JILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateValidity$Result$ExceedsMaximum;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRequested-UwyO8pc ()J
 	public fun hashCode ()I
@@ -5754,9 +5224,6 @@ public final class com/ditchoom/quic/trust/PeerCertificateValidity$Result$Exceed
 
 public final class com/ditchoom/quic/trust/PeerCertificateValidity$Result$NotPositive : com/ditchoom/quic/trust/PeerCertificateValidity$Result {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/trust/PeerCertificateValidity$Result$NotPositive;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/trust/PeerCertificateValidity$Result$NotPositive;JILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateValidity$Result$NotPositive;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRequested-UwyO8pc ()J
 	public fun hashCode ()I
@@ -5765,9 +5232,6 @@ public final class com/ditchoom/quic/trust/PeerCertificateValidity$Result$NotPos
 
 public final class com/ditchoom/quic/trust/PeerCertificateValidity$Result$Valid : com/ditchoom/quic/trust/PeerCertificateValidity$Result {
 	public fun <init> (Lcom/ditchoom/quic/trust/PeerCertificateValidity;)V
-	public final fun component1 ()Lcom/ditchoom/quic/trust/PeerCertificateValidity;
-	public final fun copy (Lcom/ditchoom/quic/trust/PeerCertificateValidity;)Lcom/ditchoom/quic/trust/PeerCertificateValidity$Result$Valid;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateValidity$Result$Valid;Lcom/ditchoom/quic/trust/PeerCertificateValidity;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateValidity$Result$Valid;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValidity ()Lcom/ditchoom/quic/trust/PeerCertificateValidity;
 	public fun hashCode ()I
@@ -5779,9 +5243,6 @@ public abstract interface class com/ditchoom/quic/trust/ServerCertVerdict {
 
 public final class com/ditchoom/quic/trust/ServerCertVerdict$Rejected : com/ditchoom/quic/trust/ServerCertVerdict {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/quic/trust/ServerCertVerdict$Rejected;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/ServerCertVerdict$Rejected;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/ServerCertVerdict$Rejected;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -5813,9 +5274,6 @@ public final class com/ditchoom/quic/tuning/CongestionControl$Cubic : com/ditcho
 	public fun <init> ()V
 	public fun <init> (Z)V
 	public synthetic fun <init> (ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Z
-	public final fun copy (Z)Lcom/ditchoom/quic/tuning/CongestionControl$Cubic;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/tuning/CongestionControl$Cubic;ZILjava/lang/Object;)Lcom/ditchoom/quic/tuning/CongestionControl$Cubic;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnableHystart ()Z
 	public fun hashCode ()I
@@ -5865,10 +5323,6 @@ public final class com/ditchoom/quic/tuning/HandshakePacing$Adaptive : com/ditch
 	public fun <init> ()V
 	public synthetic fun <init> (Lcom/ditchoom/quic/tuning/RttPrior;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/quic/tuning/RttPrior;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/quic/tuning/RttPrior;
-	public final fun component2-UwyO8pc ()J
-	public final fun copy-HG0u8IE (Lcom/ditchoom/quic/tuning/RttPrior;J)Lcom/ditchoom/quic/tuning/HandshakePacing$Adaptive;
-	public static synthetic fun copy-HG0u8IE$default (Lcom/ditchoom/quic/tuning/HandshakePacing$Adaptive;Lcom/ditchoom/quic/tuning/RttPrior;JILjava/lang/Object;)Lcom/ditchoom/quic/tuning/HandshakePacing$Adaptive;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFloor-UwyO8pc ()J
 	public final fun getPrior ()Lcom/ditchoom/quic/tuning/RttPrior;
@@ -5895,9 +5349,6 @@ public final class com/ditchoom/quic/tuning/InitialCongestionWindow$EngineDefaul
 
 public final class com/ditchoom/quic/tuning/InitialCongestionWindow$Packets : com/ditchoom/quic/tuning/InitialCongestionWindow {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/quic/tuning/InitialCongestionWindow$Packets;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/tuning/InitialCongestionWindow$Packets;JILjava/lang/Object;)Lcom/ditchoom/quic/tuning/InitialCongestionWindow$Packets;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPackets ()J
 	public fun hashCode ()I
@@ -5916,9 +5367,6 @@ public final class com/ditchoom/quic/tuning/Pacing$Disabled : com/ditchoom/quic/
 
 public final class com/ditchoom/quic/tuning/Pacing$Limited : com/ditchoom/quic/tuning/Pacing {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/quic/tuning/Pacing$Limited;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/tuning/Pacing$Limited;JILjava/lang/Object;)Lcom/ditchoom/quic/tuning/Pacing$Limited;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxBytesPerSec ()J
 	public fun hashCode ()I
@@ -5944,9 +5392,6 @@ public final class com/ditchoom/quic/tuning/RttPrior$FromLink : com/ditchoom/qui
 
 public final class com/ditchoom/quic/tuning/RttPrior$Known : com/ditchoom/quic/tuning/RttPrior {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/quic/tuning/RttPrior$Known;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/quic/tuning/RttPrior$Known;JILjava/lang/Object;)Lcom/ditchoom/quic/tuning/RttPrior$Known;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRtt-UwyO8pc ()J
 	public fun hashCode ()I
@@ -5955,9 +5400,6 @@ public final class com/ditchoom/quic/tuning/RttPrior$Known : com/ditchoom/quic/t
 
 public final class com/ditchoom/quic/tuning/RttPrior$OfLink : com/ditchoom/quic/tuning/RttPrior {
 	public fun <init> (Lcom/ditchoom/quic/LinkClass;)V
-	public final fun component1 ()Lcom/ditchoom/quic/LinkClass;
-	public final fun copy (Lcom/ditchoom/quic/LinkClass;)Lcom/ditchoom/quic/tuning/RttPrior$OfLink;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/tuning/RttPrior$OfLink;Lcom/ditchoom/quic/LinkClass;ILjava/lang/Object;)Lcom/ditchoom/quic/tuning/RttPrior$OfLink;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLink ()Lcom/ditchoom/quic/LinkClass;
 	public fun hashCode ()I

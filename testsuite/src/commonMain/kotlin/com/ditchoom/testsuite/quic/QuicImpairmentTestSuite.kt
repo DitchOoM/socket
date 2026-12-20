@@ -1,6 +1,7 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -220,7 +221,8 @@ sealed interface ImpairAction {
     data object ForwardTwice : ImpairAction
 
     /** Forward once after [delayMs] (latency / jitter). Requires copying the datagram out of the recv buffer. */
-    data class ForwardAfter(
+    @Value
+    class ForwardAfter(
         val delayMs: Long,
     ) : ImpairAction
 

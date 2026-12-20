@@ -64,7 +64,9 @@ class WebTransportServerRoutingTests {
                 open(
                     rig.admitted(0),
                     Handles { stream ->
-                        val (send, receive) = stream as WebTransportStream
+                        val sendReceivePair = stream as WebTransportStream
+                        val send = sendReceivePair.send
+                        val receive = sendReceivePair.receive
                         receive.read { echoed.complete(send.write(unguarded(), SendEnd.Finish)) }
                     },
                 )

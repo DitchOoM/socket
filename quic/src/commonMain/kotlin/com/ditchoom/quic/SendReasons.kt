@@ -3,6 +3,7 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Value
 
 // Why a send did not go, grouped by what the caller does next. One declaration per reason, shared by every send that can
 // answer it ([StreamWrite.NotWritten], [StreamSend.NotSent], [DatagramSend.NotSent]), so a `when` branches on a group
@@ -24,7 +25,8 @@ sealed interface Gone {
     data object Finished : Over
 
     /** The peer asked this side to stop sending, with [code] (STOP_SENDING). */
-    data class PeerStopped(
+    @Value
+    class PeerStopped(
         val code: QuicAppErrorCode,
     ) : Over {
         /** This as the verbs answer it, made once. */
@@ -34,7 +36,8 @@ sealed interface Gone {
     }
 
     /** The connection ended, or passed its close point, with [end]. */
-    data class ConnectionEnded(
+    @Value
+    class ConnectionEnded(
         val end: QuicConnectionEnd,
     ) : Over,
         DatagramSend.NotSent {
@@ -48,7 +51,8 @@ sealed interface Gone {
      * The write's deadline passed after the QUIC stack took [bytesTaken] bytes of it. The direction was reset, so the
      * peer never reads the part as the whole. Later writes answer the same; a try-send answers [Finished].
      */
-    data class DeadlinePassed(
+    @Value
+    class DeadlinePassed(
         val bytesTaken: Long,
     ) : Gone,
         StreamWrite.NotWritten {
@@ -72,7 +76,8 @@ sealed interface NotNow {
      * again, or stop. The queue empties as the peer's flow control and the congestion window let the connection send.
      * One per stream.
      */
-    data class WindowFull(
+    @Value
+    class WindowFull(
         private val room: StreamRoomWait,
     ) : NotNow,
         StreamSend.NotSent {
@@ -94,7 +99,8 @@ sealed interface NotNow {
      * still copying their datagrams, with none queued to evict; more sends copying at once than the engine keeps
      * spare memory slots for (64); or the queue's next cell still being emptied by the connection.
      */
-    data class QueueFull(
+    @Value
+    class QueueFull(
         private val room: DatagramRoomWait,
     ) : NotNow,
         DatagramSend.NotSent {
@@ -113,7 +119,8 @@ sealed interface NeverThis {
      * The value can never go as one: its encoding needs [neededBytes], more than the [maxBytes] one value (a stream's
      * value, or one datagram's payload now) carries. Nothing was taken.
      */
-    data class TooLarge(
+    @Value
+    class TooLarge(
         val neededBytes: ByteCount,
         val maxBytes: ByteCount,
     ) : NeverThis,

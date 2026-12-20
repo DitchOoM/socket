@@ -1,5 +1,7 @@
 package com.ditchoom.address
 
+import com.ditchoom.outcome.Value
+
 /** Where a connect goes, and who must answer there. */
 public sealed interface Dial {
     /** The host to verify the peer against: the TLS server name and the certificate's reference identity. */
@@ -12,7 +14,8 @@ public sealed interface Dial {
      * A host and port. A name resolves through the connect's name resolution and its addresses race (RFC 8305); a literal is one
      * attempt.
      */
-    public data class HostPort(
+    @Value
+    public class HostPort(
         public val host: Host,
         public val port: Port,
     ) : Dial {
@@ -27,7 +30,8 @@ public sealed interface Dial {
      * Resolved endpoints, dialed in the order given, each expected to present [identity]. Non-empty by construction. Each
      * endpoint has its own port: a peer's global address and its NAT-mapped pair do not share one.
      */
-    public data class Endpoints(
+    @Value
+    public class Endpoints(
         public val first: SocketAddress,
         public val more: List<SocketAddress> = emptyList(),
         override val identity: Host,
@@ -85,12 +89,14 @@ public sealed interface Dial {
 /** What [Dial.parse] made of a text. */
 public sealed interface DialParse {
     /** The text is the dial [dial]. */
-    public data class Parsed(
+    @Value
+    public class Parsed(
         public val dial: Dial.HostPort,
     ) : DialParse
 
     /** The text is no host and port, for [problem]. */
-    public data class Invalid(
+    @Value
+    public class Invalid(
         public val text: String,
         public val problem: DialProblem,
     ) : DialParse
@@ -99,12 +105,14 @@ public sealed interface DialParse {
 /** Why a text is no host and port. */
 public sealed interface DialProblem {
     /** The host part is none. */
-    public data class BadHost(
+    @Value
+    public class BadHost(
         public val problem: HostProblem,
     ) : DialProblem
 
     /** The port part is none. */
-    public data class BadPort(
+    @Value
+    public class BadPort(
         public val problem: PortProblem,
     ) : DialProblem
 
@@ -150,14 +158,16 @@ public sealed interface Dialed {
     public val dial: Dial
 
     /** The connect's own target: the platform raced the endpoints itself, or no endpoint was reached yet. */
-    public data class Target(
+    @Value
+    public class Target(
         override val dial: Dial,
     ) : Dialed {
         override fun toString(): String = dial.toString()
     }
 
     /** One resolved endpoint of [target] failed: the attempt made, so its address is known. */
-    public data class Endpoint(
+    @Value
+    public class Endpoint(
         public val address: SocketAddress,
         public val target: Dial,
     ) : Dialed {

@@ -59,8 +59,6 @@ sealed interface com.ditchoom.address/Backlog { // com.ditchoom.address/Backlog|
         final val connections // com.ditchoom.address/Backlog.AtMost.connections|{}connections[0]
             final fun <get-connections>(): kotlin/Int // com.ditchoom.address/Backlog.AtMost.connections.<get-connections>|<get-connections>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.address/Backlog.AtMost.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.address/Backlog.AtMost // com.ditchoom.address/Backlog.AtMost.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Backlog.AtMost.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Backlog.AtMost.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Backlog.AtMost.toString|toString(){}[0]
@@ -80,8 +78,6 @@ sealed interface com.ditchoom.address/BindAddress { // com.ditchoom.address/Bind
         final val stack // com.ditchoom.address/BindAddress.AnyAddress.stack|{}stack[0]
             final fun <get-stack>(): com.ditchoom.address/Stack // com.ditchoom.address/BindAddress.AnyAddress.stack.<get-stack>|<get-stack>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Stack // com.ditchoom.address/BindAddress.AnyAddress.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/Stack = ...): com.ditchoom.address/BindAddress.AnyAddress // com.ditchoom.address/BindAddress.AnyAddress.copy|copy(com.ditchoom.address.Stack){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BindAddress.AnyAddress.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/BindAddress.AnyAddress.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/BindAddress.AnyAddress.toString|toString(){}[0]
@@ -93,8 +89,6 @@ sealed interface com.ditchoom.address/BindAddress { // com.ditchoom.address/Bind
         final val address // com.ditchoom.address/BindAddress.At.address|{}address[0]
             final fun <get-address>(): com.ditchoom.address/IpAddress // com.ditchoom.address/BindAddress.At.address.<get-address>|<get-address>(){}[0]
 
-        final fun component1(): com.ditchoom.address/IpAddress // com.ditchoom.address/BindAddress.At.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/IpAddress = ...): com.ditchoom.address/BindAddress.At // com.ditchoom.address/BindAddress.At.copy|copy(com.ditchoom.address.IpAddress){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BindAddress.At.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/BindAddress.At.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/BindAddress.At.toString|toString(){}[0]
@@ -106,8 +100,6 @@ sealed interface com.ditchoom.address/BindAddress { // com.ditchoom.address/Bind
         final val family // com.ditchoom.address/BindAddress.Loopback.family|{}family[0]
             final fun <get-family>(): com.ditchoom.address/IpFamily // com.ditchoom.address/BindAddress.Loopback.family.<get-family>|<get-family>(){}[0]
 
-        final fun component1(): com.ditchoom.address/IpFamily // com.ditchoom.address/BindAddress.Loopback.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/IpFamily = ...): com.ditchoom.address/BindAddress.Loopback // com.ditchoom.address/BindAddress.Loopback.copy|copy(com.ditchoom.address.IpFamily){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BindAddress.Loopback.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/BindAddress.Loopback.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/BindAddress.Loopback.toString|toString(){}[0]
@@ -134,10 +126,6 @@ sealed interface com.ditchoom.address/Dial { // com.ditchoom.address/Dial|null[0
         final val primaryPort // com.ditchoom.address/Dial.Endpoints.primaryPort|{}primaryPort[0]
             final fun <get-primaryPort>(): com.ditchoom.address/Port // com.ditchoom.address/Dial.Endpoints.primaryPort.<get-primaryPort>|<get-primaryPort>(){}[0]
 
-        final fun component1(): com.ditchoom.address/SocketAddress // com.ditchoom.address/Dial.Endpoints.component1|component1(){}[0]
-        final fun component2(): kotlin.collections/List<com.ditchoom.address/SocketAddress> // com.ditchoom.address/Dial.Endpoints.component2|component2(){}[0]
-        final fun component3(): com.ditchoom.address/Host // com.ditchoom.address/Dial.Endpoints.component3|component3(){}[0]
-        final fun copy(com.ditchoom.address/SocketAddress = ..., kotlin.collections/List<com.ditchoom.address/SocketAddress> = ..., com.ditchoom.address/Host = ...): com.ditchoom.address/Dial.Endpoints // com.ditchoom.address/Dial.Endpoints.copy|copy(com.ditchoom.address.SocketAddress;kotlin.collections.List<com.ditchoom.address.SocketAddress>;com.ditchoom.address.Host){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Dial.Endpoints.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Dial.Endpoints.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Dial.Endpoints.toString|toString(){}[0]
@@ -155,9 +143,6 @@ sealed interface com.ditchoom.address/Dial { // com.ditchoom.address/Dial|null[0
         final val primaryPort // com.ditchoom.address/Dial.HostPort.primaryPort|{}primaryPort[0]
             final fun <get-primaryPort>(): com.ditchoom.address/Port // com.ditchoom.address/Dial.HostPort.primaryPort.<get-primaryPort>|<get-primaryPort>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Host // com.ditchoom.address/Dial.HostPort.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.address/Port // com.ditchoom.address/Dial.HostPort.component2|component2(){}[0]
-        final fun copy(com.ditchoom.address/Host = ..., com.ditchoom.address/Port = ...): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/Dial.HostPort.copy|copy(com.ditchoom.address.Host;com.ditchoom.address.Port){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Dial.HostPort.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Dial.HostPort.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Dial.HostPort.toString|toString(){}[0]
@@ -181,9 +166,6 @@ sealed interface com.ditchoom.address/DialParse { // com.ditchoom.address/DialPa
         final val text // com.ditchoom.address/DialParse.Invalid.text|{}text[0]
             final fun <get-text>(): kotlin/String // com.ditchoom.address/DialParse.Invalid.text.<get-text>|<get-text>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.address/DialParse.Invalid.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.address/DialProblem // com.ditchoom.address/DialParse.Invalid.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.address/DialProblem = ...): com.ditchoom.address/DialParse.Invalid // com.ditchoom.address/DialParse.Invalid.copy|copy(kotlin.String;com.ditchoom.address.DialProblem){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialParse.Invalid.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/DialParse.Invalid.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/DialParse.Invalid.toString|toString(){}[0]
@@ -195,8 +177,6 @@ sealed interface com.ditchoom.address/DialParse { // com.ditchoom.address/DialPa
         final val dial // com.ditchoom.address/DialParse.Parsed.dial|{}dial[0]
             final fun <get-dial>(): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/DialParse.Parsed.dial.<get-dial>|<get-dial>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/DialParse.Parsed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/Dial.HostPort = ...): com.ditchoom.address/DialParse.Parsed // com.ditchoom.address/DialParse.Parsed.copy|copy(com.ditchoom.address.Dial.HostPort){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialParse.Parsed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/DialParse.Parsed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/DialParse.Parsed.toString|toString(){}[0]
@@ -210,8 +190,6 @@ sealed interface com.ditchoom.address/DialProblem { // com.ditchoom.address/Dial
         final val problem // com.ditchoom.address/DialProblem.BadHost.problem|{}problem[0]
             final fun <get-problem>(): com.ditchoom.address/HostProblem // com.ditchoom.address/DialProblem.BadHost.problem.<get-problem>|<get-problem>(){}[0]
 
-        final fun component1(): com.ditchoom.address/HostProblem // com.ditchoom.address/DialProblem.BadHost.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/HostProblem = ...): com.ditchoom.address/DialProblem.BadHost // com.ditchoom.address/DialProblem.BadHost.copy|copy(com.ditchoom.address.HostProblem){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialProblem.BadHost.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/DialProblem.BadHost.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/DialProblem.BadHost.toString|toString(){}[0]
@@ -223,8 +201,6 @@ sealed interface com.ditchoom.address/DialProblem { // com.ditchoom.address/Dial
         final val problem // com.ditchoom.address/DialProblem.BadPort.problem|{}problem[0]
             final fun <get-problem>(): com.ditchoom.address/PortProblem // com.ditchoom.address/DialProblem.BadPort.problem.<get-problem>|<get-problem>(){}[0]
 
-        final fun component1(): com.ditchoom.address/PortProblem // com.ditchoom.address/DialProblem.BadPort.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/PortProblem = ...): com.ditchoom.address/DialProblem.BadPort // com.ditchoom.address/DialProblem.BadPort.copy|copy(com.ditchoom.address.PortProblem){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialProblem.BadPort.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/DialProblem.BadPort.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/DialProblem.BadPort.toString|toString(){}[0]
@@ -257,9 +233,6 @@ sealed interface com.ditchoom.address/Dialed { // com.ditchoom.address/Dialed|nu
         final val target // com.ditchoom.address/Dialed.Endpoint.target|{}target[0]
             final fun <get-target>(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.Endpoint.target.<get-target>|<get-target>(){}[0]
 
-        final fun component1(): com.ditchoom.address/SocketAddress // com.ditchoom.address/Dialed.Endpoint.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.Endpoint.component2|component2(){}[0]
-        final fun copy(com.ditchoom.address/SocketAddress = ..., com.ditchoom.address/Dial = ...): com.ditchoom.address/Dialed.Endpoint // com.ditchoom.address/Dialed.Endpoint.copy|copy(com.ditchoom.address.SocketAddress;com.ditchoom.address.Dial){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Dialed.Endpoint.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Dialed.Endpoint.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Dialed.Endpoint.toString|toString(){}[0]
@@ -271,8 +244,6 @@ sealed interface com.ditchoom.address/Dialed { // com.ditchoom.address/Dialed|nu
         final val dial // com.ditchoom.address/Dialed.Target.dial|{}dial[0]
             final fun <get-dial>(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.Target.dial.<get-dial>|<get-dial>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.Target.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/Dial = ...): com.ditchoom.address/Dialed.Target // com.ditchoom.address/Dialed.Target.copy|copy(com.ditchoom.address.Dial){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Dialed.Target.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Dialed.Target.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Dialed.Target.toString|toString(){}[0]
@@ -295,8 +266,6 @@ sealed interface com.ditchoom.address/Host { // com.ditchoom.address/Host|null[0
         final val sni // com.ditchoom.address/Host.Literal.sni|{}sni[0]
             final fun <get-sni>(): com.ditchoom.address/Sni // com.ditchoom.address/Host.Literal.sni.<get-sni>|<get-sni>(){}[0]
 
-        final fun component1(): com.ditchoom.address/IpAddress // com.ditchoom.address/Host.Literal.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/IpAddress = ...): com.ditchoom.address/Host.Literal // com.ditchoom.address/Host.Literal.copy|copy(com.ditchoom.address.IpAddress){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Host.Literal.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Host.Literal.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Host.Literal.toString|toString(){}[0]
@@ -310,7 +279,6 @@ sealed interface com.ditchoom.address/Host { // com.ditchoom.address/Host|null[0
         final val sni // com.ditchoom.address/Host.Name.sni|{}sni[0]
             final fun <get-sni>(): com.ditchoom.address/Sni // com.ditchoom.address/Host.Name.sni.<get-sni>|<get-sni>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.address/Host.Name.component1|component1(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Host.Name.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Host.Name.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Host.Name.toString|toString(){}[0]
@@ -334,9 +302,6 @@ sealed interface com.ditchoom.address/HostParse { // com.ditchoom.address/HostPa
         final val text // com.ditchoom.address/HostParse.Invalid.text|{}text[0]
             final fun <get-text>(): kotlin/String // com.ditchoom.address/HostParse.Invalid.text.<get-text>|<get-text>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.address/HostParse.Invalid.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.address/HostProblem // com.ditchoom.address/HostParse.Invalid.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.address/HostProblem = ...): com.ditchoom.address/HostParse.Invalid // com.ditchoom.address/HostParse.Invalid.copy|copy(kotlin.String;com.ditchoom.address.HostProblem){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/HostParse.Invalid.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/HostParse.Invalid.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/HostParse.Invalid.toString|toString(){}[0]
@@ -348,8 +313,6 @@ sealed interface com.ditchoom.address/HostParse { // com.ditchoom.address/HostPa
         final val host // com.ditchoom.address/HostParse.Parsed.host|{}host[0]
             final fun <get-host>(): com.ditchoom.address/Host // com.ditchoom.address/HostParse.Parsed.host.<get-host>|<get-host>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Host // com.ditchoom.address/HostParse.Parsed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/Host = ...): com.ditchoom.address/HostParse.Parsed // com.ditchoom.address/HostParse.Parsed.copy|copy(com.ditchoom.address.Host){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/HostParse.Parsed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/HostParse.Parsed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/HostParse.Parsed.toString|toString(){}[0]
@@ -363,8 +326,6 @@ sealed interface com.ditchoom.address/HostProblem { // com.ditchoom.address/Host
         final val at // com.ditchoom.address/HostProblem.BadIpv6.at|{}at[0]
             final fun <get-at>(): kotlin/Int // com.ditchoom.address/HostProblem.BadIpv6.at.<get-at>|<get-at>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.address/HostProblem.BadIpv6.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.address/HostProblem.BadIpv6 // com.ditchoom.address/HostProblem.BadIpv6.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/HostProblem.BadIpv6.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/HostProblem.BadIpv6.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/HostProblem.BadIpv6.toString|toString(){}[0]
@@ -376,8 +337,6 @@ sealed interface com.ditchoom.address/HostProblem { // com.ditchoom.address/Host
         final val at // com.ditchoom.address/HostProblem.BadZone.at|{}at[0]
             final fun <get-at>(): kotlin/Int // com.ditchoom.address/HostProblem.BadZone.at.<get-at>|<get-at>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.address/HostProblem.BadZone.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.address/HostProblem.BadZone // com.ditchoom.address/HostProblem.BadZone.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/HostProblem.BadZone.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/HostProblem.BadZone.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/HostProblem.BadZone.toString|toString(){}[0]
@@ -389,8 +348,6 @@ sealed interface com.ditchoom.address/HostProblem { // com.ditchoom.address/Host
         final val at // com.ditchoom.address/HostProblem.Forbidden.at|{}at[0]
             final fun <get-at>(): kotlin/Int // com.ditchoom.address/HostProblem.Forbidden.at.<get-at>|<get-at>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.address/HostProblem.Forbidden.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.address/HostProblem.Forbidden // com.ditchoom.address/HostProblem.Forbidden.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/HostProblem.Forbidden.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/HostProblem.Forbidden.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/HostProblem.Forbidden.toString|toString(){}[0]
@@ -402,8 +359,6 @@ sealed interface com.ditchoom.address/HostProblem { // com.ditchoom.address/Host
         final val label // com.ditchoom.address/HostProblem.LabelTooLong.label|{}label[0]
             final fun <get-label>(): kotlin/Int // com.ditchoom.address/HostProblem.LabelTooLong.label.<get-label>|<get-label>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.address/HostProblem.LabelTooLong.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.address/HostProblem.LabelTooLong // com.ditchoom.address/HostProblem.LabelTooLong.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/HostProblem.LabelTooLong.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/HostProblem.LabelTooLong.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/HostProblem.LabelTooLong.toString|toString(){}[0]
@@ -449,8 +404,6 @@ sealed interface com.ditchoom.address/IpAddress { // com.ditchoom.address/IpAddr
         final val family // com.ditchoom.address/IpAddress.V4.family|{}family[0]
             final fun <get-family>(): com.ditchoom.address/IpFamily // com.ditchoom.address/IpAddress.V4.family.<get-family>|<get-family>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.address/IpAddress.V4.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.address/IpAddress.V4 // com.ditchoom.address/IpAddress.V4.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/IpAddress.V4.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/IpAddress.V4.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/IpAddress.V4.toString|toString(){}[0]
@@ -470,10 +423,6 @@ sealed interface com.ditchoom.address/IpAddress { // com.ditchoom.address/IpAddr
         final val zone // com.ditchoom.address/IpAddress.V6.zone|{}zone[0]
             final fun <get-zone>(): com.ditchoom.address/Zone // com.ditchoom.address/IpAddress.V6.zone.<get-zone>|<get-zone>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.address/IpAddress.V6.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.address/IpAddress.V6.component2|component2(){}[0]
-        final fun component3(): com.ditchoom.address/Zone // com.ditchoom.address/IpAddress.V6.component3|component3(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/Long = ..., com.ditchoom.address/Zone = ...): com.ditchoom.address/IpAddress.V6 // com.ditchoom.address/IpAddress.V6.copy|copy(kotlin.Long;kotlin.Long;com.ditchoom.address.Zone){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/IpAddress.V6.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/IpAddress.V6.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/IpAddress.V6.toString|toString(){}[0]
@@ -501,9 +450,6 @@ sealed interface com.ditchoom.address/IpParse { // com.ditchoom.address/IpParse|
         final val text // com.ditchoom.address/IpParse.Invalid.text|{}text[0]
             final fun <get-text>(): kotlin/String // com.ditchoom.address/IpParse.Invalid.text.<get-text>|<get-text>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.address/IpParse.Invalid.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.address/IpProblem // com.ditchoom.address/IpParse.Invalid.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.address/IpProblem = ...): com.ditchoom.address/IpParse.Invalid // com.ditchoom.address/IpParse.Invalid.copy|copy(kotlin.String;com.ditchoom.address.IpProblem){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/IpParse.Invalid.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/IpParse.Invalid.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/IpParse.Invalid.toString|toString(){}[0]
@@ -515,8 +461,6 @@ sealed interface com.ditchoom.address/IpParse { // com.ditchoom.address/IpParse|
         final val address // com.ditchoom.address/IpParse.Parsed.address|{}address[0]
             final fun <get-address>(): com.ditchoom.address/IpAddress // com.ditchoom.address/IpParse.Parsed.address.<get-address>|<get-address>(){}[0]
 
-        final fun component1(): com.ditchoom.address/IpAddress // com.ditchoom.address/IpParse.Parsed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/IpAddress = ...): com.ditchoom.address/IpParse.Parsed // com.ditchoom.address/IpParse.Parsed.copy|copy(com.ditchoom.address.IpAddress){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/IpParse.Parsed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/IpParse.Parsed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/IpParse.Parsed.toString|toString(){}[0]
@@ -530,8 +474,6 @@ sealed interface com.ditchoom.address/IpProblem { // com.ditchoom.address/IpProb
         final val at // com.ditchoom.address/IpProblem.BadIpv4.at|{}at[0]
             final fun <get-at>(): kotlin/Int // com.ditchoom.address/IpProblem.BadIpv4.at.<get-at>|<get-at>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.address/IpProblem.BadIpv4.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.address/IpProblem.BadIpv4 // com.ditchoom.address/IpProblem.BadIpv4.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/IpProblem.BadIpv4.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/IpProblem.BadIpv4.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/IpProblem.BadIpv4.toString|toString(){}[0]
@@ -543,8 +485,6 @@ sealed interface com.ditchoom.address/IpProblem { // com.ditchoom.address/IpProb
         final val at // com.ditchoom.address/IpProblem.BadIpv6.at|{}at[0]
             final fun <get-at>(): kotlin/Int // com.ditchoom.address/IpProblem.BadIpv6.at.<get-at>|<get-at>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.address/IpProblem.BadIpv6.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.address/IpProblem.BadIpv6 // com.ditchoom.address/IpProblem.BadIpv6.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/IpProblem.BadIpv6.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/IpProblem.BadIpv6.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/IpProblem.BadIpv6.toString|toString(){}[0]
@@ -556,8 +496,6 @@ sealed interface com.ditchoom.address/IpProblem { // com.ditchoom.address/IpProb
         final val at // com.ditchoom.address/IpProblem.BadZone.at|{}at[0]
             final fun <get-at>(): kotlin/Int // com.ditchoom.address/IpProblem.BadZone.at.<get-at>|<get-at>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.address/IpProblem.BadZone.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.address/IpProblem.BadZone // com.ditchoom.address/IpProblem.BadZone.copy|copy(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/IpProblem.BadZone.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/IpProblem.BadZone.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/IpProblem.BadZone.toString|toString(){}[0]
@@ -577,8 +515,6 @@ sealed interface com.ditchoom.address/LocalPort { // com.ditchoom.address/LocalP
         final val port // com.ditchoom.address/LocalPort.At.port|{}port[0]
             final fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.address/LocalPort.At.port.<get-port>|<get-port>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Port // com.ditchoom.address/LocalPort.At.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/Port = ...): com.ditchoom.address/LocalPort.At // com.ditchoom.address/LocalPort.At.copy|copy(com.ditchoom.address.Port){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/LocalPort.At.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/LocalPort.At.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/LocalPort.At.toString|toString(){}[0]
@@ -600,9 +536,6 @@ sealed interface com.ditchoom.address/PortParse { // com.ditchoom.address/PortPa
         final val text // com.ditchoom.address/PortParse.Invalid.text|{}text[0]
             final fun <get-text>(): kotlin/String // com.ditchoom.address/PortParse.Invalid.text.<get-text>|<get-text>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.address/PortParse.Invalid.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.address/PortProblem // com.ditchoom.address/PortParse.Invalid.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.address/PortProblem = ...): com.ditchoom.address/PortParse.Invalid // com.ditchoom.address/PortParse.Invalid.copy|copy(kotlin.String;com.ditchoom.address.PortProblem){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/PortParse.Invalid.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/PortParse.Invalid.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/PortParse.Invalid.toString|toString(){}[0]
@@ -614,8 +547,6 @@ sealed interface com.ditchoom.address/PortParse { // com.ditchoom.address/PortPa
         final val port // com.ditchoom.address/PortParse.Parsed.port|{}port[0]
             final fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.address/PortParse.Parsed.port.<get-port>|<get-port>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Port // com.ditchoom.address/PortParse.Parsed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/Port = ...): com.ditchoom.address/PortParse.Parsed // com.ditchoom.address/PortParse.Parsed.copy|copy(com.ditchoom.address.Port){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/PortParse.Parsed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/PortParse.Parsed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/PortParse.Parsed.toString|toString(){}[0]
@@ -629,8 +560,6 @@ sealed interface com.ditchoom.address/Sni { // com.ditchoom.address/Sni|null[0]
         final val name // com.ditchoom.address/Sni.Name.name|{}name[0]
             final fun <get-name>(): com.ditchoom.address/Host.Name // com.ditchoom.address/Sni.Name.name.<get-name>|<get-name>(){}[0]
 
-        final fun component1(): com.ditchoom.address/Host.Name // com.ditchoom.address/Sni.Name.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/Host.Name = ...): com.ditchoom.address/Sni.Name // com.ditchoom.address/Sni.Name.copy|copy(com.ditchoom.address.Host.Name){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Sni.Name.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Sni.Name.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Sni.Name.toString|toString(){}[0]
@@ -650,8 +579,6 @@ sealed interface com.ditchoom.address/Zone { // com.ditchoom.address/Zone|null[0
         final val index // com.ditchoom.address/Zone.Index.index|{}index[0]
             final fun <get-index>(): com.ditchoom.address/InterfaceIndex // com.ditchoom.address/Zone.Index.index.<get-index>|<get-index>(){}[0]
 
-        final fun component1(): com.ditchoom.address/InterfaceIndex // com.ditchoom.address/Zone.Index.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/InterfaceIndex = ...): com.ditchoom.address/Zone.Index // com.ditchoom.address/Zone.Index.copy|copy(com.ditchoom.address.InterfaceIndex){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Zone.Index.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Zone.Index.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Zone.Index.toString|toString(){}[0]
@@ -663,8 +590,6 @@ sealed interface com.ditchoom.address/Zone { // com.ditchoom.address/Zone|null[0
         final val name // com.ditchoom.address/Zone.Named.name|{}name[0]
             final fun <get-name>(): com.ditchoom.address/InterfaceName // com.ditchoom.address/Zone.Named.name.<get-name>|<get-name>(){}[0]
 
-        final fun component1(): com.ditchoom.address/InterfaceName // com.ditchoom.address/Zone.Named.component1|component1(){}[0]
-        final fun copy(com.ditchoom.address/InterfaceName = ...): com.ditchoom.address/Zone.Named // com.ditchoom.address/Zone.Named.copy|copy(com.ditchoom.address.InterfaceName){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Zone.Named.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Zone.Named.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Zone.Named.toString|toString(){}[0]

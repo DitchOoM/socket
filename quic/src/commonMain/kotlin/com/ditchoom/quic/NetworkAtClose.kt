@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.network.NetworkObservation
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /**
@@ -44,7 +45,8 @@ sealed interface NetworkAtClose {
      * The monitor's view at close: the [observation] itself, and how long that observation had been in
      * effect ([sinceLastChange]).
      */
-    data class Observed(
+    @Value
+    class Observed(
         val observation: NetworkObservation,
         val sinceLastChange: Duration,
     ) : NetworkAtClose {

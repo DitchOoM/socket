@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
@@ -536,8 +537,8 @@ suspend fun <R> ConnectionScope.connectionScope(
 sealed interface ScopeState {
     data object Open : ScopeState
 
-    @ConsistentCopyVisibility
-    data class Ending internal constructor(
+    @Value
+    class Ending internal constructor(
         val how: Shutdown,
         val by: ScopeEnd,
         internal val run: ConnectionScope.Run,
@@ -545,8 +546,8 @@ sealed interface ScopeState {
         override fun toString(): String = "Ending($how, $by)"
     }
 
-    @ConsistentCopyVisibility
-    data class Ended internal constructor(
+    @Value
+    class Ended internal constructor(
         val report: ShutdownReport,
         val by: ScopeEnd,
     ) : ScopeState {

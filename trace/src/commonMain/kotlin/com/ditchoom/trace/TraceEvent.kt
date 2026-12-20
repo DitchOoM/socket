@@ -4,6 +4,7 @@ package com.ditchoom.trace
 
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.trace.net.TracedCapability
 import com.ditchoom.trace.net.TracedNetworkState
 import com.ditchoom.trace.osnet.OsNetworkFacts
@@ -133,7 +134,8 @@ sealed interface TraceEvent {
     val at: Duration
 
     /** The driver sent a UDP datagram at the `UdpChannel` seam. Observation. */
-    data class DgramOut(
+    @Value
+    class DgramOut(
         override val at: Duration,
         val len: ByteCount,
         val path: TracePath?,
@@ -143,7 +145,8 @@ sealed interface TraceEvent {
     }
 
     /** A UDP datagram arrived at the `UdpChannel` seam. Input event (replay: `datagramIn`). */
-    data class DgramIn(
+    @Value
+    class DgramIn(
         override val at: Duration,
         val len: ByteCount,
         val path: TracePath?,
@@ -157,7 +160,8 @@ sealed interface TraceEvent {
      * payload a flight recorder's shared payload memory overwrote before the trace was written. Observation: with no
      * bytes there is nothing to inject or match, so replay reads it as a recording it cannot rebuild.
      */
-    data class DgramOverwritten(
+    @Value
+    class DgramOverwritten(
         override val at: Duration,
         val direction: TraceDirection,
         val len: ByteCount,
@@ -184,7 +188,8 @@ sealed interface TraceEvent {
      * boundary discipline [PathState] uses, so the driver can reshape its model without invalidating
      * a recorded trace.
      */
-    data class StreamLoss(
+    @Value
+    class StreamLoss(
         override val at: Duration,
         val streamId: Long,
         val bytes: ByteCount,
@@ -199,7 +204,8 @@ sealed interface TraceEvent {
      * state's payload rendered one-line (negotiated ALPN, typed close reason via
      * `QuicError.describe()`), or `null`. Observation.
      */
-    data class State(
+    @Value
+    class State(
         override val at: Duration,
         val name: String,
         val detail: String?,
@@ -214,7 +220,8 @@ sealed interface TraceEvent {
      * the recorder translates at its boundary, so the producer's path model can be reshaped without
      * invalidating a single recorded trace. Observation.
      */
-    data class PathState(
+    @Value
+    class PathState(
         override val at: Duration,
         val phase: String,
         val local: LocalAddress,
@@ -227,7 +234,8 @@ sealed interface TraceEvent {
      * **qualified** class name — errors stay typed, never bare strings; [message] is diagnostic
      * detail, newlines flattened to spaces). Input event (replay: injected socket fault).
      */
-    data class Error(
+    @Value
+    class Error(
         override val at: Duration,
         val type: String,
         val message: String,
@@ -241,7 +249,8 @@ sealed interface TraceEvent {
      * typed like [Error]'s; [message] is diagnostic detail. Kept apart from [Error] so an expected drop is
      * never read as a failure. Observation: it records this endpoint's disposition of a datagram.
      */
-    data class Drop(
+    @Value
+    class Drop(
         override val at: Duration,
         val type: String,
         val message: String,
@@ -250,7 +259,8 @@ sealed interface TraceEvent {
     }
 
     /** An auto-migration attempt, the trigger that woke it, and how it ended. Observation. */
-    data class Migration(
+    @Value
+    class Migration(
         override val at: Duration,
         val trigger: TraceMigrationTrigger,
         val attempt: Int,
@@ -264,7 +274,8 @@ sealed interface TraceEvent {
      * trigger. [expiries] and [elapsed] are the two quantities the threshold is a conjunction of.
      * Observation.
      */
-    data class Silence(
+    @Value
+    class Silence(
         override val at: Duration,
         val phase: TraceSilencePhase,
         val expiries: Long,
@@ -274,7 +285,8 @@ sealed interface TraceEvent {
     }
 
     /** A quiche path-stats snapshot ([TracePathStats]), polled on the driver's timer wake. Observation. */
-    data class Stats(
+    @Value
+    class Stats(
         override val at: Duration,
         val stats: TracePathStats,
     ) : TraceEvent {
@@ -289,7 +301,8 @@ sealed interface TraceEvent {
      * can land *after* a later identity line. One flow means one collector, so the stream is monotonic
      * by construction rather than by discipline (RFC_NETWORK_REACHABILITY §1.2 / §7).
      */
-    data class Net(
+    @Value
+    class Net(
         override val at: Duration,
         val state: TracedNetworkState,
     ) : TraceEvent {
@@ -324,7 +337,8 @@ sealed interface TraceEvent {
      * one mean the same thing. Enforcing it here puts the failure at the closest door — a hand-edited
      * `NET_GAP 0` (or negative) trace dies at decode, not later inside script construction or replay.
      */
-    data class NetGap(
+    @Value
+    class NetGap(
         override val at: Duration,
         val dropped: Long,
     ) : TraceEvent {
@@ -351,7 +365,8 @@ sealed interface TraceEvent {
      * seam consumes it, so replay carries it through (`TraceToFixture.window`) and never injects it,
      * exactly as [NetCapability] and [NetGap] are carried and not fired.
      */
-    data class OsNet(
+    @Value
+    class OsNet(
         override val at: Duration,
         val facts: OsNetworkFacts,
     ) : TraceEvent {
@@ -367,7 +382,8 @@ sealed interface TraceEvent {
      * state against its declared capability. Without this line a replayed fixture would have to be handed
      * a capability by the test author, who can get it wrong and silently weaken that check.
      */
-    data class NetCapability(
+    @Value
+    class NetCapability(
         override val at: Duration,
         val capability: TracedCapability,
     ) : TraceEvent {
@@ -375,7 +391,8 @@ sealed interface TraceEvent {
     }
 
     /** A liveness probe outcome (via `QuicTraceRecorder.wrap`). Input event. */
-    data class Liveness(
+    @Value
+    class Liveness(
         override val at: Duration,
         val result: TransportLiveness.Result,
     ) : TraceEvent {
@@ -388,7 +405,8 @@ sealed interface TraceEvent {
      * path could not be opened), so a capture that expected frame-level evidence finds the reason it has none. Never fatal to
      * the connection. Observation: a fact about this build, not a network input replay can inject.
      */
-    data class QlogUnavailable(
+    @Value
+    class QlogUnavailable(
         override val at: Duration,
         val path: String,
     ) : TraceEvent {
@@ -402,7 +420,8 @@ sealed interface TraceEvent {
      * durable record that a connection ran with no frame-level capture. Observation: it describes
      * what this endpoint's own filesystem did, not a network input replay can inject.
      */
-    data class QlogRefused(
+    @Value
+    class QlogRefused(
         override val at: Duration,
         val path: String,
     ) : TraceEvent {
@@ -414,7 +433,8 @@ sealed interface TraceEvent {
      * [path]. Never fatal to the connection; the walk's datagrams stay undecryptable outside this
      * library. Observation, for the same reason as [QlogRefused].
      */
-    data class TrafficSecretsRefused(
+    @Value
+    class TrafficSecretsRefused(
         override val at: Duration,
         val path: String,
     ) : TraceEvent {
@@ -426,7 +446,8 @@ sealed interface TraceEvent {
      * reaches late. Observation: what this endpoint's host did; a schedule replay fires the replayed endpoint's
      * timers at these times instead of when they fall due.
      */
-    data class TimerFired(
+    @Value
+    class TimerFired(
         override val at: Duration,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
@@ -441,7 +462,8 @@ sealed interface TraceEvent {
      * Tokens, like [PathState.phase], so the producer's types can be reshaped without invalidating a trace.
      * Observation: what this endpoint's own callers and threads did; replay neither injects nor matches it.
      */
-    data class Op(
+    @Value
+    class Op(
         override val at: Duration,
         val stage: String,
         val operation: String,
@@ -460,7 +482,8 @@ sealed interface TraceEvent {
      * payload of the `DGRAM_OUT` it is, or [HandOffTag.Unknown] when they are not a tag (a datagram padded after its
      * last packet ends in zeros). A datagram refused and sent later has one line per answer. Observation.
      */
-    data class HandOff(
+    @Value
+    class HandOff(
         override val at: Duration,
         val len: ByteCount,
         val outcome: String,
@@ -474,7 +497,8 @@ sealed interface TraceEvent {
      * The socket's send gate moved: [state] `Full` when it refused a datagram for want of room, `Open` when it took
      * one again; [pending] is how many datagrams the refused or taking send held. Observation.
      */
-    data class SendGate(
+    @Value
+    class SendGate(
         override val at: Duration,
         val state: String,
         val pending: Int,
@@ -486,7 +510,8 @@ sealed interface TraceEvent {
      * The event loop's wait for its sockets returned, for [cause] (`Readable`, `Writable`, `Woken`, `Deadline`),
      * after waiting [waited]. Observation.
      */
-    data class Wake(
+    @Value
+    class Wake(
         override val at: Duration,
         val cause: String,
         val waited: Duration,
@@ -499,7 +524,8 @@ sealed interface TraceEvent {
      * (its error code when negative): the application's write, where the connection handed it to quiche. A recording's
      * replay hands its endpoint the same write at the same place in its order. Observation.
      */
-    data class StreamWrite(
+    @Value
+    class StreamWrite(
         override val at: Duration,
         val streamId: Long,
         val offered: Int,
@@ -513,7 +539,8 @@ sealed interface TraceEvent {
      * This endpoint asked quiche to close the connection with [code], in [space] (`Transport` or `Application`).
      * Observation; a recording's replay closes its endpoint at the same place in its order.
      */
-    data class CloseAsked(
+    @Value
+    class CloseAsked(
         override val at: Duration,
         val space: String,
         val code: Long,
@@ -526,7 +553,8 @@ sealed interface TraceEvent {
      * before this one), then the pass ended for [ended] (`All` when quiche had nothing more to send, `Paced` when its
      * pacer held the rest). Stamped with the time of the record before it. Observation.
      */
-    data class Pass(
+    @Value
+    class Pass(
         override val at: Duration,
         val datagrams: Int,
         val ended: String,
@@ -539,7 +567,8 @@ sealed interface TraceEvent {
      * [atLimit] says what quiche was told to do at the peer's limit (`Refuse`, or `PushOut` to retire the oldest).
      * Observation.
      */
-    data class IdIssued(
+    @Value
+    class IdIssued(
         override val at: Duration,
         val seq: Long,
         val atLimit: String,
@@ -552,7 +581,8 @@ sealed interface TraceEvent {
      * `Ended`: as the connection ended): [written] bytes the application wrote, [sent] of them in a packet, [acked] acknowledged
      * as a contiguous prefix. Only a stream with something unacknowledged has one. Observation.
      */
-    data class StreamOwed(
+    @Value
+    class StreamOwed(
         override val at: Duration,
         val moment: String,
         val streamId: Long,
@@ -568,7 +598,8 @@ sealed interface TraceEvent {
      * `HandshakePacketsOnly`), [packetNumbers] whether each side's largest acknowledged packet number is read (`NotVisible`),
      * and quiche's packet counts at that moment. Observation.
      */
-    data class AcksAtClose(
+    @Value
+    class AcksAtClose(
         override val at: Duration,
         val ackInClose: String,
         val packetNumbers: String,
@@ -626,7 +657,8 @@ sealed interface TraceEvent {
  */
 sealed interface HandOffTag {
     /** The datagram's last eight bytes, as sixteen lower-case hex digits. */
-    data class Known(
+    @Value
+    class Known(
         val hex: String,
     ) : HandOffTag {
         override fun toString(): String = hex

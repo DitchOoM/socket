@@ -74,7 +74,7 @@ internal object QuicRetainedPeer {
             )
         recordedBlocking {
             serveQuic(
-                QuicTlsConfig(certChainPath = certificate, privKeyPath = key),
+                QuicTlsConfig.of(certificate, key),
                 options,
                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
             ) { listener ->

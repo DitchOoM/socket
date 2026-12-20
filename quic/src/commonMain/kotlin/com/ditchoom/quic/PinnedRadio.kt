@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /** Why a [MigrationPolicy.Pinned] connect was refused before any socket opened; [QuicRefusal.Platform.RadioNotPinnable] carries it. */
@@ -15,7 +16,8 @@ sealed interface PinnedRadioRefusal {
 /** Why a [MigrationPolicy.Pinned] connection could not open its path on its radio. */
 sealed interface PinnedRadioUnavailable {
     /** The platform produced no network on the radio within [bound]: it is off, or out of range. Android. */
-    data class NotAttached(
+    @Value
+    class NotAttached(
         val bound: Duration,
     ) : PinnedRadioUnavailable
 
@@ -25,7 +27,8 @@ sealed interface PinnedRadioUnavailable {
      * network requests Android allows it; Apple's 4.x engine, when the user turned the radio's data off
      * for this app (the core ends that connect as [QuicConnectionEnd.Refused.AccessDenied], naming the access).
      */
-    data class NotPermitted(
+    @Value
+    class NotPermitted(
         val cause: Throwable,
     ) : PinnedRadioUnavailable
 
@@ -37,7 +40,8 @@ sealed interface PinnedRadioUnavailable {
      * peer's address family. [cause] is the socket's typed refusal. Apple, where Network.framework
      * reports the path unsatisfied at once.
      */
-    data class NoPath(
+    @Value
+    class NoPath(
         val cause: Throwable,
     ) : PinnedRadioUnavailable
 }

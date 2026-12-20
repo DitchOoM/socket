@@ -40,7 +40,8 @@ import java.util.stream.Stream;
  * enters coroutines only through the flight-recording wrappers, so a failing QUIC test writes and names its
  * connections' recordings; and G: no production source of a published module names a seedable random generator, and
  * no committed API dump has one in a signature or lists a class of the simulation module's seeding API; and K: every public
- * variant of a public sealed type in a published module is a `data class` or a `data object`; and `package`: a published
+ * variant of a public sealed type in a published module is a `data object`, a `value class`, a `@Value` class or a `@Handle`, never a
+ * `data class` (and no public Options or Config type is a data class); and `package`: a published
  * module declares nothing public in an `.internal` or `.core` package, and no two of them share a package; and X: a gating test
  * asserts on no real time it measured, nor on what a real sleep let happen first, so no outcome depends on machine speed; see
  * `TESTING_STRATEGY.md` and `scripts/test-speed-baseline.txt`; and J: no source set that compiles to Kotlin/JS or wasmJs writes an
@@ -2248,6 +2249,14 @@ public class CoreDefaultsCheck {
         return false;
     }
 
+    /** Whether the declaration on 1-based [line] of [lines] carries `@Value`, on its own line or among the annotations directly above it. */
+    static boolean valueAnnotated(String[] lines, int line) {
+        Pattern p = Pattern.compile("@Value\\b(?!\\.)");
+        if (Pattern.compile("@Value\\b(?!\\.).*\\b(class|object)\\b").matcher(lines[line - 1]).find()) return true;
+        for (int i = line - 2; i >= 0 && lines[i].strip().startsWith("@"); i--) if (p.matcher(lines[i]).find()) return true;
+        return false;
+    }
+
     static List<Finding> ruleFailures(List<Source> sources) {
         List<FactDecl> decls = new ArrayList<>();
         Map<String, String[]> lines = new HashMap<>();
@@ -2273,6 +2282,8 @@ public class CoreDefaultsCheck {
             if (!family.contains(keyOf(d))) continue;
             String[] own = lines.get(d.path());
             if (own[d.line() - 1].matches(".*\\bdata\\s+(class|object)\\b.*") || d.kind().equals("class") && own[d.line() - 1].contains("enum class")) continue;
+            // A `@Value` class has the toString Poko generates, as a data class has its own.
+            if (valueAnnotated(own, d.line())) continue;
             if (!d.ownToString() && inheritsToString(d, decls, new HashSet<>())) continue;
             if (!d.ownToString()) {
                 out.add(new Finding(d.path(), d.line(), "failure", d.name() + " is a Failure and declares no toString: a fact prints it through toString"));
@@ -2299,13 +2310,16 @@ public class CoreDefaultsCheck {
             List.of(new Source(path, outcome + "class Bare : Unavailable")),
             List.of(new Source(path, outcome + "sealed interface HttpUnavailable : Unavailable\n\nclass Leaf(val a: Int) : HttpUnavailable {\n}")),
             List.of(new Source(path, "import com.ditchoom.outcome.Rejected\nclass Leaf(val cause: Throwable) : Rejected {\n    override fun toString(): String = \"Failure/Leaf(cause=$cause)\"\n}")),
-            List.of(new Source("outcome/src/commonMain/kotlin/O.kt", "package com.ditchoom.outcome\nclass Leaf : Failure")));
+            List.of(new Source("outcome/src/commonMain/kotlin/O.kt", "package com.ditchoom.outcome\nclass Leaf : Failure")),
+            List.of(new Source(path, outcome + "@Value\nclass Gone(val n: Int) : Unavailable\nclass Leaf(val n: Int) : Unavailable")));
         List<List<Source>> clean = List.of(
             List.of(new Source(path, outcome + "class Leaf(val n: Int) : Unavailable {\n    override fun toString(): String = \"Failure/Leaf(n=$n)\"\n}")),
             List.of(new Source(path, "class Leaf : Unavailable")),
             List.of(new Source("http/src/commonTest/kotlin/F.kt", outcome + "class Bare : Unavailable")),
             List.of(new Source(path, outcome + "interface Parent : Unavailable")),
-            List.of(new Source(path, outcome + "sealed interface P : Unavailable\n\nobject Leaf : P {\n    override fun toString(): String = \"Failure/Leaf\"\n}")));
+            List.of(new Source(path, outcome + "sealed interface P : Unavailable\n\nobject Leaf : P {\n    override fun toString(): String = \"Failure/Leaf\"\n}")),
+            List.of(new Source(path, outcome + "@Value\nclass Leaf(val n: Int) : Unavailable")),
+            List.of(new Source(path, outcome + "@Value\n@ConsistentCopyVisibility\nclass Leaf internal constructor(val n: Int) : Unavailable")));
         for (int i = 0; i < planted.size(); i++) {
             if (ruleFailures(planted.get(i)).isEmpty()) {
                 System.err.println("SELFTEST: rule failure missed " + planted.get(i));
@@ -2698,12 +2712,20 @@ public class CoreDefaultsCheck {
 
     static final Pattern OUTCOME_IMPORT = Pattern.compile("(?m)^import com\\.ditchoom\\.outcome\\.(\\w+)$");
 
+    static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$");
+
     static final Pattern THROWABLE = Pattern.compile("Exception|Throwable|\\bError\\b");
 
     /**
-     * K: a public variant of a public sealed type is a `data class` or a `data object`, so its result has the equality a
-     * caller's `assertEquals` and `when` expect; an enum, a value class and a plain class or object all fail. Failures
-     * that are exceptions are exempt: an exception's identity is its stack, not its fields.
+     * K: a public variant of a public sealed type has the equality a caller's `assertEquals` and `when` expect, and no `copy` and no
+     * `componentN` (a field added later would change both, and reorder the second silently). So it is a `data object` (no fields),
+     * a `value class` (one field), or a final class marked `@Value` (fields: Poko generates equals, hashCode and toString and
+     * nothing else). A `data class` fails, and so do an enum and a plain class or object. Exempt: failures that are exceptions (an
+     * exception's identity is its stack, not its fields), handles marked `@Handle` (identity is the object) and `@ProtocolMessage` and `@UnknownVariant` wire
+     * messages (buffer-codec's processor generates their codec and accepts only a `data class` or `data object` there).
+     *
+     * K-options: a public type named `...Options`, `...Config` or `...Configuration` is never a `data class`, sealed variant or
+     * not: it has a private constructor and `with` functions, so a new setting never changes a compiled caller.
      */
     static List<Finding> ruleDataVariants(List<Source> sources) {
         List<TypeDecl> all = new ArrayList<>();
@@ -2722,16 +2744,45 @@ public class CoreDefaultsCheck {
         }
         List<Finding> out = new ArrayList<>();
         for (TypeDecl d : all) {
-            if (!d.pub() || d.kind().equals("interface") || d.has("sealed") || d.has("data") || d.has("companion")) continue;
+            if (!d.pub() || d.kind().equals("interface") || d.has("sealed") || d.has("companion")) continue;
             Set<String> parents = new HashSet<>(supertypeNames(d.supers()));
             parents.retainAll(sealed.keySet());
             parents.removeAll(fromOutcome.getOrDefault(d.path(), Set.of()));
             if (parents.isEmpty() || THROWABLE.matcher(d.supers()).find() || throwableAncestor(parents, sealed, new HashSet<>())) continue;
             // An opt-in internal API between :socket and :tcp is never a result an application compares: K's equality promise is not its to keep.
             if (internalSeam(d, texts) || parents.stream().anyMatch(p -> sealed.get(p).stream().anyMatch(s -> internalSeam(s, texts)))) continue;
+            if (d.kind().equals("object") ? d.has("data") : !d.has("data") && (d.has("value") || annotatedWith(d, texts, "Value"))) continue;
+            if (isHandle(d, texts) || annotatedWith(d, texts, "ProtocolMessage") || annotatedWith(d, texts, "UnknownVariant")) continue;
             out.add(new Finding(d.path(), d.line(), "K", d.mods().strip() + " " + d.kind() + " " + d.name()));
         }
+        for (TypeDecl d : all) {
+            if (d.pub() && d.has("data") && d.kind().equals("class") && OPTIONS_NAME.matcher(d.name()).find()) {
+                out.add(new Finding(d.path(), d.line(), "K-options", d.mods().strip() + " " + d.kind() + " " + d.name()));
+            }
+        }
         return out;
+    }
+
+    /**
+     * Whether [d] carries `@annotation`: on its own line before the declaration, or on the lines of annotations directly above it
+     * (the walk up stops at the first line that is not an annotation, so a neighbour's annotation never counts).
+     */
+    static boolean annotatedWith(TypeDecl d, Map<String, String> texts, String annotation) {
+        String[] lines = texts.getOrDefault(d.path(), "").split("\\n", -1);
+        Pattern p = Pattern.compile("@" + annotation + "\\b(?!\\.)");
+        int own = d.line() - 1;
+        if (own >= 0 && own < lines.length && Pattern.compile("@" + annotation + "\\b(?!\\.).*\\b(class|object)\\b").matcher(lines[own]).find()) return true;
+        for (int i = own - 1; i >= 0 && lines[i].strip().startsWith("@"); i--) if (p.matcher(lines[i]).find()) return true;
+        return false;
+    }
+
+    /**
+     * A handle: something a caller holds and closes (a stream, a connection, the stream an early arrival carries) whose identity is
+     * the object, not its fields. It says so with `@Handle`, the one marker, so a handle is found by search and never inferred from
+     * a supertype or a member; a handle is exempt from K's equality (it keeps the identity equality of any class).
+     */
+    static boolean isHandle(TypeDecl d, Map<String, String> texts) {
+        return annotatedWith(d, texts, "Handle");
     }
 
     static boolean throwableAncestor(Set<String> names, Map<String, List<TypeDecl>> sealed, Set<String> seen) {
@@ -2755,7 +2806,10 @@ public class CoreDefaultsCheck {
         planted.put("sealed interface R {\n    class Ended(val why: String) : R\n}", path);
         planted.put("public sealed interface R {\n    object Done : R\n}", "http3/src/commonMain/kotlin/A.kt");
         planted.put("sealed class R {\n    class A(val x: Int) : R()\n}", "src/commonMain/kotlin/B.kt");
-        planted.put("sealed interface R {\n    @JvmInline\n    value class Got(val x: Long) : R\n}", "udp/src/commonMain/kotlin/C.kt");
+        planted.put("sealed interface R {\n    data class Ended(val why: String) : R\n}", path);
+        planted.put("sealed interface R {\n    @ConsistentCopyVisibility\n    data class Held internal constructor(val x: Int) : R\n}", path);
+        planted.put("sealed interface R {\n    @Value\n    class A(val x: Int) : R\n    class B(val y: Int) : R\n}", path);
+        planted.put("sealed interface R {\n    // @Handle\n    class Stray(val s: Int) : R\n}", path);
         planted.put("sealed interface R {\n    enum class Live : R { A, B }\n}", "network-monitor/src/commonMain/kotlin/D.kt");
         planted.put("sealed interface R {\n    sealed interface Sub : R\n    class Leaf(val x: Int) : Sub\n}", "trace/src/jvmMain/kotlin/E.kt");
         planted.put("sealed interface R\nclass Elsewhere(val x: Int) : R", "testkit/src/commonMain/kotlin/F.kt");
@@ -2767,8 +2821,13 @@ public class CoreDefaultsCheck {
             }
         }
         Map<String, String> clean = new java.util.LinkedHashMap<>();
-        clean.put("sealed interface R {\n    data class Ended(val why: String) : R\n    data object Done : R\n}", path);
-        clean.put("sealed interface R {\n    @ConsistentCopyVisibility\n    data class Held internal constructor(val x: Int) : R\n}", path);
+        clean.put("sealed interface R {\n    @Value\n    class Ended(val why: String) : R\n    data object Done : R\n}", path);
+        clean.put("sealed interface R {\n    @Value\n    @ConsistentCopyVisibility\n    class Held internal constructor(val x: Int) : R\n}", path);
+        clean.put("sealed interface R {\n    @Value class Inline(val x: Int) : R\n}", path);
+        clean.put("sealed interface R {\n    @JvmInline\n    value class Got(val x: Long) : R\n}", "udp/src/commonMain/kotlin/C.kt");
+        clean.put("sealed interface R {\n    @ProtocolMessage\n    data class Wire(val x: Int) : R\n    @UnknownVariant\n    data class Other(val x: Int) : R\n}", path);
+        clean.put("sealed interface R {\n    @Handle\n    class Early(val stream: Stream) : R\n}", path);
+        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "quic-quiche-sim/src/main/kotlin/J.kt");
         clean.put("internal sealed interface R {\n    class Ended(val why: String) : R\n}", path);
         clean.put("sealed interface R {\n    internal class Ended(val why: String) : R\n    private object Hidden : R\n}", path);
         clean.put("internal class Box {\n    sealed interface R {\n        class Ended(val why: String) : R\n    }\n}", path);
@@ -2783,6 +2842,22 @@ public class CoreDefaultsCheck {
             List<Finding> found = inDataScope(p) ? ruleDataVariants(List.of(new Source(p, entry.getKey() + "\n"))) : List.of();
             if (!found.isEmpty()) {
                 System.err.println("SELFTEST: a clean K case was flagged: " + found);
+                failures++;
+            }
+        }
+        for (String planted2 : List.of("public data class TlsConfig(val a: Int)", "data class DatagramOptions(val a: Int = 1)",
+            "class Outer {\n    data class Nested(val a: Int)\n    data class SetupConfiguration(val a: Int)\n}")) {
+            if (ruleDataVariants(List.of(new Source(path, planted2 + "\n"))).stream().noneMatch(f -> f.rule().equals("K-options"))) {
+                System.err.println("SELFTEST: a planted K-options case was not caught: " + planted2);
+                failures++;
+            }
+        }
+        for (String clean2 : List.of("class TcpOptions private constructor(val a: Int)", "internal data class ServerConfig(val a: Int)",
+            "data class Settings(val a: Int)", "@Value\nclass TlsConfig private constructor(val a: Int)", "data class OptionsHolder(val a: Int)",
+            "class Outer {\n    private data class WireConfig(val a: Int)\n}")) {
+            List<Finding> found = ruleDataVariants(List.of(new Source(path, clean2 + "\n")));
+            if (found.stream().anyMatch(f -> f.rule().equals("K-options"))) {
+                System.err.println("SELFTEST: a clean K-options case was flagged: " + found);
                 failures++;
             }
         }
@@ -2985,7 +3060,8 @@ public class CoreDefaultsCheck {
 
     /**
      * The sans-io contract modules and the pure HTTP modules on it: scanned by [checkSansIo], not by rule K (their R2
-     * forbids public data classes). The HTTP modules may declare enums for spec-closed sets (StatusClass, TargetForm).
+     * forbids public data classes and objects; a `@Value` class is allowed there, and `:outcome` and `:sans-io-testkit` facts types
+     * may use it in place of hand-written equality). The HTTP modules may declare enums for spec-closed sets (StatusClass, TargetForm).
      */
     static final Set<String> SANS_IO_MODULES = Set.of("outcome", "sans-io", "sans-io-testkit", "sans-io-call", "http-core", "http1", "http", "http-json", "http2");
     /** The sans-io modules built on kotlinx-coroutines by design (versioned with sans-io; the pure core stays free of it). */
@@ -3102,6 +3178,8 @@ public class CoreDefaultsCheck {
             failures++;
         }
         String clean = String.join("\n",
+            "@Value",
+            "public class Behind(public val unretired: Int)",
             "public class CapacityOutOfRange(public val capacity: Int) : IllegalArgumentException()",
             "override fun equals(other: Any?): Boolean = other is CapacityOutOfRange && other.capacity == capacity",
             "fun f(c: Int) { if (c < 1) throw CapacityOutOfRange(c) }",
@@ -3127,7 +3205,7 @@ public class CoreDefaultsCheck {
             failures++;
         }
         if (inDataScope("sans-io/src/commonMain/kotlin/com/ditchoom/sansio/Session.kt")) {
-            System.err.println("SELFTEST: rule K scans sans-io, whose R2 forbids the data classes K asks for");
+            System.err.println("SELFTEST: rule K scans sans-io, which checkSansIo covers with its own R2");
             failures++;
         }
         String reader = "private fun messageOf(thrown: Throwable): String = thrown.message.orEmpty()\n";

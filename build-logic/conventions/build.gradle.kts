@@ -18,6 +18,8 @@ gradlePlugin {
 }
 
 dependencies {
+    // Only the extension's type, to configure it: the plugin itself is applied by id from the root build's classpath.
+    compileOnly("dev.drewhamilton.poko:poko-gradle-plugin:0.23.2")
     testImplementation(gradleTestKit())
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")

@@ -32,7 +32,7 @@ class DatagramsQueuedAtCloseGiveRunsBackTests {
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = DEPTH)),
+            datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(DEPTH)),
         )
 
     /** The runs a pair that queued [queued] datagrams and closed leaves out, over what the pair's own end leaves out. */

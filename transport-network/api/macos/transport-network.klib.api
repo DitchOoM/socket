@@ -59,7 +59,6 @@ final class com.ditchoom.transport.network/NetworkChanged : com.ditchoom.sansio/
     final val state // com.ditchoom.transport.network/NetworkChanged.state|{}state[0]
         final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.transport.network/NetworkChanged.state.<get-state>|<get-state>(){}[0]
 
-    final fun component1(): com.ditchoom.network/NetworkState // com.ditchoom.transport.network/NetworkChanged.component1|component1(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.network/NetworkChanged.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport.network/NetworkChanged.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport.network/NetworkChanged.write|write(com.ditchoom.sansio.FactWriter){}[0]

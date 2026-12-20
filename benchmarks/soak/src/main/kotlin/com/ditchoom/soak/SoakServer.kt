@@ -130,7 +130,7 @@ object SoakServer {
                 BufferFactory.Default.wrap(File(certDir, "cert.crt").readBytes()),
                 BufferFactory.Default.wrap(File(certDir, "cert.key").readBytes()),
             )
-        val quicTls = QuicTlsConfig(certChainPath = File(certDir, "cert.crt").path, privKeyPath = File(certDir, "cert.key").path)
+        val quicTls = QuicTlsConfig.of(File(certDir, "cert.crt").path, File(certDir, "cert.key").path)
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             // The owner of the QUIC listeners for the life of the process: each is closed by name (the bounce), and what is left ends with it.

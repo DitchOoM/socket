@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.NetworkAccess
 
 /**
@@ -47,7 +48,8 @@ sealed interface QuicAccessDenial {
      * Network.framework found no path to the peer because the user withholds [access] from this app: Local Network
      * privacy, or cellular or Wi-Fi data turned off for it.
      */
-    data class AppleSettings(
+    @Value
+    class AppleSettings(
         override val access: NetworkAccess,
     ) : Reported {
         override val remedy: QuicAccessRemedy

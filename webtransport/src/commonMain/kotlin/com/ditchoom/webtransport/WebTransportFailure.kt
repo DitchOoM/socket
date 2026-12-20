@@ -1,6 +1,7 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.PlatformDetail
 
 /**
@@ -38,7 +39,8 @@ sealed interface WebTransportFailure {
      * unknown path without parsing the message. (Browser backings may not surface an HTTP status for a
      * rejected connect — see [WebTransportFailure.PlatformFailed] / the backing's mapping notes.)
      */
-    data class ConnectRejected(
+    @Value
+    class ConnectRejected(
         val status: Int,
     ) : WebTransportFailure {
         override fun describe(): String = "WebTransport session was rejected with status $status"
@@ -48,7 +50,8 @@ sealed interface WebTransportFailure {
      * The server keeps one session per connection and rejected the next CONNECT (`H3_REQUEST_REJECTED`) on each of
      * [attempts] tries, though every session this client ended had finished: the peer's session limit is reached.
      */
-    data class PeerSessionLimit(
+    @Value
+    class PeerSessionLimit(
         val attempts: Int,
     ) : WebTransportFailure {
         override fun describe(): String = "the peer's WebTransport session limit is reached ($attempts CONNECTs rejected)"
@@ -64,7 +67,8 @@ sealed interface WebTransportFailure {
      * 32-bit unsigned WebTransport application [errorCode] (draft §4.3). This is the failure behind
      * [WebTransportStreamException].
      */
-    data class StreamAborted(
+    @Value
+    class StreamAborted(
         val errorCode: UInt,
     ) : WebTransportFailure {
         override fun describe(): String = "WebTransport stream aborted by peer (code $errorCode)"
@@ -80,21 +84,24 @@ sealed interface WebTransportFailure {
     }
 
     /** The peer's certificate was rejected while establishing the session: untrusted chain, hostname mismatch, expiry or pin mismatch. [detail] is the underlying diagnostic. */
-    data class TlsBadCertificate(
+    @Value
+    class TlsBadCertificate(
         val detail: PlatformDetail,
     ) : WebTransportFailure {
         override fun describe(): String = "WebTransport TLS certificate rejected" + detail.suffix()
     }
 
     /** The TLS/QUIC handshake failed while establishing the session, and not for a certificate. [detail] is the underlying diagnostic. */
-    data class TlsHandshakeFailed(
+    @Value
+    class TlsHandshakeFailed(
         val detail: PlatformDetail,
     ) : WebTransportFailure {
         override fun describe(): String = "WebTransport TLS handshake failed" + detail.suffix()
     }
 
     /** [open] sessions are open on the connection and neither end's limit allows another. */
-    data class SessionLimitReached(
+    @Value
+    class SessionLimitReached(
         val open: UInt,
     ) : WebTransportFailure {
         override fun describe(): String = "the connection's session limit is reached with $open open"
@@ -111,28 +118,32 @@ sealed interface WebTransportFailure {
     }
 
     /** The offered subprotocol [name] has a character a Structured Field String cannot carry. */
-    data class SubprotocolUnencodable(
+    @Value
+    class SubprotocolUnencodable(
         val name: String,
     ) : WebTransportFailure {
         override fun describe(): String = "the subprotocol cannot be encoded: $name"
     }
 
     /** The server chose the subprotocol [answered], which was not offered. */
-    data class SubprotocolMismatch(
+    @Value
+    class SubprotocolMismatch(
         val answered: String,
     ) : WebTransportFailure {
         override fun describe(): String = "the server answered a subprotocol not offered: $answered"
     }
 
     /** The server reset the CONNECT stream with the HTTP/3 error [code] before answering. */
-    data class ConnectStreamReset(
+    @Value
+    class ConnectStreamReset(
         val code: Long,
     ) : WebTransportFailure {
         override fun describe(): String = "the CONNECT stream was reset with code $code"
     }
 
     /** The CONNECT answer broke HTTP/3's rules; [violation] is the transport's rendering of which. */
-    data class MalformedConnectResponse(
+    @Value
+    class MalformedConnectResponse(
         val violation: PlatformDetail,
     ) : WebTransportFailure {
         override fun describe(): String = "the CONNECT response was malformed" + violation.suffix()
@@ -144,14 +155,16 @@ sealed interface WebTransportFailure {
     }
 
     /** The connection ended; [end] is the transport's rendering of how. */
-    data class ConnectionEnded(
+    @Value
+    class ConnectionEnded(
         val end: PlatformDetail,
     ) : WebTransportFailure {
         override fun describe(): String = "the connection ended" + end.suffix()
     }
 
     /** The session ended; [end] is the transport's rendering of how. */
-    data class SessionEnded(
+    @Value
+    class SessionEnded(
         val end: PlatformDetail,
     ) : WebTransportFailure {
         override fun describe(): String = "the session ended" + end.suffix()
@@ -163,7 +176,8 @@ sealed interface WebTransportFailure {
     }
 
     /** A datagram of [needed] exceeds the [max] the session carries. */
-    data class PayloadTooLarge(
+    @Value
+    class PayloadTooLarge(
         val needed: ByteCount,
         val max: ByteCount,
     ) : WebTransportFailure {
@@ -176,7 +190,8 @@ sealed interface WebTransportFailure {
     }
 
     /** The close reason of [size] is over the 1024-byte limit. */
-    data class CloseReasonTooLong(
+    @Value
+    class CloseReasonTooLong(
         val size: ByteCount,
     ) : WebTransportFailure {
         override fun describe(): String = "close reason of $size is too long"
@@ -188,7 +203,8 @@ sealed interface WebTransportFailure {
     }
 
     /** A received frame broke its rule; [frame] is the transport's rendering of which. */
-    data class StreamBroken(
+    @Value
+    class StreamBroken(
         val frame: PlatformDetail,
     ) : WebTransportFailure {
         override fun describe(): String = "the stream is broken" + frame.suffix()
@@ -213,7 +229,8 @@ sealed interface WebTransportFailure {
      * A platform failed with [detail] (a browser's `WebTransportError` text, the connect that failed) and gave nothing the cases above name.
      * The one place a platform's words reach this type, diagnostic only.
      */
-    data class PlatformFailed(
+    @Value
+    class PlatformFailed(
         val detail: PlatformDetail,
     ) : WebTransportFailure {
         override fun describe(): String = detail.textOr("WebTransport failed")

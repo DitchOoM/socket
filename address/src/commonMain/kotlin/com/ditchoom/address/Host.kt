@@ -1,5 +1,7 @@
 package com.ditchoom.address
 
+import com.ditchoom.outcome.Value
+
 /** What a connect names: a DNS name, or an IP literal. Never both, never blank. */
 public sealed interface Host {
     /** The TLS server_name this host is sent as (RFC 6066 section 3): a name is; a literal never is. */
@@ -16,8 +18,8 @@ public sealed interface Host {
      * A DNS name in its wire form: every label ASCII (an internationalised label as its A-label, RFC 5890), lower case, no
      * trailing dot. Made only by [Host.invoke] and [Host.parse], so a value of this type is always valid.
      */
-    @ConsistentCopyVisibility
-    public data class Name internal constructor(
+    @Value
+    public class Name internal constructor(
         public val ascii: String,
     ) : Host {
         override val sni: Sni get() = Sni.Name(this)
@@ -32,7 +34,8 @@ public sealed interface Host {
     }
 
     /** An IP literal: dialed as is, never resolved. */
-    public data class Literal(
+    @Value
+    public class Literal(
         public val address: IpAddress,
     ) : Host {
         override val sni: Sni get() = Sni.None
@@ -68,7 +71,8 @@ public sealed interface Sni {
     public data object None : Sni
 
     /** The name [name]. */
-    public data class Name(
+    @Value
+    public class Name(
         public val name: Host.Name,
     ) : Sni {
         override fun equals(other: Any?): Boolean = other is Name && other.name == name
@@ -80,12 +84,14 @@ public sealed interface Sni {
 /** What [Host.parse] made of a text. */
 public sealed interface HostParse {
     /** The text is the host [host]. */
-    public data class Parsed(
+    @Value
+    public class Parsed(
         public val host: Host,
     ) : HostParse
 
     /** The text is no host, for [problem]. */
-    public data class Invalid(
+    @Value
+    public class Invalid(
         public val text: String,
         public val problem: HostProblem,
     ) : HostParse
@@ -100,7 +106,8 @@ public sealed interface HostProblem {
     public data object EmptyLabel : HostProblem
 
     /** Label number [label] (from 0) is over 63 octets once in ASCII form. */
-    public data class LabelTooLong(
+    @Value
+    public class LabelTooLong(
         public val label: Int,
     ) : HostProblem
 
@@ -108,7 +115,8 @@ public sealed interface HostProblem {
     public data object NameTooLong : HostProblem
 
     /** The character at [at] is none of letters, digits, `-` and `_`. */
-    public data class Forbidden(
+    @Value
+    public class Forbidden(
         public val at: Int,
     ) : HostProblem
 
@@ -116,12 +124,14 @@ public sealed interface HostProblem {
     public data object NumericLastLabel : HostProblem
 
     /** In brackets or with a colon, but no IPv6 address; [at] is where it stopped being one. */
-    public data class BadIpv6(
+    @Value
+    public class BadIpv6(
         public val at: Int,
     ) : HostProblem
 
     /** An IPv6 address whose zone names no interface; [at] is where the zone starts. */
-    public data class BadZone(
+    @Value
+    public class BadZone(
         public val at: Int,
     ) : HostProblem
 }

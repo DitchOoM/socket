@@ -53,7 +53,7 @@ fun main() {
         bindHttp3(
             Quiche,
             at = if (requestedPort == 0) BindTo.Ephemeral else BindTo.anyAddress(Port(requestedPort)),
-            tls = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath),
+            tls = QuicTlsConfig.of(certPath, keyPath),
             quicOptions = if (traceDir.isEmpty()) QuicOptions.Default else tracedTo(File(traceDir).apply { mkdirs() }),
             qpackCapacity = qpackCapacity.bytes,
             // h3spec exercises framing / control-stream / error-path behaviour, not body content, so a

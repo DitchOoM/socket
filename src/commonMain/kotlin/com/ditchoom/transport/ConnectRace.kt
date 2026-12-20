@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,7 +44,8 @@ sealed interface ConnectPacing {
      * becomes a flood, above the upper one the fallback never comes in time. A value outside them is refused here, not
      * adjusted. [Simultaneous] is the one pacing outside the RFC.
      */
-    data class Staggered(
+    @Value
+    class Staggered(
         val attemptDelay: Duration,
     ) : ConnectPacing {
         init {

@@ -6,6 +6,14 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:outcome>
+open annotation class com.ditchoom.outcome/Handle : kotlin/Annotation { // com.ditchoom.outcome/Handle|null[0]
+    constructor <init>() // com.ditchoom.outcome/Handle.<init>|<init>(){}[0]
+}
+
+open annotation class com.ditchoom.outcome/Value : kotlin/Annotation { // com.ditchoom.outcome/Value|null[0]
+    constructor <init>() // com.ditchoom.outcome/Value.<init>|<init>(){}[0]
+}
+
 abstract fun interface com.ditchoom.outcome/CodeDecoder { // com.ditchoom.outcome/CodeDecoder|null[0]
     abstract fun decode(kotlin/Long): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/CodeDecoder.decode|decode(kotlin.Long){}[0]
 }

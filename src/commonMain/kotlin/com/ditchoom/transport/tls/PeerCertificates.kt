@@ -1,6 +1,7 @@
 package com.ditchoom.transport.tls
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Value
 
 /** What a connection's peer presented as its certificate. */
 sealed interface PeerCertificates {
@@ -11,7 +12,8 @@ sealed interface PeerCertificates {
     data object Anonymous : PeerCertificates
 
     /** The peer's chain as DER, leaf first, each a read-only buffer the caller owns. */
-    data class Presented(
+    @Value
+    class Presented(
         val chain: List<ReadBuffer>,
     ) : PeerCertificates {
         override fun toString(): String = "Presented(${chain.size} certificates)"

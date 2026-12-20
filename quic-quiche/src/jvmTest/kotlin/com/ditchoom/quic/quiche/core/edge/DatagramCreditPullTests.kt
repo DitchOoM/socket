@@ -56,7 +56,7 @@ class DatagramCreditPullTests {
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = recvQueueLen, sendQueueLen = SEND_QUEUE)),
+            datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(recvQueueLen).withSendQueueLen(SEND_QUEUE)),
         )
 
     @Test
