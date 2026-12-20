@@ -137,7 +137,11 @@ class MessageAllocationTest {
             var sum = 0
             val least =
                 leastBytes {
-                    stream.read { sum += remaining; skip() }.fold({ }, { error("$it") })
+                    stream
+                        .read {
+                            sum += remaining
+                            skip()
+                        }.fold({ }, { error("$it") })
                 }
             assertEquals(0L, least, "a stream read over a message channel allocated $least B on the calling thread")
         }

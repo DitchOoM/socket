@@ -7,9 +7,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.ChunkedSends
-import com.ditchoom.io.ThrownFailures
-import com.ditchoom.io.chunk.NotNow
-import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -17,7 +14,10 @@ import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StreamCode
+import com.ditchoom.io.ThrownFailures
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramReceiver
 import com.ditchoom.io.datagram.DatagramSend

@@ -31,11 +31,9 @@ class MemoryMessageChannelContractTests :
         },
     )
 
-class MemoryMessageLimitContractTests :
-    MessageLimitContract<MemoryKind, MemoryStreamCode>(ContractFactory { limited() })
+class MemoryMessageLimitContractTests : MessageLimitContract<MemoryKind, MemoryStreamCode>(ContractFactory { limited() })
 
-class MemoryMessageStreamContractTests :
-    MessageStreamContract<MemoryKind, MemoryStreamCode>(ContractFactory { limited() })
+class MemoryMessageStreamContractTests : MessageStreamContract<MemoryKind, MemoryStreamCode>(ContractFactory { limited() })
 
 class MemoryLossyChannelContractTests :
     LossyChannelContract(

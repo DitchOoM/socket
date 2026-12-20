@@ -30,7 +30,9 @@ class MessageTypesDoNotCompileTest {
         compiles("fun <K, C : StreamCode> f(c: MessageChannel<K, C>, k: K) = c.asStream(k)\n")
         compiles("fun <K> f(c: MessageIn<K>) = c.maxMessage\n")
         compiles("fun f(c: LossyChannel) = c.send(com.ditchoom.buffer.ReadBuffer.EMPTY_BUFFER)\n")
-        compiles("fun <K, C : StreamCode> take(c: MessageChannel<K, C>) = c\nfun <K, C : StreamCode> f(c: MessageChannel<K, C>) = take(c)\n")
+        compiles(
+            "fun <K, C : StreamCode> take(c: MessageChannel<K, C>) = c\nfun <K, C : StreamCode> f(c: MessageChannel<K, C>) = take(c)\n",
+        )
     }
 
     @Test
@@ -66,7 +68,9 @@ class MessageTypesDoNotCompileTest {
 
     @Test
     fun aMessageParameterRefusesALossyChannel() {
-        refused("fun <K, C : StreamCode> needsReliable(c: MessageChannel<K, C>) = c\nfun f(c: LossyChannel) = needsReliable<Unit, NoCode>(c)\n")
+        refused(
+            "fun <K, C : StreamCode> needsReliable(c: MessageChannel<K, C>) = c\nfun f(c: LossyChannel) = needsReliable<Unit, NoCode>(c)\n",
+        )
         refused("fun <K> receivesMessages(c: MessageIn<K>) = c\nfun f(c: LossyChannel) = receivesMessages<Unit>(c)\n")
     }
 

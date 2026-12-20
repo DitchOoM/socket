@@ -1,7 +1,6 @@
 package com.ditchoom.io.testkit.contract
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -9,6 +8,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.LentAfterScope
+import com.ditchoom.io.StreamCode
 import com.ditchoom.io.datagram.DatagramDrop
 import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.DatagramSend
@@ -18,17 +18,14 @@ import com.ditchoom.io.message.LossyChannel
 import com.ditchoom.io.message.MessageChannel
 import com.ditchoom.io.message.MessageEnd
 import com.ditchoom.io.message.MessageIn
-import com.ditchoom.io.message.MessageOut
 import com.ditchoom.io.message.ReceivedMessage
 import com.ditchoom.io.message.readAll
 import com.ditchoom.io.message.readEach
 import com.ditchoom.io.message.receive
 import com.ditchoom.io.message.send
 import com.ditchoom.io.message.sendPieces
-import com.ditchoom.io.StreamCode
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
@@ -91,7 +88,10 @@ internal suspend fun <K> MessageIn<K>.seeNext(): Outcome<SeenMessage<K>> =
         SeenMessage(kind, seen, end)
     }
 
-internal fun <K> Outcome<SeenMessage<K>>.mustSee(): SeenMessage<K> = fold({ it }, { throw AssertionError("expected a message, the channel answered $it") })
+internal fun <K> Outcome<SeenMessage<K>>.mustSee(): SeenMessage<K> =
+    fold({
+        it
+    }, { throw AssertionError("expected a message, the channel answered $it") })
 
 internal fun text(of: String): ReadBuffer {
     val buffer = BufferFactory.Default.allocate(of.length.bytes)
@@ -140,7 +140,15 @@ abstract class MessageChannelContract<K, C : StreamCode>(
             val first = pair.right.seeNext().mustSee()
             assertSame(MessageEnd.Whole, first.end)
             assertEquals(0, first.pieces.sumOf { it.text.length })
-            assertEquals("next", pair.right.seeNext().mustSee().pieces.single().text)
+            assertEquals(
+                "next",
+                pair.right
+                    .seeNext()
+                    .mustSee()
+                    .pieces
+                    .single()
+                    .text,
+            )
         }
 
     @Test
@@ -151,7 +159,14 @@ abstract class MessageChannelContract<K, C : StreamCode>(
             pair.left.send(pair.kind, text("one")).mustSucceed()
             pair.left.send(pair.kind, text("two")).mustSucceed()
             pair.left.send(pair.kind, text("three")).mustSucceed()
-            val got = List(3) { pair.right.seeNext().mustSee().pieces.joinToString("") { it.text } }
+            val got =
+                List(3) {
+                    pair.right
+                        .seeNext()
+                        .mustSee()
+                        .pieces
+                        .joinToString("") { it.text }
+                }
             assertEquals(listOf("one", "two", "three"), got)
         }
 
@@ -212,7 +227,15 @@ abstract class MessageChannelContract<K, C : StreamCode>(
                 }.mustSucceed()
             pair.left.send(pair.kind, text("next")).mustSucceed()
             pair.right.receive { Unit }.mustSucceed()
-            assertEquals("next", pair.right.seeNext().mustSee().pieces.single().text)
+            assertEquals(
+                "next",
+                pair.right
+                    .seeNext()
+                    .mustSee()
+                    .pieces
+                    .single()
+                    .text,
+            )
         }
 
     @Test
@@ -262,7 +285,15 @@ abstract class MessageChannelContract<K, C : StreamCode>(
             val pair = factory.create()
             pair.left.send(pair.kind, text("last")).mustSucceed()
             pair.left.closeWrite().mustSucceed()
-            assertEquals("last", pair.right.seeNext().mustSee().pieces.single().text)
+            assertEquals(
+                "last",
+                pair.right
+                    .seeNext()
+                    .mustSee()
+                    .pieces
+                    .single()
+                    .text,
+            )
             assertSame(End.PeerFinished, pair.right.seeNext().failureOrFail())
         }
 
@@ -274,7 +305,15 @@ abstract class MessageChannelContract<K, C : StreamCode>(
             pair.left.closeWrite().mustSucceed()
             assertSame(End.WeFinished, pair.left.send(pair.kind, text("late")).failureOrFail())
             pair.right.send(pair.kind, text("still")).mustSucceed()
-            assertEquals("still", pair.left.seeNext().mustSee().pieces.single().text)
+            assertEquals(
+                "still",
+                pair.left
+                    .seeNext()
+                    .mustSee()
+                    .pieces
+                    .single()
+                    .text,
+            )
         }
 
     @Test
@@ -305,8 +344,24 @@ abstract class MessageChannelContract<K, C : StreamCode>(
             // Still the caller's: usable again after a rewind, and not freed.
             payload.position(0)
             pair.left.send(pair.kind, payload).mustSucceed()
-            assertEquals("borrowed", pair.right.seeNext().mustSee().pieces.single().text)
-            assertEquals("borrowed", pair.right.seeNext().mustSee().pieces.single().text)
+            assertEquals(
+                "borrowed",
+                pair.right
+                    .seeNext()
+                    .mustSee()
+                    .pieces
+                    .single()
+                    .text,
+            )
+            assertEquals(
+                "borrowed",
+                pair.right
+                    .seeNext()
+                    .mustSee()
+                    .pieces
+                    .single()
+                    .text,
+            )
         }
 
     @Test
@@ -349,7 +404,15 @@ abstract class MessageLimitContract<K, C : StreamCode>(
             assertEquals(pair.limit, tooLarge.max)
             assertEquals(pair.limit + 1, tooLarge.size)
             pair.left.send(pair.kind, text("ok")).mustSucceed()
-            assertEquals("ok", pair.right.seeNext().mustSee().pieces.single().text)
+            assertEquals(
+                "ok",
+                pair.right
+                    .seeNext()
+                    .mustSee()
+                    .pieces
+                    .single()
+                    .text,
+            )
         }
 
     @Test
@@ -373,7 +436,14 @@ abstract class MessageLimitContract<K, C : StreamCode>(
             val pair = factory.create()
             val exact = "z".repeat(pair.limit.toInt())
             pair.left.send(pair.kind, text(exact)).mustSucceed()
-            assertEquals(exact, pair.right.seeNext().mustSee().pieces.joinToString("") { it.text })
+            assertEquals(
+                exact,
+                pair.right
+                    .seeNext()
+                    .mustSee()
+                    .pieces
+                    .joinToString("") { it.text },
+            )
         }
 
     @Test
@@ -440,7 +510,13 @@ abstract class LossyChannelContract(
     fun aMessageOverTheMaximumIsDroppedTooBig() =
         runTest {
             val pair = factory.create()
-            val big = text("b".repeat(pair.left.maxPayload.inWholeBytes.toInt() + 1))
+            val big =
+                text(
+                    "b".repeat(
+                        pair.left.maxPayload.inWholeBytes
+                            .toInt() + 1,
+                    ),
+                )
             assertEquals(DatagramDrop.TooBig, assertIs<DatagramSend.Dropped>(pair.left.send(big)).reason)
         }
 
