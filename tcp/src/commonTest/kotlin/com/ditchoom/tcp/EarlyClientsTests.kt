@@ -78,7 +78,7 @@ class EarlyClientsTests {
                         open.dial().also {
                             opened += it
                             it.write { writeText("early $i") }.orThrow()
-                            awaitQueuedAtListener(open.server.port(), i + 1)
+                            awaitQueuedAtListener(open.server.port().number, i + 1)
                         }
                     }
                 check(clients.size == 3)
