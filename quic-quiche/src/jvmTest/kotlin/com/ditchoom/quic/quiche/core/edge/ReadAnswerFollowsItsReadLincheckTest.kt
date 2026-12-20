@@ -3,12 +3,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.quiche.LincheckBudget
+import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /**
  * The real [ReadHoldCell] ([HoldModel]) under every interleaving of the loop's pass over a parked read after the stream's
@@ -17,7 +19,10 @@ import kotlin.test.Test
  * read that needs more than is kept, every read is resumed once if the hold left it and never if it still has it, and no
  * byte is lost.
  */
-class ReadAnswerFollowsItsReadModel {
+abstract class ReadAnswerFollowsItsReadModel(
+    /** The control: the loop answers whichever read waits when it answers, not the one it looked at. */
+    private val looksAgain: Boolean,
+) {
     private val hold = HoldModel().also { it.holds(KEPT) }
     private val first = AtomicReference<HoldModel.ParkedRead?>(null)
     private val parked = ArrayList<HoldModel.ParkedRead>()
@@ -38,7 +43,7 @@ class ReadAnswerFollowsItsReadModel {
 
     @Operation(nonParallelGroup = "loop")
     fun drains() {
-        hold.drains()
+        hold.drains(looksAgain)
     }
 
     @Operation(nonParallelGroup = "canceller")
@@ -60,8 +65,7 @@ class ReadAnswerFollowsItsReadModel {
         check(!hold.lost()) { "a byte was lost" }
     }
 
-    @Test
-    fun theLoopsShortAnswerReachesOnlyTheReadItWasDecidedFor() {
+    protected fun options(): ModelCheckingOptions =
         ModelCheckingOptions()
             .sequentialSpecification(ReadAnswerFollowsItsReadSpec::class.java)
             .addCustomScenario {
@@ -79,8 +83,6 @@ class ReadAnswerFollowsItsReadModel {
             .actorsAfter(0)
             .iterations(LincheckBudget.scaled(20))
             .invocationsPerIteration(LincheckBudget.scaled(5_000))
-            .check(this::class)
-    }
 
     private companion object {
         const val KEPT = 3
@@ -95,4 +97,19 @@ class ReadAnswerFollowsItsReadSpec {
     fun drains() = Unit
 
     fun cancelsTheFirst() = Unit
+}
+
+class ReadAnswerFollowsItsReadLincheckTest : ReadAnswerFollowsItsReadModel(looksAgain = false) {
+    @Test
+    fun theLoopsShortAnswerReachesOnlyTheReadItWasDecidedFor() {
+        options().check(this::class)
+    }
+}
+
+/** The control: the answer given to whichever read waits reaches a read parked after the cancelled one. The model must catch it. */
+class ReadAnswerToWhoeverWaitsLincheckTest : ReadAnswerFollowsItsReadModel(looksAgain = true) {
+    @Test
+    fun theModelCatchesAShortAnswerThatReachesAReadItWasNotDecidedFor() {
+        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+    }
 }

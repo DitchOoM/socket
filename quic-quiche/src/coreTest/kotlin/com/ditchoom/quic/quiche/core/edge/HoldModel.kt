@@ -290,8 +290,13 @@ internal class HoldModel(
      * The loop's pass over the read that waits, as [ReadInbox]'s drain makes it, after the stream's end: it looks at the
      * read, lends it what is kept when that is all it needs, and otherwise answers it that the stream ends short of it.
      * [between] runs after the look and before the answer, where another thread may cancel the read and park the next.
+     * [looksAgain] is the control: the answer goes to whichever read waits when it is given, as it did before the answer
+     * named its read, so a read parked since is answered for the need of the one cancelled.
      */
-    fun drains(between: () -> Unit = {}): Landed {
+    fun drains(
+        looksAgain: Boolean = false,
+        between: () -> Unit = {},
+    ): Landed {
         val waiting =
             when (val now = now()) {
                 is ReadHold.Waiting -> now
@@ -304,8 +309,11 @@ internal class HoldModel(
             return landed
         }
         between()
-        answer(UNMET)
-        return Landed.First
+        if (!looksAgain) return answer(waiting, UNMET)
+        return when (val again = now()) {
+            is ReadHold.Waiting -> answer(again, UNMET)
+            else -> Landed.Late
+        }
     }
 
     /** A parked read's caller: it counts how often it was resumed, and how often its watch was let go. */

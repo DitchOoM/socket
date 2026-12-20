@@ -154,33 +154,34 @@ internal class ReadInbox(
                 is Streams.Ended -> return connectionEnded(state.end)
                 is Streams.Live -> Unit
             }
-            when (val now = buffer.now()) {
-                is ReadHold.Leaving -> return leave(inside.streams)
-                is ReadHold.Waiting -> Unit
-                is ReadHold.Idle -> {
-                    // No read waits: the deadline of one that did is let go, and a stream that ended with nothing kept settles.
-                    if (leaseFor !== now) letLeaseGo()
-                    when (settledOr()) {
-                        Retry.Settled -> inside.streams.unpark(stream, this)
-                        // The stream goes on and holds its buffer for the next read, which may never come (its caller was cancelled as
-                        // it parked): the connection's end finds only the readers parked in the table, so this is parked as the place-holder.
-                        Retry.Again -> inside.streams.parkReader(stream, this)
+            val waiting =
+                when (val now = buffer.now()) {
+                    is ReadHold.Leaving -> return leave(inside.streams)
+                    is ReadHold.Waiting -> now
+                    is ReadHold.Idle -> {
+                        // No read waits: the deadline of one that did is let go, and a stream that ended with nothing kept settles.
+                        if (leaseFor !== now) letLeaseGo()
+                        when (settledOr()) {
+                            Retry.Settled -> inside.streams.unpark(stream, this)
+                            // The stream goes on and holds its buffer for the next read, which may never come (its caller was cancelled as
+                            // it parked): the connection's end finds only the readers parked in the table, so this is parked as the place-holder.
+                            Retry.Again -> inside.streams.parkReader(stream, this)
+                        }
+                        return
                     }
-                    return
+                    // A last read's return freed the buffer itself: only the stream's entry is left to let go.
+                    is ReadHold.Spent -> {
+                        if (leaseFor !== now) letLeaseGo()
+                        inside.streams.unpark(stream, this)
+                        return
+                    }
+                    is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+                    is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.SpentLent,
+                    -> {
+                        if (leaseFor !== now) letLeaseGo()
+                        return
+                    }
                 }
-                // A last read's return freed the buffer itself: only the stream's entry is left to let go.
-                is ReadHold.Spent -> {
-                    if (leaseFor !== now) letLeaseGo()
-                    inside.streams.unpark(stream, this)
-                    return
-                }
-                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
-                is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.SpentLent,
-                -> {
-                    if (leaseFor !== now) letLeaseGo()
-                    return
-                }
-            }
             when (end) {
                 is ReadEnd.Open -> if (inside.streams.isSpent(stream)) end = readEndOf(ScopedRead.End.PeerFinished)
                 is ReadEnd.Ended -> Unit
@@ -188,7 +189,7 @@ internal class ReadInbox(
             when (val now = end) {
                 is ReadEnd.Ended ->
                     if (buffer.bytes.from == buffer.bytes.until) {
-                        if (answered(now.answer) == Retry.Settled) inside.streams.unpark(stream, this)
+                        if (answered(waiting, now.answer) == Retry.Settled) inside.streams.unpark(stream, this)
                         return
                     }
                 is ReadEnd.Open -> Unit
@@ -271,9 +272,9 @@ internal class ReadInbox(
                 is ReadEnd.Ended ->
                     if (length == 0) {
                         if (met.finished()) connection.counts.facts.delivered(stream.id, 0, true)
-                        answered(met.answer)
+                        answered(waiting, met.answer)
                     } else {
-                        unmet(met)
+                        unmet(waiting, met)
                     }
             }
         }
@@ -370,17 +371,27 @@ internal class ReadInbox(
         }
     }
 
-    /** Answers the parked read that the stream gives no more than it keeps, which is fewer than the read needs. */
-    private fun unmet(met: ReadEnd.Ended): Retry {
+    /**
+     * Answers [waiting], the parked read this looked at, that the stream gives no more than it keeps, which is fewer than
+     * the read needs. A read parked since its caller was cancelled may need fewer: it is not answered here, and this
+     * stays the stream's reader, scheduled again by that read's park, so the loop's next look lends it what is kept.
+     */
+    private fun unmet(
+        waiting: ReadHold.Waiting,
+        met: ReadEnd.Ended,
+    ): Retry {
         letLeaseGo()
-        buffer.answer(met.unmet)
+        buffer.answer(waiting, met.unmet)
         return Retry.Again
     }
 
-    /** Answers the parked read with [next], no bytes lent. */
-    private fun answered(next: ReadNext): Retry {
+    /** Answers [waiting], the parked read this looked at, with [next], no bytes lent. */
+    private fun answered(
+        waiting: ReadHold.Waiting,
+        next: ReadNext,
+    ): Retry {
         letLeaseGo()
-        buffer.answer(next)
+        buffer.answer(waiting, next)
         return settledOr()
     }
 
@@ -408,10 +419,16 @@ internal class ReadInbox(
 
     /** Inside: the bound of the read that parked passed while it still waited. */
     fun expired(inside: Inside) {
-        val now = buffer.now()
-        if (now !== leaseFor) return
-        letLeaseGo()
-        buffer.answer(ReadNext.DeadlinePassed)
+        when (val now = buffer.now()) {
+            is ReadHold.Waiting ->
+                if (now === leaseFor) {
+                    letLeaseGo()
+                    buffer.answer(now, ReadNext.DeadlinePassed)
+                }
+            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+            is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
+            -> Unit
+        }
     }
 
     /** The stream let this go: the buffer goes back, and the stream's slot no longer waits on it. */
@@ -421,9 +438,19 @@ internal class ReadInbox(
         table.unpark(stream, this)
     }
 
+    /** The stream's reads are refused from here: the read that waits now is answered so, as is every read after. */
     private fun failed(failure: Exception) {
-        end = ReadEnd.Ended(ReadNext.Refused(Raised.Thrown(failure)))
-        answered(ReadNext.Refused(Raised.Thrown(failure)))
+        val refused = ReadNext.Refused(Raised.Thrown(failure))
+        end = ReadEnd.Ended(refused)
+        when (val now = buffer.now()) {
+            is ReadHold.Waiting -> answered(now, refused)
+            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+            is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
+            -> {
+                letLeaseGo()
+                settledOr()
+            }
+        }
     }
 
     /** The connection ended: a parked read takes what the end held; the buffer goes back once no block has it. */
