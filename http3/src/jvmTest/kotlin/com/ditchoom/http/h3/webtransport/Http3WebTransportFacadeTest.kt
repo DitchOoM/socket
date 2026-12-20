@@ -13,7 +13,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.Arrival
-import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
@@ -190,7 +189,7 @@ class Http3WebTransportFacadeTest {
                 val session = sessions.connect("https://localhost:$port/wt", client)
                 try {
                     val ping = text("ping")
-                    assertIs<DatagramNegotiation.Negotiated>(session.datagrams).datagrams.send(ping)
+                    session.datagrams.send(ping)
                     ping.freeIfNeeded()
                 } finally {
                     session.close()
@@ -259,7 +258,7 @@ class Http3WebTransportFacadeTest {
                                 10.seconds,
                             ) {
                                 (
-                                    assertIs<DatagramNegotiation.Negotiated>(session.datagrams).datagrams.receive {
+                                    session.datagrams.receive {
                                         it.payload.readString()
                                     } as DatagramReceipt.Received
                                 ).value

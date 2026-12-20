@@ -4,7 +4,6 @@ import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.datagram.DatagramDelivery
-import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
 
@@ -73,24 +72,23 @@ interface WebTransportSession :
     suspend fun awaitEnd(): End
 
     /**
-     * Whether the session carries datagrams (draft section 4.4), and when it does, them: [DatagramNegotiation.Negotiated] holds the one
-     * datagram endpoint every transport shares: one peer (the server or client at the other end), a send that never waits and answers
-     * [Datagrams.OnePeer.send]'s `DatagramSend`, and block-scoped receives (`datagrams.receiveEach { }`). Unreliable, like the underlying
-     * QUIC DATAGRAM frame: [DatagramDelivery.Deduplicated], and the oldest queued datagram is dropped under pressure. Closing it ends the
-     * datagram flow only; the session goes on.
+     * The session's datagrams (draft section 4.4): the one datagram endpoint every transport shares: one peer (the server or client at
+     * the other end), a send that never waits and answers [Datagrams.OnePeer.send]'s `DatagramSend`, and block-scoped receives
+     * (`datagrams.receiveEach { }`). Unreliable, like the underlying QUIC DATAGRAM frame: [DatagramDelivery.Deduplicated], and the
+     * oldest queued datagram is dropped under pressure. Closing it ends the datagram flow only; the session goes on.
      *
-     * **Negotiated** needs all of: the QUIC peer's `max_datagram_frame_size` transport parameter above 0 (RFC 9221 section 3), the HTTP/3
-     * SETTINGS_H3_DATAGRAM = 1 from the peer (RFC 9297 section 2.1.1), and a WebTransport setting naming a version this end speaks. A
-     * WebTransport session is established only when all three hold (a connection whose peer lacks one refuses the CONNECT as
-     * `WebTransportRefusal.PeerLacks`), so the answer is known when the session is handed out, 0-RTT included (there is no session, and no
-     * datagram endpoint, before the CONNECT is answered), and a session that is open answers [DatagramNegotiation.Negotiated]. The
-     * [DatagramNegotiation.NotNegotiated] answer is the type's, for a backing that opens a session without them.
+     * A session always carries datagrams, so this is the endpoint and not a `DatagramNegotiation` (a QUIC connection's is, because a
+     * plain QUIC connection can lack them). WebTransport over HTTP/3 requires them (draft section 4.4, with RFC 9297 section 2.1.1):
+     * a session is established only when the QUIC peer's `max_datagram_frame_size` transport parameter is above 0 (RFC 9221 section 3),
+     * the HTTP/3 SETTINGS_H3_DATAGRAM = 1 came from the peer, and a WebTransport setting names a version this end speaks. A connection
+     * whose peer lacks one refuses the CONNECT as `WebTransportRefusal.PeerLacks`, so no session exists without datagrams (0-RTT
+     * included: there is no session before the CONNECT is answered). The browser backing answers its own datagram streams.
      *
      * Available on every platform with a WebTransport backing: JVM/Android, Linux, macOS and iOS (quiche carries datagrams and
      * HTTP/3's inbound streams together), and the browser, provided QUIC datagrams are enabled on the connection. tvOS/watchOS
      * have no QUIC engine, so a session never opens there.
      */
-    val datagrams: DatagramNegotiation
+    val datagrams: Datagrams.OnePeer
 
     /**
      * Close the session gracefully with an application [code] + [reason] (draft §6). Idempotent.

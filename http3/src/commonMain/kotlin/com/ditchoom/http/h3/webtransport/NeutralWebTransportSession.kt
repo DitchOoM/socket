@@ -10,7 +10,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StreamOpen
-import com.ditchoom.io.datagram.DatagramNegotiation
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -149,12 +149,8 @@ internal class NeutralWebTransportSession(
         return session.awaitEnd().toEnd()
     }
 
-    /**
-     * Always negotiated: a session is established only on a connection whose peer carries datagrams (RFC 9221 section 3; RFC 9297
-     * section 2.1.1's SETTINGS_H3_DATAGRAM; the WebTransport setting), so a connection without them refuses the CONNECT
-     * ([WebTransportRefusal.PeerLacks]) and no session exists to answer [DatagramNegotiation.NotNegotiated].
-     */
-    override val datagrams: DatagramNegotiation = DatagramNegotiation.Negotiated(session.datagrams)
+    /** Always the endpoint: a connection whose peer lacks datagrams refuses the CONNECT ([WebTransportRefusal.PeerLacks]), so no session lacks them. */
+    override val datagrams: Datagrams.OnePeer = session.datagrams
 
     override suspend fun close(
         code: UInt,
