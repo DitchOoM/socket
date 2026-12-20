@@ -19,6 +19,7 @@ import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receiveEach
 
 /**
