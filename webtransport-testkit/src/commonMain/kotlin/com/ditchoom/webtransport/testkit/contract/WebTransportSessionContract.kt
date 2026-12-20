@@ -23,6 +23,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -30,6 +32,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What WebTransport adds to the io stream contracts (draft-ietf-webtrans-http3):
@@ -99,9 +102,10 @@ abstract class WebTransportSessionContract(
                 val stream = sessions.client.openedStream()
                 stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
                 // A reset drops what the stream has not sent yet, header included: the peer must have the stream before it.
-                reading.arrived.receive()
+                withTimeout(WAIT) { reading.arrived.receive() }
                 stream.reset(WebTransportAppErrorCode(code))
-                val reset = assertIs<End.PeerReset>(reading.cuts.receive().end, "the end the peer read after the reset with $code")
+                val cut = withTimeoutOrNull(WAIT) { reading.cuts.receive() } ?: fail("the peer's read never ended after the reset with $code")
+                val reset = assertIs<End.PeerReset>(cut.end, "the end the peer read after the reset with $code")
                 assertEquals(RawCode(code.toLong()), reset.code, "the code the peer read after the reset with $code")
             }
         }
@@ -114,9 +118,9 @@ abstract class WebTransportSessionContract(
             val stream = sessions.client.openedStream()
             stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
             // The server has the stream before the session ends, so the cut is the close's and not a stream never seen.
-            reading.arrived.receive()
+            withTimeout(WAIT) { reading.arrived.receive() }
             sessions.client.close(7u, "bye")
-            val cut = reading.cuts.receive()
+            val cut = withTimeout(WAIT) { reading.cuts.receive() }
             val peerEnd = assertIs<End.PeerClosed>(cut.end)
             assertEquals(RawCode(7), peerEnd.code)
             assertEquals(PeerReason.of("bye").toString(), peerEnd.reason.toString())
@@ -152,6 +156,8 @@ abstract class WebTransportSessionContract(
         }
 
     private companion object {
+        val WAIT = 10.seconds
+
         /** The most a WT_CLOSE_SESSION reason may carry (draft-ietf-webtrans-http3 section 5). */
         const val MOST_REASON_BYTES = 1024
     }
