@@ -1,8 +1,12 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.CallerPayloads
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The write ownership tests are only as good as the payload counter under them: these plant the two faults they exist to catch
@@ -33,6 +37,15 @@ class CallerPayloadsTests {
         payloads.giveBack(payload)
         payloads.assertAllBack("freed once")
     }
+
+    @Test
+    fun segmentsNobodyClosedAreStillOpen() =
+        runTest {
+            val segments = payloads.segments(SIZE)
+            assertFailsWith<AssertionError> { payloads.assertTheLibraryGaveBack("never closed", 50.milliseconds) }
+            segments.close()
+            payloads.assertTheLibraryGaveBack("closed")
+        }
 
     private companion object {
         const val SIZE = 64
