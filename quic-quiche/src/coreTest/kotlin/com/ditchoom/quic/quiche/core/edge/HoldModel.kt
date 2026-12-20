@@ -287,7 +287,7 @@ internal class HoldModel(
         question: Question = NoQuestion,
     ): ParkedRead {
         val caller = CountingCaller()
-        val waiting = ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), epochs.incrementAndFetch(), caller, question)
+        val waiting = waitingFor(caller, 1.hours, OpId(1), ReadWant.frame(need), epochs.incrementAndFetch(), caller, question)
         lastQuestion = question
         return ParkedRead(waiting, caller, moved(ReadHold.Idle, waiting))
     }

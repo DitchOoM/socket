@@ -74,7 +74,7 @@ internal class ReadLend(
         val epoch = epochs.incrementAndFetch()
         // The watch is made before the read is published, so it is in place whenever an answer lands.
         val watch = context[Job]?.invokeOnCompletion(onCancelling = true) { _ -> cancelledAt(epoch) } ?: NonDisposableHandle
-        val waiting = ReadHold.Waiting(caller, bound, id, want, epoch, watch, question)
+        val waiting = waitingFor(caller, bound, id, want, epoch, watch, question)
         parkedAs.store(waiting)
         var parked = false
         connection.ops.submitted(waiting.mark, stream.id) {
