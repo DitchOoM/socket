@@ -18,6 +18,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.outcome.DeadlinePassed
@@ -132,8 +133,12 @@ internal class TunnelPipe(
     /** The reads of the stream: the connection's pieces, lent in place, given back as they are read (the peer's credit goes back then). */
     val reads: ScopedReads = ChunkedReads(PieceSource(inbox), memory = memory, clock = clock)
 
-    /** The writes of the stream: each call's bytes are lent to the lane as they are, and the call returns once the connection let go of them. */
-    val sends: ScopedSends = ScopedSends({ memory }) { bytes, wait -> write(bytes, wait) }
+    /**
+     * The writes of the stream: each call's bytes are lent to the lane as they are, and the call returns once the connection let go of
+     * them. A write that finds the pipe free and the lane taking at once makes no suspension ([TunnelSends.sendNow]); one that waits
+     * suspends once, in [lentWrite].
+     */
+    val sends: ScopedSends = TunnelSends(this, ScopedSends({ memory }) { bytes, wait -> write(bytes, wait) })
 
     /** The reader leaves: what is unread is closed. */
     fun leave() = inbox.leave()
@@ -141,48 +146,148 @@ internal class TunnelPipe(
     /** Waits until the peer's direction is over, or [bound] has passed: whether it is. */
     suspend fun awaitReadsOver(bound: Duration): Boolean = inbox.awaitOver(bound)
 
-    // One suspend function, so a write that waits keeps one continuation of its own: the lend, the wait and the loop share it.
+    // ── the writer's turn ────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Whose turn it is to have a piece in flight: one writer at a time, with no lock and no queue of waiters. */
+    private sealed interface Turn {
+        data object Free : Turn
+
+        data object Held : Turn
+    }
+
+    private val turn = AtomicReference<Turn>(Turn.Free)
+
+    /** A piece is in flight: what [writeNow] and [lend] answer when the lane has not let go of it yet. */
+    private data object Lent
+
+    /** Raised when a writer's turn ends: the one slow writer (the sends' lock lets one at a time wait) looks again. */
+    private val turnOver = Signal()
+
+    // The piece in flight: its first byte, its length, and the caller's limit, kept for the one writer that holds the turn.
+    private var pieceFirst = 0
+    private var pieceLength = 0
+    private var pieceLast = 0
+
+    private fun claim(): Boolean = turn.compareAndSet(Turn.Free, Turn.Held)
+
+    private fun release() {
+        turn.store(Turn.Free)
+        turnOver.raise()
+    }
+
+    private suspend fun claimed() {
+        while (!claim()) turnOver.await()
+    }
+
+    /**
+     * A write that takes the turn if it is free and the lane lets go of every piece at once: [Unit] when all of [bytes] went, the
+     * failure why not, [NotNow] when the turn was taken (nothing was lent), or [Lent] when a piece is in flight and the lane has not let
+     * go yet: [lentWrite] must then be called, and holds the turn until it returns.
+     */
+    fun writeNow(bytes: ReadBuffer): Any {
+        if (!bytes.hasRemaining()) return Unit
+        if (!claim()) return NotNow
+        val answer = lendWhileLetGo(bytes)
+        if (answer !== Lent) release()
+        return answer
+    }
+
+    /** After [writeNow] answered [Lent]: waits for the piece in flight to be let go of, then lends the rest. */
+    suspend fun lentWrite(bytes: ReadBuffer): Any {
+        var answer: Any = Lent
+        try {
+            while (answer === Lent) {
+                letGo.await()
+                answer = pieceLetGo(bytes)
+                if (answer === Unit) answer = lendWhileLetGo(bytes)
+            }
+        } catch (cancelled: CancellationException) {
+            if (!takeBack()) cut()
+            throw cancelled
+        } finally {
+            release()
+        }
+        return answer
+    }
+
+    /** Lends [bytes] a piece at a time while the lane lets go of each at once: [Unit] when all went, a failure, or [Lent]. */
+    private fun lendWhileLetGo(bytes: ReadBuffer): Any {
+        while (bytes.hasRemaining()) {
+            val lent = lend(bytes)
+            if (lent !== Lent) return lent
+            if (!letGo.take()) return Lent
+            val answer = pieceLetGo(bytes)
+            if (answer !== Unit) return answer
+        }
+        return Unit
+    }
+
+    /** Lends the next piece of [bytes] to the lane: [Lent], or the failure when our direction ended (nothing is lent then). */
+    private fun lend(bytes: ReadBuffer): Any {
+        val now = writeEnd.load()
+        if (now is WriteEnd.Ended) return now.end
+        pieceFirst = bytes.position()
+        pieceLast = bytes.limit()
+        pieceLength = minOf(pieceLast - pieceFirst, piece)
+        bytes.setLimit(pieceFirst + pieceLength)
+        // Lent as they are: the lane frames these very bytes, and lets go of them when the windows took them and the link wrote them.
+        slot.store(handleOf(byteSegmentsOfRun(bytes, lent)))
+        wake()
+        val ended = writeEnd.load()
+        if (ended is WriteEnd.Ended && takeBack()) {
+            // Our direction ended while the bytes were being handed over: the lane never looked.
+            pieceDone(bytes)
+            return ended.end
+        }
+        return Lent
+    }
+
+    /** The lane let go of the piece in flight: the caller's buffer is as it was, past the piece; [Unit], or the failure our direction ended with. */
+    private fun pieceLetGo(bytes: ReadBuffer): Any {
+        val after = writeEnd.load()
+        pieceDone(bytes)
+        return if (after is WriteEnd.Ended && after.end !== End.WeFinished) after.end else Unit
+    }
+
+    private fun pieceDone(bytes: ReadBuffer) {
+        bytes.setLimit(pieceLast)
+        bytes.position(pieceFirst + pieceLength)
+    }
+
+    // The slow path: a write the turn made wait, or one with a bound. The sends' lock lets one of these at a time wait for the turn.
     private suspend fun write(
         bytes: ReadBuffer,
         wait: Duration,
     ): Outcome<Unit> {
-        while (bytes.hasRemaining()) {
-            val now = writeEnd.load()
-            if (now is WriteEnd.Ended) return Outcome.failed(now.end)
-            val first = bytes.position()
-            val last = bytes.limit()
-            val n = minOf(last - first, piece)
-            bytes.setLimit(first + n)
-            // Lent as they are: the lane frames these very bytes, and lets go of them when the windows took them and the link wrote them.
-            slot.store(handleOf(byteSegmentsOfRun(bytes, lent)))
-            wake()
-            var answer: Any = Unit
-            val ended = writeEnd.load()
-            if (ended is WriteEnd.Ended && takeBack()) {
-                // Our direction ended while the bytes were being handed over: the lane never looked.
-                answer = ended.end
-            } else {
-                try {
-                    if (wait.isInfinite()) {
-                        letGo.await()
-                    } else if (withTimeoutOrNull(wait) { letGo.await() } == null) {
+        claimed()
+        try {
+            while (bytes.hasRemaining()) {
+                var answer = lend(bytes)
+                if (answer === Lent) {
+                    answer = Unit
+                    try {
+                        if (wait.isInfinite()) {
+                            letGo.await()
+                        } else if (withTimeoutOrNull(wait) { letGo.await() } == null) {
+                            if (!takeBack()) cut()
+                            answer = DeadlinePassed(0)
+                        }
+                    } catch (cancelled: CancellationException) {
                         if (!takeBack()) cut()
-                        answer = DeadlinePassed(0)
+                        throw cancelled
                     }
-                } catch (cancelled: CancellationException) {
-                    if (!takeBack()) cut()
-                    throw cancelled
+                    if (answer === Unit) {
+                        answer = pieceLetGo(bytes)
+                    } else {
+                        pieceDone(bytes)
+                    }
                 }
-                if (answer === Unit) {
-                    val after = writeEnd.load()
-                    if (after is WriteEnd.Ended && after.end !== End.WeFinished) answer = after.end
-                }
+                if (answer is Failure) return Outcome.failed(answer)
             }
-            bytes.setLimit(last)
-            bytes.position(first + n)
-            if (answer is Failure) return Outcome.failed(answer)
+            return Outcome.Ok
+        } finally {
+            release()
         }
-        return Outcome.Ok
     }
 
     /** The lent bytes, if the lane never took them: closed here, and whether they were. */
