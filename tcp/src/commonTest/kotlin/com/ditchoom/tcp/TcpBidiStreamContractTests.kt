@@ -12,6 +12,7 @@ import com.ditchoom.tcp.testkit.contract.TcpPair
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -72,8 +73,9 @@ internal class LoopbackPairs(
         made.clear()
         for (j in serving) j.cancel()
         serving.clear()
-        // The listener's close suspends; a cancelled scope has nothing left to wait for it.
-        for (s in servers) scope.launch { s.close() }
+        // The listener's close suspends, so it runs on the scope, UNDISPATCHED: it has begun (and is counted as a close that began) before
+        // this returns, so the next test's wait for closes cannot find a listener whose close had not started.
+        for (s in servers) scope.launch(start = CoroutineStart.UNDISPATCHED) { s.close() }
         servers.clear()
     }
 }
