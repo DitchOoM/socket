@@ -6,7 +6,7 @@ import com.ditchoom.transport.PlatformDetail
 /**
  * Node.js [MulticastDatagramChannel]. Data plane (`receive`/`send`/`close`/`localAddress`) delegates to a
  * plain [AnyPeerNodeDatagramChannel] over the same `dgram` socket (`by base` — addressed, so sending to
- * a group is an ordinary `send(payload, to = groupAddress)`); this class adds Node's first-class
+ * a group is an ordinary `send(groupAddress, payload)`); this class adds Node's first-class
  * multicast control (`addMembership` / `setMulticastTTL` / `setMulticastLoopback` /
  * `setMulticastInterface`).
  *

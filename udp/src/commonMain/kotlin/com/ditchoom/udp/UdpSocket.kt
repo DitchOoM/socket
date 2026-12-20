@@ -96,7 +96,7 @@ expect object UdpSocket {
      * binds the group's well-known port).
      * The returned [MulticastDatagramChannel] is bound and configured but **not yet joined to any group** —
      * call [MulticastDatagramChannel.joinGroup] to start receiving one. Sending to a group is an ordinary
-     * `send(payload, to = groupAddress)`.
+     * `send(groupAddress, payload)`.
      *
      * `SO_REUSEADDR` (and `SO_REUSEPORT` where the platform has it) is set so several receivers on the same
      * host can bind the same multicast port — the normal multicast-listener arrangement. [family] selects

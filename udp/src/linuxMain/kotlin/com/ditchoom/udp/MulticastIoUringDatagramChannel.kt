@@ -23,7 +23,7 @@ import platform.posix.strerror
 /**
  * Linux/K-N [MulticastDatagramChannel]. Data plane (`receive`/`send`/`close`/`localAddress`) delegates to
  * an [AnyPeerIoUringDatagramChannel] over the same [fd] (`by base` — a group send is an ordinary
- * addressed `send(payload, to = groupAddress)`); this class adds the POSIX multicast control plane via
+ * addressed `send(groupAddress, payload)`); this class adds the POSIX multicast control plane via
  * the struct-free `socket_mc_*` cinterop shims (see `UdpSockets.def`). Every control op maps a failing
  * `setsockopt` to a typed [MulticastException] carrying `errno`.
  */

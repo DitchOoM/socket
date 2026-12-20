@@ -14,7 +14,7 @@ import com.ditchoom.transport.PlatformDetail
  *
  * The data plane (`receive`/`send`/`close`) is exactly an [AnyPeerDatagramChannel]'s: a received
  * multicast [com.ditchoom.udp.Datagram] carries the *sender's* unicast address as its `peer`, and
- * sending to a group is an ordinary `send(payload, to = groupAddress)`. This interface adds only the
+ * sending to a group is an ordinary `send(groupAddress, payload)`. This interface adds only the
  * socket-lifetime control plane that unicast UDP lacks:
  *
  * - [joinGroup] / [leaveGroup] — start / stop receiving a group's datagrams on an interface.
