@@ -24,9 +24,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.InetSocketAddress
@@ -213,12 +213,15 @@ class MainThreadSendInstrumentedTest {
         }
 
     /**
-     * Bytes the main thread allocates per send, against the same send from a background thread. Measured with ART's per-thread
-     * allocation counter, so a loop thread's or the collector's work is not in it.
+     * Bytes a thread allocates per send, by ART's per-thread allocation counter (so a loop thread's or the collector's work is not
+     * in it). A send off the main thread allocates nothing. On the main thread the one object is the platform's own snapshot of
+     * the app's policy, which `StrictMode.getThreadPolicy()` makes anew on every call (see
+     * [thePlatformMakesANewPolicySnapshotPerCall]) and which the library needs to put the policy back exactly: 24 bytes, and the
+     * lifted policy ([StrictMode.ThreadPolicy.LAX]) is a platform constant, so nothing else is built.
      */
     @Suppress("DEPRECATION")
     @Test
-    fun aMainThreadSendAllocatesNoMoreThanASendElsewhere() =
+    fun aMainThreadSendAllocatesOnlyThePlatformsPolicySnapshot() =
         runBlocking {
             val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
@@ -238,7 +241,8 @@ class MainThreadSendInstrumentedTest {
                 val elsewhere = bytesPerSend(rounds)
                 val onMain = onMain { bytesPerSend(rounds) }
                 println("AMS-ALLOC bytes/send background=$elsewhere main=$onMain")
-                assertEquals("the main thread's send allocates what any send does", elsewhere, onMain)
+                assertEquals("a send off the main thread allocates nothing", 0L, elsewhere)
+                assertTrue("a main-thread send builds nothing but the platform's snapshot: $onMain B", onMain <= PLATFORM_POLICY_SNAPSHOT_BYTES)
             } finally {
                 sender.close()
                 receiver.close()
@@ -246,12 +250,18 @@ class MainThreadSendInstrumentedTest {
             }
         }
 
+    /**
+     * Why the library cannot key a cache on the app's policy object: the platform answers a new one per call. (Should this ever
+     * fail, the snapshot could be cached and a main-thread send would allocate nothing.)
+     */
     @Test
-    fun aMainThreadSendNeverBuildsAPolicyObjectThatEscapes() {
-        // The platform's snapshot is a new object per call; the library keeps none of them.
-        val a = onMain { StrictMode.getThreadPolicy() }
-        val b = onMain { StrictMode.getThreadPolicy() }
-        println("AMS-ALLOC getThreadPolicy identity stable=${a === b}")
-        if (a === b) fail("not expected: the platform caches its snapshot, so the library could key on it")
+    fun thePlatformMakesANewPolicySnapshotPerCall() {
+        val (a, b) = onMain { StrictMode.getThreadPolicy() to StrictMode.getThreadPolicy() }
+        assertNotSame(a, b)
+    }
+
+    private companion object {
+        /** One `StrictMode.ThreadPolicy` on ART: header, mask, listener, executor. */
+        const val PLATFORM_POLICY_SNAPSHOT_BYTES = 24L
     }
 }
