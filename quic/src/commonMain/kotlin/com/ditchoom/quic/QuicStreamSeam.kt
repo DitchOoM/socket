@@ -145,8 +145,7 @@ interface QuicSendSeam {
  * [block] runs: copy or decode what must outlive it. Bytes [block] leaves unread are dropped; [readKeeping] keeps
  * them. Inline, so [block] is no object and its result is not boxed; [block] may suspend.
  *
- * A stream has one reader at a time. On a [QuicStreamOrigin.Early] stream not marked replay-safe, the first read
- * waits for the handshake to be confirmed. While no read waits, nothing is read off the stream, so the peer is held
+ * A stream has one reader at a time. While no read waits, nothing is read off the stream, so the peer is held
  * back by flow control until the next read.
  *
  * @throws QuicStreamClosedException after [QuicReadSeam.stop].

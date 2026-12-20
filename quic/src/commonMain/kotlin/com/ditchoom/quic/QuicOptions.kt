@@ -235,18 +235,6 @@ class QuicOptions
          */
         val streamReadPolicy: Deadline = Deadline.Within(DEFAULT_STREAM_DEADLINE),
         /**
-         * What [QuicConnection.openStream] / [QuicConnection.openSendStream] do when the peer's stream limit
-         * (`initial_max_streams`, then its latest MAX_STREAMS) is reached — see [StreamOpenPolicy].
-         *
-         * Defaults to [StreamOpenPolicy.UntilClosed]: the open suspends until the peer raises the limit,
-         * the same back-pressure answer a stalled write gets, and fails only if the connection closes
-         * meanwhile (with the connection's close reason). [StreamOpenPolicy.Bounded] caps the wait and then
-         * fails with a [com.ditchoom.transport.SocketTimeoutException] carrying
-         * [com.ditchoom.transport.TimeoutContext.StreamOpen], having consumed no stream id. Applies to both
-         * roles: a server connection opening streams to its client waits on the client's limit the same way.
-         */
-        val streamOpenPolicy: StreamOpenPolicy = StreamOpenPolicy.UntilClosed,
-        /**
          * When a connection may send its CONNECTION_CLOSE after a close with [QuicError.NoError] — see
          * [QuicCloseLinger]. Defaults to [QuicCloseLinger.Default] (linger until the peer has acknowledged
          * everything written), so a reply that is slow or lost on the wire is still delivered instead of
@@ -390,8 +378,9 @@ class QuicOptions
         /**
          * **Server-side**: [ServerEarlyData.Accepted] accepts 0-RTT from resuming clients, and issue session tickets that permit it
          * (RFC 9001 §4.6.1). 0-RTT data can be replayed (RFC 8446 §8, RFC 9001 §9.2): a stream the client
-         * opens early is [QuicStreamOrigin.Early], and its reads wait for the handshake to be confirmed
-         * unless the handler marks it [replay-safe][QuicReceiveStream.markReplaySafe]. A datagram the client sends
+         * opens early arrives as [com.ditchoom.io.Arrival.Early], a handle with no read verbs until the
+         * app waits for the handshake ([com.ditchoom.io.Arrival.Early.confirmed]) or vouches for a replay
+         * ([com.ditchoom.io.Arrival.Early.acceptReplay]). A datagram the client sends
          * as 0-RTT reaches no receive until the handshake completed, and none of a handshake that never does.
          * The handler itself starts once 0-RTT is accepted, so work it does before reading can run for a
          * replayed handshake too. It starts with the client's certificate the resumed session carries, the
@@ -472,7 +461,6 @@ class QuicOptions
             idleTimeout: IdleTimeout = this.idleTimeout,
             keepAlive: KeepAlivePolicy = this.keepAlive,
             streamReadPolicy: Deadline = this.streamReadPolicy,
-            streamOpenPolicy: StreamOpenPolicy = this.streamOpenPolicy,
             closeLinger: QuicCloseLinger = this.closeLinger,
             maxUdpPayloadSize: ByteCount = this.maxUdpPayloadSize,
             initialCongestionWindow: InitialCongestionWindow = this.initialCongestionWindow,
@@ -507,7 +495,6 @@ class QuicOptions
                 idleTimeout = idleTimeout,
                 keepAlive = keepAlive,
                 streamReadPolicy = streamReadPolicy,
-                streamOpenPolicy = streamOpenPolicy,
                 closeLinger = closeLinger,
                 maxUdpPayloadSize = maxUdpPayloadSize,
                 initialCongestionWindow = initialCongestionWindow,
@@ -553,8 +540,6 @@ class QuicOptions
         /** This value with [streamReadPolicy]. */
         fun withStreamReadPolicy(streamReadPolicy: Deadline): QuicOptions = copy(streamReadPolicy = streamReadPolicy)
 
-        /** This value with [streamOpenPolicy]. */
-        fun withStreamOpenPolicy(streamOpenPolicy: StreamOpenPolicy): QuicOptions = copy(streamOpenPolicy = streamOpenPolicy)
 
         /** This value with [closeLinger]. */
         fun withCloseLinger(closeLinger: QuicCloseLinger): QuicOptions = copy(closeLinger = closeLinger)
@@ -646,7 +631,6 @@ class QuicOptions
                 idleTimeout == other.idleTimeout &&
                 keepAlive == other.keepAlive &&
                 streamReadPolicy == other.streamReadPolicy &&
-                streamOpenPolicy == other.streamOpenPolicy &&
                 closeLinger == other.closeLinger &&
                 maxUdpPayloadSize == other.maxUdpPayloadSize &&
                 initialCongestionWindow == other.initialCongestionWindow &&
@@ -682,7 +666,6 @@ class QuicOptions
             h = 31 * h + idleTimeout.hashCode()
             h = 31 * h + keepAlive.hashCode()
             h = 31 * h + streamReadPolicy.hashCode()
-            h = 31 * h + streamOpenPolicy.hashCode()
             h = 31 * h + closeLinger.hashCode()
             h = 31 * h + maxUdpPayloadSize.hashCode()
             h = 31 * h + initialCongestionWindow.hashCode()
@@ -720,7 +703,6 @@ class QuicOptions
                 "idleTimeout=$idleTimeout, " +
                 "keepAlive=$keepAlive, " +
                 "streamReadPolicy=$streamReadPolicy, " +
-                "streamOpenPolicy=$streamOpenPolicy, " +
                 "closeLinger=$closeLinger, " +
                 "maxUdpPayloadSize=$maxUdpPayloadSize, " +
                 "initialCongestionWindow=$initialCongestionWindow, " +

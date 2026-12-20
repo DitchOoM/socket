@@ -8,10 +8,16 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.BidiStreams
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.UniStreams
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.sansio.CloseAsker
@@ -36,7 +42,9 @@ import kotlin.contracts.contract
  * [handshake] stays readable.
  */
 @IoDsl
-interface QuicConnection {
+interface QuicConnection :
+    BidiStreams<QuicStream>,
+    UniStreams<QuicSendStream, QuicReceiveStream> {
     val identity: QuicConnectionIdentity
 
     /** What the completed handshake settled. Readable for as long as the connection is referenced, ended or not. */
@@ -62,17 +70,29 @@ interface QuicConnection {
     suspend fun awaitEnd(): QuicConnectionEnd
 
     /**
-     * Opens a bidirectional stream, waiting at the peer's stream limit as the connection's [StreamOpenPolicy] says, and
-     * answers the stream or why none was opened. The stream is reset with the connection if it is still open when the
-     * connection's block ends.
+     * Opens a bidirectional stream, waiting at the peer's stream limit as [wait] allows, and answers the stream or why none was
+     * opened. The stream is reset with the connection if it is still open when the connection's block ends.
      */
-    suspend fun openStream(): StreamOpen<QuicStream>
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream>
+
+    /** Opens a stream this side only sends on. Waits and answers as [open] does. */
+    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream>
+
+    /**
+     * Hands every bidirectional stream the peer opens to [each], as [BidiStreams.acceptEach] says, each as [Arrival.Confirmed] or,
+     * when it arrived in 0-RTT data, [Arrival.Early]. Placed as [handleStreams]' handlers are. A second call for the same kind of
+     * stream while one is running raises [QuicStreamsAlreadyHandledException].
+     */
+    override suspend fun acceptEach(each: suspend (Arrival<QuicStream>) -> Unit): End
+
+    /** As [acceptEach], for the receive-only streams the peer opens. */
+    override suspend fun acceptUniEach(each: suspend (Arrival<QuicReceiveStream>) -> Unit): End
 
     /**
      * Opens a bidirectional stream and runs [block] on it (the stream is its receiver, with every [com.ditchoom.io.ByteIn] and
      * [com.ditchoom.io.ByteOut] verb), placed by the library; answers [block]'s value, or why no
      * stream was opened, in which case [block] did not run. When [block] returns, a sending direction still open is
-     * finished and a receiving direction not read to its end is stopped; when it throws, both are reset with
+     * closed for writing and a receiving direction not read to its end is stopped; when it throws, both are reset with
      * [QuicAbortCodes.handlerFailed] and the exception reaches the caller. What a throw cuts is [onThrow]'s: the stream
      * only ([OnThrow.Cut], the default of a default owner), the stream finished as if [block] had returned
      * ([OnThrow.Finish]), or the whole connection ([StreamOnThrow.CutConnection]); [StreamOnThrow.Inherit] is the
@@ -84,16 +104,15 @@ interface QuicConnection {
      */
     @InternalQuicApi
     suspend fun <R> openStreamBlock(
+        wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicStream.() -> R,
     ): StreamOpen<R>
 
-    /** Opens a stream this side only sends on. Waits and answers as [openStream] does. */
-    suspend fun openSendStream(): StreamOpen<QuicSendStream>
-
     /** The member behind the [openSendStream] extension: runs [block] on a stream this side only sends on. */
     @InternalQuicApi
     suspend fun <R> openSendStreamBlock(
+        wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicSendStream.() -> R,
     ): StreamOpen<R>
@@ -205,21 +224,23 @@ interface QuicConnection {
  */
 @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
 suspend fun <R> QuicConnection.openStream(
+    wait: Deadline = Deadline.UntilClosed,
     onThrow: StreamOnThrow = StreamOnThrow.Inherit,
     block: @IoDsl suspend QuicStream.() -> R,
 ): StreamOpen<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return openStreamBlock(onThrow, block)
+    return openStreamBlock(wait, onThrow, block)
 }
 
 /** Opens a stream this side only sends on and runs [block] on it, as [openStream] does for both directions. */
 @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
 suspend fun <R> QuicConnection.openSendStream(
+    wait: Deadline = Deadline.UntilClosed,
     onThrow: StreamOnThrow = StreamOnThrow.Inherit,
     block: @IoDsl suspend QuicSendStream.() -> R,
 ): StreamOpen<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return openSendStreamBlock(onThrow, block)
+    return openSendStreamBlock(wait, onThrow, block)
 }
 
 /** [handleStreams] where a throw out of [handler] is what the connection's owner says; the form that takes a function reference. */
