@@ -90,6 +90,63 @@ one and what differs. A body must match the recording unless a field is ignored 
 candidates. A call made more often than recorded fails, unless `HttpPeer.Default.withRepeats(Repeats.LastAnswer)` says the
 app polls. HTTP/1.1 and HTTP/2 files are both served, as HTTP/1.1.
 
+## Recording an app's real session: `recordApp`
+
+`recordApp` runs the app's own code once, on the real network, and saves what it did as the file `appReplayTest` replays. Two
+things come in from outside the app, as in a replay: where its sockets come from (`transport`, `config`) and the settings its
+HTTP client takes (`httpSettings`). Write the app's story as one function of `AppRun` and use it twice:
+
+```kotlin top
+import com.ditchoom.http.testkit.HttpPeer
+import com.ditchoom.http.testkit.httpSettings
+import com.ditchoom.sansio.Secrets
+import com.ditchoom.testkit.app.AppRecorded
+import com.ditchoom.testkit.app.AppRun
+import com.ditchoom.testkit.app.recordApp
+
+/** The app's own code: the same when it records and when a test replays. */
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+suspend fun AppRun.buyTea() {
+    val origin = Origin.Https("api.shop.test")
+    val owner = ConnectionScope(backgroundScope, config)
+    val http = owner.http(transport(origin.dial), origin, settings = httpSettings)
+    // ... the app's own code, called with `http` ...
+}
+
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.sansio.RecordsRealBytes::class)
+suspend fun recordOnce(token: String) {
+    val made = recordApp("src/test/recordings/orders.rec", HttpPeer.Default, secrets = Secrets.of(token)) { buyTea() }
+    when (made) {
+        is AppRecorded.Saved -> println(made.report)
+        is AppRecorded.Held -> println("nothing written to the project: ${made.why}; the raw file is ${made.raw}")
+        AppRecorded.RefusedOnCi -> println("record on your machine: a recording of real bytes is not made on CI")
+    }
+}
+```
+
+The file is **scrubbed by recording again**: the calls are decoded, the secrets are replaced, a real client makes the scrubbed calls
+against a peer that serves the scrubbed answers, and what that client kept is the file. So a header, a query, a body, an HTTP/2
+header and a base64 form of a secret you named are gone, the lengths are right, and no checksum of the old bytes is left.
+`authorization`, `proxy-authorization`, `cookie`, `set-cookie` and `x-api-key` are always replaced.
+
+- **Nothing reaches the project unless the file is scrubbed.** A body in a coding the kit cannot read (a `content-encoding`, an
+  image, protobuf) or calls to more than one host give `AppRecorded.Held`: the file of real bytes is kept in the build directory,
+  outside the project, and the answer says why. Such a file is refused by `appReplayTest` unless the test says `RealBytes.Allow`.
+- It does not find a secret nobody named (in a body or a path), names, e-mail addresses or phone numbers; the report lists what to
+  look at yourself. Scrubbed means the places the kit could read were searched, not that anybody looked.
+- The file starts with the wall-clock time the session began, so a test can set "today" to the day of the recording.
+- `recordApp` is refused on a CI machine (`AppRecorded.RefusedOnCi`); a test never records by itself.
+- A scrubbed value is `x` repeated: a test that replays the file gives the app the scrubbed values (the same length).
+
+The file is binary, so a review cannot read it. `describe(file, HttpPeer.Default)` prints it as text (its label, when it began, its
+connections and one line per call); set it as the text conversion of `git diff` for the recordings:
+
+```text
+# .gitattributes
+*.rec diff=socketrec
+# git config diff.socketrec.textconv "<a program that prints describe(file, HttpPeer.Default)>"
+```
+
 ## Recording and replaying an app's raw TCP connections
 
 Below HTTP, MQTT and WebSocket there is the socket itself, and it can be recorded too. `RecordingNetwork` wraps the operating
