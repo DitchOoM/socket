@@ -81,7 +81,7 @@ class CoreRetryDatagramsPublicTests {
                                 "not connected: $it; accepted=${k.accepted} unknown=${k.droppedUnknown} adm=${k.droppedAdmission} backlog=${k.droppedBacklog}/${k.backlogged} token=${k.droppedToken} proven=${k.tokensProven} retries=${k.retriesSent} routed=${k.routed}",
                             )
                         }
-                    val s = c.openStream().getOrElse { fail("no stream: $it") }
+                    val s = c.open().getOrElse { fail("no stream: $it") }
                     s.write { repeat(1000) { writeByte(1) } }.orReturn { fail("write: $it") }
                     var got = 0
                     while (got < 1000) got += s.read { remaining.also { skip() } }.orReturn { fail("read: $it") }

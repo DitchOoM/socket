@@ -83,7 +83,7 @@ class CoreImmediateCloseMidWriteTests {
                                     payload.freeIfNeeded()
                                 }
                             }
-                            val s = c.openStream().getOrElse { fail("no stream: $it") }
+                            val s = c.open().getOrElse { fail("no stream: $it") }
                             val heard = CompletableDeferred<Unit>()
                             // The server offers a connection to its handler only once it has seen the handshake complete ahead of
                             // anything that ends it: a client that closes in the flight that completes the handshake is never offered

@@ -83,7 +83,7 @@ class OpenConnectionLeakTests {
                 val kept = run.kept()
                 kotlin.test.assertEquals(DROPPED, kept.size, "the streams the run dropped")
                 kept.forEach {
-                    it.send.finish()
+                    it.send.closeWrite()
                     it.receive.stop(QuicAppErrorCode(77))
                 }
                 val closed = run.settle("the dropped streams closed", idle)

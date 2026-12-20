@@ -170,7 +170,7 @@ class EarlyDataReplayVirtualTests {
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
         repeat(count) {
-            openSendStream().orFail().sendAndFinish(text(REQUEST), 1.hours)
+            openUni().orFail().sendAndFinish(text(REQUEST), 1.hours)
         }
     }
 

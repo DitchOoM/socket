@@ -88,7 +88,7 @@ class CoreDispatcherTests {
                 buffer.resetForRead()
                 stream.send.seam.write(buffer, policy = WRITE)
             }
-            stream.send.finish()
+            stream.send.closeWrite()
         } finally {
             // The write copies what it is given: the buffer stays the handler's, and goes back to its pool.
             buffer.freeNativeMemory()

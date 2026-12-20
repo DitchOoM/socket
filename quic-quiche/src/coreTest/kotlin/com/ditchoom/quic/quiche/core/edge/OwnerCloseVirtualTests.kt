@@ -56,7 +56,7 @@ class OwnerCloseVirtualTests {
             pair.hold(End.Server)
             var written = false
             launch {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes()))
                 written = true
             }

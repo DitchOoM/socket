@@ -134,7 +134,7 @@ class ConnectionsReturnTheirMemoryTests {
                     .fold({ true }, { false })
             if (!more) break
         }
-        stream.send.finish()
+        stream.send.closeWrite()
     }
 
     private companion object {

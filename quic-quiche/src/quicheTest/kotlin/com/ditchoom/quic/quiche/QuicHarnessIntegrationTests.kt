@@ -156,7 +156,7 @@ class QuicHarnessIntegrationTests {
         recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarness { connection ->
-                    val ids = List(3) { connection.openStream().getOrElse { throw AssertionError("no stream: $it") }.id }
+                    val ids = List(3) { connection.open().getOrElse { throw AssertionError("no stream: $it") }.id }
                     assertEquals(listOf(QuicStreamId(0), QuicStreamId(4), QuicStreamId(8)), ids)
                 }
             }

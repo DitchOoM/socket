@@ -399,7 +399,7 @@ private suspend fun InteropHost.zeroRtt(
         QuicResumption.ResumeWithEarlyData(ticket) {
             val opened =
                 urls.map { url ->
-                    val (send, receive) = openStream().getOrElse { throw IllegalStateException("no stream for ${url.path}: $it") }
+                    val (send, receive) = open().getOrElse { throw IllegalStateException("no stream for ${url.path}: $it") }
                     val request = requestOf(url, bufferFactory)
                     val written =
                         try {

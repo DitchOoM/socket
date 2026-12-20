@@ -133,7 +133,7 @@ class QuicFactsTests {
                 ) {
                     ids += identity.session.toString()
                     ids += identity.wire.toString()
-                    val stream = openStream().getOrElse { fail("no stream: $it") }
+                    val stream = open().getOrElse { fail("no stream: $it") }
                     stream.send.write(PAYLOAD, TextCodec, SendEnd.Finish)
                     read.await()
                 }.orReturn { fail("not connected: $it") }

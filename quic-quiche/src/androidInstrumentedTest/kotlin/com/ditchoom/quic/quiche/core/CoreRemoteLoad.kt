@@ -85,7 +85,7 @@ class CoreRemoteLoad {
                                 TransportConfig.Default.leaked(),
                                 30.seconds,
                             ) { connection ->
-                                ready.complete(connection.openStream().getOrElse { error("no stream was opened: $it") })
+                                ready.complete(connection.open().getOrElse { error("no stream was opened: $it") })
                                 stop.await()
                             }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $index did not connect: $it")) }
                         }

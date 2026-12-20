@@ -63,7 +63,7 @@ class CoreReadInboxTests {
             cue.receive()
             stream.send.seam.write(bytes)
         }
-        stream.send.finish()
+        stream.send.closeWrite()
     }
 
     @Test
@@ -135,7 +135,7 @@ class CoreReadInboxTests {
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     stream.receive.seam.readEach { stream.send.seam.write(it) }
-                    stream.send.finish()
+                    stream.send.closeWrite()
                 }
             }) { server ->
                 val client = connect(server.port)
@@ -160,7 +160,7 @@ class CoreReadInboxTests {
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     stream.receive.seam.readEach { stream.send.seam.write(it) }
-                    stream.send.finish()
+                    stream.send.closeWrite()
                 }
             }) { server ->
                 val client = connect(server.port)

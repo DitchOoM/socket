@@ -489,7 +489,7 @@ class EndingsGiveRunsBackTests {
     private suspend fun <S> StreamOpen<S>.opened(): S = getOrElse { fail("no stream: $it") }
 
     private suspend fun QuicConnection.echoOnce() {
-        val s = openStream().opened()
+        val s = open().opened()
         s.say(PAYLOAD)
         s.hear(PAYLOAD)
         s.finish().let { }
@@ -634,10 +634,10 @@ class EndingsGiveRunsBackTests {
                     launch {
                         connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, env.options(), env.config("client")) {
                             env.unread(this)
-                            val first = openStream().opened()
+                            val first = open().opened()
                             first.sayAnyway(1)
                             held.complete(Unit)
-                            openStream().opened()
+                            open().opened()
                         }
                     }
                 held.await()
@@ -736,7 +736,7 @@ class EndingsGiveRunsBackTests {
             onServer("bulk transfer cut off in the middle", options = shortIdle) { port, _ ->
                 val c = env.dial(port)
                 env.unread(c)
-                val s = c.openStream().opened()
+                val s = c.open().opened()
                 val heard = CompletableDeferred<Unit>()
                 val reader = launch { s.hear(Int.MAX_VALUE) }
                 val writer =
@@ -885,7 +885,7 @@ class EndingsGiveRunsBackTests {
         env.serving(env.options(), handler) { listener ->
             val c = env.dial(listener.port.number)
             env.unread(c)
-            val s = c.openStream().opened()
+            val s = c.open().opened()
             s.say(PAYLOAD)
             serverHas.await()
             if (first == StreamFirst.ServerStops || first == StreamFirst.ServerResets) serverDone.await()

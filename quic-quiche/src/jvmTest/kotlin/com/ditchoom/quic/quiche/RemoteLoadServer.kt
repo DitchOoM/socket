@@ -109,7 +109,7 @@ private suspend fun serve(incoming: QuicIncomingStream) {
                 }.fold({ null }, { it })
         if (noData != null) break
     }
-    send.finish()
+    send.closeWrite()
 }
 
 private enum class StreamMode { Undecided, Echo, Sink }

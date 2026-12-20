@@ -185,8 +185,8 @@ class CoreEntryTests {
                     launch {
                         listener.serve {
                             val server = this
-                            val both = server.openStream().fold({ null }, { it })
-                            val send = server.openSendStream().fold({ null }, { it })
+                            val both = server.open().fold({ null }, { it })
+                            val send = server.openUni().fold({ null }, { it })
                             opens.complete(listOfNotNull(both, send))
                         }
                     }
@@ -246,7 +246,7 @@ class CoreEntryTests {
                     }
                 val codes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE))
                 val client = connect(listener.port.number, clientOptions.copy(abortCodes = codes)).getOrElse { throw AssertionError("$it") }
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 val cut = send.seam.writeAndFree(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, Deadline.Within(300.milliseconds))
                 assertIs<Gone.DeadlinePassed>(cut, "the peer's window holds a quarter of the bytes")
                 release.complete(Unit)
@@ -283,9 +283,9 @@ class CoreEntryTests {
                         TransportConfig.Default.leaked(),
                         WAIT,
                     ) { client ->
-                        val (open, _) = client.openStream().orFail()
+                        val (open, _) = client.open().orFail()
                         assertIs<StreamWrite.Written>(open.seam.writeAndFree(bytes(payload())))
-                        val (finished, _) = client.openStream().orFail()
+                        val (finished, _) = client.open().orFail()
                         assertIs<StreamWrite.Written>(finished.seam.writeAndFree(bytes(payload()), SendEnd.Finish))
                         "returned"
                     }
@@ -323,9 +323,9 @@ class CoreEntryTests {
                             TransportConfig.Default.leaked(),
                             WAIT,
                         ) { client ->
-                            val (open, _) = client.openStream().orFail()
+                            val (open, _) = client.open().orFail()
                             assertIs<StreamWrite.Written>(open.seam.writeAndFree(bytes(payload())))
-                            val (finished, _) = client.openStream().orFail()
+                            val (finished, _) = client.open().orFail()
                             assertIs<StreamWrite.Written>(finished.seam.writeAndFree(bytes(payload()), SendEnd.Finish))
                         }
                     assertIs<QuicConnect.Connected<Unit>>(ran)

@@ -29,7 +29,7 @@ class StreamVerbsModelTests {
                             val (near, far) = ends.stream()
                             try {
                                 ByteVerbsModel(Random(seed), Streams(near, far)).check(taken)
-                                near.send.finish()
+                                near.send.closeWrite()
                             } catch (failed: Throwable) {
                                 throw AssertionError("seed $seed: $failed", failed)
                             }
@@ -63,7 +63,7 @@ class StreamVerbsModelTests {
 
         override suspend fun send(text: String) = far.send.write(bytesOf(text)).fold({ }, { throw AssertionError("not sent: $it") })
 
-        override suspend fun end() = far.send.finish().fold({ }, { throw AssertionError("not finished: $it") })
+        override suspend fun end() = far.send.closeWrite().fold({ }, { throw AssertionError("not finished: $it") })
     }
 
     private companion object {

@@ -66,7 +66,7 @@ class PublicFinWithDataTests {
                         core.public().handleStreams {
                             val stream = this as QuicStream
                             stream.receive.seam.readEach { }
-                            stream.send.finish()
+                            stream.send.closeWrite()
                         }
                     }) { server ->
                         val offers = ConcurrentLinkedQueue<Offer>()

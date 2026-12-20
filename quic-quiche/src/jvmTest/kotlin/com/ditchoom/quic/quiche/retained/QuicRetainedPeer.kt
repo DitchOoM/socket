@@ -148,7 +148,7 @@ internal suspend fun connectEchoedWith(
 
 /** Opens a stream on [connection], sends one byte and finishes it, reads the echo and the end. */
 internal suspend fun echoStream(connection: QuicConnection) {
-    val (send, receive) = connection.openStream().getOrElse { error("no stream: $it") }
+    val (send, receive) = connection.open().getOrElse { error("no stream: $it") }
     val one = connection.bufferFactory.allocate(1.bytes)
     try {
         one.writeByte(7)

@@ -122,7 +122,7 @@ class BatchedSendMeasurement {
                     buffer.position(buffer.limit())
                 }
                 if (bytes == 1L) sendAll(send, values) else uploaded.send(bytes)
-                send.finish()
+                send.closeWrite()
             }
             withCoreServer(
                 bind = bind,

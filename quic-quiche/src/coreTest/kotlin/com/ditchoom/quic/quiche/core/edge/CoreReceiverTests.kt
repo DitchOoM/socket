@@ -311,7 +311,7 @@ class CoreReceiverTests {
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     stream.receive.stop(QuicAppErrorCode(STOP_CODE))
-                    stream.send.finish()
+                    stream.send.closeWrite()
                 }
             }) { server ->
                 val client = connect(server.port)

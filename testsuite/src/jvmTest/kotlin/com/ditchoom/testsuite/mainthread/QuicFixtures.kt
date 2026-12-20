@@ -69,13 +69,13 @@ internal object QuicFixtures {
                         .read { it.readText(it.remaining()) }
                         .getOrElse { return@handleStreams }
                 write(stream, "echo:$first")
-                stream.send.finish()
+                stream.send.closeWrite()
             }
         }
 
     /** Client half: open a stream, write, read the echo, finish — asserting each step resumes on the main-like thread. */
     suspend fun QuicConnection.echoRoundTrip(checkThread: Boolean = true) {
-        val stream = openStream().getOrElse { throw AssertionError("no stream opened: $it") }
+        val stream = open().getOrElse { throw AssertionError("no stream opened: $it") }
         if (checkThread) assertOnMainLike("openStream")
         assertIs<StreamWrite.Written>(write(stream, "hello"))
         if (checkThread) assertOnMainLike("stream write")

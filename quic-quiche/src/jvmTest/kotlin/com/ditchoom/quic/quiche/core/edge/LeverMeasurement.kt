@@ -378,7 +378,7 @@ class LeverMeasurement {
                 else -> fail("unknown ask ${head[0]} of $bytes B")
             }
         }
-        send.finish()
+        send.closeWrite()
     }
 
     private suspend fun measure(
@@ -693,7 +693,7 @@ class LeverMeasurement {
         } finally {
             request.freeIfNeeded()
         }
-        send.finish()
+        send.closeWrite()
     }
 
     private suspend fun read(

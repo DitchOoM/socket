@@ -119,7 +119,7 @@ class CoreStreamPlacementTests {
                         stream.receive.seam
                             .read(READ) { message.write(it) }
                             .fold({ true }, { false })
-                    if (!more) return stream.send.finish().let { }
+                    if (!more) return stream.send.closeWrite().let { }
                 }
                 message.resetForRead()
                 if (serving.incrementAndFetch() != 1) fail("two steps of one stream ran at once")

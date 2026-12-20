@@ -252,7 +252,7 @@ class CoreAllocationGates {
                 val tick = receive.read(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
                 send.write(tick, TickCodec)
             }
-            send.finish()
+            send.closeWrite()
         }
     }
 

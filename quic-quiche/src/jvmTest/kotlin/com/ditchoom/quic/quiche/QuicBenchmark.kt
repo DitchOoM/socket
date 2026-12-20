@@ -150,11 +150,11 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                 }.fold({ null }, { it })
         if (noData != null) break
     }
-    send.finish()
+    send.closeWrite()
 }
 
 /** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
-private suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
+private suspend fun QuicConnection.openBenchStream(): QuicStream = open().getOrElse { error("no stream was opened: $it") }
 
 /** With QUIC_BENCH_OBSERVE set, every connection is told to an observer that keeps nothing: what observing costs. */
 @OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
@@ -203,7 +203,7 @@ private suspend fun push(
     } finally {
         buf.freeIfNeeded()
     }
-    send.finish()
+    send.closeWrite()
     receive.drain()
 }
 

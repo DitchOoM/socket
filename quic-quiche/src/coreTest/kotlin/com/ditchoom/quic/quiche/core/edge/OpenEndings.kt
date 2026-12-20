@@ -65,7 +65,7 @@ private suspend fun OpenRun.toEnd(receive: QuicReceiveStream) {
 }
 
 /** The client's next bidirectional stream. */
-private suspend fun OpenRun.open(): QuicStream = client.openStream().getOrElse { fail("a stream was not opened: $it") }
+private suspend fun OpenRun.open(): QuicStream = client.open().getOrElse { fail("a stream was not opened: $it") }
 
 private fun QuicIncomingStream.both(): QuicStream = this as QuicStream
 
@@ -101,7 +101,7 @@ internal object OpenEndings {
         symmetric("FIN in a later packet than the data", { s ->
             put(s.send)
             take(s.receive)
-            s.send.finish()
+            s.send.closeWrite()
             toEnd(s.receive)
         })
 
@@ -226,7 +226,7 @@ internal object OpenEndings {
             put(s.send)
             take(s.receive)
             parkedThenCancelled(s.receive, "after the data")
-            s.send.finish()
+            s.send.closeWrite()
             toEnd(s.receive)
         })
 
@@ -324,7 +324,7 @@ internal object OpenEndings {
                 },
             opener = {
                 val s = open()
-                s.send.finish()
+                s.send.closeWrite()
                 s.receive.stop(CODE)
             },
             allowance = allowance,

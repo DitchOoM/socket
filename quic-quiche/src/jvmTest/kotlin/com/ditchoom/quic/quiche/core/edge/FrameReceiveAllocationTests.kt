@@ -134,7 +134,7 @@ class FrameReceiveAllocationTests {
                             val tick = receive.read(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
                             send.write(tick, TickCodec)
                         }
-                        send.finish()
+                        send.closeWrite()
                     }
                 }) { server ->
                     val loops = LoopSet(1, sends = sends, stack = testNetStack)

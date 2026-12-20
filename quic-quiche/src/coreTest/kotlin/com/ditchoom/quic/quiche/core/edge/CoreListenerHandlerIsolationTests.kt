@@ -81,7 +81,7 @@ class CoreListenerHandlerIsolationTests {
                             connection.handleStreams {
                                 val (send, receive) = assertIs<QuicStream>(this)
                                 receive.seam.readEach { send.seam.write(it) }
-                                send.finish()
+                                send.closeWrite()
                             }
                         }
                     }

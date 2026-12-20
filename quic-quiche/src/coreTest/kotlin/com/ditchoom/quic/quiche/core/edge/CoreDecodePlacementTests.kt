@@ -172,7 +172,7 @@ class CoreDecodePlacementTests {
                         .getOrElse { error("no frame") }
                 }
                 done.complete(Unit)
-                stream.send.finish()
+                stream.send.closeWrite()
             }
         }) { server ->
             val client = connect(server.port)
