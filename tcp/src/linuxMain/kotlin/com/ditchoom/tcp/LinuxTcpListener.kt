@@ -426,7 +426,7 @@ internal val DROPPED_ACCEPTS = setOf(ECONNABORTED, EPROTO, ENETDOWN, EHOSTDOWN, 
  * What the observer is told when an accept dropped a connection with [errno]: the connection from a peer whose port is not known (the
  * accept gave no address), failed as the errno's own leaf, with the code in its text. The listener keeps accepting.
  */
-@OptIn(InternalSocketApi::class)
+@OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal fun droppedAcceptFact(
     errno: Int,
     serverPort: Int,
