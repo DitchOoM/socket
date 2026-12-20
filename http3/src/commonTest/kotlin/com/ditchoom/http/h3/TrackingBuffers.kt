@@ -43,6 +43,9 @@ internal class TrackingBuffers(
     val allocations: Int get() = entries.size
     val live: List<Entry> get() = entries.filter { !it.freed }
 
+    /** The allocations of exactly [size] bytes: a test that sizes its pieces uniquely counts what a piece cost. */
+    fun allocationsOfSize(size: Int): List<Entry> = entries.filter { it.size == size }
+
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,

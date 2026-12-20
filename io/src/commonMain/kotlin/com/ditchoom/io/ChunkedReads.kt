@@ -11,7 +11,6 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.chunk.ChunkReads
-import com.ditchoom.io.chunk.CopiesLent
 import com.ditchoom.io.chunk.HeldChunk
 import com.ditchoom.io.chunk.HeldFrames
 import com.ditchoom.io.chunk.LeaseTable
@@ -21,6 +20,7 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.ReadTurn
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.chunk.UnusedBytes
+import com.ditchoom.io.chunk.copiesInto
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -64,7 +64,8 @@ open class ChunkedReads(
     private val turn = ReadTurn(held)
 
     // A block that keeps what it was lent takes the link's own buffer when the link lets it go, and a copy otherwise.
-    private val keeper = LentKeeper { bytes -> held.handOver() ?: CopiesLent.keep(bytes) }
+    private val copies = copiesInto(memory)
+    private val keeper = LentKeeper { bytes -> held.handOver() ?: copies.keep(bytes) }
     private val frames = HeldFrames()
     private val unused = UnusedBytes()
 

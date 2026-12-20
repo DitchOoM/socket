@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.h3.BodyBound
@@ -42,6 +43,8 @@ class Http3ServerRequest internal constructor(
     private val decodeFields: suspend (ReadBuffer) -> List<QpackHeaderField>,
     // What the request's content-length holds its content to (RFC 9114 §4.1.2).
     private val bound: BodyBound,
+    // The connection's injected factory: where a body read that keeps pieces copies them (the stream's own bytes are not handed over).
+    memory: BufferFactory,
 ) {
     /** Trailing header fields, populated once a trailing HEADERS frame is reached (else null). */
     var trailers: List<QpackHeaderField>? = null
@@ -59,7 +62,7 @@ class Http3ServerRequest internal constructor(
      * read with the [Http3StreamException], again on every later read. The bytes lent are the stream's own, valid only
      * while the read's block runs.
      */
-    val body: ByteIn = H3Body(BodyChunks())
+    val body: ByteIn = H3Body(BodyChunks(), memory)
 
     private inner class BodyChunks : ChunkReads {
         override suspend fun next(deadline: Duration): Any = pullChunk() ?: End.PeerFinished

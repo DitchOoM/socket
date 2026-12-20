@@ -777,6 +777,7 @@ class Http3Connection private constructor(
                         } else {
                             { _ -> }
                         },
+                        link.bufferFactory,
                     )
                 }
                 // PUSH_PROMISE may appear on a request stream before/among the response frames
