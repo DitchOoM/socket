@@ -12,7 +12,7 @@ trap 'kill "$(cat "$tmp/pids" 2>/dev/null)" 2>/dev/null; rm -rf "$tmp"' EXIT
 pass=0
 fail=0
 check() { if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "FAIL: $1"; fail=$((fail + 1)); fi; }
-field() { sed -n "s/^$2=//p" "$1/exit.txt" | tail -1; }
+field() { sed -n "s/^$2=//p" "$1/exit.txt" 2>/dev/null | tail -1; }
 
 export NATIVE_EXIT_CGROUP_DIR="$tmp/cg" NATIVE_EXIT_SAMPLE_SECONDS=0.2
 mkdir -p "$tmp/cg"
