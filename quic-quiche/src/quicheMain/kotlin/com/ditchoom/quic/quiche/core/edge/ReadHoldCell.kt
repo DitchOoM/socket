@@ -57,11 +57,16 @@ internal abstract class ReadHoldCell {
     /** What a read after the end gets when fewer bytes are kept than it needs. */
     protected abstract fun unmetAfterEnd(): ReadNext
 
-    /** Moves [waiting] to [to] and resumes it with [next]; [Landed.Late] when it moved first. */
+    /**
+     * Moves [waiting] to [to] and resumes it with [next]; [Landed.Late] when it moved first. [decoded] is what the loop did for
+     * [waiting]'s question: it is published to that question's ask after the move, by the move that wins, so a read the move
+     * lost never has an answer written for it.
+     */
     protected abstract fun woken(
         waiting: ReadHold.Waiting,
         to: ReadHold,
         next: ReadNext,
+        decoded: LoopAnswer = LoopAnswer.None,
     ): Landed
 
     /** The connection ended while [waiting] parked: moved by [ended], it is answered as a read made after the end. */

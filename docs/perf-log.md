@@ -2858,3 +2858,106 @@ Median echo 64: p1 2745, a10 2801, f1 2734 (-67 B, -2.4%); burst: a10 828, f1 80
 **3. Core QUIC stream read, 208 B per read: named, not trimmed.** (The WebTransport neutral-read work found it: every core read parks on the connection's loop in `ReadLend.park`, even when bytes are there, because only the loop may touch quiche.) Objects of one read, `http3AllocationTest` lane (C2) and the C1 lane (identical, 83200 B per 400 reads, so none is escape analysis): the suspend frame of `InPlaceReads.takeWaiting` (~48 B), `DispatchedContinuation` from `raw.intercepted()` (~40 B), `ReadHold.Waiting` (40 B, pinned by `ReadHoldLayoutTests`), the kotlinx `InvokeOnCancelling` node of the caller's job watch (~32 B), and the lambda `{ _ -> cancelledAt(epoch) }` (24 B). Making `Waiting` its own watch handler removes the lambda and measured 208 -> 192 B (Waiting grows to 48 B), but `CoreDefaultsCheck --rules=all` refuses it (kotlinx's handler type is `(Throwable?) -> Unit`: rule N nullable, W lateinit, I fun interface, T): backed out, nothing kept. What is left to trim is not local: the loop hop itself (the read is answered on the loop's thread, so the caller suspends), the dispatcher wrapper and the job's node.
 
 **Gate added:** `PendingWriteAllocationTest` (a pending write at most 88 B; 104 B with the second atomic).
+
+## 2026-12-20: alpha09 candidate (a9/assemble `4948712b2`) against v5.0.0-alpha08 (`bb8b782ee`), JVM, one comparison for the release
+
+**Question:** is the assembled a9 branch slower than the published alpha08 on the shipped JVM paths (TCP, TCP+TLS, QUIC, UDP, HTTP/3, allocation)?
+
+**Method.** Each tree's own JMH jar (`:benchmark-jvm:mainBenchmarkJar`, JDK 25 FFM, loopback, `-f 1 -wi 3 -i 5 -r 1s -prof gc`), 6 rounds per side, interleaved with the side order alternating (a08 a09, a09 a08, ...). A round is one JMH run of every combination, so a noisy minute lands on both sides. Per metric: median and [min..max] over the 6 rounds. A side is called slower or faster only when its range lies wholly outside the other side's range; otherwise "noise". Every table row below is that rule; the delta is median against median.
+- Rigs: **alien** (the Linux the box's ssh lands on, which is WSL2: one JVM and one to a few loopback connections per benchmark, nothing connect-heavy, so the 10 ms WSL bind cost does not enter the per-op numbers), benchmark lane (`flock ~/prepush/bench.lock`, `taskset -c 4-11`, JDK 25). The box was shared with other agents' gates on the gate lane (1-minute load 0.4 to 12.7 before a round), so absolute latencies are about 4x the Mac's and wide; **Mac Studio**, `nice -n 5`, every round through `scripts/bench-guard.sh` (no `Runner.Worker` overlap), load 3.9 to 30.5 before a round from other agents, no CPU pinning, so its p50s are bimodal (about 32 us or about 90 us) and its ranges are wide.
+- Same JMH benchmark sources as each tree ships (TCP echo, TCP codec, gathered write, burst, QUIC long-lived / per request / bulk). Alpha08 has no UDP or HTTP/3 JMH benchmark, so two scratch benchmarks were written once per API (the old `UdpSocket.bind(host, 0)` / `withHttp3Server` shape and the owner shape) in scratch copies of both trees (not committed): a UDP echo of one datagram, and one HTTP/3 GET over a held connection to an in-process server, response of 0 and 16 KiB. TLS is `TcpGatheredRoundTrip` with `tls=true` (both ends over TLS, the harness certificate).
+- HTTP/3 body read: both trees read it with `body.readEach { skip }` (no copy). A first harness read the body the way each tree's consumer API says (`readFullBody()` on alpha08, `body.readAll(64 MiB) { it.copy() }` on a9): that variant is 12.4 KB vs 29.7 KB B/op for a 16 KiB body (+140%), because `readAll` copies each chunk once as it arrives (an HTTP/3 body's bytes are its stream's own) and the shown `copy()` copies it again; it is the cost of that call shape, not of the transport, and it is in the raw files (`h-*`).
+- Raw: JMH JSON and logs of every round, both rigs, are in the scratchpad of this run (`perf09-agent/alien-out`, `studio-out`, `bisect*`); not in the repo.
+
+**Result: no latency or throughput metric is slower or faster outside both spreads, on either rig.** Every p50, p99 and throughput row is "noise" (p99 rows are in the raw tables and are all noise too). What is outside both spreads is allocation per operation, a few percent more on a9 on TCP, QUIC per request and HTTP/3; read the B/op rows.
+
+**alien** (median [min..max] over 6 interleaved rounds):
+
+| metric | unit | alpha08 median [min..max] | alpha09 median [min..max] | delta | verdict |
+|---|---|---|---|---|---|
+| QUIC bulk 16 MiB  | B/op | 32687 [25470..38675] | 28335 [20372..39759] | -13.3% | noise |
+| QUIC bulk 16 MiB  | MiB/s | 220.5 [198.1..232.7] | 218.5 [192.2..227.6] | -0.9% | noise |
+| QUIC long-lived stream 1024 | B/op | 927.3 [912.9..1074] | 955.8 [932.8..966.9] | +3.1% | noise |
+| QUIC long-lived stream 1024 | p50 us | 164.5 [139.8..274.4] | 165.6 [150.8..172.3] | +0.7% | noise |
+| QUIC long-lived stream 64 | B/op | 925.1 [906.4..1048] | 956.8 [936.8..1000] | +3.4% | noise |
+| QUIC long-lived stream 64 | p50 us | 170.2 [156.2..296.4] | 168.6 [157.2..195.6] | -1.0% | noise |
+| QUIC stream per request  | B/op | 6043 [6027..6141] | 6177 [6155..6196] | +2.2% | REGRESSION |
+| QUIC stream per request  | p50 us | 208.4 [186.1..296.4] | 224.1 [198.1..250.4] | +7.6% | noise |
+| TCP burst (16 msgs) 16 | B/op | 685.0 [683.9..697.3] | 710.4 [708.9..723.8] | +3.7% | REGRESSION |
+| TCP burst (16 msgs) 16 | ops/s | 1218686 [751131..1302894] | 1187266 [694781..1295465] | -2.6% | noise |
+| TCP codec echo 262144 | B/op | 5322 [5016..5437] | 5401 [5022..5642] | +1.5% | noise |
+| TCP codec echo 262144 | p50 us | 1226 [894.0..1866] | 953.9 [916.5..1525] | -22.2% | noise |
+| TCP codec echo 56 | B/op | 1635 [1621..1652] | 1622 [1620..1628] | -0.8% | noise |
+| TCP codec echo 56 | p50 us | 200.4 [146.4..268.3] | 145.9 [142.6..156.9] | -27.2% | noise |
+| TCP codec echo 65536 | B/op | 3482 [3444..3628] | 3454 [3190..3532] | -0.8% | noise |
+| TCP codec echo 65536 | p50 us | 399.6 [385.0..612.4] | 389.4 [378.4..619.5] | -2.6% | noise |
+| TCP gathered write+echo 1 KiB,plain | B/op | 2217 [2211..2237] | 2242 [2233..2268] | +1.1% | noise |
+| TCP gathered write+echo 1 KiB,plain | p50 us | 153.5 [141.1..209.9] | 153.3 [126.7..247.8] | -0.1% | noise |
+| TCP gathered write+echo 1 KiB,TLS | B/op | 22947 [22944..22978] | 23062 [23046..23106] | +0.5% | REGRESSION |
+| TCP gathered write+echo 1 KiB,TLS | p50 us | 287.7 [267.3..289.3] | 299.8 [276.0..501.2] | +4.2% | noise |
+| TCP gathered write+echo 64 KiB,plain | B/op | 2623 [2552..2693] | 2695 [2607..2790] | +2.7% | noise |
+| TCP gathered write+echo 64 KiB,plain | p50 us | 275.2 [266.8..290.8] | 276.0 [271.4..409.1] | +0.3% | noise |
+| TCP gathered write+echo 64 KiB,TLS | B/op | 64509 [63648..64692] | 64646 [63955..65217] | +0.2% | noise |
+| TCP gathered write+echo 64 KiB,TLS | p50 us | 389.6 [377.9..409.1] | 377.6 [362.5..566.8] | -3.1% | noise |
+| TCP echo 1024 | B/op | 2801 [2792..2841] | 2852 [2843..2879] | +1.8% | REGRESSION |
+| TCP echo 1024 | p50 us | 155.3 [136.2..203.0] | 144.1 [130.9..232.4] | -7.2% | noise |
+| TCP echo 64 | B/op | 2770 [2760..2778] | 2823 [2813..2832] | +1.9% | REGRESSION |
+| TCP echo 64 | p50 us | 151.2 [132.6..170.0] | 148.6 [141.8..193.0] | -1.7% | noise |
+| HTTP/3 GET body 0 | B/op | 10657 [10492..10690] | 10953 [10811..11048] | +2.8% | REGRESSION |
+| HTTP/3 GET body 0 | p50 us | 301.8 [287.7..342.5] | 402.9 [288.8..538.6] | +33.5% | noise |
+| HTTP/3 GET body 16384 | B/op | 12688 [12606..12755] | 12755 [12542..13017] | +0.5% | noise |
+| HTTP/3 GET body 16384 | p50 us | 428.5 [399.9..625.7] | 436.0 [374.8..867.3] | +1.7% | noise |
+| UDP echo 1024 | B/op | 1666 [1663..1687] | 1664 [1662..1677] | -0.1% | noise |
+| UDP echo 1024 | p50 us | 155.4 [137.0..262.7] | 149.2 [138.5..208.9] | -4.0% | noise |
+| UDP echo 64 | B/op | 1664 [1661..1671] | 1666 [1658..1684] | +0.1% | noise |
+| UDP echo 64 | p50 us | 145.4 [137.7..156.2] | 155.6 [122.1..249.1] | +7.0% | noise |
+
+**Mac Studio** (same rows; only the verdict column matters here, the ranges are wide because the machine was shared):
+
+| metric | unit | alpha08 median [min..max] | alpha09 median [min..max] | delta | verdict |
+|---|---|---|---|---|---|
+| QUIC bulk 16 MiB  | B/op | 12652 [12322..15741] | 14695 [13829..14765] | +16.1% | noise |
+| QUIC bulk 16 MiB  | MiB/s | 754.9 [489.7..1061] | 837.5 [469.2..1201] | +10.9% | noise |
+| QUIC long-lived stream 1024 | B/op | 855.2 [820.8..885.7] | 861.7 [828.1..894.5] | +0.8% | noise |
+| QUIC long-lived stream 1024 | p50 us | 72.5 [41.9..104.1] | 66.3 [44.1..96.3] | -8.5% | noise |
+| QUIC long-lived stream 64 | B/op | 820.4 [812.3..942.5] | 847.8 [819.2..905.7] | +3.3% | noise |
+| QUIC long-lived stream 64 | p50 us | 44.6 [41.9..63.8] | 51.0 [41.0..127.9] | +14.5% | noise |
+| QUIC stream per request  | B/op | 6014 [5981..6078] | 6182 [6096..6286] | +2.8% | REGRESSION |
+| QUIC stream per request  | p50 us | 85.1 [79.6..177.9] | 179.1 [82.7..258.0] | +110.4% | noise |
+| TCP burst (16 msgs) 16 | B/op | 803.7 [796.9..809.5] | 827.0 [814.7..831.1] | +2.9% | REGRESSION |
+| TCP burst (16 msgs) 16 | ops/s | 197485 [93014..284139] | 238670 [178808..273618] | +20.9% | noise |
+| TCP codec echo 262144 | B/op | 4957 [4763..5165] | 4819 [4775..5061] | -2.8% | noise |
+| TCP codec echo 262144 | p50 us | 463.1 [261.4..1358] | 269.3 [259.1..666.6] | -41.8% | noise |
+| TCP codec echo 56 | B/op | 1602 [1588..1632] | 1598 [1589..1622] | -0.3% | noise |
+| TCP codec echo 56 | p50 us | 55.2 [36.4..125.3] | 43.2 [37.2..101.0] | -21.9% | noise |
+| TCP codec echo 65536 | B/op | 3015 [2965..3052] | 2993 [2991..3035] | -0.7% | noise |
+| TCP codec echo 65536 | p50 us | 191.7 [87.0..232.2] | 84.2 [77.8..181.0] | -56.1% | noise |
+| TCP gathered write+echo 1 KiB,plain | B/op | 2185 [2178..2250] | 2211 [2203..2231] | +1.2% | noise |
+| TCP gathered write+echo 1 KiB,plain | p50 us | 34.7 [31.5..191.0] | 34.6 [32.0..74.6] | -0.4% | noise |
+| TCP gathered write+echo 1 KiB,TLS | B/op | 22667 [22428..22872] | 22498 [22422..22668] | -0.7% | noise |
+| TCP gathered write+echo 1 KiB,TLS | p50 us | 79.4 [42.4..121.1] | 60.4 [39.0..103.7] | -24.0% | noise |
+| TCP gathered write+echo 64 KiB,plain | B/op | 2227 [2186..2273] | 2223 [2206..2268] | -0.2% | noise |
+| TCP gathered write+echo 64 KiB,plain | p50 us | 80.3 [47.2..261.1] | 73.0 [38.5..133.6] | -9.1% | noise |
+| TCP gathered write+echo 64 KiB,TLS | B/op | 64592 [63521..65607] | 64923 [63711..65796] | +0.5% | noise |
+| TCP gathered write+echo 64 KiB,TLS | p50 us | 164.7 [111.2..545.8] | 191.4 [119.0..275.5] | +16.2% | noise |
+| TCP echo 1024 | B/op | 2768 [2764..2804] | 2833 [2810..2891] | +2.3% | REGRESSION |
+| TCP echo 1024 | p50 us | 33.2 [32.1..79.5] | 67.8 [31.8..108.9] | +104.0% | noise |
+| TCP echo 64 | B/op | 2741 [2730..2775] | 2799 [2778..2834] | +2.1% | REGRESSION |
+| TCP echo 64 | p50 us | 32.3 [31.6..86.3] | 38.9 [31.3..104.3] | +20.2% | noise |
+| HTTP/3 GET body 0 | B/op | 10658 [10587..10693] | 10997 [10935..11337] | +3.2% | REGRESSION |
+| HTTP/3 GET body 0 | p50 us | 97.9 [88.1..119.4] | 100.5 [94.6..343.0] | +2.7% | noise |
+| HTTP/3 GET body 16384 | B/op | 12470 [12423..12492] | 13000 [12846..13164] | +4.3% | REGRESSION |
+| HTTP/3 GET body 16384 | p50 us | 130.1 [128.6..140.3] | 147.8 [135.2..202.2] | +13.6% | noise |
+| UDP echo 1024 | B/op | 1646 [1640..1664] | 1647 [1640..1661] | +0.0% | noise |
+| UDP echo 1024 | p50 us | 38.3 [34.7..90.4] | 39.7 [35.6..86.1] | +3.5% | noise |
+| UDP echo 64 | B/op | 1646 [1640..1663] | 1653 [1640..1661] | +0.5% | noise |
+| UDP echo 64 | p50 us | 38.0 [35.4..91.6] | 40.7 [35.8..93.7] | +6.9% | noise |
+
+**Allocation gates** (`:tcp:jvmAllocationTest`, `:tcp:jvmAllocationC1Test`, `:io`, `:sans-io-call`, `:http1`, `:udp`, `:http3`, and the quiche core's `coreAllocationTest`, run niced on the Mac Studio, `--tests '*Allocation*'`): a9 `4948712b2` all green: tcp 61 + 40 (C1), io 11, sans-io-call 7, http1 3, udp 3, http3 13, quiche core 161, 0 failures. alpha08: tcp 52 + 31, udp 2, the others the same counts, 0 failures. A grep of the allocation tests' diff between the tags shows no limit constant raised. The gates assert limits, not B/op, so the B/op above comes from `-prof gc`.
+
+**Regressions and their bisected causes.** All are allocation per operation, deterministic across both rigs (ranges do not overlap on either), and small.
+1. **TCP echo +47 to +53 B/op (+1.8 to +2.3%), TCP burst +25 B/op (+3.7%)**: first bad merge `014634a97` (`b3/write-message-rule`, its commit `60ae72ae6` "Message rule on writes: NotEncoded, deadline before any byte, finish after cancel"). Bisected on the first-parent merges with 4 forks per commit on alien: alpha08 2770 / 2800 (TcpRoundTrip 64 B / 1 KiB) and burst 695; fork point `e8d9683c1` 2770 / 2828 / 684; `b44eb8ebb` (owner-core) 2769 / 2795 / 685; `c798f10eb` (http-body-throws) 2767 / 2793 / 686; **`014634a97` 2817 / 2848 / 711**; a8 merge `750108488` 2831 / 2867 / 709; head 2817 / 2859 / 713. The merge changes the write hot path (`PackingWriter`, `NowWrite`, `ByteOutVerbs`, `WriteWithin`'s per-write `giveUpsWithBytesOut` read and `expiredSince`, the seat gather); which line allocates was not profiled. The same step probably carries the TLS gathered 1 KiB +115 B (+0.5%), not bisected.
+2. **QUIC stream per request +116 to +190 B/op (+2.2 to +2.8%)**: first bad merge `75d7223b6` (`b3/quic-owner`, commits `91a2051bc` / `2e8e76713` "QUIC on the owner: connectQuic / bindQuic, close(Shutdown) / abort, QuicUnfinished, stream onThrow"; `PublicConnection` +300 lines, new `QuicOwned`, `QuicUnfinished`). Merges after the a8-merge point, scratch copy keeping only the QUIC benchmarks (the benchmark module does not compile between the owner merges): `5d5dc085d` 6048, **`75d7223b6` 6164**, `35d392eff` 6250, `4ad3931ba` 6181, head 6232 (alpha08 6042; threshold 6135). The HTTP/3 GET (+340 B at 0 B body, +2.8 to +3.2%) runs on one QUIC stream per request and probably follows from this step; it was not bisected (the harness needs a rewrite per API era). QUIC long-lived +3% B/op and the QUIC bulk row are inside their spreads.
+Neither is a speed regression, and neither exceeds a gate. Not fixed here (measurement only). Whether the 47 B and 116 B are real objects or a C2 escape-analysis flip (the alloc gates depend on C2, see the 2026-12-07 entry) needs an allocation profile at `60ae72ae6^` and `60ae72ae6`.
+
+**Not measured:** Android, Apple native / Network.framework, Kotlin/Native Linux (knbench), Windows, JS, TCP server CPU against Netty, many-connection scaling, wire links (TB5, 2.5 GbE), netem delay tests, 0-RTT / resumption. HTTP/3 and UDP numbers come from scratch harnesses written for this comparison, one per API era, and compare the two trees only against each other.

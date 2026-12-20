@@ -1205,6 +1205,14 @@ jobs:
           lane: linux-checks
           restored-exact: ${{ steps.pr_bc.outputs.exact-hit }}
 
+      # Native test binaries (:tcp:linuxX64Test and every other KotlinNativeTest) run through
+      # .github/scripts/native-test-launcher.sh (root build.gradle.kts), which records each one's exit status, signal and
+      # cgroup oom_kill under build/test-results/native-exit/ (carried by "Upload test reports (on failure)"). Here the
+      # cores are routed and gdb is ready so a death by signal also leaves backtraces; collected below, only on failure.
+      - uses: ./.github/actions/linux-native-crash
+        with:
+          mode: start
+
       # The runner's cores, memory, load and VM type at both ends of the test step, beside the JVM logs
       # (see .github/scripts/runner-facts.sh), so a stall in between can be weighed against the host.
       - name: Runner facts (start)
@@ -1383,6 +1391,14 @@ jobs:
         with:
           mode: collect
           artifact-name: jfr-ring-linux-checks-tests
+
+      - name: Native crash evidence (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/linux-native-crash
+        with:
+          mode: collect
+          artifact-name: native-crash-linux-checks-tests
 
       # Inventory whatever this lane skipped. Reports only — the gate is SOCKET_REQUIRE_ALL_TESTS=1,
       # which goes on once a lane's inventory reads clean.
