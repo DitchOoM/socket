@@ -6,6 +6,10 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.ChunkedSends
+import com.ditchoom.io.ThrownFailures
+import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -105,6 +109,8 @@ private class MessageChannelStream<K, C : StreamCode>(
 
     private val source =
         object : ChunkReads {
+            override fun now(): Any = view.nextStreamBytesNow(Duration.INFINITE)
+
             override suspend fun next(deadline: Duration): Any = view.nextStreamBytes(deadline)
 
             // The buffers are the channel's: each goes back to its engine, and none leaves the channel (a retained one is copied).
@@ -116,26 +122,57 @@ private class MessageChannelStream<K, C : StreamCode>(
     @InternalIoApi
     override val scopedReads: ScopedReads = ChunkedReads(source)
 
-    @InternalIoApi
-    override val scopedSends: ScopedSends =
-        ScopedSends { bytes, deadline ->
-            val sends = channel.scopedMessageSends
-            val room = channel.peerMax
-            var answer: Outcome<Unit> = Outcome.Ok
-            val limit = bytes.limit()
-            while (bytes.hasRemaining()) {
-                val stop = if (room is MessageLimit.Bytes) minOf(limit.toLong(), bytes.position() + room.size.inWholeBytes).toInt() else limit
-                bytes.setLimit(stop)
-                answer = sends.piece(kind, bytes, Boundary.End, deadline)
-                bytes.setLimit(limit)
-                var failed = false
-                answer.fold({}, { failed = true })
-                if (failed) return@ScopedSends answer
+    private val route =
+        object : WriteRoute, ThrownFailures {
+            private val sends = channel.scopedMessageSends
+
+            /** Cuts [bytes] into messages at the peer's maximum, in place, as many as the channel takes without waiting. */
+            override fun now(bytes: ReadBuffer): Any {
+                while (bytes.hasRemaining()) {
+                    val limit = bytes.limit()
+                    bytes.setLimit(pieceEnd(bytes, limit))
+                    val sent = sends.pieceNow(kind, bytes, Boundary.End)
+                    bytes.setLimit(limit)
+                    if (sent === NotNow) return NotNow // what was taken has moved the position; the write goes on from there
+                    if (sent is Failure) return Refused(sent)
+                }
+                return Unit
             }
-            answer
+
+            override suspend fun write(
+                bytes: ReadBuffer,
+                deadline: Duration,
+            ) {
+                while (bytes.hasRemaining()) {
+                    val limit = bytes.limit()
+                    bytes.setLimit(pieceEnd(bytes, limit))
+                    val sent = sends.pieceWaiting(kind, bytes, Boundary.End, deadline)
+                    bytes.setLimit(limit)
+                    if (sent is Failure) throw Refused(sent)
+                }
+            }
+
+            override fun failure(thrown: Throwable): Failure = if (thrown is Refused) thrown.failure else throw thrown
+
+            private fun pieceEnd(
+                bytes: ReadBuffer,
+                limit: Int,
+            ): Int =
+                when (val room = channel.peerMax) {
+                    MessageLimit.Unbounded -> limit
+                    is MessageLimit.Bytes -> minOf(limit.toLong(), bytes.position() + room.size.inWholeBytes).toInt()
+                }
         }
+
+    @InternalIoApi
+    override val scopedSends: ScopedSends = ChunkedSends(route, route)
 
     override suspend fun closeWrite(): Outcome<Unit> = channel.closeWrite()
 
     override fun reset(code: C) = channel.reset(code)
 }
+
+/** The channel answered [failure] for a piece of a stream write: carried from the route's write to its failure. */
+private class Refused(
+    val failure: Failure,
+) : Exception()

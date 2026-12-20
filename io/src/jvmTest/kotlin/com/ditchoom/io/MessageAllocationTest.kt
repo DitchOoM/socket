@@ -49,23 +49,31 @@ class MessageAllocationTest {
         private val piece = MessagePiece(Unit)
         private var index = 0
 
-        override suspend fun next(deadline: Duration): Any {
+        override fun now(): Any {
             bytes.position(0)
             index = (index + 1) and 3
             return piece.set(Unit, bytes, if (index == 0) Boundary.End else Boundary.More)
         }
+
+        override suspend fun next(deadline: Duration): Any = error("a piece is always there")
     }
 
     private class Sink : MessageSends<Unit> {
-        override suspend fun piece(
+        override fun pieceNow(
+            kind: Unit,
+            bytes: ReadBuffer,
+            boundary: Boundary,
+        ): Any {
+            bytes.position(bytes.limit())
+            return Unit
+        }
+
+        override suspend fun pieceWaiting(
             kind: Unit,
             bytes: ReadBuffer,
             boundary: Boundary,
             deadline: Duration,
-        ): Outcome<Unit> {
-            bytes.position(bytes.limit())
-            return Outcome.Ok
-        }
+        ): Any = error("a piece is always taken at once")
 
         override fun abandon() = Unit
     }
@@ -103,9 +111,7 @@ class MessageAllocationTest {
             var sum = 0
             val least =
                 leastBytes {
-                    runBlocking {
-                        channel.receive { readEach { sum += remaining } }
-                    }
+                    channel.receive { readEach { sum += remaining } }.fold({ }, { error("$it") })
                 }
             assertEquals(0L, least, "a 4-piece message read allocated $least B on the calling thread")
         }
@@ -119,7 +125,7 @@ class MessageAllocationTest {
             val least =
                 leastBytes {
                     payload.position(0)
-                    runBlocking { channel.send(Unit, payload) }
+                    channel.send(Unit, payload).fold({ }, { error("$it") })
                 }
             assertEquals(0L, least, "a send allocated $least B on the calling thread")
         }
@@ -131,7 +137,7 @@ class MessageAllocationTest {
             var sum = 0
             val least =
                 leastBytes {
-                    runBlocking { stream.read { sum += remaining; skip() } }
+                    stream.read { sum += remaining; skip() }.fold({ }, { error("$it") })
                 }
             assertEquals(0L, least, "a stream read over a message channel allocated $least B on the calling thread")
         }
@@ -145,7 +151,7 @@ class MessageAllocationTest {
             val least =
                 leastBytes {
                     payload.position(0)
-                    runBlocking { stream.write(payload) }
+                    stream.write(payload).fold({ }, { error("$it") })
                 }
             assertEquals(0L, least, "a stream write over a message channel allocated $least B on the calling thread")
         }

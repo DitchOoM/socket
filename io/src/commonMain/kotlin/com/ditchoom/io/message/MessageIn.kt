@@ -15,6 +15,7 @@ import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
@@ -47,18 +48,24 @@ interface MessageIn<out K> {
 
 /**
  * What an engine's receive memory hands the library, one piece at a time. The piece is the engine's own: it stays valid until
- * the next [next] or [giveBack], and the library lends it to the reader's block and no further.
+ * the next [now], [next] or [giveBack], and the library lends it to the reader's block and no further.
  */
 @InternalIoApi
 interface MessagePieces<K> {
     /**
-     * The next piece, waiting at most [deadline]: the engine's one [MessagePiece] set to it, or the [Failure] the channel's
-     * reads came to ([End] for good; a [com.ditchoom.outcome.DeadlinePassed] leaves the channel readable). A plain reference, not
-     * a sealed result, so a piece that is there allocates nothing.
+     * The next piece without waiting: the engine's one [MessagePiece] set to it, the [Failure] the channel's reads came to ([End] for
+     * good), or [NotNow], after which [next] is called. A plain reference, not a sealed result, so a piece that is there allocates
+     * nothing, and a read that finds one makes no call that suspends.
+     */
+    fun now(): Any = NotNow
+
+    /**
+     * The next piece, waiting at most [deadline]: as [now] answers, never [NotNow]. A [com.ditchoom.outcome.DeadlinePassed] leaves the
+     * channel readable.
      */
     suspend fun next(deadline: Duration): Any
 
-    /** A buffer [next] answered is done with. The default does nothing: pieces are the engine's. */
+    /** A buffer [now] or [next] answered is done with. The default does nothing: pieces are the engine's. */
     fun giveBack(bytes: ReadBuffer) = Unit
 }
 
@@ -102,6 +109,9 @@ class MessagePiece<K>
  * One instance per channel serves every message it receives, so a message and its pieces allocate nothing. A reference kept past
  * the block is refused until the channel lends its next message, and then names that one: do not keep it. What the block leaves
  * unread of the message is skipped, so the next [receive] starts at the next message.
+ *
+ * Each read verb starts with a call that does not suspend and, only when that answers [isNotNow], makes one that does: a piece that is
+ * there allocates nothing.
  */
 @LentDsl
 @ExperimentalIoApi
@@ -130,55 +140,34 @@ class ReceivedMessage<out K>
         @Suppress("UNCHECKED_CAST")
         val kind: K get() = lentMessage { (anchor as MessagePiece<K>).kind }
 
+        /** Whether [taken], which a verb here answered, says the call must be made again in its waiting form. */
+        @InternalIoApi
+        fun isNotNow(taken: Any): Boolean = taken === NotNow
+
         /**
-         * Takes the message after the one before it (skipping what that one left unread), waiting as [policy] allows: this, with the
-         * message lent; or the [Failure] why not. A [End] answers the same for good.
+         * Takes the message after the one before it (skipping what that one left unread) without waiting: this, with the message lent; the
+         * [Failure] why not (an [End] answers the same for good); or [isNotNow], after which [beginWaiting] is called. [policy] bounds the waits.
          */
         @InternalIoApi
-        suspend fun begin(policy: Deadline): Any {
-            val started = start(policy.toDuration())
-            if (started is Failure) return started
+        fun beginNow(policy: Deadline): Any {
+            wait = policy.toDuration()
+            val started = startNow()
+            return if (started === this) lendMessage() else started
+        }
+
+        /** After [beginNow] answered not-now: the same, waiting as the policy of [beginNow] allows. Never not-now. */
+        @InternalIoApi
+        suspend fun beginWaiting(): Any {
+            val started = start()
+            return if (started === this) lendMessage() else started
+        }
+
+        private fun lendMessage(): Any {
             messageLease = Leases.lend(ReadBuffer.EMPTY_BUFFER, stripe)
             return this
         }
 
-        /** [begin] without lending the message: for a byte-stream view of the channel, which reads across messages. */
-        private suspend fun start(waitFor: Duration): Any {
-            if (over !== NotOver) return over
-            wait = waitFor
-            if (phase == Phase.InMessage) skipRest()
-            if (over !== NotOver) return over
-            val first = pieces.next(wait)
-            if (first is Failure) return noteFailure(first)
-            head = first
-            anchor = first
-            total = 0L
-            phase = Phase.InMessage
-            return this
-        }
-
-        /**
-         * The next bytes of the channel read as a stream, messages end to end: the engine's own buffer of the next non-empty piece, which
-         * [release] gives back; or the [Failure] the channel came to, an [End] cutting a message under way included. Waits at most [waitFor].
-         */
-        @InternalIoApi
-        suspend fun nextStreamBytes(waitFor: Duration): Any {
-            while (true) {
-                if (phase == Phase.Between) {
-                    val started = start(waitFor)
-                    if (started is Failure) return started
-                }
-                wait = waitFor
-                val step = takePiece()
-                if (step is MessageEnd.Cut) return step.end
-                if (step is Failure) return step
-                val bytes = (step as MessagePiece<*>).bytes
-                if (bytes.hasRemaining()) return bytes
-                pieces.giveBack(bytes)
-            }
-        }
-
-        /** The block is done: the message is no longer lent. What it left unread is skipped by the next [begin]. */
+        /** The block is done: the message is no longer lent. What it left unread is skipped by the next begin. */
         @InternalIoApi
         fun done() {
             pieceDone()
@@ -190,47 +179,81 @@ class ReceivedMessage<out K>
         }
 
         /**
-         * The next piece of the message: its [Boundary], with the bytes at [pieceBytes]; or [MessageEnd.Cut] when the channel ended
-         * (or the message passed the limit) before the message got its last piece. The piece stays the engine's until [pieceDone].
+         * The next piece of the message without waiting: its [Boundary], with the bytes at [pieceBytes]; [MessageEnd.Cut] when the channel ended
+         * (or the message passed the limit) before the message got its last piece; or [isNotNow], after which [nextPieceWaiting] is called. The
+         * piece stays the engine's until [pieceDone].
          */
         @InternalIoApi
-        suspend fun nextPiece(): Any {
+        fun nextPieceNow(): Any {
             pieceDone()
-            val step = takePiece()
+            val got = if (head !== NoPiece) head.also { head = NoPiece } else pieces.now()
+            return if (got === NotNow) NotNow else pieceAnswer(accept(got))
+        }
+
+        /** After [nextPieceNow] answered not-now: the same, waiting. Never not-now. */
+        @InternalIoApi
+        suspend fun nextPieceWaiting(): Any {
+            val got = if (head !== NoPiece) head.also { head = NoPiece } else pieces.next(wait)
+            return pieceAnswer(accept(got))
+        }
+
+        private fun pieceAnswer(step: Any): Any {
             if (step is MessageEnd) return step
             if (step is Failure) return MessageEnd.Cut(LinkFailures.idle)
             current = step
             return (step as MessagePiece<*>).boundary
         }
 
-        /** The next piece taken from the engine and counted against the limit: the [MessagePiece], the [MessageEnd.Cut] that ended the message, or the [Failure] of a wait that passed. */
-        private suspend fun takePiece(): Any {
-            val got: Any =
-                if (head !== NoPiece) {
-                    head.also { head = NoPiece }
-                } else {
-                    pieces.next(wait)
+        /**
+         * The next bytes of the channel read as a stream, messages end to end, without waiting: the engine's own buffer of the next non-empty
+         * piece, which [release] gives back; the [Failure] the channel came to (an [End] cutting a message under way included); or
+         * [isNotNow], after which [nextStreamBytes] is called.
+         */
+        @InternalIoApi
+        fun nextStreamBytesNow(waitFor: Duration): Any {
+            wait = waitFor
+            while (true) {
+                if (phase == Phase.Between) {
+                    val started = startNow()
+                    if (started !== this) return started
                 }
-            if (got is Failure) return cutBy(got)
-            @Suppress("UNCHECKED_CAST")
-            val piece = got as MessagePiece<K>
-            total += piece.bytes.remaining()
-            if (!limit.admits(total)) {
-                pieces.giveBack(piece.bytes)
-                val overrun = End.Overrun(Limit.MessageBytes, (limit as MessageLimit.Bytes).size.inWholeBytes)
-                over = overrun
-                phase = Phase.Between
-                return MessageEnd.Cut(overrun)
+                val got = if (head !== NoPiece) head.also { head = NoPiece } else pieces.now()
+                if (got === NotNow) return NotNow
+                val bytes = streamBytes(accept(got))
+                if (bytes !== NoPiece) return bytes
             }
-            if (piece.boundary == Boundary.End) phase = Phase.Between
-            return piece
         }
 
-        /** The bytes of the piece [nextPiece] answered, as the engine holds them: for the library's own streams, unguarded. */
+        /** After [nextStreamBytesNow] answered not-now: the same, waiting at most [waitFor]. Never not-now. */
+        @InternalIoApi
+        suspend fun nextStreamBytes(waitFor: Duration): Any {
+            wait = waitFor
+            while (true) {
+                if (phase == Phase.Between) {
+                    val started = start()
+                    if (started !== this) return started
+                }
+                val got = if (head !== NoPiece) head.also { head = NoPiece } else pieces.next(wait)
+                val bytes = streamBytes(accept(got))
+                if (bytes !== NoPiece) return bytes
+            }
+        }
+
+        /** The bytes a stream read takes of what [accept] answered, [NoPiece] for an empty piece (skipped), or the end that cut the message. */
+        private fun streamBytes(step: Any): Any {
+            if (step is MessageEnd.Cut) return step.end
+            if (step is Failure) return step
+            val bytes = (step as MessagePiece<*>).bytes
+            if (bytes.hasRemaining()) return bytes
+            pieces.giveBack(bytes)
+            return NoPiece
+        }
+
+        /** The bytes of the piece [nextPieceNow] answered, as the engine holds them: for the library's own streams, unguarded. */
         @InternalIoApi
         fun pieceBytes(): ReadBuffer = (current as MessagePiece<*>).bytes
 
-        /** Lends the piece [nextPiece] answered to a block: its bytes valid until [pieceDone]. */
+        /** Lends the piece [nextPieceNow] answered to a block: its bytes valid until [pieceDone]. */
         @InternalIoApi
         fun lendPiece(): Lent {
             pieceLease = Leases.lend(pieceBytes(), stripe)
@@ -251,27 +274,73 @@ class ReceivedMessage<out K>
             pieces.giveBack(bytes)
         }
 
-        /** Whether a message is under way: a piece was taken and its last one was not (the stream view reads across messages). */
-        @InternalIoApi
-        fun inMessage(): Boolean = phase == Phase.InMessage
-
-        /** Hands a piece the engine gave back to the engine's buffer pool: for a stream view whose chunk is done. */
+        /** Hands a buffer the engine gave the stream view back to the engine: for a stream view whose chunk is done. */
         @InternalIoApi
         fun release(bytes: ReadBuffer) = pieces.giveBack(bytes)
 
-        private suspend fun skipRest() {
+        /** The first piece of the next message without waiting: this once it is held (the message is then under way), the [Failure], or not-now. */
+        private fun startNow(): Any {
+            if (over !== NotOver) return over
+            while (phase == Phase.InMessage) {
+                val skipped = if (head !== NoPiece) head.also { head = NoPiece } else pieces.now()
+                if (skipped === NotNow) return NotNow
+                val stopped = skip(skipped)
+                if (stopped is Failure) return stopped
+            }
+            if (over !== NotOver) return over
+            val first = pieces.now()
+            return if (first === NotNow) NotNow else open(first)
+        }
+
+        private suspend fun start(): Any {
+            if (over !== NotOver) return over
             while (phase == Phase.InMessage) {
                 val skipped = if (head !== NoPiece) head.also { head = NoPiece } else pieces.next(wait)
-                if (skipped is Failure) {
-                    noteFailure(skipped)
-                    phase = Phase.Between
-                    return
-                }
-                @Suppress("UNCHECKED_CAST")
-                val piece = skipped as MessagePiece<K>
-                pieces.giveBack(piece.bytes)
-                if (piece.boundary == Boundary.End) phase = Phase.Between
+                val stopped = skip(skipped)
+                if (stopped is Failure) return stopped
             }
+            if (over !== NotOver) return over
+            return open(pieces.next(wait))
+        }
+
+        /** Drops a piece of the message being skipped: [Unit], or the [Failure] that stops the skipping (an [End] is the channel's for good). */
+        private fun skip(skipped: Any): Any {
+            if (skipped is Failure) {
+                noteFailure(skipped)
+                if (skipped is End) phase = Phase.Between
+                return skipped
+            }
+            @Suppress("UNCHECKED_CAST")
+            val piece = skipped as MessagePiece<K>
+            pieces.giveBack(piece.bytes)
+            if (piece.boundary == Boundary.End) phase = Phase.Between
+            return Unit
+        }
+
+        private fun open(first: Any): Any {
+            if (first is Failure) return noteFailure(first)
+            head = first
+            anchor = first
+            total = 0L
+            phase = Phase.InMessage
+            return this
+        }
+
+        /** What one piece the engine gave comes to: the [MessagePiece] itself, the [MessageEnd.Cut] that ended the message, or the [Failure] of a wait that passed. */
+        private fun accept(got: Any): Any {
+            if (got is Failure) return cutBy(got)
+            @Suppress("UNCHECKED_CAST")
+            val piece = got as MessagePiece<K>
+            total += piece.bytes.remaining()
+            if (!limit.admits(total)) {
+                pieces.giveBack(piece.bytes)
+                val overrun = End.Overrun(Limit.MessageBytes, (limit as MessageLimit.Bytes).size.inWholeBytes)
+                over = overrun
+                phase = Phase.Between
+                return MessageEnd.Cut(overrun)
+            }
+            if (piece.boundary == Boundary.End) phase = Phase.Between
+            return piece
         }
 
         /** The channel's end stays; a wait that passed leaves it readable. */
@@ -321,7 +390,8 @@ suspend inline fun <K, R> MessageIn<K>.receive(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val message = scopedMessages
-    val began = message.begin(policy)
+    var began = message.beginNow(policy)
+    if (message.isNotNow(began)) began = message.beginWaiting()
     if (began is Failure) return Outcome.failed(began)
     try {
         return Outcome.ok(message.block())
@@ -355,7 +425,8 @@ internal fun Failure.asMessageLoopEnd(): End = if (this is End) this else LinkFa
  */
 suspend inline fun <K> ReceivedMessage<K>.readEach(each: Lent.(Boundary) -> Unit): MessageEnd {
     while (true) {
-        val step = nextPiece()
+        var step = nextPieceNow()
+        if (isNotNow(step)) step = nextPieceWaiting()
         if (step is MessageEnd) return step
         val boundary = step as Boundary
         val lent = lendPiece()

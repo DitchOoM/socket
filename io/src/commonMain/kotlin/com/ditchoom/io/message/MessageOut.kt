@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
@@ -45,14 +46,23 @@ interface MessageOut<in K> {
 interface MessageSends<in K> {
     /**
      * Sends [bytes] (from position to limit, borrowed for the call: an engine that queues copies) as the next piece of the message of
-     * [kind] (read on the first piece of a message), the last of it when [boundary] is [Boundary.End]. Waits at most [deadline].
+     * [kind] (read on the first piece of a message), the last of it when [boundary] is [Boundary.End], without waiting: [Unit] when
+     * taken, the [Failure] why not, or [NotNow] with nothing taken, after which [pieceWaiting] is called. Plain references, so a piece
+     * taken at once allocates nothing.
      */
-    suspend fun piece(
+    fun pieceNow(
+        kind: K,
+        bytes: ReadBuffer,
+        boundary: Boundary,
+    ): Any = NotNow
+
+    /** After [pieceNow] answered not-now: the same, waiting at most [deadline]. Answers [Unit] or the [Failure]; never [NotNow]. */
+    suspend fun pieceWaiting(
         kind: K,
         bytes: ReadBuffer,
         boundary: Boundary,
         deadline: Duration,
-    ): Outcome<Unit>
+    ): Any
 
     /** The message under way will never get its last piece (its sender threw): the reader must see it cut, never whole. Never suspends. */
     fun abandon()
@@ -62,14 +72,17 @@ interface MessageSends<in K> {
  * Sends [payload] as one whole message of [kind]. A message over [MessageOut.peerMax] is refused with [TooLarge] and nothing is sent. The
  * failure otherwise is the [com.ditchoom.outcome.End] the channel came to, or [com.ditchoom.outcome.DeadlinePassed].
  */
-suspend fun <K> MessageOut<K>.send(
+suspend inline fun <K> MessageOut<K>.send(
     kind: K,
     payload: ReadBuffer,
     policy: Deadline = writePolicy,
 ): Outcome<Unit> {
     val size = payload.remaining().toLong()
-    if (!peerMax.admits(size)) return Outcome.failed(tooLarge(size, peerMax))
-    return scopedMessageSends.piece(kind, payload, Boundary.End, policy.toDuration())
+    if (!peerMax.admits(size)) return Outcome.failed(messageTooLarge(size, peerMax))
+    val sends = scopedMessageSends
+    var sent = sends.pieceNow(kind, payload, Boundary.End)
+    if (sent === NotNow) sent = sends.pieceWaiting(kind, payload, Boundary.End, policy.toDuration())
+    return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
 }
 
 /**
@@ -131,16 +144,13 @@ class PieceWriter<K> internal constructor(
         total += piece.remaining()
         if (!limit.admits(total)) {
             sends.abandon()
-            return fail(tooLarge(total, limit))
+            return fail(messageTooLarge(total, limit))
         }
-        val answer = sends.piece(kind, piece, boundary, deadline)
-        answer.fold({
-            if (boundary == Boundary.End) phase = Phase.Ended
-        }, { why ->
-            failure = why
-            phase = Phase.Failed
-        })
-        return answer
+        var sent = sends.pieceNow(kind, piece, boundary)
+        if (sent === NotNow) sent = sends.pieceWaiting(kind, piece, boundary, deadline)
+        if (sent is Failure) return fail(sent)
+        if (boundary == Boundary.End) phase = Phase.Ended
+        return Outcome.Ok
     }
 
     private fun fail(why: Failure): Outcome<Unit> {
@@ -154,7 +164,8 @@ class PieceWriter<K> internal constructor(
     }
 }
 
-private fun tooLarge(
+@PublishedApi
+internal fun messageTooLarge(
     size: Long,
     limit: MessageLimit,
 ): TooLarge =

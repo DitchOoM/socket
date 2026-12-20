@@ -128,21 +128,28 @@ class MemoryMessageChannel internal constructor(
 
     private val sends =
         object : MessageSends<MemoryKind> {
-            override suspend fun piece(
+            override suspend fun pieceWaiting(
                 kind: MemoryKind,
                 bytes: ReadBuffer,
                 boundary: Boundary,
                 deadline: Duration,
-            ): Outcome<Unit> =
+            ): Any = pieceNow(kind, bytes, boundary)
+
+            // The queue is unbounded: a send never waits.
+            override fun pieceNow(
+                kind: MemoryKind,
+                bytes: ReadBuffer,
+                boundary: Boundary,
+            ): Any =
                 when (val ended = outgoing.writerEnd) {
-                    is Over.Ended -> Outcome.failed(ended.end)
+                    is Over.Ended -> ended.end
                     Over.Open -> {
                         lastBorrowed = bytes
                         val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
                         copy.write(bytes)
                         copy.resetForRead()
                         outgoing.steps.trySend(MessagePipe.Step.Piece(kind, copy, boundary))
-                        Outcome.Ok
+                        Unit
                     }
                 }
 
