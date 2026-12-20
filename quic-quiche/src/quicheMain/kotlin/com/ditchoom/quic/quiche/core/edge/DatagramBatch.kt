@@ -4,7 +4,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.QuicDatagramBatch
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.quic.quiche.core.conn.BatchLease
@@ -50,7 +49,7 @@ internal sealed interface BatchAnswer : HandAnswer {
  * its [lease] says. Its lists grow to the most one batch held, then are reused.
  */
 @Confined
-internal class LentBatch : QuicDatagramBatch {
+internal class LentBatch {
     private val buffers = ArrayList<PlatformBuffer>()
     private var lengths = IntArray(INITIAL)
 
@@ -63,9 +62,8 @@ internal class LentBatch : QuicDatagramBatch {
     /** The next datagram to deliver, of those shown. */
     private var next = 0
 
-    override val size: Int get() = shown
 
-    override fun get(index: Int): ReadBuffer {
+    operator fun get(index: Int): ReadBuffer {
         if (index !in 0 until shown) outsideTheBatch()
         return buffers[index].apply {
             position(0)

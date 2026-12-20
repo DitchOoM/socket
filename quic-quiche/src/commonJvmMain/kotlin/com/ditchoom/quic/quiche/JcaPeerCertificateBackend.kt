@@ -7,7 +7,6 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.P256KeyPair
 import com.ditchoom.quic.PeerCertificateBackend
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.forEach
 import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.ready.SetupLaneProof
 import com.ditchoom.quic.trust.PeerCertificateException
