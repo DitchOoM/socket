@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.tcp.testkit.contract.TlsHalfClose
 import com.ditchoom.tcp.linux.OPENSSL_NPN_NEGOTIATED
 import com.ditchoom.tcp.linux.SSL
 import com.ditchoom.tcp.linux.SSL_CTX

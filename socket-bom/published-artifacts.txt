@@ -5,6 +5,7 @@ http-core
 http-json
 http-ksp
 http1
+http1-testkit
 http2
 http3
 io
@@ -31,6 +32,7 @@ tcp-natives-linux-arm64
 tcp-natives-linux-x64
 tcp-natives-macos-arm64
 tcp-natives-macos-x64
+tcp-testkit
 testkit
 testsuite
 trace

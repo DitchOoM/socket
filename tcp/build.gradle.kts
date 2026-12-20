@@ -419,6 +419,8 @@ kotlin {
             implementation(project(":testkit"))
             // ByteLinkContract: ByteStreamLink is held to the same rules as every other link.
             implementation(project(":io-testkit"))
+            // The TCP contract suites (TcpBidiStreamContract, TcpTlsHalfCloseContract, TcpByteLinkContract) every TCP engine runs, run on this one.
+            implementation(project(":tcp-testkit"))
             // The sans-io test kit: the pump is driven by sessions over real loopback sockets.
             implementation(project(":sans-io-testkit"))
             // The HTTP/1.1 server machine runs on accepted connections through the pump (H1ServerOverTcpTests).

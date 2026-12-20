@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.tcp.testkit.contract.TlsHalfClose
+
 internal actual suspend fun startAlpnTlsServer(
     alpn: ServerAlpn,
     ends: ServerEnds,

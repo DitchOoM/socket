@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.tcp.testkit.contract.TlsHalfClose
 import kotlinx.coroutines.CompletableDeferred
 
 private val tls: dynamic = js("require('tls')")

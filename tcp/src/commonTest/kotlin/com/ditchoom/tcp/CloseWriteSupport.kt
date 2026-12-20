@@ -12,6 +12,3 @@ internal suspend fun TcpConnection.closeWriteOrFail() {
 internal suspend fun TcpConnection.closeWriteIfPossible() {
     closeWrite().fold({ }, { if (it !== HalfCloseNotOnTheWire) throw AssertionError("closeWrite failed: $it") })
 }
-
-/** Whether a TLS client's [TcpConnection.closeWrite] puts a FIN on the wire on this platform. */
-internal enum class TlsHalfClose { OnTheWire, NotOnTheWire }

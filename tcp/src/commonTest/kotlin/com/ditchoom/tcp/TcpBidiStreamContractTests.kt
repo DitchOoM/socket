@@ -5,10 +5,10 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.testkit.contract.BidiPair
-import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.tcp.testkit.contract.TcpBidiStreamContract
+import com.ditchoom.tcp.testkit.contract.TcpPair
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal class LoopbackPairs(
     private val tls: Boolean,
-) : ContractFactory<BidiPair> {
+) : ContractFactory<TcpPair> {
     private val made = ArrayList<TcpConnection>()
     private val servers = ArrayList<PlatformTcpListener>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -35,9 +35,9 @@ internal class LoopbackPairs(
 
     // Made on real time: the contract runs under `runTest`, whose virtual clock runs a dial's connect timeout out while the
     // platform's callback is still on its way, and a timeout is an engine's, not what the contract is about.
-    override suspend fun create(): BidiPair = withContext(Dispatchers.Default) { open() }
+    override suspend fun create(): TcpPair = withContext(Dispatchers.Default) { open() }
 
-    private suspend fun open(): BidiPair {
+    private suspend fun open(): TcpPair {
         // No read or write bound: the contract runs under `runTest`, whose virtual clock would end a bounded wait the moment the
         // platform's own event is still on its way, and no timeout is what the contract is about.
         val transport =
@@ -63,7 +63,7 @@ internal class LoopbackPairs(
         val peer = arrivals.receive()
         made += peer
         servers += server
-        return BidiPair(client, peer)
+        return TcpPair(client, peer)
     }
 
     /** Resets every connection this factory made and stops its servers: the test is over. */
@@ -78,8 +78,8 @@ internal class LoopbackPairs(
     }
 }
 
-/** The BidiStream contract over this platform's TCP engine (the JVM and Android selector loop, Network.framework, Node, io_uring). */
-class TcpBidiStreamContractTests : BidiStreamContract(pairs) {
+/** The TCP BidiStream contract (the io BidiStream cases and the TCP cases) over this platform's TCP engine (the JVM and Android selector loop, Network.framework, Node, io_uring). */
+class TcpBidiStreamContractTests : TcpBidiStreamContract(pairs) {
     @AfterTest
     fun disposePairs() = pairs.dispose()
 

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.tcp.testkit.contract.TlsHalfClose
 import com.ditchoom.io.read
 import com.ditchoom.transport.tls.ApplicationProtocol
 import java.net.InetAddress

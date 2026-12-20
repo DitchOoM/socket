@@ -66,6 +66,6 @@ private fun TcpConnection.lossSeenByReads(): LinkLoss {
  * TLS completes the final send and sends nothing, neither close_notify nor a FIN (measured, see `NWSocketWrapper`). Nothing was
  * sent; the direction is still open, and ends only when the connection does ([TcpConnection.close] or [TcpConnection.abort]).
  */
-internal object HalfCloseNotOnTheWire : Rejected {
+object HalfCloseNotOnTheWire : Rejected {
     override fun toString(): String = "Failure/Rejected/Tcp/HalfCloseNotOnTheWire"
 }
