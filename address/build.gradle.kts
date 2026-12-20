@@ -12,6 +12,8 @@ plugins {
 }
 
 layer(LayerGroup.Vocabulary) {
+    // Only for the `@Value` marker (source retention, read by the Poko compiler plugin): compileOnly, so the runtime graph stays stdlib only.
+    mayUse(":outcome")
     // The runtime graph of the published library is the Kotlin standard library and nothing else (as buffer's verifyRuntimeGraph).
     runtimeGraph(RuntimeGraphPolicy.KotlinStdlibOnly)
 }
@@ -94,6 +96,9 @@ kotlin {
     sourceSets {
         all {
             languageSettings.optIn("kotlin.concurrent.atomics.ExperimentalAtomicApi")
+        }
+        commonMain.dependencies {
+            compileOnly(project(":outcome"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
