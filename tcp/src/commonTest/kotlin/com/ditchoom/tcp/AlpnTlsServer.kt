@@ -27,13 +27,13 @@ internal interface AlpnTlsServer {
      * as raw as it can be read, for a failure message. Read only once a test has failed.
      */
     suspend fun served(): String = "not read on this platform"
-}
 
-/**
- * What this platform's TLS client reports of the negotiated protocol on [socket], as raw as a test can read it (absent, or its
- * octets), for a failure message. Read only once a test has failed.
- */
-internal expect fun rawNegotiatedProtocol(socket: TcpConnection): String
+    /**
+     * What this platform's TLS client reports of the negotiated protocol on [socket], as raw as a test can read it (absent, or its
+     * octets), for a failure message. Read only once a test has failed.
+     */
+    fun clientSaw(socket: TcpConnection): String = "not read on this platform"
+}
 
 /** What an [AlpnTlsServer] writes after the client's end. */
 internal const val TLS_SERVER_TRAILER = "|end"

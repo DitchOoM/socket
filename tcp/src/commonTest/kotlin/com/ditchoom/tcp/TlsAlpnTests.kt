@@ -88,7 +88,7 @@ class TlsAlpnTests {
             connectTcp(Dial(LOOPBACK, port), config(), tls = offer) {
                 val socket = this
                 val seen = socket.negotiated.alpn
-                if (seen != expected) evidence = "client saw $seen; its TLS API returned ${rawNegotiatedProtocol(socket)}"
+                if (seen != expected) evidence = "client saw $seen; its TLS API returned ${clientSaw(socket)}"
             }.orReturn { error("no connection: $it") }
             if (evidence.isNotEmpty()) {
                 val offered = "hé".encodeToByteArray().joinToString(" ") { (it.toInt() and 0xff).toString(16) }

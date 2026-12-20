@@ -184,7 +184,9 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String
-                get() = "The peer closed the handshake with transport error 0x${code.toString(16)}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
+                get() = "The peer closed the handshake with transport error 0x${code.toString(
+                    16,
+                )}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
             override val cause: Cause get() = Cause.Peer
             override val retry: Retry get() = Retry.NotAsIs
@@ -202,7 +204,9 @@ sealed interface TransportFailure : FailureFacts {
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
             override val description: String
-                get() = "The peer closed the handshake with application error 0x${code.toString(16)}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
+                get() = "The peer closed the handshake with application error 0x${code.toString(
+                    16,
+                )}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
             override val cause: Cause get() = Cause.Peer
             override val retry: Retry get() = Retry.NotAsIs

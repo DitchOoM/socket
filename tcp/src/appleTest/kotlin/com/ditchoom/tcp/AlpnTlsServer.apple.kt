@@ -58,6 +58,16 @@ internal actual suspend fun startAlpnTlsServer(
                     }
                 }
 
+            /**
+             * What `sec_protocol_metadata_get_negotiated_protocol` returned on the connection Network.framework made: nothing
+             * (NULL), or the protocol's UTF-8 octets as hex. The library reads the same call, so this is what it saw.
+             */
+            override fun clientSaw(socket: TcpConnection): String {
+                val wrapper = socket as? NWSocketWrapper ?: return "not a Network.framework connection: $socket"
+                val picked = nw_helper_tls_negotiated_protocol(wrapper.connection) ?: return "NULL (no protocol negotiated)"
+                return "octets " + picked.encodeToByteArray().joinToString(" ") { (it.toInt() and 0xff).toString(16) }
+            }
+
             override suspend fun close() {
                 withContext(Dispatchers.IO) {
                     pclose(child)
@@ -102,16 +112,6 @@ private fun nodeServer(
 }
 
 internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.NotOnTheWire
-
-/**
- * What `sec_protocol_metadata_get_negotiated_protocol` returned on the connection Network.framework made: nothing (NULL), or the
- * protocol's UTF-8 octets as hex. The library reads the same call, so this is what it saw.
- */
-internal actual fun rawNegotiatedProtocol(socket: TcpConnection): String {
-    val wrapper = socket as? NWSocketWrapper ?: return "not a Network.framework connection: $socket"
-    val picked = nw_helper_tls_negotiated_protocol(wrapper.connection) ?: return "NULL (no protocol negotiated)"
-    return "octets " + picked.encodeToByteArray().joinToString(" ") { (it.toInt() and 0xff).toString(16) }
-}
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd
 
