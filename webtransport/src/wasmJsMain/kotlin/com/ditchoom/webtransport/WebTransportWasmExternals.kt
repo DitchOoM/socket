@@ -99,6 +99,9 @@ internal external interface WebTransportBidirectionalStreamJs : JsAny {
 internal external interface WebTransportDatagramDuplexStream : JsAny {
     val readable: ReadableStreamJs
     val writable: WritableStreamJs
+
+    /** The most bytes one datagram carries now. */
+    val maxDatagramSize: Int
 }
 
 internal external interface ReadableStreamJs : JsAny {
