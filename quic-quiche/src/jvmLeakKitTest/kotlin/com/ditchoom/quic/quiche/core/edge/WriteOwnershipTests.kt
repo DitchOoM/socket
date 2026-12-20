@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.io.write
@@ -211,10 +212,10 @@ class WriteOwnershipTests {
         }
 
     @Test
-    fun aDatagramNobodyNegotiatedIsRefusedAndThePayloadStaysWithTheCaller() =
+    fun aDatagramNobodyNegotiatedHasNoEndpointToSendOnAndThePayloadStaysWithTheCaller() =
         withDatagrams(negotiated = false) { connection ->
             val payload = payloads.payload(SMALL)
-            assertSame(DatagramSend.Dropped.TooBig, connection.datagrams.negotiated().send(payload))
+            assertSame(DatagramNegotiation.NotNegotiated, connection.datagrams)
             payloads.assertStillTheCallers("not negotiated datagram", payload, SMALL)
             payloads.giveBack(payload)
             payloads.assertAllBack("not negotiated datagram")
