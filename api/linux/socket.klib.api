@@ -278,6 +278,10 @@ abstract interface com.ditchoom.transport/Owned { // com.ditchoom.transport/Owne
     open suspend fun endAfterThrow(com.ditchoom.sansio/ScopeEnd): com.ditchoom.transport/OwnedEnd // com.ditchoom.transport/Owned.endAfterThrow|endAfterThrow(com.ditchoom.sansio.ScopeEnd){}[0]
 }
 
+abstract interface com.ditchoom.transport/Pumped { // com.ditchoom.transport/Pumped|null[0]
+    abstract fun pumpedOn(kotlinx.coroutines/CoroutineDispatcher): kotlinx.coroutines/CoroutineDispatcher // com.ditchoom.transport/Pumped.pumpedOn|pumpedOn(kotlinx.coroutines.CoroutineDispatcher){}[0]
+}
+
 abstract interface com.ditchoom.transport/SocketLayerFact : com.ditchoom.transport/SocketObserved // com.ditchoom.transport/SocketLayerFact|null[0]
 
 sealed interface com.ditchoom.transport.tls/CertificateCheck { // com.ditchoom.transport.tls/CertificateCheck|null[0]

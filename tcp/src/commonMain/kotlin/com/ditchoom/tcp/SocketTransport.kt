@@ -36,12 +36,14 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
+import com.ditchoom.transport.Pumped
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.linkEnd
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 
 /**
@@ -84,8 +86,20 @@ private class SocketTransport(
     private val to: Dial,
     private val tcp: TcpConfig,
     private val reach: Reach,
-) : Transport {
+) : Transport,
+    Pumped {
     private val config: TransportConfig get() = tcp.transport
+
+    /** A test's network gives its own dispatcher; the operating system's sockets leave a client its own. */
+    override fun pumpedOn(own: CoroutineDispatcher): CoroutineDispatcher =
+        when (reach) {
+            Reach.Os -> own
+            is Reach.Through ->
+                when (val time = reach.network.time()) {
+                    NetworkTime.Process -> own
+                    is NetworkTime.Simulated -> time.dispatcher
+                }
+        }
 
     override val clock: Clock get() = config.clocks.monotonic
 

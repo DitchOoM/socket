@@ -22,6 +22,8 @@ layer(LayerGroup.Support) {
     mayUse(":testsuite")
     // the samples of the test kits compile against them
     mayUse(":sans-io-testkit")
+    // the samples of the test kits compile against them
+    mayUse(":http-testkit")
 }
 
 // :docs-samples compiles every ```kotlin block of the guide (docs/docs) and the READMEs against the modules a user depends on,
@@ -79,6 +81,7 @@ dependencies {
     implementation(project(":testkit"))
     implementation(project(":testsuite"))
     implementation(project(":sans-io-testkit"))
+    implementation(project(":http-testkit"))
     implementation(project(":quic-trace-tools"))
     implementation(libs.buffer)
     implementation(libs.buffer.text)

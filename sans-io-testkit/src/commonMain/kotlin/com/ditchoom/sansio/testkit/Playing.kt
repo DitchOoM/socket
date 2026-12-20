@@ -39,6 +39,7 @@ import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.RandomSource
 import com.ditchoom.sansio.RandomUsed
 import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.RecordedConnection
 import com.ditchoom.sansio.RecordedUpload
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Recording
@@ -90,6 +91,18 @@ public fun play(
     }
     return play(recording.recorder.recording(), protocol, memory, tail)
 }
+
+/**
+ * Plays a file whose connections may speak different protocols, on virtual time as [play] does: each connection of the file is played
+ * by the protocol [protocolOf] makes for it (from its [RecordedConnection]: its protocol name and where it went), so a caller that
+ * decodes a file picks the protocol of each connection by its name and may keep what it knows of the connection in it.
+ */
+public fun play(
+    recording: ReadBack.Replayable,
+    protocolOf: (RecordedConnection) -> Protocol,
+    memory: BufferFactory = BufferFactory.managed(),
+    tail: Duration = Duration.ZERO,
+): Played = Playing(recording.recorder.recording(), ProtocolPlayer { at -> protocolOf(recording.connections.of(at)) }, memory, tail).run()
 
 /** Plays what [recording] holds, as [play] does a file; the machine is not checked (it was made here, by the protocol's own code). */
 public fun play(

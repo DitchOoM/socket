@@ -36,24 +36,22 @@ internal fun TcpConfig.allocateServer(reach: Reach): PlatformTcpListener =
     }
 
 /**
- * [config] as a connect or bind through [reach] tells its facts: a simulated network shows everything, a real one keeps what
- * [config] chose.
+ * [config] as a connect or bind through [reach] tells its facts and keeps its time: a simulated network shows everything and
+ * gives its clocks and its dispatcher, a real one keeps what [config] chose.
  */
-@OptIn(ExperimentalSansIoApi::class)
+@OptIn(ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
 internal fun disclosedThrough(
     reach: Reach,
     config: TransportConfig,
 ): TransportConfig =
     when (reach) {
         Reach.Os -> config
-        is Reach.Through ->
-            reach.network.disclosure(config.disclosure).let {
-                if (it ==
-                    config.disclosure
-                ) {
-                    config
-                } else {
-                    config.withDisclosure(it)
-                }
+        is Reach.Through -> {
+            val shown = reach.network.disclosure(config.disclosure)
+            val disclosed = if (shown == config.disclosure) config else config.withDisclosure(shown)
+            when (val time = reach.network.time()) {
+                NetworkTime.Process -> disclosed
+                is NetworkTime.Simulated -> disclosed.withClocks(time.clocks).withEndWork(time.dispatcher)
             }
+        }
     }

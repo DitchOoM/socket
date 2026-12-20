@@ -1338,7 +1338,7 @@ jobs:
             :http3:testDebugUnitTest :http3:ktlintCheck \
             :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:linuxX64Test :webtransport:ktlintCheck \
             :webtransport-testkit:jvmTest :webtransport-testkit:ktlintCheck \
-            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck \
+            :tcp-testkit:jvmTest :tcp-testkit:ktlintCheck :http1-testkit:jvmTest :http1-testkit:ktlintCheck :http-testkit:jvmTest :http-testkit:jsNodeTest :http-testkit:linuxX64Test :http-testkit:ktlintCheck \
             :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:linuxX64Test :io:ktlintCheck \
             :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:linuxX64Test :io-loop:ktlintCheck \
             :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck \

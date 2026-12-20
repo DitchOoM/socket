@@ -1,0 +1,117 @@
+public abstract interface class com/ditchoom/http/testkit/HttpBody {
+}
+
+public final class com/ditchoom/http/testkit/HttpBody$Empty : com/ditchoom/http/testkit/HttpBody {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/HttpBody$Empty;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/HttpBody$Held : com/ditchoom/http/testkit/HttpBody {
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun getSize ()I
+	public fun hashCode ()I
+	public final fun read ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun text ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/HttpExchange {
+	public synthetic fun <init> (IJJLcom/ditchoom/http/testkit/RecordedHttpRequest;Lcom/ditchoom/http/testkit/RecordedHttpResponse;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt-UwyO8pc ()J
+	public final fun getNumber ()I
+	public final fun getRequest ()Lcom/ditchoom/http/testkit/RecordedHttpRequest;
+	public final fun getResponse ()Lcom/ditchoom/http/testkit/RecordedHttpResponse;
+	public final fun getTook-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/HttpExchanges {
+	public static final field Companion Lcom/ditchoom/http/testkit/HttpExchanges$Companion;
+	public final fun getAll ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/HttpExchanges$Companion {
+	public final fun of (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/testkit/HttpExchanges;
+	public static synthetic fun of$default (Lcom/ditchoom/http/testkit/HttpExchanges$Companion;Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/http/testkit/HttpExchanges;
+}
+
+public final class com/ditchoom/http/testkit/HttpField {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/HttpPeer : com/ditchoom/testkit/app/AppPeer {
+	public static final field Companion Lcom/ditchoom/http/testkit/HttpPeer$Companion;
+	public fun plays (Ljava/lang/String;)Z
+	public fun start (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/testkit/app/AppReplay;)V
+	public fun toString ()Ljava/lang/String;
+	public final fun withIgnoredJson ([Ljava/lang/String;)Lcom/ditchoom/http/testkit/HttpPeer;
+	public final fun withIgnoredQuery ([Ljava/lang/String;)Lcom/ditchoom/http/testkit/HttpPeer;
+	public final fun withOrigin (Ljava/lang/String;I)Lcom/ditchoom/http/testkit/HttpPeer;
+	public final fun withRecordedOrder ()Lcom/ditchoom/http/testkit/HttpPeer;
+	public final fun withRepeats (Lcom/ditchoom/http/testkit/Repeats;)Lcom/ditchoom/http/testkit/HttpPeer;
+}
+
+public final class com/ditchoom/http/testkit/HttpPeer$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/testkit/HttpPeer;
+}
+
+public final class com/ditchoom/http/testkit/NotAnHttpConnection : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getProtocol ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/RecordedHttpRequest {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/ditchoom/http/testkit/HttpBody;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthority ()Ljava/lang/String;
+	public final fun getBody ()Lcom/ditchoom/http/testkit/HttpBody;
+	public final fun getFields ()Ljava/util/List;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getQuery ()Ljava/util/List;
+	public final fun getTarget ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun line ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/RecordedHttpResponse {
+	public fun <init> (ILjava/util/List;Lcom/ditchoom/http/testkit/HttpBody;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBody ()Lcom/ditchoom/http/testkit/HttpBody;
+	public final fun getFields ()Ljava/util/List;
+	public final fun getStatus ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/testkit/Repeats {
+}
+
+public final class com/ditchoom/http/testkit/Repeats$LastAnswer : com/ditchoom/http/testkit/Repeats {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/Repeats$LastAnswer;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/Repeats$Recorded : com/ditchoom/http/testkit/Repeats {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/Repeats$Recorded;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

@@ -78,6 +78,160 @@ public final class com/ditchoom/testkit/VirtualClocksKt {
 	public static final fun virtualClocks (Lkotlinx/coroutines/test/TestCoroutineScheduler;)Lcom/ditchoom/io/Clocks;
 }
 
+public final class com/ditchoom/testkit/app/AppCalls {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMade ()Ljava/util/List;
+	public final fun getUnknown ()Ljava/util/List;
+	public final fun getUnmade ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/AppFileRefused : java/lang/IllegalStateException {
+	public fun <init> (Lcom/ditchoom/testkit/app/FileProblem;)V
+	public final fun getProblem ()Lcom/ditchoom/testkit/app/FileProblem;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/testkit/app/AppPeer {
+	public abstract fun plays (Ljava/lang/String;)Z
+	public abstract fun start (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/testkit/app/AppReplay;)V
+}
+
+public abstract interface class com/ditchoom/testkit/app/AppProblem {
+	public abstract fun describe ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/AppProblem$AppThrew : com/ditchoom/testkit/app/AppProblem {
+	public fun <init> (Ljava/lang/String;)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhat ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/AppProblem$CallsNotMade : com/ditchoom/testkit/app/AppProblem {
+	public fun <init> (Ljava/util/List;)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCalls ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/AppProblem$NoPeer : com/ditchoom/testkit/app/AppProblem {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOrigin ()Ljava/lang/String;
+	public final fun getProtocol ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/AppProblem$UnknownCall : com/ditchoom/testkit/app/AppProblem {
+	public synthetic fun <init> (Ljava/lang/String;IJLjava/lang/String;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAsked ()Ljava/lang/String;
+	public final fun getAt-UwyO8pc ()J
+	public final fun getClosest ()Ljava/lang/String;
+	public final fun getDifferences ()Ljava/util/List;
+	public final fun getNotYetAsked ()Ljava/util/List;
+	public final fun getNumber ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/AppReplay : kotlinx/coroutines/CoroutineScope {
+	public final fun advanceTimeBy-LRDsOJo (J)V
+	public final fun assertAllCallsMade ()V
+	public final fun getBackgroundScope ()Lkotlinx/coroutines/CoroutineScope;
+	public final fun getBegan ()Lcom/ditchoom/sansio/Began;
+	public final fun getCalls ()Lcom/ditchoom/testkit/app/AppCalls;
+	public final fun getConfig ()Lcom/ditchoom/transport/TransportConfig;
+	public fun getCoroutineContext ()Lkotlin/coroutines/CoroutineContext;
+	public final fun getCurrentTime ()J
+	public final fun getLedger ()Lcom/ditchoom/testkit/app/CallLedger;
+	public final fun getNet ()Lcom/ditchoom/testkit/net/FakeNetwork;
+	public final fun getTestScheduler ()Lkotlinx/coroutines/test/TestCoroutineScheduler;
+	public final fun transport (Lcom/ditchoom/address/Dial;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;)Lcom/ditchoom/sansio/Transport;
+	public static synthetic fun transport$default (Lcom/ditchoom/testkit/app/AppReplay;Lcom/ditchoom/address/Dial;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;
+}
+
+public final class com/ditchoom/testkit/app/AppReplayFailed : java/lang/AssertionError {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getProblems ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/AppReplayTestKt {
+	public static final fun appReplayTest (Lcom/ditchoom/sansio/testkit/RecordingSource;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/testkit/app/RealBytes;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun appReplayTest$default (Lcom/ditchoom/sansio/testkit/RecordingSource;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/testkit/app/RealBytes;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun replayApp (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/sansio/testkit/RecordingSource;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/testkit/app/RealBytes;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun replayApp$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/sansio/testkit/RecordingSource;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/testkit/app/RealBytes;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/testkit/app/CallLedger {
+	public final fun expect (Ljava/lang/String;)Lcom/ditchoom/testkit/app/CallSlot;
+	public final fun nextNumber ()I
+	public final fun notYetAsked ()Ljava/util/List;
+	public final fun unknown (Lcom/ditchoom/testkit/app/AppProblem$UnknownCall;)V
+}
+
+public final class com/ditchoom/testkit/app/CallSlot {
+	public final fun made ()V
+}
+
+public abstract interface class com/ditchoom/testkit/app/FileProblem {
+}
+
+public final class com/ditchoom/testkit/app/FileProblem$FactsOnly : com/ditchoom/testkit/app/FileProblem {
+	public static final field INSTANCE Lcom/ditchoom/testkit/app/FileProblem$FactsOnly;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/FileProblem$NoOrigin : com/ditchoom/testkit/app/FileProblem {
+	public static final field INSTANCE Lcom/ditchoom/testkit/app/FileProblem$NoOrigin;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/FileProblem$Unreadable : com/ditchoom/testkit/app/FileProblem {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/testkit/app/RealBytes {
+}
+
+public final class com/ditchoom/testkit/app/RealBytes$Allow : com/ditchoom/testkit/app/RealBytes {
+	public static final field INSTANCE Lcom/ditchoom/testkit/app/RealBytes$Allow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/RealBytes$Refuse : com/ditchoom/testkit/app/RealBytes {
+	public static final field INSTANCE Lcom/ditchoom/testkit/app/RealBytes$Refuse;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/RealBytesRefused : java/lang/IllegalStateException {
+	public fun <init> ()V
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/testkit/echo/EchoWriteFullyKt {
 	public static final fun writeEcho-exY8QGI (Lcom/ditchoom/io/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -765,6 +919,8 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/TcpClientConnection;
 	public fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
 	public final fun changeNetwork ()V
+	public final fun config (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TransportConfig;
+	public static synthetic fun config$default (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun dials (Ljava/lang/String;)I
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
 	public final fun getDatagramsLost ()I
@@ -781,6 +937,7 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public static synthetic fun path-VtjQ1oo$default (Lcom/ditchoom/testkit/net/FakeNetwork;JLcom/ditchoom/testkit/fault/FaultSchedule;ILjava/lang/Object;)V
 	public final fun refuse (Ljava/lang/String;I)V
 	public final fun restore (Ljava/lang/String;)V
+	public fun time ()Lcom/ditchoom/tcp/NetworkTime;
 	public final fun udp (Ljava/lang/String;I)Lcom/ditchoom/testkit/net/FakeDatagramPort;
 	public static synthetic fun udp$default (Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/testkit/net/FakeDatagramPort;
 	public final fun unknown (Ljava/lang/String;)V

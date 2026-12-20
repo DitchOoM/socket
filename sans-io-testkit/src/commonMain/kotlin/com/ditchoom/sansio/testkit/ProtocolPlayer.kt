@@ -1,7 +1,6 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
@@ -26,12 +25,6 @@ internal class RecordedCall(
 
 /** What a replay needs of a protocol: one is made for each play, and keeps what the repeated calls were answered. */
 internal interface Player {
-    /** The protocol's name: a recording says which protocol made it, and is refused by another. */
-    val machine: String
-
-    /** The encoding of what the peer sends. */
-    val bytesEncoding: BytesEncoding
-
     /** A fresh session for the recorded session [at], whose machine draws its random values from [random]. */
     fun session(
         at: Where.Session,
@@ -48,23 +41,24 @@ internal interface Player {
     fun answers(): List<PlayedCall>
 }
 
-/** The one player of every protocol: its sessions make the machines and the calls, so nothing is written twice. */
+/**
+ * The one player of every protocol: its sessions make the machines and the calls, so nothing is written twice. [protocolOf] says
+ * which protocol plays the session of a recording: one for a recording of one protocol, the connection's own for a file that holds several.
+ */
 internal class ProtocolPlayer(
-    private val protocol: Protocol,
+    private val protocolOf: (Where.Session) -> Protocol,
 ) : Player {
+    constructor(protocol: Protocol) : this({ protocol })
+
     private val made = HashMap<Session, ProtocolSession>()
     private val told = ArrayList<PlayedCall>()
-
-    override val machine: String get() = protocol.name
-
-    override val bytesEncoding: BytesEncoding get() = protocol.bytesEncoding
 
     @OptIn(ReplaysRandomness::class)
     override fun session(
         at: Where.Session,
         random: RandomSource,
     ): Session {
-        val one = protocol.newSession { }
+        val one = protocolOf(at).newSession { }
         return Session(one, Replaying.Off, random).also { made[it] = one }
     }
 

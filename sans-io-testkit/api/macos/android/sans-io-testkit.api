@@ -275,8 +275,10 @@ public final class com/ditchoom/sansio/testkit/Played {
 
 public final class com/ditchoom/sansio/testkit/PlayingKt {
 	public static final fun play-Wn2Vu4Y (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;J)Lcom/ditchoom/sansio/testkit/Played;
+	public static final fun play-Wn2Vu4Y (Lcom/ditchoom/sansio/ReadBack$Replayable;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/buffer/BufferFactory;J)Lcom/ditchoom/sansio/testkit/Played;
 	public static final fun play-Wn2Vu4Y (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;J)Lcom/ditchoom/sansio/testkit/Played;
 	public static synthetic fun play-Wn2Vu4Y$default (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;JILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/Played;
+	public static synthetic fun play-Wn2Vu4Y$default (Lcom/ditchoom/sansio/ReadBack$Replayable;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/buffer/BufferFactory;JILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/Played;
 	public static synthetic fun play-Wn2Vu4Y$default (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;JILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/Played;
 }
 
