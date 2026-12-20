@@ -2,6 +2,7 @@ package com.ditchoom.io
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import kotlin.jvm.JvmInline
 
 /**
  * What an open of a stream came to: the stream, or why none was opened. No outcome of an open is an exception, and a
@@ -10,36 +11,27 @@ import com.ditchoom.outcome.Failure
 @ExperimentalIoApi
 sealed interface StreamOpen<out S> {
     /** [stream] was opened. */
-    class Opened<out S>(
+    @JvmInline
+    value class Opened<out S>(
         val stream: S,
     ) : StreamOpen<S>
 
     /** Why no stream was opened. */
     sealed interface NotOpened : StreamOpen<Nothing> {
         /** The connection ended, or passed its close point, with [end]. */
-        class ConnectionEnded(
+        @JvmInline
+        value class ConnectionEnded(
             val end: End,
-        ) : NotOpened {
-            override fun equals(other: Any?): Boolean = other is ConnectionEnded && other.end == end
-
-            override fun hashCode(): Int = end.hashCode()
-
-            override fun toString(): String = "ConnectionEnded($end)"
-        }
+        ) : NotOpened
 
         /** The wait at the peer's stream limit ran out. A later open may succeed. */
         data object DeadlinePassed : NotOpened
 
         /** An interceptor answered the open with [failure] of its own and no stream was opened. */
-        class Intercepted(
+        @JvmInline
+        value class Intercepted(
             val failure: Failure,
-        ) : NotOpened {
-            override fun equals(other: Any?): Boolean = other is Intercepted && other.failure == failure
-
-            override fun hashCode(): Int = failure.hashCode()
-
-            override fun toString(): String = "Intercepted($failure)"
-        }
+        ) : NotOpened
     }
 
     /** [opened] of the stream, or [notOpened] of why there is none. */

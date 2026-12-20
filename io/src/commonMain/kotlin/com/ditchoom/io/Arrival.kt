@@ -1,6 +1,7 @@
 package com.ditchoom.io
 
 import com.ditchoom.outcome.Outcome
+import kotlin.jvm.JvmInline
 
 /**
  * A stream the peer opened, as [BidiStreams.acceptEach] and [UniStreams.acceptUniEach] hand it over: [Confirmed], ready to
@@ -9,7 +10,8 @@ import com.ditchoom.outcome.Outcome
 @ExperimentalIoApi
 sealed interface Arrival<out S> {
     /** A stream whose handshake is complete: [stream] reads as soon as the peer sent anything. */
-    class Confirmed<out S>(
+    @JvmInline
+    value class Confirmed<out S>(
         val stream: S,
     ) : Arrival<S>
 

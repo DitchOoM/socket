@@ -14,7 +14,7 @@ package `com.ditchoom.io`, under `@ExperimentalIoApi`.
 | `BidiStreams<S>`, `UniStreams<Out : SendStream, In : ReceiveStream>` | DS6 | Two interfaces. The uni directions are bounds, not defaults (Kotlin has no type-parameter defaults). |
 | `Arrival.Confirmed`, `Arrival.Early`, `ReplaySafe` | DS7, O1 | `Early` is a handle (O1 exempts it from rule K): no read verbs, stream only from `confirmed()` or `acceptReplay(ReplaySafe)`. |
 | `StreamOpen<S>` (io) | DS15 | Same shape as quic's; `ConnectionEnded` carries `End`. See the open point below. |
-| Value-like leaves (`StreamOpen.ConnectionEnded`, `Intercepted`) | O1 | Final classes, hand-written `equals`/`hashCode`/`toString` until Poko lands; no `data class` with fields. |
+| Cases with one field (`Confirmed`, `Opened`, `ConnectionEnded`, `Intercepted`) | O1 | One-field `value class` cases, which O1 allows: equality for free, no `data class`, no hand-written equals. |
 
 Contract suites (O2) are in `:io-testkit`, package `com.ditchoom.io.testkit.contract`. Each takes a `ContractFactory`, so
 another engine runs the same suite: `BidiStreamContract`, `ResettableSendStreamContract`, `StoppableReceiveStreamContract`,

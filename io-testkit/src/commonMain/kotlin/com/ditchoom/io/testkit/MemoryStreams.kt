@@ -54,6 +54,14 @@ class MemoryStreamCode(
  * of a stream are two pipes, so ending one never touches the other. The queue is unbounded: a write never waits.
  * Single-dispatcher use, as the other in-memory fakes.
  */
+internal sealed interface Ending {
+    data object Open : Ending
+
+    class Ended(
+        val end: End,
+    ) : Ending
+}
+
 internal class MemoryPipe {
     sealed interface Step {
         class Chunk(
@@ -68,13 +76,13 @@ internal class MemoryPipe {
     val steps = Channel<Step>(Channel.UNLIMITED)
 
     /** Why the writer's writes fail now, once it did end. */
-    var writerEnd: End? = null
+    var writerEnd: Ending = Ending.Open
 
     /** The end the reader's reads come to the moment they run, bytes unread or not: the writer's reset, or the reader's stop. */
-    var cutRead: End? = null
+    var cutRead: Ending = Ending.Open
 
     /** The end the reader came to; every later read answers it again. */
-    var readEnd: End? = null
+    var readEnd: Ending = Ending.Open
 }
 
 /** The sending half of an in-memory stream. */
@@ -86,33 +94,35 @@ class MemorySendStream internal constructor(
     @InternalIoApi
     override val scopedSends: ScopedSends =
         ScopedSends { bytes, _ ->
-            val ended = pipe.writerEnd
-            if (ended != null) {
-                Outcome.failed(ended)
-            } else {
-                val taking = bytes.remaining()
-                val copy = BufferFactory.managed().allocate(taking.bytes)
-                copy.write(bytes)
-                copy.resetForRead()
-                if (taking > 0) pipe.steps.trySend(MemoryPipe.Step.Chunk(copy))
-                Outcome.Ok
+            when (val ended = pipe.writerEnd) {
+                is Ending.Ended -> Outcome.failed(ended.end)
+                Ending.Open -> {
+                    val taking = bytes.remaining()
+                    val copy = BufferFactory.managed().allocate(taking.bytes)
+                    copy.write(bytes)
+                    copy.resetForRead()
+                    if (taking > 0) pipe.steps.trySend(MemoryPipe.Step.Chunk(copy))
+                    Outcome.Ok
+                }
             }
         }
 
     override suspend fun closeWrite(): Outcome<Unit> {
-        val ended = pipe.writerEnd
-        if (ended === End.WeFinished) return Outcome.Ok
-        if (ended != null) return Outcome.failed(ended)
-        pipe.writerEnd = End.WeFinished
-        pipe.steps.trySend(MemoryPipe.Step.Ends(End.PeerFinished))
-        return Outcome.Ok
+        when (val ended = pipe.writerEnd) {
+            is Ending.Ended -> return if (ended.end === End.WeFinished) Outcome.Ok else Outcome.failed(ended.end)
+            Ending.Open -> {
+                pipe.writerEnd = Ending.Ended(End.WeFinished)
+                pipe.steps.trySend(MemoryPipe.Step.Ends(End.PeerFinished))
+                return Outcome.Ok
+            }
+        }
     }
 
     override fun reset(code: MemoryStreamCode) {
-        if (pipe.writerEnd != null) return
-        pipe.writerEnd = End.WeReset(code.end)
+        if (pipe.writerEnd !is Ending.Open) return
+        pipe.writerEnd = Ending.Ended(End.WeReset(code.end))
         val seen = End.PeerReset(code.end)
-        pipe.cutRead = seen
+        pipe.cutRead = Ending.Ended(seen)
         pipe.steps.trySend(MemoryPipe.Step.Ends(seen))
     }
 }
@@ -126,13 +136,13 @@ class MemoryReceiveStream internal constructor(
     private val source =
         object : ChunkReads {
             override suspend fun next(deadline: Duration): Any {
-                pipe.readEnd?.let { return it }
-                pipe.cutRead?.let { return it.also { end -> pipe.readEnd = end } }
+                (pipe.readEnd as? Ending.Ended)?.let { return it.end }
+                (pipe.cutRead as? Ending.Ended)?.let { return it.end.also { end -> pipe.readEnd = Ending.Ended(end) } }
                 val step = withTimeoutOrNull(deadline) { pipe.steps.receive() } ?: return DeadlinePassed(0)
-                pipe.cutRead?.let { return it.also { end -> pipe.readEnd = end } }
+                (pipe.cutRead as? Ending.Ended)?.let { return it.end.also { end -> pipe.readEnd = Ending.Ended(end) } }
                 return when (step) {
                     is MemoryPipe.Step.Chunk -> step.bytes
-                    is MemoryPipe.Step.Ends -> step.how.also { pipe.readEnd = it }
+                    is MemoryPipe.Step.Ends -> step.how.also { pipe.readEnd = Ending.Ended(it) }
                 }
             }
         }
@@ -141,11 +151,11 @@ class MemoryReceiveStream internal constructor(
     override val scopedReads: ScopedReads = ChunkedReads(source)
 
     override fun stop(code: MemoryStreamCode) {
-        if (pipe.readEnd != null || pipe.cutRead != null) return
+        if (pipe.readEnd !is Ending.Open || pipe.cutRead !is Ending.Open) return
         val ours = End.WeClosed(code.end)
-        pipe.cutRead = ours
+        pipe.cutRead = Ending.Ended(ours)
         pipe.steps.trySend(MemoryPipe.Step.Ends(ours))
-        if (pipe.writerEnd == null) pipe.writerEnd = End.PeerReset(code.end)
+        if (pipe.writerEnd is Ending.Open) pipe.writerEnd = Ending.Ended(End.PeerReset(code.end))
     }
 }
 
@@ -188,7 +198,7 @@ fun memoryStreamPair(): Pair<MemoryStream, MemoryStream> {
  */
 class MemoryConnection {
     private val handshake = CompletableDeferred<Outcome<Unit>>()
-    private var ended: End? = null
+    private var ended: Ending = Ending.Open
     private var shaken = false
 
     val local: MemoryStreamHost = MemoryStreamHost(this)
@@ -201,7 +211,7 @@ class MemoryConnection {
 
     /** The handshake finished: streams opened from now on are confirmed, and every early one can be confirmed. */
     fun completeHandshake() {
-        if (ended == null && !shaken) {
+        if (ended is Ending.Open && !shaken) {
             shaken = true
             handshake.complete(Outcome.Ok)
         }
@@ -209,8 +219,8 @@ class MemoryConnection {
 
     /** The connection ends with [how]. */
     fun endsWith(how: End) {
-        if (ended != null) return
-        ended = how
+        if (ended !is Ending.Open) return
+        ended = Ending.Ended(how)
         handshake.complete(Outcome.failed(how))
         local.inboundBidi.trySend(MemoryStreamHost.Incoming.Over(how))
         local.inboundUni.trySend(MemoryStreamHost.Incoming.Over(how))
@@ -218,7 +228,7 @@ class MemoryConnection {
         remote.inboundUni.trySend(MemoryStreamHost.Incoming.Over(how))
     }
 
-    internal fun endOrNull(): End? = ended
+    internal fun ending(): Ending = ended
 
     internal fun isShaken(): Boolean = shaken
 
@@ -256,7 +266,7 @@ class MemoryStreamHost internal constructor(
     private fun <S> arrival(stream: S): Arrival<S> = if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection)
 
     override suspend fun open(wait: Deadline): StreamOpen<MemoryStream> {
-        connection.endOrNull()?.let { return StreamOpen.NotOpened.ConnectionEnded(it) }
+        (connection.ending() as? Ending.Ended)?.let { return StreamOpen.NotOpened.ConnectionEnded(it.end) }
         val (mine, theirs) = memoryStreamPair()
         peer.inboundBidi.trySend(Incoming.Arrived(arrival(theirs)))
         return StreamOpen.Opened(mine)
@@ -265,7 +275,7 @@ class MemoryStreamHost internal constructor(
     override suspend fun acceptEach(each: suspend (Arrival<MemoryStream>) -> Unit): End = acceptFrom(inboundBidi, each)
 
     override suspend fun openUni(wait: Deadline): StreamOpen<MemorySendStream> {
-        connection.endOrNull()?.let { return StreamOpen.NotOpened.ConnectionEnded(it) }
+        (connection.ending() as? Ending.Ended)?.let { return StreamOpen.NotOpened.ConnectionEnded(it.end) }
         val pipe = MemoryPipe()
         peer.inboundUni.trySend(Incoming.Arrived(arrival(MemoryReceiveStream(pipe))))
         return StreamOpen.Opened(MemorySendStream(pipe))
