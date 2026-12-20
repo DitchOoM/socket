@@ -1,13 +1,24 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalIoApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.webtransport.WebTransportStreamCode
-import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.h3.webtransport.WebTransportReceiveStream as RichReceive
+import com.ditchoom.http.h3.webtransport.WebTransportSendStream as RichSend
+import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
+import com.ditchoom.http.h3.webtransport.WebTransportStream as RichBidi
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
-import com.ditchoom.io.WriteResult
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -15,44 +26,52 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.TooLarge
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.asEnd
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.webtransport.WebTransportBidi
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportCloseInfo
 import com.ditchoom.webtransport.WebTransportException
 import com.ditchoom.webtransport.WebTransportFailure
-import com.ditchoom.webtransport.WebTransportIn
-import com.ditchoom.webtransport.WebTransportOut
+import com.ditchoom.webtransport.WebTransportReceiveStream
+import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportSession
-import com.ditchoom.webtransport.WebTransportStreamAbortedWithoutCodeException
-import com.ditchoom.webtransport.WebTransportStreamException
-import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
+import com.ditchoom.webtransport.WebTransportStream
+import com.ditchoom.webtransport.WebTransportStreamCode
+import com.ditchoom.webtransport.end
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
 /**
- * The neutral [WebTransportSession] over an http3 session. The peer's streams reach [incomingBidiStreams] and
- * [incomingUniStreams] through one handler, which holds each stream open until the consumer is done with it or the
- * session ends. Reads lend QUIC's own bytes to the caller's block; nothing is copied unless the block asks.
+ * The neutral [WebTransportSession] over an http3 session: its streams are the io stream halves, opened and accepted through
+ * [com.ditchoom.io.BidiStreams] and [com.ditchoom.io.UniStreams]. The peer's streams reach [acceptEach] and [acceptUniEach] through
+ * one handler, which holds each stream open until the block that took it returns or the session ends.
+ *
+ * Reads copy the bytes QUIC holds into the block's lent buffer (a [ChunkedReads] source over the rich read): the rich stream
+ * family beside this one lends QUIC's own bytes in place.
  */
 @OptIn(InternalQuicApi::class)
 internal class NeutralWebTransportSession(
     private val session: Http3Session,
 ) : WebTransportSession {
-    private val bidi = Channel<WebTransportBidi>(Channel.UNLIMITED)
-    private val uni = Channel<WebTransportIn>(Channel.UNLIMITED)
+    private class Held<S>(
+        val stream: S,
+        val done: CompletableDeferred<Unit>,
+    )
+
+    private val bidi = Channel<Held<WebTransportStream>>(Channel.UNLIMITED)
+    private val uni = Channel<Held<WebTransportReceiveStream>>(Channel.UNLIMITED)
 
     // Hosts the one call that hands the peer's streams over; it ends with the session, which ends with its connection at the latest.
     private val scope = CoroutineScope(SupervisorJob())
@@ -71,8 +90,8 @@ internal class NeutralWebTransportSession(
     private suspend fun hold(incoming: WebTransportIncomingStream) {
         val done = CompletableDeferred<Unit>()
         when (incoming) {
-            is WebTransportStream -> bidi.send(NeutralBidiStream(incoming, session, done))
-            is WebTransportReceiveStream -> uni.send(NeutralReceiveStream(incoming, session, done))
+            is RichBidi -> bidi.send(Held(NeutralStream(incoming, session), done))
+            is RichReceive -> uni.send(Held(NeutralReceiveStream(incoming, session), done))
         }
         coroutineScope {
             val ended =
@@ -94,21 +113,40 @@ internal class NeutralWebTransportSession(
 
     override suspend fun awaitEnd(): End = session.awaitEnd().toEnd()
 
-    override suspend fun openBidiStream(): WebTransportBidi =
-        when (val opened = session.openStream()) {
-            is WebTransportStreamOpen.Opened -> NeutralBidiStream(opened.stream, session, CompletableDeferred())
-            is WebTransportStreamOpen.NotOpened -> throw opened.toException()
+    override suspend fun open(wait: Deadline): StreamOpen<WebTransportStream> =
+        when (val opened = session.openStream(wait)) {
+            is WebTransportStreamOpen.Opened -> StreamOpen.Opened(NeutralStream(opened.stream, session))
+            is WebTransportStreamOpen.NotOpened -> opened.toNeutral()
         }
 
-    override suspend fun openUniStream(): WebTransportOut =
-        when (val opened = session.openSendStream()) {
-            is WebTransportStreamOpen.Opened -> NeutralSendStream(opened.stream)
-            is WebTransportStreamOpen.NotOpened -> throw opened.toException()
+    override suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> =
+        when (val opened = session.openSendStream(wait)) {
+            is WebTransportStreamOpen.Opened -> StreamOpen.Opened(NeutralSendStream(opened.stream, session))
+            is WebTransportStreamOpen.NotOpened -> opened.toNeutral()
         }
 
-    override val incomingBidiStreams: Flow<WebTransportBidi> get() = bidi.receiveAsFlow()
+    override suspend fun acceptEach(each: suspend (Arrival<WebTransportStream>) -> Unit): End = accepting(bidi, each)
 
-    override val incomingUniStreams: Flow<WebTransportIn> get() = uni.receiveAsFlow()
+    override suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End = accepting(uni, each)
+
+    // Each stream's block runs on its own coroutine; the stream is released when it returns. The loop ends with the session.
+    private suspend fun <S> accepting(
+        from: Channel<Held<S>>,
+        each: suspend (Arrival<S>) -> Unit,
+    ): End {
+        coroutineScope {
+            for (held in from) {
+                launch {
+                    try {
+                        each(Arrival.Confirmed(held.stream))
+                    } finally {
+                        held.done.complete(Unit)
+                    }
+                }
+            }
+        }
+        return session.awaitEnd().toEnd()
+    }
 
     override suspend fun sendDatagram(payload: ReadBuffer) {
         while (true) {
@@ -190,13 +228,10 @@ private fun WebTransportSessionEnd.toCloseInfo(): WebTransportCloseInfo =
         -> WebTransportCloseInfo()
     }
 
-private fun WebTransportStreamOpen.NotOpened.toException(): WebTransportException =
+private fun WebTransportStreamOpen.NotOpened.toNeutral(): StreamOpen.NotOpened =
     when (this) {
-        is WebTransportStreamOpen.SessionEnded ->
-            WebTransportException(
-                WebTransportFailure.SessionEnded(PlatformDetail.Text(end.toString())),
-            )
-        WebTransportStreamOpen.DeadlinePassed -> WebTransportException(WebTransportFailure.StreamOpenDeadlinePassed)
+        is WebTransportStreamOpen.SessionEnded -> StreamOpen.NotOpened.ConnectionEnded(end.toEnd())
+        WebTransportStreamOpen.DeadlinePassed -> StreamOpen.NotOpened.DeadlinePassed
     }
 
 /**
@@ -212,195 +247,138 @@ private suspend fun WebTransportStreamCode.resetEnd(
             try {
                 withTimeout(deadline) { session.awaitEnd() }.toEnd()
             } catch (_: TimeoutCancellationException) {
-                End.PeerReset(toEndCode())
+                End.PeerReset(end)
             }
-        else -> End.PeerReset(toEndCode())
+        else -> End.PeerReset(end)
     }
 
-/** The draft-ietf-webtrans-http3 §9.5 stream error codes. */
-private const val WT_SESSION_GONE: Long = 0x170d7b68
-private const val WT_BUFFERED_STREAM_REJECTED: Long = 0x3994bd84
+private fun policyOf(wait: Duration): Deadline = if (wait.isInfinite()) Deadline.UntilClosed else Deadline.Within(wait)
 
-private fun WebTransportStreamCode.toEndCode(): EndCode =
-    when (this) {
-        is WebTransportStreamCode.Application -> RawCode(code.value.toLong())
-        WebTransportStreamCode.SessionGone -> RawCode(WT_SESSION_GONE)
-        WebTransportStreamCode.BufferedStreamRejected -> RawCode(WT_BUFFERED_STREAM_REJECTED)
-        is WebTransportStreamCode.Other -> RawCode(wire)
+/** One direction of a stream: open, or over as [end] says, which every later call answers. */
+private sealed interface Direction {
+    data object Open : Direction
+
+    class Over(
+        val end: End,
+    ) : Direction
+}
+
+/** The sending half of a stream: its direction's state beside the rich stream's own. */
+private class NeutralSendStream(
+    private val rich: RichSend,
+    private val session: Http3Session,
+) : WebTransportSendStream {
+    private val direction = AtomicReference<Direction>(Direction.Open)
+
+    override val writePolicy: Deadline get() = rich.writePolicy
+
+    override val scopedSends: ScopedSends = ScopedSends { buffer, wait -> write(buffer, wait) }
+
+    // Settles the direction as over with [end]; the first end stays.
+    private fun over(end: End): End {
+        while (true) {
+            val now = direction.load()
+            if (now is Direction.Over) return now.end
+            if (direction.compareAndSet(now, Direction.Over(end))) return end
+        }
     }
 
-private fun WebTransportStreamCode.toException(): WebTransportException =
-    when (this) {
-        is WebTransportStreamCode.Application -> WebTransportStreamException(code.value)
-        WebTransportStreamCode.SessionGone,
-        WebTransportStreamCode.BufferedStreamRejected,
-        is WebTransportStreamCode.Other,
-        -> WebTransportStreamAbortedWithoutCodeException()
+    private suspend fun write(
+        buffer: ReadBuffer,
+        wait: Duration,
+    ): Outcome<Unit> {
+        (direction.load() as? Direction.Over)?.let { return Outcome.failed(it.end) }
+        return when (val written = rich.write(buffer, policy = policyOf(wait))) {
+            WebTransportWrite.Written -> Outcome.ok(Unit)
+            is WebTransportWrite.NotWritten -> Outcome.failed(refused(written))
+        }
     }
 
-private fun writePolicyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
+    // The failure a refused write or finish answers; a gone direction stays gone.
+    private fun refused(written: WebTransportWrite.NotWritten): com.ditchoom.outcome.Failure =
+        when (written) {
+            WebTransportGone.Finished -> over(End.WeFinished)
+            is WebTransportGone.PeerStopped -> over(End.PeerReset(written.code.end))
+            is WebTransportGone.SessionEnded -> over(written.end.toEnd())
+            is WebTransportGone.DeadlinePassed -> DeadlinePassed(written.bytesTaken)
+            WebTransportNotNow.SenderBusy -> Busy(BusyKind.Sender)
+            is WebTransportNeverThis.TooLarge -> TooLarge(written.neededBytes.toLong(), written.maxBytes.toLong())
+        }
 
-private suspend inline fun <R> WebTransportReceiveStream.readNeutral(
-    policy: Deadline,
-    session: Http3Session,
-    block: Lent.() -> R,
-): Outcome<R> =
-    read(policy, block).fold(
-        data = { Outcome.ok(it) },
-        noData = {
-            when (it) {
-                WebTransportRead.End.PeerFinished -> Outcome.failed(End.PeerFinished)
-                is WebTransportRead.End.PeerReset -> Outcome.failed(it.code.resetEnd(session, policy.toDuration()))
-                is WebTransportRead.End.SessionEnded -> Outcome.failed(it.end.toEnd())
-                WebTransportRead.DeadlinePassed -> Outcome.failed(DeadlinePassed(0))
-                is WebTransportRead.Broken -> throw WebTransportException(
-                    WebTransportFailure.StreamBroken(PlatformDetail.Text(it.toString())),
+    override suspend fun closeWrite(): Outcome<Unit> {
+        when (val now = direction.load()) {
+            is Direction.Over -> return if (now.end === End.WeFinished) Outcome.ok(Unit) else Outcome.failed(now.end)
+            Direction.Open -> Unit
+        }
+        return when (val finished = rich.finish()) {
+            WebTransportWrite.Written -> {
+                over(End.WeFinished)
+                Outcome.ok(Unit)
+            }
+            is WebTransportWrite.NotWritten -> {
+                val why = refused(finished)
+                if (why === End.WeFinished) Outcome.ok(Unit) else Outcome.failed(why)
+            }
+        }
+    }
+
+    override fun reset(code: WebTransportAppErrorCode) {
+        if (over(End.WeReset(code.end)) is End.WeReset) rich.reset(code)
+    }
+}
+
+/** The receiving half of a stream. */
+private class NeutralReceiveStream(
+    private val rich: RichReceive,
+    private val session: Http3Session,
+) : WebTransportReceiveStream {
+    private val direction = AtomicReference<Direction>(Direction.Open)
+
+    override val readPolicy: Deadline get() = rich.readPolicy
+
+    private val source =
+        object : ChunkReads {
+            override suspend fun next(deadline: Duration): Any {
+                (direction.load() as? Direction.Over)?.let { return it.end }
+                val wait = policyOf(deadline)
+                return rich.read(wait) { copy() }.fold(
+                    data = { it },
+                    noData = { none ->
+                        when (none) {
+                            WebTransportRead.End.PeerFinished -> over(End.PeerFinished)
+                            is WebTransportRead.End.PeerReset -> over(none.code.resetEnd(session, deadline))
+                            is WebTransportRead.End.SessionEnded -> over(none.end.toEnd())
+                            WebTransportRead.DeadlinePassed -> DeadlinePassed(0)
+                            is WebTransportRead.Broken -> over(End.Lost(LossKind.Other))
+                        }
+                    },
                 )
             }
-        },
-    )
+        }
 
-private suspend fun WebTransportSendStream.writeNeutral(
-    buffer: ReadBuffer,
-    deadline: Duration,
-): WriteResult {
-    val length = buffer.remaining()
-    return when (val written = write(buffer, policy = writePolicyOf(deadline))) {
-        WebTransportWrite.Written -> WriteResult.Wrote.of(length, 0)
-        is WebTransportGone.DeadlinePassed -> WriteResult.TimedOut(length)
-        is WebTransportWrite.NotWritten -> refuse(written)
-    }
-}
+    override val scopedReads: ScopedReads = ChunkedReads(source)
 
-private fun refuse(written: WebTransportWrite.NotWritten): Nothing =
-    throw when (written) {
-        WebTransportGone.Finished -> WebTransportException(WebTransportFailure.StreamSendFinished)
-        is WebTransportGone.PeerStopped -> written.code.toException()
-        is WebTransportGone.SessionEnded ->
-            WebTransportException(
-                WebTransportFailure.SessionEnded(PlatformDetail.Text(written.end.toString())),
-            )
-        is WebTransportGone.DeadlinePassed -> WebTransportException(WebTransportFailure.WriteDeadlinePassed)
-        WebTransportNotNow.SenderBusy -> WebTransportException(WebTransportFailure.WriterBusy)
-        is WebTransportNeverThis.TooLarge ->
-            WebTransportException(
-                WebTransportFailure.PayloadTooLarge(written.neededBytes, written.maxBytes),
-            )
-    }
-
-private fun WebTransportSendStream.abort(errorCode: Long) = reset(WebTransportAppErrorCode(errorCode.toUInt()))
-
-@OptIn(ExperimentalAtomicApi::class)
-private class OpenFlag {
-    private val open = AtomicInt(1)
-
-    val isOpen: Boolean get() = open.load() == 1
-
-    /** Whether this call is the one that closed it. */
-    fun close(): Boolean = open.compareAndSet(1, 0)
-}
-
-/** A bidirectional stream: reads and writes its two directions; [done] ends the hold the session keeps on a peer's stream. */
-private class NeutralBidiStream(
-    private val stream: WebTransportStream,
-    private val session: Http3Session,
-    private val done: CompletableDeferred<Unit>,
-) : WebTransportBidi {
-    private val flag = OpenFlag()
-    override val isOpen: Boolean get() = flag.isOpen
-    override val readPolicy: Deadline get() = stream.receive.readPolicy
-    override val writePolicy: Deadline get() = stream.send.writePolicy
-
-    override suspend fun <R> read(
-        policy: Deadline,
-        block: Lent.() -> R,
-    ): Outcome<R> = stream.receive.readNeutral(policy, session, block)
-
-    override suspend fun writeAvailable(
-        buffer: ReadBuffer,
-        deadline: Duration,
-    ): WriteResult = stream.send.writeNeutral(buffer, deadline)
-
-    override suspend fun finishWriting() {
-        when (val finished = stream.send.finish()) {
-            WebTransportWrite.Written, WebTransportGone.Finished -> Unit
-            is WebTransportWrite.NotWritten -> refuse(finished)
+    private fun over(end: End): End {
+        while (true) {
+            val now = direction.load()
+            if (now is Direction.Over) return now.end
+            if (direction.compareAndSet(now, Direction.Over(end))) return end
         }
     }
 
-    override suspend fun reset(errorCode: Long) {
-        stream.send.abort(errorCode)
-        stream.receive.stop(WebTransportAppErrorCode(errorCode.toUInt()))
-        flag.close()
-        done.complete(Unit)
-    }
-
-    override suspend fun close() {
-        if (flag.close()) {
-            finishWriting()
-            stream.receive.stop(WebTransportAppErrorCode(0u))
-        }
-        done.complete(Unit)
+    override fun stop(code: WebTransportAppErrorCode) {
+        if (over(End.WeClosed(code.end)) is End.WeClosed) rich.stop(code)
     }
 }
 
-/** The sending half of a stream this side opened. */
-private class NeutralSendStream(
-    private val send: WebTransportSendStream,
-) : WebTransportOut {
-    private val flag = OpenFlag()
-    override val isOpen: Boolean get() = flag.isOpen
-    override val writePolicy: Deadline get() = send.writePolicy
-
-    override suspend fun writeAvailable(
-        buffer: ReadBuffer,
-        deadline: Duration,
-    ): WriteResult = send.writeNeutral(buffer, deadline)
-
-    override suspend fun reset(errorCode: Long) {
-        send.abort(errorCode)
-        flag.close()
-    }
-
-    override suspend fun finishWriting() = close()
-
-    override suspend fun close() {
-        if (flag.close()) {
-            when (val finished = send.finish()) {
-                WebTransportWrite.Written, WebTransportGone.Finished -> Unit
-                is WebTransportWrite.NotWritten -> refuse(finished)
-            }
-        }
-    }
+/** A bidirectional stream: its two halves, which the stream's own verbs reach. */
+private class NeutralStream(
+    rich: RichBidi,
+    session: Http3Session,
+) : WebTransportStream {
+    override val send: WebTransportSendStream = NeutralSendStream(rich.send, session)
+    override val receive: WebTransportReceiveStream = NeutralReceiveStream(rich.receive, session)
 }
 
-/** A stream the peer opened to send on: held until its bytes end or reset, or the session ends. */
-private class NeutralReceiveStream(
-    private val receive: WebTransportReceiveStream,
-    private val session: Http3Session,
-    private val done: CompletableDeferred<Unit>,
-) : WebTransportIn {
-    private val flag = OpenFlag()
-    override val readPolicy: Deadline get() = receive.readPolicy
-
-    override suspend fun <R> read(
-        policy: Deadline,
-        block: Lent.() -> R,
-    ): Outcome<R> {
-        val result = receive.readNeutral(policy, session, block)
-        // A read that ended the stream releases the session's hold on it; a deadline that passed leaves it open.
-        result.fold({}, {
-            if (it is End) {
-                flag.close()
-                done.complete(Unit)
-            }
-        })
-        return result
-    }
-
-    override suspend fun reset(errorCode: Long) {
-        receive.stop(WebTransportAppErrorCode(errorCode.toUInt()))
-        flag.close()
-        done.complete(Unit)
-    }
-}
+/** The session as the neutral [WebTransportSession], for code that holds the rich one (a server's offer handler). */
+fun Http3Session.neutral(): WebTransportSession = NeutralWebTransportSession(this)

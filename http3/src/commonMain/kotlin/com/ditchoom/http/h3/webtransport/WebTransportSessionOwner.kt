@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.ConnectStreamReader
 import com.ditchoom.transport.TransportConfig
@@ -44,10 +45,10 @@ internal class WebTransportSessionControl internal constructor(
     fun sweep() = core.streams.sweep()
 
     /** Opens a bidirectional stream in the session; its header is its first bytes, so the peer learns of it at once. */
-    suspend fun openStream(): WebTransportStreamOpen<WebTransportStream> = core.streams.openBidi()
+    suspend fun openStream(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportStream> = core.streams.openBidi(wait)
 
     /** Opens a stream in the session that this side only sends on. */
-    suspend fun openSendStream(): WebTransportStreamOpen<WebTransportSendStream> = core.streams.openUni()
+    suspend fun openSendStream(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportSendStream> = core.streams.openUni(wait)
 
     /**
      * Runs [handler] for every stream the peer opens in the session, on the connection's handler lane, and answers once

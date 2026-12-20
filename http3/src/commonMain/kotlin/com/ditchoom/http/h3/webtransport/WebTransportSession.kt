@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.io.IoDsl
@@ -53,7 +54,7 @@ class WebTransportSession internal constructor(
      * directions: the verb is [openStream] with a block, which does.
      */
     @InternalQuicApi
-    suspend fun openStream(): WebTransportStreamOpen<WebTransportStream> = control.openStream()
+    suspend fun openStream(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportStream> = control.openStream(wait)
 
     /**
      * Opens a bidirectional stream and runs [block] on it, the stream its receiver (every read and send verb is called on it);
@@ -75,7 +76,7 @@ class WebTransportSession internal constructor(
 
     /** Opens a stream this side only sends on; the caller owns it, as with [openStream]. */
     @InternalQuicApi
-    suspend fun openSendStream(): WebTransportStreamOpen<WebTransportSendStream> = control.openSendStream()
+    suspend fun openSendStream(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportSendStream> = control.openSendStream(wait)
 
     /** Opens a stream this side only sends on and runs [block] on it, as [openStream] does for both directions. */
     @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
