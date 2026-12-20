@@ -102,6 +102,7 @@ public class Http2Tunnels(
         start()
         val answer = CompletableDeferred<TunnelOpen>()
         val pipe = TunnelPipe(transport.memory)
+        pipe.wakeWith(session.laneWake)
         val tunnel = H2Tunnel(pipe, answer, transport.memory)
         val connect = ExtendedConnect(request.protocol, request.scheme, request.authority, request.path, request.fields)
         if (asks.trySend(Ask.Open(connect, tunnel)).isFailure) return TunnelOpen.Refused(TunnelRefusal.Unavailable(endOfConnection()))
