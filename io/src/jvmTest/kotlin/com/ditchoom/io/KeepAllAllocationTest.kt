@@ -12,8 +12,8 @@ import com.ditchoom.buffer.pool.RunRelease
 import com.ditchoom.buffer.pool.byteSegmentsOfRun
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.End
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -25,8 +25,6 @@ import kotlin.time.Duration
  * where nothing is scalar-replaced.
  */
 class KeepAllAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     /** [count] buffers of [size] bytes, each handed out once per [rewind], then the end; their memory is never freed, so a round reuses it. */
     private class Body(
         size: Int,
@@ -71,17 +69,17 @@ class KeepAllAllocationTest {
 
     /** The least bytes the calling thread allocates keeping and closing a [PIECES]-piece body of pieces of [size]. */
     private fun keptBytes(size: Int): Long {
-        val id = Thread.currentThread().threadId()
         val body = Body(size, PIECES)
         val links = List(WARM_UP + ROUNDS) { link(body) }
         var least = Long.MAX_VALUE
         runBlocking {
             for ((round, link) in links.withIndex()) {
                 body.rewind()
-                val before = threads.getThreadAllocatedBytes(id)
-                val kept = link.retainAll(64.MiB).fold({ it }, { error("$it") })
-                kept.close()
-                val spent = threads.getThreadAllocatedBytes(id) - before
+                val spent =
+                    AllocationWindows.bytesOf {
+                        val kept = link.retainAll(64.MiB).fold({ it }, { error("$it") })
+                        kept.close()
+                    }
                 if (round >= WARM_UP) least = minOf(least, spent)
             }
         }
