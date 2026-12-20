@@ -465,11 +465,15 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io/Arrival { // com.ditchoom
         abstract suspend fun confirmed(): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.io/Arrival.Early.confirmed|confirmed(){}[0]
     }
 
-    final class <#A1: out kotlin/Any?> Confirmed : com.ditchoom.io/Arrival<#A1> { // com.ditchoom.io/Arrival.Confirmed|null[0]
+    final value class <#A1: out kotlin/Any?> Confirmed : com.ditchoom.io/Arrival<#A1> { // com.ditchoom.io/Arrival.Confirmed|null[0]
         constructor <init>(#A1) // com.ditchoom.io/Arrival.Confirmed.<init>|<init>(1:0){}[0]
 
         final val stream // com.ditchoom.io/Arrival.Confirmed.stream|{}stream[0]
             final fun <get-stream>(): #A1 // com.ditchoom.io/Arrival.Confirmed.stream.<get-stream>|<get-stream>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/Arrival.Confirmed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/Arrival.Confirmed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/Arrival.Confirmed.toString|toString(){}[0]
     }
 }
 
@@ -477,7 +481,7 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io/StreamOpen { // com.ditch
     open fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.io/StreamOpen.NotOpened, #A1>): #A1 // com.ditchoom.io/StreamOpen.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.io.StreamOpen.NotOpened,0:0>){0§<kotlin.Any?>}[0]
 
     sealed interface NotOpened : com.ditchoom.io/StreamOpen<kotlin/Nothing> { // com.ditchoom.io/StreamOpen.NotOpened|null[0]
-        final class ConnectionEnded : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded|null[0]
+        final value class ConnectionEnded : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded|null[0]
             constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.<init>|<init>(com.ditchoom.outcome.End){}[0]
 
             final val end // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.end|{}end[0]
@@ -488,7 +492,7 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io/StreamOpen { // com.ditch
             final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.toString|toString(){}[0]
         }
 
-        final class Intercepted : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.Intercepted|null[0]
+        final value class Intercepted : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.Intercepted|null[0]
             constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
 
             final val failure // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.failure|{}failure[0]
@@ -506,11 +510,15 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io/StreamOpen { // com.ditch
         }
     }
 
-    final class <#A1: out kotlin/Any?> Opened : com.ditchoom.io/StreamOpen<#A1> { // com.ditchoom.io/StreamOpen.Opened|null[0]
+    final value class <#A1: out kotlin/Any?> Opened : com.ditchoom.io/StreamOpen<#A1> { // com.ditchoom.io/StreamOpen.Opened|null[0]
         constructor <init>(#A1) // com.ditchoom.io/StreamOpen.Opened.<init>|<init>(1:0){}[0]
 
         final val stream // com.ditchoom.io/StreamOpen.Opened.stream|{}stream[0]
             final fun <get-stream>(): #A1 // com.ditchoom.io/StreamOpen.Opened.stream.<get-stream>|<get-stream>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.Opened.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.Opened.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.Opened.toString|toString(){}[0]
     }
 }
 

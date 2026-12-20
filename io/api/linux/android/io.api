@@ -2,8 +2,17 @@ public abstract interface class com/ditchoom/io/Arrival {
 }
 
 public final class com/ditchoom/io/Arrival$Confirmed : com/ditchoom/io/Arrival {
-	public fun <init> (Ljava/lang/Object;)V
+	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/io/Arrival$Confirmed;
+	public static fun constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
 	public final fun getStream ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/Object;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/io/Arrival$Early : com/ditchoom/io/Arrival {
@@ -792,12 +801,19 @@ public abstract interface class com/ditchoom/io/StreamOpen$NotOpened : com/ditch
 }
 
 public final class com/ditchoom/io/StreamOpen$NotOpened$ConnectionEnded : com/ditchoom/io/StreamOpen$NotOpened {
-	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public static final synthetic fun box-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/io/StreamOpen$NotOpened$ConnectionEnded;
+	public static fun constructor-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/End;
 	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Lcom/ditchoom/outcome/End;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/outcome/End;Lcom/ditchoom/outcome/End;)Z
 	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static fun fold-impl (Lcom/ditchoom/outcome/End;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun hashCode ()I
+	public static fun hashCode-impl (Lcom/ditchoom/outcome/End;)I
 	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lcom/ditchoom/outcome/End;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/outcome/End;
 }
 
 public final class com/ditchoom/io/StreamOpen$NotOpened$DeadlinePassed : com/ditchoom/io/StreamOpen$NotOpened {
@@ -813,18 +829,35 @@ public final class com/ditchoom/io/StreamOpen$NotOpened$DefaultImpls {
 }
 
 public final class com/ditchoom/io/StreamOpen$NotOpened$Intercepted : com/ditchoom/io/StreamOpen$NotOpened {
-	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public static final synthetic fun box-impl (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/io/StreamOpen$NotOpened$Intercepted;
+	public static fun constructor-impl (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Lcom/ditchoom/outcome/Failure;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/outcome/Failure;)Z
 	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static fun fold-impl (Lcom/ditchoom/outcome/Failure;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I
+	public static fun hashCode-impl (Lcom/ditchoom/outcome/Failure;)I
 	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lcom/ditchoom/outcome/Failure;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/outcome/Failure;
 }
 
 public final class com/ditchoom/io/StreamOpen$Opened : com/ditchoom/io/StreamOpen {
-	public fun <init> (Ljava/lang/Object;)V
+	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/io/StreamOpen$Opened;
+	public static fun constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
 	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static fun fold-impl (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun getStream ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/Object;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/SystemClocksKt {
