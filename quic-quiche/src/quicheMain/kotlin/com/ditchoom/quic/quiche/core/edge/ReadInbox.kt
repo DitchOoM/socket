@@ -308,6 +308,9 @@ internal class ReadInbox(
             is NoAsk -> FrameAsk().also { asking = Asking(it) }.ask(decoder, framing, bound)
         }
 
+    /** The reader's: what the loop did for the read that just came back. */
+    fun asked(): AskHold = asking
+
     /** Loop only: the value [decodeOnLoop] decoded for the read this pass looked at, until its lend published or dropped it. */
     private var decodedValue: Any = Unit
     private var brokenBy: QuicFrameFailure = QuicFrameFailure.Unframed
@@ -323,10 +326,6 @@ internal class ReadInbox(
     ) {
         question.published(answer, decodedValue, brokenBy)
     }
-    }
-
-    /** The reader's: what the loop did for the read that just came back. */
-    fun asked(): AskHold = asking
 
     /**
      * Inside: [waiting], the parked read this pass looked at, is a receive ([Waiting.question]) and the frame at the start of what is
