@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
@@ -62,7 +63,7 @@ sealed interface WebTransportCloseOf {
 }
 
 /** How a WebTransport session ended. Set once: the first end wins and every later call answers it. */
-sealed interface WebTransportSessionEnd {
+sealed interface WebTransportSessionEnd : DatagramCloseReason {
     /** The peer sent WT_CLOSE_SESSION, or finished the CONNECT stream with none ([WebTransportClose.Clean]). */
     @Value
     class ByPeer(

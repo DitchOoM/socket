@@ -21,7 +21,6 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readKeeping
-import com.ditchoom.quic.receive
 
 /**
  * Reads a session's CONNECT stream after the 2xx: HTTP/3 frames, whose DATA payloads carry RFC 9297 capsules. A frame's

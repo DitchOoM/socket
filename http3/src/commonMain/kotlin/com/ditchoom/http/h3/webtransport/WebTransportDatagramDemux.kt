@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.QuicLink
-import com.ditchoom.quic.DatagramReceive
+import com.ditchoom.io.datagram.DatagramReceipt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
@@ -18,7 +18,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 internal sealed interface DatagramDemuxEnd {
     /** No datagram will arrive, as [why] says. */
     class Stopped(
-        val why: DatagramReceive.NotReceived,
+        val why: DatagramReceipt.Closed,
     ) : DatagramDemuxEnd
 
     /** A datagram broke RFC 9297's framing: the HTTP/3 connection closes with [violation]'s code. */
