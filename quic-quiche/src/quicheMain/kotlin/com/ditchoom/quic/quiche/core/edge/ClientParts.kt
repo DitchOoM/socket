@@ -206,7 +206,6 @@ internal class ClientParts(
             identity,
             w.readPolicy,
             w.writePolicy,
-            w.options.streamOpenPolicy.toDeadline(),
             w.scope,
             HandlerSeat(
                 when (w.handlers) {

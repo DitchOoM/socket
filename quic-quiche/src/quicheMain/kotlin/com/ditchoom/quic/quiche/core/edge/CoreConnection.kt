@@ -19,6 +19,7 @@ import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
+import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicUnreadAtClose
@@ -72,8 +73,6 @@ internal class CoreConnection(
     val identity: QuicConnectionIdentity,
     internal val readPolicy: Deadline,
     internal val writePolicy: Deadline,
-    /** How long an open waits at the peer's stream limit. */
-    private val openBound: Duration,
     scope: CoroutineScope,
     internal val handlers: HandlerSeat,
     /** The codes the library resets a stream with on the application's behalf. */
@@ -164,6 +163,22 @@ internal class CoreConnection(
                 when (end.handshake) {
                     is HandshakeFate.Completed -> Unit
                     is HandshakeFate.NotCompleted -> raise(connectEnded(end.end), QuicCloseCircumstance.HandshakeFailed)
+                }
+        }
+    }
+
+    /**
+     * As [established], with the end of a connection whose handshake never completed as a value: the success once the handshake
+     * completed, whatever ended the connection since.
+     */
+    suspend fun confirmedOutcome(): Outcome<Unit> {
+        state.first { it !is ConnectionPhase.Handshaking }
+        return when (val end = edge.end()) {
+            is EdgeEnd.Open -> Outcome.Ok
+            is EdgeEnd.Ended ->
+                when (end.handshake) {
+                    is HandshakeFate.Completed -> Outcome.Ok
+                    is HandshakeFate.NotCompleted -> Outcome.failed(publicEndOf(end.end).asEnd())
                 }
         }
     }
@@ -266,21 +281,28 @@ internal class CoreConnection(
         nothing: Runnable,
     ) = conn.submit(LookWork(stream, nothing), CallerPlace.HandToLoop)
 
-    /** Opens the next stream of [kind] under the connection's open policy; the id of the stream it made. */
-    internal suspend fun open(kind: StreamKind): QuicStreamId {
-        val open = OpenOp(kind, openBound, deadlines, conn)
+    /** Opens the next stream of [kind], waiting at the peer's stream limit for [wait]; the id of the stream it made. */
+    internal suspend fun open(
+        kind: StreamKind,
+        wait: Duration,
+    ): QuicStreamId {
+        val open = OpenOp(kind, wait, deadlines, conn)
         conn.ops.submitted(open.mark, 0L) { conn.placed(open, placeOf(currentCoroutineContext())) }
         return QuicStreamId(open.answer())
     }
 
     /** [open] with a refused open as a value. */
-    internal suspend fun opened(kind: StreamKind): OpenSettled = opening(kind, currentCoroutineContext()).settled()
+    internal suspend fun opened(
+        kind: StreamKind,
+        wait: Duration,
+    ): OpenSettled = opening(kind, wait, currentCoroutineContext()).settled()
 
-    /** An open of a stream of [kind] handed to the connection for a caller in [caller]; the caller takes the answer. */
+    /** An open of a stream of [kind] waiting [wait] at the peer's limit, handed to the connection for a caller in [caller]; the caller takes the answer. */
     internal fun opening(
         kind: StreamKind,
+        wait: Duration,
         caller: CoroutineContext,
-    ): OpenOp = OpenOp(kind, openBound, deadlines, conn).also { conn.ops.submitted(it.mark, 0L) { conn.placed(it, placeOf(caller)) } }
+    ): OpenOp = OpenOp(kind, wait, deadlines, conn).also { conn.ops.submitted(it.mark, 0L) { conn.placed(it, placeOf(caller)) } }
 
     /** Read inside the connection when asked; nothing is counted for it otherwise. */
     suspend fun stats(): QuicStatsRead =

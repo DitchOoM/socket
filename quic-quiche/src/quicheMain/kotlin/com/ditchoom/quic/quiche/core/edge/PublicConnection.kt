@@ -4,7 +4,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ManagedMemoryStaged
@@ -25,6 +27,7 @@ import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStreamUnfinished
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StandbyLink
@@ -34,6 +37,8 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
+import com.ditchoom.io.Arrival as IoArrival
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.DrainUntil
@@ -216,17 +221,20 @@ internal class CoreQuicConnection(
                 .end,
         ).also { core.hold.letGo() }
 
-    override suspend fun openStream(): StreamOpen<QuicStream> = bidirectional().also { it.fold(plain::opened) { } }
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
+        bidirectional(wait).also { opened -> if (opened is StreamOpen.Opened) plain.opened(opened.stream) }
 
     @InternalQuicApi
     override suspend fun <R> openStreamBlock(
+        wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicStream.() -> R,
     ): StreamOpen<R> =
         placed {
-            bidirectional().fold(
-                { stream ->
-                    StreamOpen.opened(
+            when (val opened = bidirectional(wait)) {
+                is StreamOpen.Opened -> {
+                    val stream = opened.stream
+                    StreamOpen.Opened(
                         owning(
                             onThrow,
                             cancelled = { stream.abandonAfterAcked(codes.writeCut) },
@@ -234,22 +242,25 @@ internal class CoreQuicConnection(
                             finish = { stream.complete() },
                         ) { block(stream).also { stream.complete() } },
                     )
-                },
-                { StreamOpen.notOpened(it) },
-            )
+                }
+                is StreamOpen.NotOpened -> opened
+            }
         }
 
-    override suspend fun openSendStream(): StreamOpen<QuicSendStream> = sendOnly().also { it.fold(plain::opened) { } }
+    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> =
+        sendOnly(wait).also { opened -> if (opened is StreamOpen.Opened) plain.opened(opened.stream) }
 
     @InternalQuicApi
     override suspend fun <R> openSendStreamBlock(
+        wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicSendStream.() -> R,
     ): StreamOpen<R> =
         placed {
-            sendOnly().fold(
-                { stream ->
-                    StreamOpen.opened(
+            when (val opened = sendOnly(wait)) {
+                is StreamOpen.Opened -> {
+                    val stream = opened.stream
+                    StreamOpen.Opened(
                         owning(
                             onThrow,
                             cancelled = { stream.resetAfterAcked(codes.writeCut) },
@@ -257,19 +268,81 @@ internal class CoreQuicConnection(
                             finish = { stream.complete() },
                         ) { block(stream).also { stream.complete() } },
                     )
-                },
-                { StreamOpen.notOpened(it) },
-            )
+                }
+                is StreamOpen.NotOpened -> opened
+            }
+        }
+
+    override suspend fun acceptEach(each: suspend (IoArrival<QuicStream>) -> Unit): End =
+        accepting(Handled.Bidirectional, StreamOnThrow.Inherit) { incoming ->
+            when (incoming) {
+                is CoreBidiStream -> each(arrivalOf(incoming, incoming.receive))
+                is CoreReceiveStream -> raise(Raised.NoSuchDirection(incoming.id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
+            }
+        }
+
+    override suspend fun acceptUniEach(each: suspend (IoArrival<QuicReceiveStream>) -> Unit): End =
+        accepting(Handled.Unidirectional, StreamOnThrow.Inherit) { incoming ->
+            when (incoming) {
+                is CoreReceiveStream -> each(arrivalOf(incoming, incoming))
+                is CoreBidiStream -> raise(Raised.NoSuchDirection(incoming.id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
+            }
         }
 
     override suspend fun handleStreamsBlock(
         onThrow: StreamOnThrow,
         handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
-    ): QuicConnectionEnd =
-        when (val handled = core.handleStreams(HandlerResetCode(codes.handlerFailed), streams::incoming) { handle(it, onThrow, handler) }) {
+    ): QuicConnectionEnd {
+        // Made once for the call, not for each stream. An early stream is handed over once its handshake is confirmed, so a
+        // handler never reads unconfirmed bytes.
+        val confirming: suspend (CoreIncoming) -> Unit = { stream ->
+            confirmed(stream)
+            when (stream) {
+                is CoreBidiStream -> handler(stream)
+                is CoreReceiveStream -> handler(stream)
+            }
+        }
+        return when (
+            val handled = core.handleStreams(HandlerResetCode(codes.handlerFailed), Handled.Both, streams::incoming) { handle(it, onThrow, confirming) }
+        ) {
             is StreamsHandled.Ended -> publicEndOf(handled.end)
             is StreamsHandled.AlreadyHandling -> raise(Raised.StreamsHandled, QuicCloseCircumstance.Ended)
         }
+    }
+
+    /** The streams the peer opens of [kinds], each handed to [each] as [handle] says; answers how the connection ended. */
+    private suspend fun accepting(
+        kinds: Handled,
+        onThrow: StreamOnThrow,
+        each: suspend (CoreIncoming) -> Unit,
+    ): End =
+        when (val handled = core.handleStreams(HandlerResetCode(codes.handlerFailed), kinds, streams::incoming) { handle(it, onThrow, each) }) {
+            is StreamsHandled.Ended -> publicEndOf(handled.end).asEnd()
+            is StreamsHandled.AlreadyHandling -> raise(Raised.StreamsHandled, QuicCloseCircumstance.Ended)
+        }
+
+    /** [stream] as the app is handed it: confirmed, or an early handle that gives the stream once its handshake is waited for or its replay accepted. */
+    private fun <S : CoreIncoming> arrivalOf(
+        stream: S,
+        receive: CoreReceiveStream,
+    ): IoArrival<S> =
+        when (receive.arrival) {
+            Arrival.Confirmed -> IoArrival.Confirmed(stream)
+            Arrival.Early -> CoreEarlyArrival(stream, core, receive)
+        }
+
+    /** Returns once [stream], if it arrived early, can be read: its connection's handshake is confirmed, or the connection ended. */
+    private suspend fun confirmed(stream: CoreIncoming) {
+        val receive =
+            when (stream) {
+                is CoreBidiStream -> stream.receive
+                is CoreReceiveStream -> stream
+            }
+        when (receive.arrival) {
+            Arrival.Confirmed -> Unit
+            Arrival.Early -> core.established()
+        }
+    }
 
     override suspend fun close(how: Shutdown): ShutdownReport = closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
 
@@ -367,9 +440,9 @@ internal class CoreQuicConnection(
 
     override suspend fun stats(): QuicStatsRead = core.stats()
 
-    private suspend inline fun bidirectional(): StreamOpen<CoreBidiStream> = streams.openBoth(core)
+    private suspend inline fun bidirectional(wait: Deadline): StreamOpen<CoreBidiStream> = streams.openBoth(core, wait)
 
-    private suspend inline fun sendOnly(): StreamOpen<CoreSendStream> = streams.openSending(core)
+    private suspend inline fun sendOnly(wait: Deadline): StreamOpen<CoreSendStream> = streams.openSending(core, wait)
 
     /**
      * Runs [handler] on [stream], then completes the stream it returned from. A throw is [onThrow]'s: the stream is reset by
@@ -379,7 +452,7 @@ internal class CoreQuicConnection(
     private suspend fun handle(
         stream: CoreIncoming,
         onThrow: StreamOnThrow,
-        handler: suspend (QuicIncomingStream) -> Unit,
+        handler: suspend (CoreIncoming) -> Unit,
     ) {
         streamCode(
             thrown = { failure ->
@@ -397,15 +470,10 @@ internal class CoreQuicConnection(
                 )
             },
             body = {
+                handler(stream)
                 when (stream) {
-                    is CoreBidiStream -> {
-                        handler(stream)
-                        stream.complete()
-                    }
-                    is CoreReceiveStream -> {
-                        handler(stream)
-                        stream.complete()
-                    }
+                    is CoreBidiStream -> stream.complete()
+                    is CoreReceiveStream -> stream.complete()
                 }
             },
         )
@@ -482,25 +550,31 @@ internal class CoreQuicConnection(
  * Opens a bidirectional stream of [core] in its public shape, or answers why none was opened. Inline, as [openSending]
  * is: an open is one suspend frame, its caller's, and one boxed [StreamOpen].
  */
-internal suspend inline fun PublicStreams.openBoth(core: CoreConnection): StreamOpen<CoreBidiStream> =
-    core.opening(StreamKind.Bidirectional, kotlinx.coroutines.currentCoroutineContext()).settled(
-        { id -> StreamOpen.opened(both(core.halves.openedSend(id), core.halves.openedReceive(id), Arrival.Confirmed)) },
-        { StreamOpen.notOpened(notOpened(it)) },
+internal suspend inline fun PublicStreams.openBoth(
+    core: CoreConnection,
+    wait: Deadline,
+): StreamOpen<CoreBidiStream> =
+    core.opening(StreamKind.Bidirectional, wait.toDuration(), kotlinx.coroutines.currentCoroutineContext()).settled(
+        { id -> StreamOpen.Opened(both(core.halves.openedSend(id), core.halves.openedReceive(id), Arrival.Confirmed)) },
+        { notOpened(it) },
     )
 
 /** Opens a stream of [core] this side only sends on, in its public shape, or answers why none was opened. */
-internal suspend inline fun PublicStreams.openSending(core: CoreConnection): StreamOpen<CoreSendStream> =
-    core.opening(StreamKind.Unidirectional, kotlinx.coroutines.currentCoroutineContext()).settled(
-        { id -> StreamOpen.opened(sending(core.halves.openedSendOnly(id))) },
-        { StreamOpen.notOpened(notOpened(it)) },
+internal suspend inline fun PublicStreams.openSending(
+    core: CoreConnection,
+    wait: Deadline,
+): StreamOpen<CoreSendStream> =
+    core.opening(StreamKind.Unidirectional, wait.toDuration(), kotlinx.coroutines.currentCoroutineContext()).settled(
+        { id -> StreamOpen.Opened(sending(core.halves.openedSendOnly(id))) },
+        { notOpened(it) },
     )
 
 /** What a refused open is to its caller: the connection's end or a passed bound as a value, or a failure of the open's own, which raises. */
 internal fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
     when (val failure = answer.failure) {
         is OpFailure.DeadlinePassed -> StreamOpen.NotOpened.DeadlinePassed
-        is Raised.ConnEnded -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end))
-        is Raised.PastClose -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end))
+        is Raised.ConnEnded -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
+        is Raised.PastClose -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
         is Raised.WriteRefused, is Raised.ReadRefused, is Raised.Thrown, is Raised.StreamClosed, is Raised.ReadInProgress,
         is Raised.NoSuchDirection, is Raised.NotNative, is Raised.FactoryNotNative, is Raised.RouteUnresolved,
         is Raised.LoopsClosed, is Raised.StreamsHandled, is Raised.SocketRefused,

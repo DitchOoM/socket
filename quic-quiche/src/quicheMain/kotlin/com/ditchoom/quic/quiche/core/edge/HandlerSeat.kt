@@ -94,15 +94,16 @@ internal class HandlerSeat(
     }
 
     /** Any thread: the caller handles the connection's streams, unless another call does or the endpoint stopped. */
-    fun claim(): HandlerClaim {
+    fun claim(wants: Handled): HandlerClaim {
         while (true) {
             val now = seat.load()
-            if (now is Seat.Handling) return HandlerClaim.Taken
+            if (now is Seat.Handling && now.handled.overlaps(wants)) return HandlerClaim.Taken
             when (home.pool.enter()) {
                 Entered.Entered -> Unit
                 Entered.Refused -> return HandlerClaim.Refused
             }
-            val next = laned(now) { lane, loop -> Seat.Handling(lane, loop, now.workers, now.steps) }
+            val handled = if (now is Seat.Handling) now.handled + wants else wants
+            val next = laned(now) { lane, loop -> Seat.Handling(lane, loop, now.workers, now.steps, handled) }
             if (seat.compareAndSet(now, next)) return HandlerClaim.Claimed(next.lane, offLoop(next.lane))
             home.pool.leave()
         }
@@ -241,7 +242,7 @@ internal class HandlerSeat(
         when (this) {
             is Seat.Empty -> Seat.Empty(loop, workers, steps)
             is Seat.Laned -> Seat.Laned(lane, loop, workers, steps)
-            is Seat.Handling -> Seat.Handling(lane, loop, workers, steps)
+            is Seat.Handling -> Seat.Handling(lane, loop, workers, steps, handled)
         }
 
     /** Where the application's own code resumes beside the handlers on [lane]: the workers, where each stream is placed apart. */
