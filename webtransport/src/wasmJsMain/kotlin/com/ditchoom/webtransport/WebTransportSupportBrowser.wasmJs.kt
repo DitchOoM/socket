@@ -17,12 +17,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
 
@@ -101,21 +100,21 @@ internal class BrowserWebTransportSession(
         opened(wait) { BrowserSendStream(wt.createUnidirectionalStream().await().getWriter(), ended) }
 
     // The browser creates a stream once the peer's stream limit has room; a session that ended answers the open with its end.
-    private suspend fun <S> opened(
+    private suspend fun <S : Any> opened(
         wait: Deadline,
         create: suspend () -> S,
     ): StreamOpen<S> =
         try {
-            StreamOpen.Opened(withTimeout(wait.toDuration()) { create() })
-        } catch (_: TimeoutCancellationException) {
-            StreamOpen.NotOpened.DeadlinePassed
+            when (val stream = withTimeoutOrNull(wait.toDuration()) { create() }) {
+                null -> StreamOpen.NotOpened.DeadlinePassed
+                else -> StreamOpen.Opened(stream)
+            }
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
-            try {
-                StreamOpen.NotOpened.ConnectionEnded(withTimeout(wait.toDuration()) { ended.await() })
-            } catch (_: TimeoutCancellationException) {
-                StreamOpen.NotOpened.DeadlinePassed
+            when (val end = withTimeoutOrNull(wait.toDuration()) { ended.await() }) {
+                null -> StreamOpen.NotOpened.DeadlinePassed
+                else -> StreamOpen.NotOpened.ConnectionEnded(end)
             }
         }
 

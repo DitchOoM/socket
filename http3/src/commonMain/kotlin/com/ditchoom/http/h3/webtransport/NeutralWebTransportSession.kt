@@ -40,11 +40,10 @@ import com.ditchoom.webtransport.end
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -107,7 +106,11 @@ internal class NeutralWebTransportSession(
     override val isClosed: Boolean get() = session.life() is WebTransportLife.Ended
 
     override val closeInfo: WebTransportCloseInfo?
-        get() = (session.life() as? WebTransportLife.Ended)?.end?.toCloseInfo()
+        get() =
+            when (val now = session.life()) {
+                is WebTransportLife.Ended -> now.end.toCloseInfo()
+                is WebTransportLife.Open, is WebTransportLife.Draining -> null
+            }
 
     override suspend fun awaitClosed(): WebTransportCloseInfo = session.awaitEnd().toCloseInfo()
 
@@ -244,10 +247,9 @@ private suspend fun WebTransportStreamCode.resetEnd(
 ): End =
     when (this) {
         WebTransportStreamCode.SessionGone ->
-            try {
-                withTimeout(deadline) { session.awaitEnd() }.toEnd()
-            } catch (_: TimeoutCancellationException) {
-                End.PeerReset(end)
+            when (val ended = withTimeoutOrNull(deadline) { session.awaitEnd() }) {
+                null -> End.PeerReset(end)
+                else -> ended.toEnd()
             }
         else -> End.PeerReset(end)
     }
@@ -287,7 +289,10 @@ private class NeutralSendStream(
         buffer: ReadBuffer,
         wait: Duration,
     ): Outcome<Unit> {
-        (direction.load() as? Direction.Over)?.let { return Outcome.failed(it.end) }
+        when (val now = direction.load()) {
+            is Direction.Over -> return Outcome.failed(now.end)
+            Direction.Open -> Unit
+        }
         val length = buffer.remaining()
         return when (val written = rich.write(buffer, policy = policyOf(wait))) {
             // The rich write reads in place and never moves the cursor; a scoped send takes the bytes, so it moves past them.
@@ -348,7 +353,10 @@ private class NeutralReceiveStream(
     private val source =
         object : ChunkReads {
             override suspend fun next(deadline: Duration): Any {
-                (direction.load() as? Direction.Over)?.let { return it.end }
+                when (val now = direction.load()) {
+                    is Direction.Over -> return now.end
+                    Direction.Open -> Unit
+                }
                 val wait = policyOf(deadline)
                 return rich.read(wait) { copy(session.bufferFactory) }.fold(
                     data = { it },

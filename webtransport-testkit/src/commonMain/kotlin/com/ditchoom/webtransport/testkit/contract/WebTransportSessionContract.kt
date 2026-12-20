@@ -23,7 +23,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -86,6 +85,13 @@ abstract class WebTransportSessionContract(
         return Reading(arrived, cuts, accepted)
     }
 
+    // A wait that fails the test with [what] when nothing came in time, instead of waiting out the test's own limit.
+    private suspend fun <T : Any> Channel<T>.receiveWithin(what: String = "the peer never saw the stream"): T =
+        when (val got = withTimeoutOrNull(WAIT) { receive() }) {
+            null -> fail(what)
+            else -> got
+        }
+
     private suspend fun WebTransportSession.openedStream(): WebTransportStream =
         when (val opened = open()) {
             is StreamOpen.Opened -> opened.stream
@@ -102,10 +108,9 @@ abstract class WebTransportSessionContract(
                 val stream = sessions.client.openedStream()
                 stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
                 // A reset drops what the stream has not sent yet, header included: the peer must have the stream before it.
-                withTimeout(WAIT) { reading.arrived.receive() }
+                reading.arrived.receiveWithin()
                 stream.reset(WebTransportAppErrorCode(code))
-                val cut =
-                    withTimeoutOrNull(WAIT) { reading.cuts.receive() } ?: fail("the peer's read never ended after the reset with $code")
+                val cut = reading.cuts.receiveWithin("the peer's read never ended after the reset with $code")
                 val reset = assertIs<End.PeerReset>(cut.end, "the end the peer read after the reset with $code")
                 assertEquals(RawCode(code.toLong()), reset.code, "the code the peer read after the reset with $code")
             }
@@ -122,9 +127,9 @@ abstract class WebTransportSessionContract(
             val stream = sessions.client.openedStream()
             stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
             // The server has the stream before the session ends, so the cut is the close's and not a stream never seen.
-            withTimeout(WAIT) { reading.arrived.receive() }
+            reading.arrived.receiveWithin()
             sessions.client.close(7u, "bye")
-            val cut = withTimeout(WAIT) { reading.cuts.receive() }
+            val cut = reading.cuts.receiveWithin("the stream was never cut")
             val peerEnd = assertIs<End.PeerClosed>(cut.end)
             assertEquals(RawCode(7), peerEnd.code)
             assertEquals(PeerReason.of("bye").toString(), peerEnd.reason.toString())
