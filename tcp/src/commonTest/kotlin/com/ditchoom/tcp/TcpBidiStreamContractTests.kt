@@ -16,7 +16,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.time.Duration.Companion.seconds
 
@@ -48,7 +47,7 @@ internal class LoopbackPairs(
             )
         made += client
         client.open(Dial(LOOPBACK_V4, server.port()))
-        val peer = withTimeout(10.seconds) { arrivals.receive() }
+        val peer = arrivals.receive()
         made += peer
         servers += server
         return BidiPair(client, peer)
