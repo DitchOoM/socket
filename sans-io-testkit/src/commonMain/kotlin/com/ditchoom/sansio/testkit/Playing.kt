@@ -26,9 +26,9 @@ import com.ditchoom.sansio.FlushEnded
 import com.ditchoom.sansio.FromStart
 import com.ditchoom.sansio.Handed
 import com.ditchoom.sansio.HoldsBytes
+import com.ditchoom.sansio.LayerEvent
 import com.ditchoom.sansio.LinkAnswered
 import com.ditchoom.sansio.LinkEnded
-import com.ditchoom.sansio.LayerEvent
 import com.ditchoom.sansio.LinkOpened
 import com.ditchoom.sansio.MessageHandled
 import com.ditchoom.sansio.Nanos

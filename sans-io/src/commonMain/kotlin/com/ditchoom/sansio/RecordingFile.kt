@@ -156,7 +156,8 @@ public class Connections private constructor(
     public operator fun get(index: Int): RecordedConnection = list[index]
 
     /** The connection of [session]; [ConnectionMissing] when there is none. */
-    public fun of(session: Where.Session): RecordedConnection = list.firstOrNull { it.session == session } ?: throw ConnectionMissing(session)
+    public fun of(session: Where.Session): RecordedConnection =
+        list.firstOrNull { it.session == session } ?: throw ConnectionMissing(session)
 
     /** The protocol names of the connections, each once, in order of appearance. */
     public fun protocols(): List<String> = list.map { it.protocol }.distinct()

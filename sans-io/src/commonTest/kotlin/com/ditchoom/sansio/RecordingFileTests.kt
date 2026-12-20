@@ -256,7 +256,12 @@ class RecordingFileTests {
         val file = small.recording().encode(memory, "echo/1", RealBytesOnCi.Allow)
         val read = assertIs<ReadBack.Replayable>(readBack(file))
         val cut = assertIs<Handed.CutAt>(read.recorder.recording().handed)
-        val first = small.recording().all.first { it.fact is ReplayFact }.at.raw
+        val first =
+            small
+                .recording()
+                .all
+                .first { it.fact is ReplayFact }
+                .at.raw
         assertEquals((small.recording().handed as Handed.CutAt).time.raw - first, cut.time.raw)
         assertEquals("BudgetSpent", "${cut.why}")
         read.release()
@@ -388,7 +393,9 @@ class RecordingFileTests {
         cut: String,
         body: ByteArray,
     ): PlatformBuffer {
-        val head = "socket-recording v4 REAL-BYTES do not share\nbegan unknown\nconnections 1\nconnection echo/1 unknown\n$counts\n$cut\n---\n"
+        val head =
+            "socket-recording v4 REAL-BYTES do not share\nbegan unknown\nconnections 1\nconnection echo/1 unknown\n" +
+                "$counts\n$cut\n---\n"
         val out = memory.allocate((head.length + body.size + 12).bytes)
         out.writeText(head)
         var hash = RecordingWriter.FNV_BASIS

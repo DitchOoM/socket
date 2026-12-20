@@ -305,7 +305,14 @@ internal class RecordingReader(
             if (cut is Handed.CutAt) recorder.refuse(cut.time)
             val connections =
                 try {
-                    Connections.of(names.mapIndexed { i, name -> RecordedConnection(name, header.connections[i].first, header.connections[i].second) })
+                    Connections.of(
+                        names.mapIndexed {
+                            i,
+                            name,
+                            ->
+                            RecordedConnection(name, header.connections[i].first, header.connections[i].second)
+                        },
+                    )
                 } catch (e: ConnectionInvalid) {
                     throw Damage("a connection that is not valid: ${e.what}")
                 }

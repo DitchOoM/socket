@@ -2,7 +2,6 @@
 
 package com.ditchoom.sansio
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -86,9 +85,17 @@ class RecordingFileV4Tests {
         val recorder = twoProtocols()
         val file = file(recorder)
         val back = assertIs<ReadBack.Replayable>(read(file))
-        val times = back.recorder.recording().all.map { it.at.raw }
+        val times =
+            back.recorder
+                .recording()
+                .all
+                .map { it.at.raw }
         assertEquals(listOf(0L, 100L, 250L, 700L, 650L).sorted().let { listOf(0L, 100L, 250L, 700L, 650L) }, times)
-        val facts = back.recorder.recording().all.map { it.fact }
+        val facts =
+            back.recorder
+                .recording()
+                .all
+                .map { it.fact }
         assertEquals(0L, (facts[0] as LinkOpened).now.raw, "a clock reading is read back as the fact's own time")
         assertEquals(100L, (facts[1] as FlushBegan).now.raw)
         assertEquals(0L, (facts[2] as FlushBegan).now.raw, "no reading stays no reading")
@@ -113,7 +120,13 @@ class RecordingFileV4Tests {
         val recorder = twoProtocols()
         val file = file(recorder)
         val back = assertIs<ReadBack.Replayable>(read(file))
-        val event = back.recorder.recording().all.map { it.fact }.filterIsInstance<LayerEvent>().single()
+        val event =
+            back.recorder
+                .recording()
+                .all
+                .map { it.fact }
+                .filterIsInstance<LayerEvent>()
+                .single()
         assertEquals("tcp/read", event.layer)
         assertEquals(2, event.call.numberCount)
         assertEquals(7L, event.call.number(1))
@@ -139,7 +152,8 @@ class RecordingFileV4Tests {
     fun aFactOfASessionNobodyListedIsRefusedByName() {
         val recorder = twoProtocols()
         val onlyHttp = Connections.of(RecordedConnection(http, "http1-client/1", Origin.Unknown))
-        val failure = assertFailsWith<ConnectionMissing> { recorder.recording().encode(memory, onlyHttp, Began.Unknown, RealBytesOnCi.Allow) }
+        val failure =
+            assertFailsWith<ConnectionMissing> { recorder.recording().encode(memory, onlyHttp, Began.Unknown, RealBytesOnCi.Allow) }
         assertEquals(mqtt, failure.session)
         assertFailsWith<ConnectionInvalid> { Connections.of(connections[0], connections[0]) }
         assertFailsWith<ConnectionInvalid> { Origin.At("two\nlines") }
