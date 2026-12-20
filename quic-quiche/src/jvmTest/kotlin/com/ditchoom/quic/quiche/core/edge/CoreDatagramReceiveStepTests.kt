@@ -121,7 +121,9 @@ class CoreDatagramReceiveStepTests {
             val closed = assertIs<DatagramReceipt.Closed>(parked.await())
             assertSame(DatagramCloseReason.Normal, closed.reason)
             assertFalse(receiver.isOpen)
-            assertSame(DatagramSend.Dropped.Closed, receiver.send(payloadOf(1)))
+            val late = payloadOf(1)
+            assertSame(DatagramSend.Dropped.Closed, receiver.send(late))
+            late.freeIfNeeded()
             assertIs<EdgeEnd.Open>(serverSide.end(), "the connection goes on")
             assertTrue(assertIs<DatagramReceipt.Closed>(receiver.receive { }).reason === DatagramCloseReason.Normal, "every later receive is closed")
         }
