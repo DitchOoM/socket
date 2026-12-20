@@ -2,7 +2,6 @@
 
 package com.ditchoom.testkit.app
 
-import com.ditchoom.network.NetworkState
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.testkit.networkMonitorScriptFromTrace

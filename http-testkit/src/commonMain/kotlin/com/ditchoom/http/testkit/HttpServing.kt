@@ -55,7 +55,12 @@ import kotlin.time.Duration
  * The server side of one accepted connection: an [H1Server] session whose requests are matched in [pool] and answered as recorded,
  * each after the time its recorded answer took.
  */
-@OptIn(ExperimentalSansIoApi::class, ExperimentalHttpApi::class, com.ditchoom.transport.InternalSocketApi::class, ExperimentalAtomicApi::class)
+@OptIn(
+    ExperimentalSansIoApi::class,
+    ExperimentalHttpApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+    ExperimentalAtomicApi::class,
+)
 internal class HttpServing(
     private val pool: ExchangePool,
     private val run: AppReplay,
@@ -325,7 +330,14 @@ internal class HttpServing(
                     }
                 // The recorded reads, when they add up to the body: each a piece of its own at its own time. Else one piece, at the end.
                 val recorded = response.pieces.isNotEmpty() && response.pieces.sumOf { it.size } == total
-                val sizes = if (recorded) response.pieces.map { it.size } else if (total > 0) listOf(total) else emptyList()
+                val sizes =
+                    if (recorded) {
+                        response.pieces.map { it.size }
+                    } else if (total > 0) {
+                        listOf(total)
+                    } else {
+                        emptyList()
+                    }
                 val pieces = ArrayList<PlatformBuffer>(sizes.size)
                 if (body is HttpBody.Held) {
                     val content = body.read()
@@ -371,7 +383,11 @@ internal class HttpServing(
             }
 
             private fun declaredLength(fields: List<HttpField>): Long =
-                fields.firstOrNull { it.name.lowercase() == "content-length" }?.value?.trim()?.toLongOrNull() ?: -1L
+                fields
+                    .firstOrNull { it.name.lowercase() == "content-length" }
+                    ?.value
+                    ?.trim()
+                    ?.toLongOrNull() ?: -1L
         }
     }
 
@@ -388,7 +404,9 @@ internal class HttpServing(
         override fun writeTo(out: ContentOutlet) {
             while (next < plan.pieces.size && next < ready.load() && next < limit()) {
                 val segments = byteSegmentsOfChunk(plan.pieces[next].slice())
-                if (out.piece(segments) == Put.Taken) next++ else {
+                if (out.piece(segments) == Put.Taken) {
+                    next++
+                } else {
                     segments.close()
                     return
                 }

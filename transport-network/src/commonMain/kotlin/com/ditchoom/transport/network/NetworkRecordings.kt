@@ -4,12 +4,10 @@ package com.ditchoom.transport.network
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkObservation
 import com.ditchoom.network.ObservationSequence
-import com.ditchoom.sansio.Connections
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LayerEvent
 import com.ditchoom.sansio.LayerLane
@@ -68,7 +66,8 @@ public fun NetworkMonitor.recordedTo(
     }
 
 /** The connection list entry of a recording that holds a monitor's states ([recordedTo]); add it to the file's other connections. */
-public fun NetworkRecordings.connection(): RecordedConnection = RecordedConnection(NetworkWire.SESSION, NetworkWire.PROTOCOL, Origin.Unknown)
+public fun NetworkRecordings.connection(): RecordedConnection =
+    RecordedConnection(NetworkWire.SESSION, NetworkWire.PROTOCOL, Origin.Unknown)
 
 private class RecordedMonitor(
     private val inner: NetworkMonitor,

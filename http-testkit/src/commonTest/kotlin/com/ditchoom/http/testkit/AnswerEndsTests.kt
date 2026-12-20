@@ -15,9 +15,9 @@ import com.ditchoom.sansio.testkit.RecordingSource
 import com.ditchoom.sansio.testkit.recordingOf
 import com.ditchoom.testkit.app.AppFiles
 import com.ditchoom.testkit.app.AppRecorded
-import com.ditchoom.testkit.app.recordAppOn
 import com.ditchoom.testkit.app.AppReplay
 import com.ditchoom.testkit.app.RealBytes
+import com.ditchoom.testkit.app.recordAppOn
 import com.ditchoom.testkit.app.replayApp
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.delay

@@ -122,8 +122,9 @@ private suspend fun com.ditchoom.tcp.TcpConnection.cannedServer(canned: Map<Stri
             val answer = canned["${requestLine[0]} ${requestLine[1]}"] ?: Canned(404)
             delay(answer.wait)
             if (answer.chunks.isNotEmpty()) {
-                val first = "HTTP/1.1 ${answer.status} X\r\ntransfer-encoding: chunked\r\n" +
-                    answer.fields.joinToString("") { "${it.first}: ${it.second}\r\n" } + "\r\n"
+                val first =
+                    "HTTP/1.1 ${answer.status} X\r\ntransfer-encoding: chunked\r\n" +
+                        answer.fields.joinToString("") { "${it.first}: ${it.second}\r\n" } + "\r\n"
                 writeText(first)
                 for (chunk in answer.chunks) {
                     delay(answer.gap)

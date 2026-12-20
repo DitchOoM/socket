@@ -52,7 +52,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val ROAM_HOST = "roam.test"
@@ -133,7 +132,12 @@ private suspend fun TestScope.recordRoamer(
         launch {
             val _ =
                 net.bindTcp(BindTo.anyAddress(Port(ROAM_PORT)), net.config()) {
-                    serve { readEach { val heard = readString(); val _ = write { writeText("ack:$heard") } } }
+                    serve {
+                        readEach {
+                            val heard = readString()
+                            val _ = write { writeText("ack:$heard") }
+                        }
+                    }
                 }
         }
     }
@@ -143,14 +147,21 @@ private suspend fun TestScope.recordRoamer(
     val monitor = net.monitor.recordedTo(replaying, backgroundScope)
     testScheduler.runCurrent()
     val moving = launch { moves(net) }
-    val roamer = Roamer(monitor, { recording.connect(Dial(ROAM_HOST, ROAM_PORT), net.config()) }, { testScheduler.currentTime }, backgroundScope)
+    val roamer =
+        Roamer(monitor, { recording.connect(Dial(ROAM_HOST, ROAM_PORT), net.config()) }, { testScheduler.currentTime }, backgroundScope)
     roamer.run("one", pause, "two")
     moving.join()
     // What the monitor's recorder was told at the last moment is kept before the file is written.
     testScheduler.runCurrent()
     val connections = recording.connections()
     val listed = (0 until connections.size).map { connections[it] } + NetworkRecordings.connection()
-    val file = recorder.recording().encode(BufferFactory.managed(), Connections.of(listed), Began.At(1_700_000_000_000), RealBytesOnCi.Allow)
+    val file =
+        recorder.recording().encode(
+            BufferFactory.managed(),
+            Connections.of(listed),
+            Began.At(1_700_000_000_000),
+            RealBytesOnCi.Allow,
+        )
     recorder.release()
     return roamer.log to file
 }
@@ -170,7 +181,12 @@ class NetworkReplayTests {
                 recorded,
             )
             val log = ArrayList<String>()
-            replayApp(recordingOf(file), TcpPeer.Default.withOrigin(ROAM_HOST, ROAM_PORT), NetworkPeer.Default, realBytes = RealBytes.Allow) {
+            replayApp(
+                recordingOf(file),
+                TcpPeer.Default.withOrigin(ROAM_HOST, ROAM_PORT),
+                NetworkPeer.Default,
+                realBytes = RealBytes.Allow,
+            ) {
                 val roamer = Roamer(net.monitor, { net.connect(Dial(ROAM_HOST, ROAM_PORT), config) }, { currentTime }, backgroundScope)
                 roamer.run("one", 150, "two")
                 log += roamer.log
@@ -190,7 +206,12 @@ class NetworkReplayTests {
             // The monitor said offline at 100 ms and the app's second question, at 150 ms, was answered on the same connection.
             assertEquals(listOf("t=0 network wifi", "t=0 answer ack:one", "t=100 network offline", "t=150 answer ack:two"), recorded)
             val log = ArrayList<String>()
-            replayApp(recordingOf(file), TcpPeer.Default.withOrigin(ROAM_HOST, ROAM_PORT), NetworkPeer.Default, realBytes = RealBytes.Allow) {
+            replayApp(
+                recordingOf(file),
+                TcpPeer.Default.withOrigin(ROAM_HOST, ROAM_PORT),
+                NetworkPeer.Default,
+                realBytes = RealBytes.Allow,
+            ) {
                 val roamer = Roamer(net.monitor, { net.connect(Dial(ROAM_HOST, ROAM_PORT), config) }, { currentTime }, backgroundScope)
                 roamer.run("one", 150, "two")
                 log += roamer.log
@@ -207,11 +228,23 @@ class NetworkReplayTests {
                     delay(100.milliseconds)
                     net.changeNetwork(NetworkKind.Cellular)
                 })
-            val read = com.ditchoom.sansio.RecordingFile.read(file, BufferFactory.managed()) as com.ditchoom.sansio.ReadBack.Replayable
+            val read =
+                com.ditchoom.sansio.RecordingFile
+                    .read(file, BufferFactory.managed()) as com.ditchoom.sansio.ReadBack.Replayable
             val events = NetworkRecordings.eventsOf(read.recorder.recording())
             val script = networkMonitorScriptFromTrace(events)
-            assertEquals(NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 1), com.ditchoom.network.InternetAccess.Unobserved), script.initialState)
-            assertEquals(listOf(NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 2), com.ditchoom.network.InternetAccess.Unobserved)), script.transitions.map { it.state })
+            assertEquals(
+                NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 1), com.ditchoom.network.InternetAccess.Unobserved),
+                script.initialState,
+            )
+            assertEquals(
+                listOf(
+                    NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 2), com.ditchoom.network.InternetAccess.Unobserved),
+                ),
+                script.transitions.map {
+                    it.state
+                },
+            )
             assertEquals(100.milliseconds, script.transitions.single().at)
             read.release()
             file.freeNativeMemory()
@@ -227,7 +260,10 @@ class NetworkReplayTests {
                 "v1 1576440938708 NET Offline",
             )
         val script = networkMonitorScriptFromTrace(TraceEvent.parseAll(old))
-        assertEquals(NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 12), com.ditchoom.network.InternetAccess.Unobserved), script.initialState)
+        assertEquals(
+            NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 12), com.ditchoom.network.InternetAccess.Unobserved),
+            script.initialState,
+        )
         assertEquals(
             listOf(
                 NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 3), com.ditchoom.network.InternetAccess.Unobserved),

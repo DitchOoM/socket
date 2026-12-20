@@ -115,7 +115,8 @@ class HttpPeer private constructor(
     private val ends: AnswerEnds = AnswerEnds.AsRecorded,
 ) : AppPeer {
     /** This peer leaving the query parameters [names] out of what makes two calls the same (a timestamp, a nonce). */
-    fun withIgnoredQuery(vararg names: String): HttpPeer = HttpPeer(ignoredQuery + names, ignoredJson, repeats, order, unnamed, served, ends)
+    fun withIgnoredQuery(vararg names: String): HttpPeer =
+        HttpPeer(ignoredQuery + names, ignoredJson, repeats, order, unnamed, served, ends)
 
     /** This peer leaving the JSON fields [names] out of the comparison of bodies, at any depth (a request id, a sent-at time). */
     fun withIgnoredJson(vararg names: String): HttpPeer = HttpPeer(ignoredQuery, ignoredJson + names, repeats, order, unnamed, served, ends)
