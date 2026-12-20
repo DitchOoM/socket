@@ -296,7 +296,7 @@ private class DemultiplexingUdpSocket(
         // A closed channel still holds what it buffered, for a consumer to read: the socket is closed, so no consumer is
         // owed those, and a pooled payload nobody takes is a run of the pool never returned.
         quicInbox.closeFreeing { it.payload.freeIfNeeded() }
-        nonQuicInbox.closeFreeing { it.datagram.payload.freeIfNeeded() }
+        nonQuicInbox.closeFreeing { it.payload.freeIfNeeded() }
     }
 
     /**
