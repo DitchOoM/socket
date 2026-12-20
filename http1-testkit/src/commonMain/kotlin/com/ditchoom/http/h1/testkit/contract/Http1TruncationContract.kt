@@ -1,44 +1,19 @@
 package com.ditchoom.http.h1.testkit.contract
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
-import com.ditchoom.http.ContentLengthMismatch
-import com.ditchoom.http.ContentOutlet
-import com.ditchoom.http.FieldList
-import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
-import com.ditchoom.http.ResponseEvents
-import com.ditchoom.http.h1.Begun
-import com.ditchoom.http.h1.ContentFramingMismatch
 import com.ditchoom.http.h1.H1Frame
 import com.ditchoom.http.h1.H1Settings
-import com.ditchoom.http.h1.H1Violation
-import com.ditchoom.http.h1.ReceivedResponse
-import com.ditchoom.http.h1.TrailersNeedChunked
-import com.ditchoom.http.h1.UpgradeMismatch
 import com.ditchoom.http.h1.testkit.Http1ClientFactory
 import com.ditchoom.http.h1.testkit.LoggedEngine
 import com.ditchoom.http.h1.testkit.LoggedResponse
-import com.ditchoom.http.h1.testkit.RecordingMachine
-import com.ditchoom.http.h1.testkit.ScriptedContent
 import com.ditchoom.http.h1.testkit.requestHead
-import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.outcome.End
-import com.ditchoom.sansio.FieldName
-import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.Next
-import com.ditchoom.sansio.Put
-import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.assertSame
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**

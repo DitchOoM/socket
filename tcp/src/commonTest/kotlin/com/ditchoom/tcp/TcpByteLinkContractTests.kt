@@ -12,8 +12,7 @@ import kotlin.test.AfterTest
  * file link and the in-memory link pass, run through `:tcp-testkit`. The peer is this library's own accepted connection on loopback,
  * speaking through the same link type.
  */
-class TcpByteLinkContractTests :
-    TcpByteLinkContract(pairs, { ByteStreamLink(it) }) {
+class TcpByteLinkContractTests : TcpByteLinkContract(pairs, { ByteStreamLink(it) }) {
     @AfterTest
     fun disposePairs() = pairs.dispose()
 

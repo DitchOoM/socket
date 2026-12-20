@@ -3,7 +3,6 @@
 
 package com.ditchoom.http.h1
 
-import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
@@ -15,6 +14,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.RecordedContent
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder

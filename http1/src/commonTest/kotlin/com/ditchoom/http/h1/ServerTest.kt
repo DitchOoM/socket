@@ -1,8 +1,5 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.http.h1.testkit.wire
-import com.ditchoom.http.h1.testkit.ScriptedContent
-import com.ditchoom.http.h1.testkit.RecordingMachine
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
@@ -10,6 +7,9 @@ import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Status
+import com.ditchoom.http.h1.testkit.RecordingMachine
+import com.ditchoom.http.h1.testkit.ScriptedContent
+import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Put
