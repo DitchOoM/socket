@@ -20,11 +20,13 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -100,6 +102,31 @@ class WebTransportClientRoutingTests {
 
             val got = CompletableDeferred<List<Int>>()
             val opened = open(session, Handles { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } })
+            assertEquals("hi".map { it.code }, got.await())
+            opened.connect.fin()
+            rig.end()
+        }
+
+    /**
+     * The app's handler is registered before the CONNECT is answered (the session object is in its hands first) and the server's
+     * stream arrives in between: the stream is held while the session is Pending, and the session being Open is the change that
+     * lets it through. Registering the handler was the only change signalled, so the stream waited for one that had passed.
+     */
+    @Test
+    fun aStreamHeldWhilePendingReachesAHandlerRegisteredBeforeTheConnectWasAnswered() =
+        recordedTest {
+            val (rig, _) = clientRig()
+            val session = rig.admitted(0)
+            val got = CompletableDeferred<List<Int>>()
+            launch { session.streams.handle { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } } }
+            runCurrent()
+            rig.arrive(peerStream(3, ConnectStreamPeer().apply { send(uniHeader(0) + "hi".map { it.code }) }))
+            runCurrent()
+            assertEquals(1, rig.holds.count, "the 2xx has not arrived: the stream waits though a handler is in place")
+
+            val opened = open(session)
+            runCurrent()
+            assertTrue(got.isCompleted, "the session opened: the held stream reaches the handler")
             assertEquals("hi".map { it.code }, got.await())
             opened.connect.fin()
             rig.end()
