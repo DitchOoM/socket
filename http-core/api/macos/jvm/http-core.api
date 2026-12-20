@@ -527,6 +527,25 @@ public final class com/ditchoom/http/PrefixedInteger {
 	public final fun write (IIILcom/ditchoom/buffer/WriteBuffer;)V
 }
 
+public final class com/ditchoom/http/ProtocolName {
+	public static final field Companion Lcom/ditchoom/http/ProtocolName$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/http/ProtocolName;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/ProtocolName$Companion {
+	public final fun getWebSocket-Q60I6aE ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/ReceivedHead {
 	public abstract fun getFields ()Lcom/ditchoom/http/NamedFields;
 	public abstract fun getStatus-kktcdmY ()I
@@ -797,6 +816,7 @@ public final class com/ditchoom/http/SyntaxKind : java/lang/Enum {
 	public static final field FieldName Lcom/ditchoom/http/SyntaxKind;
 	public static final field FieldValue Lcom/ditchoom/http/SyntaxKind;
 	public static final field Method Lcom/ditchoom/http/SyntaxKind;
+	public static final field Protocol Lcom/ditchoom/http/SyntaxKind;
 	public static final field RequestTarget Lcom/ditchoom/http/SyntaxKind;
 	public static final field Scheme Lcom/ditchoom/http/SyntaxKind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;

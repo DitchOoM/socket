@@ -9,18 +9,32 @@ public final class com/ditchoom/http/h2/ConnectionSpecificField : java/lang/Ille
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h2/ExtendedConnect {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public final fun getFields ()Lcom/ditchoom/sansio/Fields;
+	public final fun getPath-gQ8cwuM ()Ljava/lang/String;
+	public final fun getProtocol-Q60I6aE ()Ljava/lang/String;
+	public final fun getScheme-Dap4Ng8 ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h2/H2Client : com/ditchoom/sansio/Machine, com/ditchoom/sansio/Probe {
 	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun cancel-RS0E2_c (I)V
 	public final fun close (Lcom/ditchoom/sansio/CloseAsker;)V
 	public static synthetic fun close$default (Lcom/ditchoom/http/h2/H2Client;Lcom/ditchoom/sansio/CloseAsker;ILjava/lang/Object;)V
+	public final fun connectProtocol ()Lcom/ditchoom/http/h2/H2ConnectProtocol;
 	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
 	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
 	public fun probe-H1eA7l0 (J)V
+	public final fun reset-JnodIo8 (ILcom/ditchoom/http/h2/H2Code;)V
 	public final fun send-hfqGVj4 (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;)I
 	public fun toString ()Ljava/lang/String;
+	public final fun tunnel (Lcom/ditchoom/http/h2/ExtendedConnect;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/h2/H2TunnelOpen;
 	public final fun unfinished ()Ljava/util/List;
 	public final fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 }
@@ -148,6 +162,21 @@ public final class com/ditchoom/http/h2/H2Code$Unknown : com/ditchoom/http/h2/H2
 	public fun getName ()Ljava/lang/String;
 	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h2/H2ConnectProtocol {
+}
+
+public final class com/ditchoom/http/h2/H2ConnectProtocol$Disabled : com/ditchoom/http/h2/H2ConnectProtocol {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2ConnectProtocol$Disabled;
+}
+
+public final class com/ditchoom/http/h2/H2ConnectProtocol$Enabled : com/ditchoom/http/h2/H2ConnectProtocol {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2ConnectProtocol$Enabled;
+}
+
+public final class com/ditchoom/http/h2/H2ConnectProtocol$Unknown : com/ditchoom/http/h2/H2ConnectProtocol {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2ConnectProtocol$Unknown;
 }
 
 public final class com/ditchoom/http/h2/H2Frame {
@@ -352,6 +381,31 @@ public final class com/ditchoom/http/h2/H2StreamReset : com/ditchoom/sansio/Fact
 	public final fun getCode ()Lcom/ditchoom/http/h2/H2Code;
 	public fun getLevel-al5wPf0 ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public abstract interface class com/ditchoom/http/h2/H2TunnelOpen {
+}
+
+public final class com/ditchoom/http/h2/H2TunnelOpen$Busy : com/ditchoom/http/h2/H2TunnelOpen {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2TunnelOpen$Busy;
+}
+
+public final class com/ditchoom/http/h2/H2TunnelOpen$Closed : com/ditchoom/http/h2/H2TunnelOpen {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2TunnelOpen$Closed;
+}
+
+public final class com/ditchoom/http/h2/H2TunnelOpen$NotEnabled : com/ditchoom/http/h2/H2TunnelOpen {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2TunnelOpen$NotEnabled;
+}
+
+public final class com/ditchoom/http/h2/H2TunnelOpen$NotYetKnown : com/ditchoom/http/h2/H2TunnelOpen {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2TunnelOpen$NotYetKnown;
+}
+
+public final class com/ditchoom/http/h2/H2TunnelOpen$Opened : com/ditchoom/http/h2/H2TunnelOpen {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getStream-qXCd8uU ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class com/ditchoom/http/h2/H2Violation : com/ditchoom/outcome/End$Violated {

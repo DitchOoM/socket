@@ -1,0 +1,142 @@
+public final class com/ditchoom/http/tunnel/H2PipeStream : com/ditchoom/http/tunnel/TunnelStream, com/ditchoom/io/ResettableSendStream {
+	public fun abort ()V
+	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getMaxFrameBytes-6dmygjs ()J
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
+	public fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
+	public fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
+	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+	public fun reset (Lcom/ditchoom/http/tunnel/H2StreamCode;)V
+	public synthetic fun reset (Lcom/ditchoom/io/StreamCode;)V
+}
+
+public final class com/ditchoom/http/tunnel/H2StreamCode : com/ditchoom/io/StreamCode {
+	public fun <init> (Lcom/ditchoom/http/h2/H2Code;)V
+	public final fun getCode ()Lcom/ditchoom/http/h2/H2Code;
+	public fun getEnd ()Lcom/ditchoom/outcome/EndCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/Http1Tunnels : com/ditchoom/http/tunnel/TunnelOpener {
+	public fun <init> (Lcom/ditchoom/sansio/Transport;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h1/H1Settings;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Transport;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h1/H1Settings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun open (Lcom/ditchoom/http/tunnel/TunnelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/tunnel/Http2Tunnels : com/ditchoom/http/tunnel/TunnelOpener {
+	public fun <init> (Lcom/ditchoom/sansio/Transport;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h2/H2Settings;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Transport;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h2/H2Settings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun open (Lcom/ditchoom/http/tunnel/TunnelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/tunnel/TunnelOpen {
+}
+
+public final class com/ditchoom/http/tunnel/TunnelOpen$Opened : com/ditchoom/http/tunnel/TunnelOpen {
+	public fun <init> (Lcom/ditchoom/http/tunnel/TunnelStream;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStream ()Lcom/ditchoom/http/tunnel/TunnelStream;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/TunnelOpen$Refused : com/ditchoom/http/tunnel/TunnelOpen {
+	public fun <init> (Lcom/ditchoom/http/tunnel/TunnelRefusal;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/http/tunnel/TunnelRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/tunnel/TunnelOpener {
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun open (Lcom/ditchoom/http/tunnel/TunnelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/tunnel/TunnelRefusal {
+}
+
+public final class com/ditchoom/http/tunnel/TunnelRefusal$Busy : com/ditchoom/http/tunnel/TunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/TunnelRefusal$Busy;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/TunnelRefusal$Declined : com/ditchoom/http/tunnel/TunnelRefusal {
+	public fun <init> (Lcom/ditchoom/http/ResponseHead;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHead ()Lcom/ditchoom/http/ResponseHead;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/TunnelRefusal$ExtendedConnectNotEnabled : com/ditchoom/http/tunnel/TunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/TunnelRefusal$ExtendedConnectNotEnabled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/TunnelRefusal$NotSupported : com/ditchoom/http/tunnel/TunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/TunnelRefusal$NotSupported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/TunnelRefusal$Unavailable : com/ditchoom/http/tunnel/TunnelRefusal {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/TunnelRefusal$WrongProtocol : com/ditchoom/http/tunnel/TunnelRefusal {
+	public fun <init> (Lcom/ditchoom/http/ResponseHead;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHead ()Lcom/ditchoom/http/ResponseHead;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/tunnel/TunnelRequest {
+	public abstract fun getAuthority-CWHblLA ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/TunnelRequest$Connect : com/ditchoom/http/tunnel/TunnelRequest {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/TunnelRequest$Upgrade : com/ditchoom/http/tunnel/TunnelRequest {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Fields;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public final fun getFields ()Lcom/ditchoom/sansio/Fields;
+	public final fun getPath-gQ8cwuM ()Ljava/lang/String;
+	public final fun getProtocol-Q60I6aE ()Ljava/lang/String;
+	public final fun getScheme-Dap4Ng8 ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/tunnel/TunnelStream : com/ditchoom/io/BidiStream {
+	public abstract fun abort ()V
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/tunnel/TunnelStream$DefaultImpls {
+	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/http/tunnel/TunnelStream;)J
+	public static fun getMemory (Lcom/ditchoom/http/tunnel/TunnelStream;)Lcom/ditchoom/buffer/BufferFactory;
+}
+

@@ -1,0 +1,129 @@
+public abstract interface class com/ditchoom/http/tunnel/testkit/ConnectSetting {
+}
+
+public final class com/ditchoom/http/tunnel/testkit/ConnectSetting$Advertised : com/ditchoom/http/tunnel/testkit/ConnectSetting {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/testkit/ConnectSetting$Advertised;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/ConnectSetting$Withheld : com/ditchoom/http/tunnel/testkit/ConnectSetting {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/testkit/ConnectSetting$Withheld;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/Http1Peer : com/ditchoom/http/tunnel/testkit/TunnelPeer {
+	public fun <init> (Lcom/ditchoom/http/tunnel/testkit/ScriptedLink;Lkotlinx/coroutines/CoroutineScope;)V
+	public fun accept (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getRequest ()Ljava/lang/String;
+	public fun lose ()V
+	public fun refuse (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun reset ()V
+}
+
+public final class com/ditchoom/http/tunnel/testkit/Http1TunnelRigs : com/ditchoom/io/testkit/contract/ContractFactory {
+	public fun <init> ()V
+	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/Http2Peer : com/ditchoom/http/tunnel/testkit/TunnelPeer {
+	public fun <init> (Lcom/ditchoom/http/tunnel/testkit/ScriptedLink;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/tunnel/testkit/ScriptedLink;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun accept (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getRequest ()Ljava/lang/String;
+	public fun lose ()V
+	public fun refuse (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun reset ()V
+}
+
+public final class com/ditchoom/http/tunnel/testkit/Http2TunnelRigs : com/ditchoom/io/testkit/contract/ContractFactory {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/tunnel/testkit/ConnectSetting;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/ScriptedLink : com/ditchoom/io/ByteLink {
+	public fun <init> ()V
+	public fun abort (Lcom/ditchoom/outcome/EndCode;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun finish (Lcom/ditchoom/io/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getClientWrites ()Lkotlinx/coroutines/channels/Channel;
+	public fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
+	public final fun peerFinishes ()V
+	public final fun peerLoses-CiyOTC4 (I)V
+	public final fun peerResets ()V
+	public final fun peerSends (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun peerSends (Ljava/lang/String;)V
+	public fun read (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/io/LinkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun stop (Lcom/ditchoom/outcome/EndCode;)V
+	public fun write (Ljava/util/List;Lcom/ditchoom/io/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/tunnel/testkit/ScriptedLink$Written {
+}
+
+public final class com/ditchoom/http/tunnel/testkit/ScriptedLink$Written$Aborted : com/ditchoom/http/tunnel/testkit/ScriptedLink$Written {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/testkit/ScriptedLink$Written$Aborted;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/ScriptedLink$Written$Bytes : com/ditchoom/http/tunnel/testkit/ScriptedLink$Written {
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/ScriptedLink$Written$Finished : com/ditchoom/http/tunnel/testkit/ScriptedLink$Written {
+	public static final field INSTANCE Lcom/ditchoom/http/tunnel/testkit/ScriptedLink$Written$Finished;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/tunnel/testkit/ScriptedTransport : com/ditchoom/sansio/Transport {
+	public fun <init> (Lcom/ditchoom/http/tunnel/testkit/ScriptedLink;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/tunnel/testkit/ScriptedLink;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
+	public fun getClock ()Lcom/ditchoom/sansio/Clock;
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun link (Lcom/ditchoom/sansio/Driven;)Lcom/ditchoom/sansio/LinkTurn;
+	public fun replay ()Lcom/ditchoom/sansio/Replaying;
+	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun watch ()Lcom/ditchoom/sansio/Watch;
+}
+
+public abstract class com/ditchoom/http/tunnel/testkit/TunnelContract : com/ditchoom/io/testkit/contract/BidiStreamContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aConnectionLostBeforeTheAnswerIsUnavailableNotAnException ()V
+	public final fun aServerThatDoesNotSwitchIsADeclinedRefusalWithItsStatus ()V
+	public final fun anAbortEndsBothDirectionsAndTheServersReadsEndPeerReset ()V
+	public final fun theServerKeepsReadingWhatTheClientWrittenBeforeItsCloseWrite ()V
+	public final fun theServersResetEndsTheClientsReadsPeerResetAndFailsItsWrites ()V
+}
+
+public abstract interface class com/ditchoom/http/tunnel/testkit/TunnelPeer {
+	public abstract fun accept (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getRequest ()Ljava/lang/String;
+	public abstract fun lose ()V
+	public abstract fun refuse (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun reset ()V
+}
+
+public final class com/ditchoom/http/tunnel/testkit/TunnelRig {
+	public fun <init> (Lcom/ditchoom/http/tunnel/TunnelOpener;Lcom/ditchoom/http/tunnel/testkit/TunnelPeer;Lcom/ditchoom/http/tunnel/TunnelRequest;)V
+	public final fun getOpener ()Lcom/ditchoom/http/tunnel/TunnelOpener;
+	public final fun getPeer ()Lcom/ditchoom/http/tunnel/testkit/TunnelPeer;
+	public final fun getRequest ()Lcom/ditchoom/http/tunnel/TunnelRequest;
+}
+
