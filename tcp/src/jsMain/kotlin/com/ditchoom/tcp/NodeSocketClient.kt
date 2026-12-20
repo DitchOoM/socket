@@ -263,7 +263,7 @@ internal open class NodeSocket(
     /** The writer for runs of codec writes: the open socket's. */
     private fun packerNow(): PackingWriter? {
         val socket = netSocket
-        return if (socket == null || !isOpen) null else packerFor(socket)
+        return if (socket == null || !isOpen || ourDirection.isEnded()) null else packerFor(socket)
     }
 
     private fun packerFor(socket: Socket): PackingWriter {
@@ -290,6 +290,7 @@ internal open class NodeSocket(
         if (socket == null || !isOpen) {
             throw TransportException(nodeClosure(hadTransmissionError))
         }
+        ourDirection.refuseWrite()
         val written = packerFor(socket).writeGroupWithin(buffers, deadline)
         if (written < 0) {
             if (written == WRITE_EXPIRED) {
@@ -310,6 +311,7 @@ internal open class NodeSocket(
         if (socket == null || !isOpen) {
             throw TransportException(nodeClosure(hadTransmissionError))
         }
+        ourDirection.refuseWrite()
         val packer = packerFor(socket)
         // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): a write returns once Node flushed its bytes to the OS, which
         // a peer that isn't draining delays, so the writer suspends on back-pressure rather than letting bytes pile
@@ -349,8 +351,12 @@ internal open class NodeSocket(
             if (socket == null || !isOpen) {
                 throw TransportException(nodeClosure(hadTransmissionError))
             }
-            socket.end {}
+            // The first call ends our direction; a second sends nothing.
+            if (ourDirection.end()) socket.end {}
         }
+
+    /** Whether this side ended its own direction ([closeWrite]): a write after it is refused. */
+    private val ourDirection = OurDirection()
 
     /**
      * How the socket's life ends, in one place: it is destroyed exactly once, whichever of a failure, a drain's end, its limit or an

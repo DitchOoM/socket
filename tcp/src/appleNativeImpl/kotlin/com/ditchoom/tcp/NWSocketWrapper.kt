@@ -300,7 +300,7 @@ internal open class NWSocketWrapper(
 
     /** The writer for runs of codec writes: the connection's, once it is ready and while this side has not closed it. */
     private fun packerNow(): PackingWriter? {
-        if (closedLocally || !connectionReady) return null
+        if (closedLocally || !connectionReady || ourDirection.isEnded()) return null
         return connection?.let(::packerFor)
     }
 
@@ -332,6 +332,9 @@ internal open class NWSocketWrapper(
 
     private val packerCell = AtomicReference<Sending?>(null)
 
+    /** Whether this side ended its own direction ([closeWrite]): a write after it is refused. */
+    private val ourDirection = OurDirection()
+
     /**
      * What Network.framework still holds of the bytes we handed it: sends it took and has not completed. The bytes it already passed
      * to the socket are not visible from here, so this is a floor on what the peer has not acknowledged, never a guess above it.
@@ -348,6 +351,7 @@ internal open class NWSocketWrapper(
         deadline: Duration,
     ): WriteResult {
         if (closedLocally) throw TransportException(ClosedFault.Closed)
+        ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val packer = packerFor(conn)
         // The default Deadline.UntilClosed passes an infinite deadline: suspend on back-pressure
@@ -379,6 +383,7 @@ internal open class NWSocketWrapper(
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
         if (closedLocally) throw TransportException(ClosedFault.Closed)
+        ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val written = packerFor(conn).writeGroupWithin(buffers, deadline)
         if (written < 0) {
@@ -405,11 +410,14 @@ internal open class NWSocketWrapper(
         return endingOurDirection {
             if (closedLocally) throw TransportException(ClosedFault.Closed)
             val conn = connection ?: throw TransportException(ClosedFault.Closed)
-            val sent = CompletableDeferred<Unit>()
-            nw_helper_send_tcp_final(conn) { domain, code, description ->
-                if (domain == 0) sent.complete(Unit) else sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
+            // The first call sends the final context; a second sends nothing.
+            if (ourDirection.end()) {
+                val sent = CompletableDeferred<Unit>()
+                nw_helper_send_tcp_final(conn) { domain, code, description ->
+                    if (domain == 0) sent.complete(Unit) else sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
+                }
+                sent.await()
             }
-            sent.await()
         }
     }
 
