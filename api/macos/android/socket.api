@@ -1490,6 +1490,10 @@ public final class com/ditchoom/transport/PresentedChain$NotReported : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/transport/Pumped {
+	public abstract fun pumpedOn (Lkotlinx/coroutines/CoroutineDispatcher;)Lkotlinx/coroutines/CoroutineDispatcher;
+}
+
 public abstract interface class com/ditchoom/transport/RedialHints {
 	public static final field Companion Lcom/ditchoom/transport/RedialHints$Companion;
 	public abstract fun idle-1lqvQ-I (Lcom/ditchoom/sansio/Clock;JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

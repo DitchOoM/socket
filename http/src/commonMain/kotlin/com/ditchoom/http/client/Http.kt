@@ -131,10 +131,12 @@ internal class HttpCore(
     transport: Transport,
     val authority: Authority,
     val buffers: BufferFactory,
-    val settings: HttpSettings,
+    chosen: HttpSettings,
     owner: ConnectionScope,
     pause: (Int) -> Unit,
 ) {
+    /** The settings of the client: the app's, and where its connections run unless it chose, the transport's say (a test's network steps its own). */
+    val settings: HttpSettings = chosen.pumpedOn(transport)
     val scope = CoroutineScope(SupervisorJob() + settings.dispatcher)
     val pool = Pool(transport, settings, scope, owner, pause)
     val ids = AtomicLong(0)

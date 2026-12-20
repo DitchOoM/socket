@@ -24,6 +24,7 @@ import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Disclosure
+import com.ditchoom.tcp.NetworkTime
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.SocketNetwork
 import com.ditchoom.tcp.TcpClientConnection
@@ -36,6 +37,7 @@ import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -44,6 +46,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicInt
@@ -118,6 +121,10 @@ class FakeNetwork(
     /** The network's time: the test's virtual clocks, which every socket it makes measures its deadlines on. */
     @OptIn(InternalIoApi::class)
     internal val clocks: Clocks = test.testScheduler.virtualClocks()
+
+    private val dispatcher: CoroutineDispatcher = StandardTestDispatcher(test.testScheduler)
+
+    private val time: NetworkTime = NetworkTime.Simulated(clocks, dispatcher)
 
     internal fun now(): Duration = test.testScheduler.currentTime.milliseconds
 
@@ -226,6 +233,16 @@ class FakeNetwork(
     override fun allocateClient(config: TcpConfig): TcpClientConnection = NetSocket(config.transport, this)
 
     override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
+
+    /**
+     * [base] reading this network's clocks and running its owners' ending work on its dispatcher: the config of code that is given a
+     * connection this network made (an accepted one's `transport(config)`). Connects, binds and transports opened on the network
+     * already take both, so an app's own config needs no more.
+     */
+    fun config(base: TransportConfig = TransportConfig.Default): TransportConfig = base.withClocks(clocks).withEndWork(dispatcher)
+
+    /** The test's virtual clocks and the dispatcher its scheduler steps: everything made through this network runs on them. */
+    override fun time(): NetworkTime = time
 
     override fun allocateServer(config: TcpConfig): PlatformTcpListener = NetServer(config.transport, this)
 

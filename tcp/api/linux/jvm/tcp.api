@@ -337,6 +337,25 @@ public final class com/ditchoom/tcp/NetworkCapabilitiesKt {
 	public static final fun networkCapabilities ()Lcom/ditchoom/tcp/NetworkCapabilities;
 }
 
+public abstract interface class com/ditchoom/tcp/NetworkTime {
+}
+
+public final class com/ditchoom/tcp/NetworkTime$Process : com/ditchoom/tcp/NetworkTime {
+	public static final field INSTANCE Lcom/ditchoom/tcp/NetworkTime$Process;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/NetworkTime$Simulated : com/ditchoom/tcp/NetworkTime {
+	public fun <init> (Lcom/ditchoom/io/Clocks;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClocks ()Lcom/ditchoom/io/Clocks;
+	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/tcp/NoLimitReason {
 }
 
@@ -525,10 +544,12 @@ public abstract interface class com/ditchoom/tcp/SocketNetwork {
 	public abstract fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/TcpClientConnection;
 	public abstract fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
+	public fun time ()Lcom/ditchoom/tcp/NetworkTime;
 }
 
 public final class com/ditchoom/tcp/SocketNetwork$DefaultImpls {
 	public static fun disclosure (Lcom/ditchoom/tcp/SocketNetwork;Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
+	public static fun time (Lcom/ditchoom/tcp/SocketNetwork;)Lcom/ditchoom/tcp/NetworkTime;
 }
 
 public final class com/ditchoom/tcp/SocketTransportKt {

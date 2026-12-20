@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.ByteCount
@@ -11,6 +13,9 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.SentBytes
+import com.ditchoom.sansio.Transport
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Pumped
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -123,6 +128,13 @@ internal sealed interface ReplayKept {
     ) : ReplayKept
 }
 
+/** Whether the app chose where connections are pumped: nothing chosen lets a test's network give its own dispatcher; a chosen one is kept. */
+internal sealed interface PumpChoice {
+    object Default : PumpChoice
+
+    object Chosen : PumpChoice
+}
+
 /**
  * The federal settings of one [Http]: what every call through it shares. Built from [Default] with one `with…` per
  * field.
@@ -146,12 +158,15 @@ public class HttpSettings private constructor(
     /** How much of an error body a failure keeps, and all of a client's failures not yet handled keep together. */
     public val evidence: EvidenceLimits,
     internal val replay: ReplayKept,
+    internal val pump: PumpChoice,
 ) {
-    public fun withPool(limits: PoolLimits): HttpSettings = HttpSettings(limits, h1, maxContentBytes, dispatcher, evidence, replay)
+    public fun withPool(limits: PoolLimits): HttpSettings = HttpSettings(limits, h1, maxContentBytes, dispatcher, evidence, replay, pump)
 
-    public fun withH1(settings: H1Settings): HttpSettings = HttpSettings(pool, settings, maxContentBytes, dispatcher, evidence, replay)
+    public fun withH1(settings: H1Settings): HttpSettings =
+        HttpSettings(pool, settings, maxContentBytes, dispatcher, evidence, replay, pump)
 
-    public fun withEvidence(limits: EvidenceLimits): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, limits, replay)
+    public fun withEvidence(limits: EvidenceLimits): HttpSettings =
+        HttpSettings(pool, h1, maxContentBytes, dispatcher, limits, replay, pump)
 
     /**
      * These settings keeping every input of every connection (HTTP/1.1 or HTTP/2, whichever the connection speaks) in
@@ -176,16 +191,34 @@ public class HttpSettings private constructor(
     public fun withReplay(
         recorder: Recorder<out Replayable>,
         sent: SentBytes = SentBytes.Checksum,
-    ): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, ReplayKept.In(recorder, sent))
+    ): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, ReplayKept.In(recorder, sent), pump)
 
     /** @throws ContentBoundOutOfRange when [bytes] is below 0 or above `Int.MAX_VALUE`. */
     public fun withMaxContentBytes(bytes: ByteCount): HttpSettings {
         if (bytes < ByteCount.ZERO || bytes > Int.MAX_VALUE.bytes) throw ContentBoundOutOfRange(bytes.inWholeBytes)
-        return HttpSettings(pool, h1, bytes, dispatcher, evidence, replay)
+        return HttpSettings(pool, h1, bytes, dispatcher, evidence, replay, pump)
     }
 
+    /** These settings pumping connections on [dispatcher], whatever transport the client runs on. */
     public fun withDispatcher(dispatcher: CoroutineDispatcher): HttpSettings =
-        HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, replay)
+        HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, replay, PumpChoice.Chosen)
+
+    /** These settings on [dispatcher] as the transport gave it: the pump stays unchosen, so a client that is given another transport takes that one's. */
+    internal fun pumpedOn(transport: Transport): HttpSettings =
+        when {
+            pump !== PumpChoice.Default -> this
+            transport is Pumped ->
+                HttpSettings(
+                    pool,
+                    h1,
+                    maxContentBytes,
+                    transport.pumpedOn(dispatcher),
+                    evidence,
+                    replay,
+                    PumpChoice.Chosen,
+                )
+            else -> this
+        }
 
     override fun toString(): String = "HttpSettings($pool, $h1, maxContentBytes=$maxContentBytes)"
 
@@ -202,6 +235,7 @@ public class HttpSettings private constructor(
                 defaultPump(),
                 EvidenceLimits.Default.withPerFailureBytes(64 * 1024).withTotalBytes(1024L * 1024),
                 ReplayKept.Off,
+                PumpChoice.Default,
             )
     }
 }

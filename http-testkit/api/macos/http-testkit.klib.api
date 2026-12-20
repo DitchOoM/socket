@@ -1,0 +1,151 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:http-testkit>
+sealed interface com.ditchoom.http.testkit/HttpBody { // com.ditchoom.http.testkit/HttpBody|null[0]
+    final class Held : com.ditchoom.http.testkit/HttpBody { // com.ditchoom.http.testkit/HttpBody.Held|null[0]
+        constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.testkit/HttpBody.Held.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+        final val content // com.ditchoom.http.testkit/HttpBody.Held.content|{}content[0]
+            final fun <get-content>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.testkit/HttpBody.Held.content.<get-content>|<get-content>(){}[0]
+        final val size // com.ditchoom.http.testkit/HttpBody.Held.size|{}size[0]
+            final fun <get-size>(): kotlin/Int // com.ditchoom.http.testkit/HttpBody.Held.size.<get-size>|<get-size>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/HttpBody.Held.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/HttpBody.Held.hashCode|hashCode(){}[0]
+        final fun read(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.testkit/HttpBody.Held.read|read(){}[0]
+        final fun text(): kotlin/String // com.ditchoom.http.testkit/HttpBody.Held.text|text(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit/HttpBody.Held.toString|toString(){}[0]
+    }
+
+    final object Empty : com.ditchoom.http.testkit/HttpBody { // com.ditchoom.http.testkit/HttpBody.Empty|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/HttpBody.Empty.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/HttpBody.Empty.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit/HttpBody.Empty.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.testkit/Repeats { // com.ditchoom.http.testkit/Repeats|null[0]
+    final object LastAnswer : com.ditchoom.http.testkit/Repeats { // com.ditchoom.http.testkit/Repeats.LastAnswer|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/Repeats.LastAnswer.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/Repeats.LastAnswer.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit/Repeats.LastAnswer.toString|toString(){}[0]
+    }
+
+    final object Recorded : com.ditchoom.http.testkit/Repeats { // com.ditchoom.http.testkit/Repeats.Recorded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/Repeats.Recorded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/Repeats.Recorded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit/Repeats.Recorded.toString|toString(){}[0]
+    }
+}
+
+final class com.ditchoom.http.testkit/HttpExchange { // com.ditchoom.http.testkit/HttpExchange|null[0]
+    constructor <init>(kotlin/Int, kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.http.testkit/RecordedHttpRequest, com.ditchoom.http.testkit/RecordedHttpResponse) // com.ditchoom.http.testkit/HttpExchange.<init>|<init>(kotlin.Int;kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.http.testkit.RecordedHttpRequest;com.ditchoom.http.testkit.RecordedHttpResponse){}[0]
+
+    final val at // com.ditchoom.http.testkit/HttpExchange.at|{}at[0]
+        final fun <get-at>(): kotlin.time/Duration // com.ditchoom.http.testkit/HttpExchange.at.<get-at>|<get-at>(){}[0]
+    final val number // com.ditchoom.http.testkit/HttpExchange.number|{}number[0]
+        final fun <get-number>(): kotlin/Int // com.ditchoom.http.testkit/HttpExchange.number.<get-number>|<get-number>(){}[0]
+    final val request // com.ditchoom.http.testkit/HttpExchange.request|{}request[0]
+        final fun <get-request>(): com.ditchoom.http.testkit/RecordedHttpRequest // com.ditchoom.http.testkit/HttpExchange.request.<get-request>|<get-request>(){}[0]
+    final val response // com.ditchoom.http.testkit/HttpExchange.response|{}response[0]
+        final fun <get-response>(): com.ditchoom.http.testkit/RecordedHttpResponse // com.ditchoom.http.testkit/HttpExchange.response.<get-response>|<get-response>(){}[0]
+    final val took // com.ditchoom.http.testkit/HttpExchange.took|{}took[0]
+        final fun <get-took>(): kotlin.time/Duration // com.ditchoom.http.testkit/HttpExchange.took.<get-took>|<get-took>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/HttpExchange.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/HttpExchange.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.testkit/HttpExchange.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.testkit/HttpExchanges { // com.ditchoom.http.testkit/HttpExchanges|null[0]
+    final val all // com.ditchoom.http.testkit/HttpExchanges.all|{}all[0]
+        final fun <get-all>(): kotlin.collections/List<com.ditchoom.http.testkit/HttpExchange> // com.ditchoom.http.testkit/HttpExchanges.all.<get-all>|<get-all>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.testkit/HttpExchanges.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.http.testkit/HttpExchanges.Companion|null[0]
+        final fun of(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.http.testkit/HttpExchanges // com.ditchoom.http.testkit/HttpExchanges.Companion.of|of(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.buffer.BufferFactory){}[0]
+    }
+}
+
+final class com.ditchoom.http.testkit/HttpField { // com.ditchoom.http.testkit/HttpField|null[0]
+    constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.http.testkit/HttpField.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+    final val name // com.ditchoom.http.testkit/HttpField.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.http.testkit/HttpField.name.<get-name>|<get-name>(){}[0]
+    final val value // com.ditchoom.http.testkit/HttpField.value|{}value[0]
+        final fun <get-value>(): kotlin/String // com.ditchoom.http.testkit/HttpField.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/HttpField.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/HttpField.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.testkit/HttpField.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.testkit/HttpPeer : com.ditchoom.testkit.app/AppPeer { // com.ditchoom.http.testkit/HttpPeer|null[0]
+    final fun plays(kotlin/String): kotlin/Boolean // com.ditchoom.http.testkit/HttpPeer.plays|plays(kotlin.String){}[0]
+    final fun start(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.testkit.app/AppReplay) // com.ditchoom.http.testkit/HttpPeer.start|start(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.testkit.app.AppReplay){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.testkit/HttpPeer.toString|toString(){}[0]
+    final fun withIgnoredJson(kotlin/Array<out kotlin/String>...): com.ditchoom.http.testkit/HttpPeer // com.ditchoom.http.testkit/HttpPeer.withIgnoredJson|withIgnoredJson(kotlin.Array<out|kotlin.String>...){}[0]
+    final fun withIgnoredQuery(kotlin/Array<out kotlin/String>...): com.ditchoom.http.testkit/HttpPeer // com.ditchoom.http.testkit/HttpPeer.withIgnoredQuery|withIgnoredQuery(kotlin.Array<out|kotlin.String>...){}[0]
+    final fun withOrigin(kotlin/String, kotlin/Int): com.ditchoom.http.testkit/HttpPeer // com.ditchoom.http.testkit/HttpPeer.withOrigin|withOrigin(kotlin.String;kotlin.Int){}[0]
+    final fun withRecordedOrder(): com.ditchoom.http.testkit/HttpPeer // com.ditchoom.http.testkit/HttpPeer.withRecordedOrder|withRecordedOrder(){}[0]
+    final fun withRepeats(com.ditchoom.http.testkit/Repeats): com.ditchoom.http.testkit/HttpPeer // com.ditchoom.http.testkit/HttpPeer.withRepeats|withRepeats(com.ditchoom.http.testkit.Repeats){}[0]
+
+    final object Companion { // com.ditchoom.http.testkit/HttpPeer.Companion|null[0]
+        final val Default // com.ditchoom.http.testkit/HttpPeer.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.http.testkit/HttpPeer // com.ditchoom.http.testkit/HttpPeer.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
+}
+
+final class com.ditchoom.http.testkit/NotAnHttpConnection : kotlin/IllegalArgumentException { // com.ditchoom.http.testkit/NotAnHttpConnection|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http.testkit/NotAnHttpConnection.<init>|<init>(kotlin.String){}[0]
+
+    final val protocol // com.ditchoom.http.testkit/NotAnHttpConnection.protocol|{}protocol[0]
+        final fun <get-protocol>(): kotlin/String // com.ditchoom.http.testkit/NotAnHttpConnection.protocol.<get-protocol>|<get-protocol>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.testkit/NotAnHttpConnection.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.testkit/RecordedHttpRequest { // com.ditchoom.http.testkit/RecordedHttpRequest|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin.collections/List<com.ditchoom.http.testkit/HttpField>, com.ditchoom.http.testkit/HttpBody) // com.ditchoom.http.testkit/RecordedHttpRequest.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<com.ditchoom.http.testkit.HttpField>;com.ditchoom.http.testkit.HttpBody){}[0]
+
+    final val authority // com.ditchoom.http.testkit/RecordedHttpRequest.authority|{}authority[0]
+        final fun <get-authority>(): kotlin/String // com.ditchoom.http.testkit/RecordedHttpRequest.authority.<get-authority>|<get-authority>(){}[0]
+    final val body // com.ditchoom.http.testkit/RecordedHttpRequest.body|{}body[0]
+        final fun <get-body>(): com.ditchoom.http.testkit/HttpBody // com.ditchoom.http.testkit/RecordedHttpRequest.body.<get-body>|<get-body>(){}[0]
+    final val fields // com.ditchoom.http.testkit/RecordedHttpRequest.fields|{}fields[0]
+        final fun <get-fields>(): kotlin.collections/List<com.ditchoom.http.testkit/HttpField> // com.ditchoom.http.testkit/RecordedHttpRequest.fields.<get-fields>|<get-fields>(){}[0]
+    final val method // com.ditchoom.http.testkit/RecordedHttpRequest.method|{}method[0]
+        final fun <get-method>(): kotlin/String // com.ditchoom.http.testkit/RecordedHttpRequest.method.<get-method>|<get-method>(){}[0]
+    final val path // com.ditchoom.http.testkit/RecordedHttpRequest.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.http.testkit/RecordedHttpRequest.path.<get-path>|<get-path>(){}[0]
+    final val query // com.ditchoom.http.testkit/RecordedHttpRequest.query|{}query[0]
+        final fun <get-query>(): kotlin.collections/List<kotlin/String> // com.ditchoom.http.testkit/RecordedHttpRequest.query.<get-query>|<get-query>(){}[0]
+    final val target // com.ditchoom.http.testkit/RecordedHttpRequest.target|{}target[0]
+        final fun <get-target>(): kotlin/String // com.ditchoom.http.testkit/RecordedHttpRequest.target.<get-target>|<get-target>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/RecordedHttpRequest.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/RecordedHttpRequest.hashCode|hashCode(){}[0]
+    final fun line(): kotlin/String // com.ditchoom.http.testkit/RecordedHttpRequest.line|line(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.testkit/RecordedHttpRequest.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.testkit/RecordedHttpResponse { // com.ditchoom.http.testkit/RecordedHttpResponse|null[0]
+    constructor <init>(kotlin/Int, kotlin.collections/List<com.ditchoom.http.testkit/HttpField>, com.ditchoom.http.testkit/HttpBody) // com.ditchoom.http.testkit/RecordedHttpResponse.<init>|<init>(kotlin.Int;kotlin.collections.List<com.ditchoom.http.testkit.HttpField>;com.ditchoom.http.testkit.HttpBody){}[0]
+
+    final val body // com.ditchoom.http.testkit/RecordedHttpResponse.body|{}body[0]
+        final fun <get-body>(): com.ditchoom.http.testkit/HttpBody // com.ditchoom.http.testkit/RecordedHttpResponse.body.<get-body>|<get-body>(){}[0]
+    final val fields // com.ditchoom.http.testkit/RecordedHttpResponse.fields|{}fields[0]
+        final fun <get-fields>(): kotlin.collections/List<com.ditchoom.http.testkit/HttpField> // com.ditchoom.http.testkit/RecordedHttpResponse.fields.<get-fields>|<get-fields>(){}[0]
+    final val status // com.ditchoom.http.testkit/RecordedHttpResponse.status|{}status[0]
+        final fun <get-status>(): kotlin/Int // com.ditchoom.http.testkit/RecordedHttpResponse.status.<get-status>|<get-status>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/RecordedHttpResponse.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/RecordedHttpResponse.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.testkit/RecordedHttpResponse.toString|toString(){}[0]
+}

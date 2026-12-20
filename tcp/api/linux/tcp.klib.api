@@ -133,6 +133,7 @@ abstract interface com.ditchoom.tcp/SocketNetwork { // com.ditchoom.tcp/SocketNe
     abstract fun allocateClient(com.ditchoom.tcp/TcpConfig): com.ditchoom.tcp/TcpClientConnection // com.ditchoom.tcp/SocketNetwork.allocateClient|allocateClient(com.ditchoom.tcp.TcpConfig){}[0]
     abstract fun allocateServer(com.ditchoom.tcp/TcpConfig): com.ditchoom.tcp/PlatformTcpListener // com.ditchoom.tcp/SocketNetwork.allocateServer|allocateServer(com.ditchoom.tcp.TcpConfig){}[0]
     open fun disclosure(com.ditchoom.sansio/Disclosure): com.ditchoom.sansio/Disclosure // com.ditchoom.tcp/SocketNetwork.disclosure|disclosure(com.ditchoom.sansio.Disclosure){}[0]
+    open fun time(): com.ditchoom.tcp/NetworkTime // com.ditchoom.tcp/SocketNetwork.time|time(){}[0]
 }
 
 abstract interface com.ditchoom.tcp/TcpClientConnection : com.ditchoom.tcp/TcpConnection { // com.ditchoom.tcp/TcpClientConnection|null[0]
@@ -316,6 +317,27 @@ sealed interface com.ditchoom.tcp/LinkStats { // com.ditchoom.tcp/LinkStats|null
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/LinkStats.NotCounted.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/LinkStats.NotCounted.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.tcp/LinkStats.NotCounted.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.tcp/NetworkTime { // com.ditchoom.tcp/NetworkTime|null[0]
+    final class Simulated : com.ditchoom.tcp/NetworkTime { // com.ditchoom.tcp/NetworkTime.Simulated|null[0]
+        constructor <init>(com.ditchoom.io/Clocks, kotlinx.coroutines/CoroutineDispatcher) // com.ditchoom.tcp/NetworkTime.Simulated.<init>|<init>(com.ditchoom.io.Clocks;kotlinx.coroutines.CoroutineDispatcher){}[0]
+
+        final val clocks // com.ditchoom.tcp/NetworkTime.Simulated.clocks|{}clocks[0]
+            final fun <get-clocks>(): com.ditchoom.io/Clocks // com.ditchoom.tcp/NetworkTime.Simulated.clocks.<get-clocks>|<get-clocks>(){}[0]
+        final val dispatcher // com.ditchoom.tcp/NetworkTime.Simulated.dispatcher|{}dispatcher[0]
+            final fun <get-dispatcher>(): kotlinx.coroutines/CoroutineDispatcher // com.ditchoom.tcp/NetworkTime.Simulated.dispatcher.<get-dispatcher>|<get-dispatcher>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/NetworkTime.Simulated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/NetworkTime.Simulated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/NetworkTime.Simulated.toString|toString(){}[0]
+    }
+
+    final object Process : com.ditchoom.tcp/NetworkTime { // com.ditchoom.tcp/NetworkTime.Process|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/NetworkTime.Process.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/NetworkTime.Process.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/NetworkTime.Process.toString|toString(){}[0]
     }
 }
 
