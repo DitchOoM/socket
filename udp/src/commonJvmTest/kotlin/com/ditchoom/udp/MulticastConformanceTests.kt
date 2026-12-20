@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -45,7 +44,8 @@ class MulticastConformanceTests {
     }
 
     /** Multicast on a port the kernel picks in the bind itself; the caller reads the port back from `localAddress`. */
-    private suspend fun bindMc(): MulticastDatagramChannel = UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V4).also { opened.add(it) }
+    private suspend fun bindMc(): MulticastDatagramChannel =
+        UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V4).also { opened.add(it) }
 
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 

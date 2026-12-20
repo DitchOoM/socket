@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -44,7 +43,18 @@ class MulticastNodeConformanceTests {
     private suspend fun bindMc(
         port: Int,
         family: IpFamily = IpFamily.V4,
-    ): MulticastDatagramChannel = UdpSocket.bindMulticast(if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port)), family).also { opened.add(it) }
+    ): MulticastDatagramChannel =
+        UdpSocket
+            .bindMulticast(
+                if (port ==
+                    0
+                ) {
+                    LocalPort.Ephemeral
+                } else {
+                    LocalPort.At(Port(port))
+                },
+                family,
+            ).also { opened.add(it) }
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()
