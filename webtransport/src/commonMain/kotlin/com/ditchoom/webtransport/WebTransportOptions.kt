@@ -32,15 +32,13 @@ class WebTransportOptions private constructor(
     val serverCertificateHashes: List<WebTransportCertificateHash>,
 ) {
     /** These options with [allowPooling] set as [allow]. */
-    fun withAllowPooling(allow: Boolean): WebTransportOptions =
-        WebTransportOptions.Default.withAllowPooling(allow).withServerCertificateHashes(serverCertificateHashes)
+    fun withAllowPooling(allow: Boolean): WebTransportOptions = WebTransportOptions(allow, serverCertificateHashes)
 
     /** These options accepting a peer whose leaf certificate hashes to one of [hashes]. */
-    fun withServerCertificateHashes(hashes: List<WebTransportCertificateHash>): WebTransportOptions =
-        WebTransportOptions.Default.withAllowPooling(allowPooling).withServerCertificateHashes(hashes)
+    fun withServerCertificateHashes(hashes: List<WebTransportCertificateHash>): WebTransportOptions = WebTransportOptions(allowPooling, hashes)
 
     companion object {
         /** A dedicated connection, ordinary trust evaluation. */
-        val Default: WebTransportOptions = WebTransportOptions.Default.withAllowPooling(false).withServerCertificateHashes(emptyList())
+        val Default: WebTransportOptions = WebTransportOptions(false, emptyList())
     }
 }

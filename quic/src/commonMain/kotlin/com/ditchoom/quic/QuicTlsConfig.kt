@@ -22,15 +22,14 @@ class QuicTlsConfig private constructor(
     val sessionTicketKeys: QuicSessionTicketKeys,
 ) {
     /** This config issuing session tickets under [keys]. */
-    fun withSessionTicketKeys(keys: QuicSessionTicketKeys): QuicTlsConfig =
-        QuicTlsConfig.of(certChainPath, privKeyPath).withSessionTicketKeys(keys)
+    fun withSessionTicketKeys(keys: QuicSessionTicketKeys): QuicTlsConfig = QuicTlsConfig(certChainPath, privKeyPath, keys)
 
     companion object {
         /** A server presenting the PEM chain at [certChainPath] and the PEM key at [privKeyPath]; tickets under [QuicSessionTicketKeys.PerServer]. */
         fun of(
             certChainPath: String,
             privKeyPath: String,
-        ): QuicTlsConfig = QuicTlsConfig.of(certChainPath, privKeyPath).withSessionTicketKeys(QuicSessionTicketKeys.PerServer)
+        ): QuicTlsConfig = QuicTlsConfig(certChainPath, privKeyPath, QuicSessionTicketKeys.PerServer)
     }
 }
 

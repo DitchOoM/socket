@@ -110,67 +110,24 @@ class DatagramOptions private constructor(
     }
 
     /** These options with a receive queue of [length] datagrams. */
-    fun withRecvQueueLen(length: Int): DatagramOptions =
-        DatagramOptions.Default
-            .withRecvQueueLen(
-                length,
-            ).withSendQueueLen(sendQueueLen)
-            .withOverflow(overflow)
-            .withOutgoingMaxAge(outgoingMaxAge)
-            .withIncomingMaxAge(incomingMaxAge)
+    fun withRecvQueueLen(length: Int): DatagramOptions = DatagramOptions(length, sendQueueLen, overflow, outgoingMaxAge, incomingMaxAge)
 
     /** These options with a send queue of [length] datagrams. */
-    fun withSendQueueLen(length: Int): DatagramOptions =
-        DatagramOptions.Default
-            .withRecvQueueLen(
-                recvQueueLen,
-            ).withSendQueueLen(length)
-            .withOverflow(overflow)
-            .withOutgoingMaxAge(outgoingMaxAge)
-            .withIncomingMaxAge(incomingMaxAge)
+    fun withSendQueueLen(length: Int): DatagramOptions = DatagramOptions(recvQueueLen, length, overflow, outgoingMaxAge, incomingMaxAge)
 
     /** These options doing [rule] when a send finds the send queue full. */
-    fun withOverflow(rule: DatagramOverflow): DatagramOptions =
-        DatagramOptions.Default
-            .withRecvQueueLen(
-                recvQueueLen,
-            ).withSendQueueLen(sendQueueLen)
-            .withOverflow(rule)
-            .withOutgoingMaxAge(outgoingMaxAge)
-            .withIncomingMaxAge(incomingMaxAge)
+    fun withOverflow(rule: DatagramOverflow): DatagramOptions = DatagramOptions(recvQueueLen, sendQueueLen, rule, outgoingMaxAge, incomingMaxAge)
 
     /** These options dropping a queued outgoing datagram older than [age]. */
-    fun withOutgoingMaxAge(age: DatagramMaxAge): DatagramOptions =
-        DatagramOptions.Default
-            .withRecvQueueLen(
-                recvQueueLen,
-            ).withSendQueueLen(sendQueueLen)
-            .withOverflow(overflow)
-            .withOutgoingMaxAge(age)
-            .withIncomingMaxAge(incomingMaxAge)
+    fun withOutgoingMaxAge(age: DatagramMaxAge): DatagramOptions = DatagramOptions(recvQueueLen, sendQueueLen, overflow, age, incomingMaxAge)
 
     /** These options dropping a received datagram older than [age] when it would be delivered. */
-    fun withIncomingMaxAge(age: DatagramMaxAge): DatagramOptions =
-        DatagramOptions.Default
-            .withRecvQueueLen(
-                recvQueueLen,
-            ).withSendQueueLen(sendQueueLen)
-            .withOverflow(overflow)
-            .withOutgoingMaxAge(outgoingMaxAge)
-            .withIncomingMaxAge(age)
+    fun withIncomingMaxAge(age: DatagramMaxAge): DatagramOptions = DatagramOptions(recvQueueLen, sendQueueLen, overflow, outgoingMaxAge, age)
 
     companion object {
         /** Receive queue 1024, send queue 128, new datagrams refused when it is full, no age limit. */
         val Default: DatagramOptions =
-            DatagramOptions.Default
-                .withRecvQueueLen(
-                    1024,
-                ).withSendQueueLen(
-                    128,
-                ).withOverflow(
-                    DatagramOverflow.RefuseNew,
-                ).withOutgoingMaxAge(DatagramMaxAge.Unbounded)
-                .withIncomingMaxAge(DatagramMaxAge.Unbounded)
+            DatagramOptions(1024, 128, DatagramOverflow.RefuseNew, DatagramMaxAge.Unbounded, DatagramMaxAge.Unbounded)
     }
 }
 
