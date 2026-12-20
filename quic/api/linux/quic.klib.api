@@ -4218,8 +4218,6 @@ final class com.ditchoom.quic.trust/PeerCertificateValidity { // com.ditchoom.qu
 }
 
 final class com.ditchoom.quic.tuning/FlowControl { // com.ditchoom.quic.tuning/FlowControl|null[0]
-    constructor <init>(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.quic.tuning/FlowControl.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
-
     final val initialMaxData // com.ditchoom.quic.tuning/FlowControl.initialMaxData|{}initialMaxData[0]
         final fun <get-initialMaxData>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.initialMaxData.<get-initialMaxData>|<get-initialMaxData>(){}[0]
     final val initialMaxStreamDataBidiLocal // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataBidiLocal|{}initialMaxStreamDataBidiLocal[0]
@@ -4233,22 +4231,23 @@ final class com.ditchoom.quic.tuning/FlowControl { // com.ditchoom.quic.tuning/F
     final val maxStreamWindow // com.ditchoom.quic.tuning/FlowControl.maxStreamWindow|{}maxStreamWindow[0]
         final fun <get-maxStreamWindow>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.maxStreamWindow.<get-maxStreamWindow>|<get-maxStreamWindow>(){}[0]
 
-    final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component3|component3(){}[0]
-    final fun component4(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component4|component4(){}[0]
-    final fun component5(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component5|component5(){}[0]
-    final fun component6(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component6|component6(){}[0]
-    final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/FlowControl.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/FlowControl.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic.tuning/FlowControl.toString|toString(){}[0]
+    final fun withInitialMaxData(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withInitialMaxData|withInitialMaxData(com.ditchoom.buffer.ByteCount){}[0]
+    final fun withInitialMaxStreamDataBidiLocal(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withInitialMaxStreamDataBidiLocal|withInitialMaxStreamDataBidiLocal(com.ditchoom.buffer.ByteCount){}[0]
+    final fun withInitialMaxStreamDataBidiRemote(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withInitialMaxStreamDataBidiRemote|withInitialMaxStreamDataBidiRemote(com.ditchoom.buffer.ByteCount){}[0]
+    final fun withInitialMaxStreamDataUni(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withInitialMaxStreamDataUni|withInitialMaxStreamDataUni(com.ditchoom.buffer.ByteCount){}[0]
+    final fun withMaxConnectionWindow(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withMaxConnectionWindow|withMaxConnectionWindow(com.ditchoom.buffer.ByteCount){}[0]
+    final fun withMaxStreamWindow(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withMaxStreamWindow|withMaxStreamWindow(com.ditchoom.buffer.ByteCount){}[0]
 
     final object Companion { // com.ditchoom.quic.tuning/FlowControl.Companion|null[0]
         final val DEFAULT_MAX_CONNECTION_WINDOW // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_CONNECTION_WINDOW|{}DEFAULT_MAX_CONNECTION_WINDOW[0]
             final fun <get-DEFAULT_MAX_CONNECTION_WINDOW>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_CONNECTION_WINDOW.<get-DEFAULT_MAX_CONNECTION_WINDOW>|<get-DEFAULT_MAX_CONNECTION_WINDOW>(){}[0]
         final val DEFAULT_MAX_STREAM_WINDOW // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_STREAM_WINDOW|{}DEFAULT_MAX_STREAM_WINDOW[0]
             final fun <get-DEFAULT_MAX_STREAM_WINDOW>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_STREAM_WINDOW.<get-DEFAULT_MAX_STREAM_WINDOW>|<get-DEFAULT_MAX_STREAM_WINDOW>(){}[0]
+        final val Default // com.ditchoom.quic.tuning/FlowControl.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.Companion.Default.<get-Default>|<get-Default>(){}[0]
     }
 }
 
@@ -4771,8 +4770,6 @@ final class com.ditchoom.quic/ProbeTimeout : com.ditchoom.quic/QuicObserved, com
 }
 
 final class com.ditchoom.quic/QuicAbortCodes { // com.ditchoom.quic/QuicAbortCodes|null[0]
-    constructor <init>(com.ditchoom.quic/QuicAppErrorCode = ..., com.ditchoom.quic/QuicAppErrorCode = ..., com.ditchoom.quic/QuicAppErrorCode = ..., com.ditchoom.quic/QuicAppErrorCode = ...) // com.ditchoom.quic/QuicAbortCodes.<init>|<init>(com.ditchoom.quic.QuicAppErrorCode;com.ditchoom.quic.QuicAppErrorCode;com.ditchoom.quic.QuicAppErrorCode;com.ditchoom.quic.QuicAppErrorCode){}[0]
-
     final val brokenFrame // com.ditchoom.quic/QuicAbortCodes.brokenFrame|{}brokenFrame[0]
         final fun <get-brokenFrame>(): com.ditchoom.quic/QuicAppErrorCode // com.ditchoom.quic/QuicAbortCodes.brokenFrame.<get-brokenFrame>|<get-brokenFrame>(){}[0]
     final val handlerFailed // com.ditchoom.quic/QuicAbortCodes.handlerFailed|{}handlerFailed[0]
@@ -4784,6 +4781,16 @@ final class com.ditchoom.quic/QuicAbortCodes { // com.ditchoom.quic/QuicAbortCod
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicAbortCodes.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicAbortCodes.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic/QuicAbortCodes.toString|toString(){}[0]
+    final fun withBrokenFrame(com.ditchoom.quic/QuicAppErrorCode): com.ditchoom.quic/QuicAbortCodes // com.ditchoom.quic/QuicAbortCodes.withBrokenFrame|withBrokenFrame(com.ditchoom.quic.QuicAppErrorCode){}[0]
+    final fun withHandlerFailed(com.ditchoom.quic/QuicAppErrorCode): com.ditchoom.quic/QuicAbortCodes // com.ditchoom.quic/QuicAbortCodes.withHandlerFailed|withHandlerFailed(com.ditchoom.quic.QuicAppErrorCode){}[0]
+    final fun withLeftUnread(com.ditchoom.quic/QuicAppErrorCode): com.ditchoom.quic/QuicAbortCodes // com.ditchoom.quic/QuicAbortCodes.withLeftUnread|withLeftUnread(com.ditchoom.quic.QuicAppErrorCode){}[0]
+    final fun withWriteCut(com.ditchoom.quic/QuicAppErrorCode): com.ditchoom.quic/QuicAbortCodes // com.ditchoom.quic/QuicAbortCodes.withWriteCut|withWriteCut(com.ditchoom.quic.QuicAppErrorCode){}[0]
+
+    final object Companion { // com.ditchoom.quic/QuicAbortCodes.Companion|null[0]
+        final val Default // com.ditchoom.quic/QuicAbortCodes.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.quic/QuicAbortCodes // com.ditchoom.quic/QuicAbortCodes.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
 }
 
 final class com.ditchoom.quic/QuicAccepted : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/QuicAccepted|null[0]

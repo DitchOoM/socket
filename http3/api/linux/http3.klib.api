@@ -2937,14 +2937,24 @@ final class com.ditchoom.http.h3.webtransport/WebTransportFacts { // com.ditchoo
 }
 
 final class com.ditchoom.http.h3.webtransport/WebTransportLimits { // com.ditchoom.http.h3.webtransport/WebTransportLimits|null[0]
-    constructor <init>(kotlin/UInt = ..., kotlin/UInt = ..., com.ditchoom.http.h3/DatagramQueueBound = ...) // com.ditchoom.http.h3.webtransport/WebTransportLimits.<init>|<init>(kotlin.UInt;kotlin.UInt;com.ditchoom.http.h3.DatagramQueueBound){}[0]
-
     final val datagramQueue // com.ditchoom.http.h3.webtransport/WebTransportLimits.datagramQueue|{}datagramQueue[0]
         final fun <get-datagramQueue>(): com.ditchoom.http.h3/DatagramQueueBound // com.ditchoom.http.h3.webtransport/WebTransportLimits.datagramQueue.<get-datagramQueue>|<get-datagramQueue>(){}[0]
     final val heldStreams // com.ditchoom.http.h3.webtransport/WebTransportLimits.heldStreams|{}heldStreams[0]
         final fun <get-heldStreams>(): kotlin/UInt // com.ditchoom.http.h3.webtransport/WebTransportLimits.heldStreams.<get-heldStreams>|<get-heldStreams>(){}[0]
     final val sessions // com.ditchoom.http.h3.webtransport/WebTransportLimits.sessions|{}sessions[0]
         final fun <get-sessions>(): kotlin/UInt // com.ditchoom.http.h3.webtransport/WebTransportLimits.sessions.<get-sessions>|<get-sessions>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportLimits.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportLimits.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportLimits.toString|toString(){}[0]
+    final fun withDatagramQueue(com.ditchoom.http.h3/DatagramQueueBound): com.ditchoom.http.h3.webtransport/WebTransportLimits // com.ditchoom.http.h3.webtransport/WebTransportLimits.withDatagramQueue|withDatagramQueue(com.ditchoom.http.h3.DatagramQueueBound){}[0]
+    final fun withHeldStreams(kotlin/UInt): com.ditchoom.http.h3.webtransport/WebTransportLimits // com.ditchoom.http.h3.webtransport/WebTransportLimits.withHeldStreams|withHeldStreams(kotlin.UInt){}[0]
+    final fun withSessions(kotlin/UInt): com.ditchoom.http.h3.webtransport/WebTransportLimits // com.ditchoom.http.h3.webtransport/WebTransportLimits.withSessions|withSessions(kotlin.UInt){}[0]
+
+    final object Companion { // com.ditchoom.http.h3.webtransport/WebTransportLimits.Companion|null[0]
+        final val Default // com.ditchoom.http.h3.webtransport/WebTransportLimits.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.http.h3.webtransport/WebTransportLimits // com.ditchoom.http.h3.webtransport/WebTransportLimits.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
 }
 
 final class com.ditchoom.http.h3.webtransport/WebTransportOffer { // com.ditchoom.http.h3.webtransport/WebTransportOffer|null[0]
