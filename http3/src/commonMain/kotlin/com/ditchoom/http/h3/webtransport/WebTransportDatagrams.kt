@@ -15,7 +15,6 @@ import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
-import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramSend
@@ -54,14 +53,12 @@ sealed interface MaxPayload {
  * What one send of a session's datagram came to: [Queued], or a [WebTransportGone], [WebTransportNotNow] or
  * [WebTransportNeverThis] reason. None is an exception.
  */
-sealed interface WebTransportDatagramSend : Delivery {
+sealed interface WebTransportDatagramSend {
     /** In our queue, not on the wire yet; a datagram is never retransmitted. */
-    data object Queued : WebTransportDatagramSend, Delivery.Pending.Queued
+    data object Queued : WebTransportDatagramSend
 
     /** Nothing was queued. */
-    sealed interface NotSent :
-        WebTransportDatagramSend,
-        Delivery.Undelivered.NotSent
+    sealed interface NotSent : WebTransportDatagramSend
 }
 
 /**

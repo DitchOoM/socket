@@ -1,6 +1,5 @@
 package com.ditchoom.quic
 
-import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
@@ -18,17 +17,15 @@ import kotlin.time.Duration
  * }
  * ```
  */
-sealed interface DatagramSend : Delivery {
+sealed interface DatagramSend {
     /**
      * The datagram is in our queue, not yet on the wire: [DatagramOverflow.EvictOldest] and [DatagramMaxAge] can still
      * drop it. A datagram is never retransmitted: it may still be lost on the way.
      */
-    data object Queued : DatagramSend, Delivery.Pending.Queued
+    data object Queued : DatagramSend
 
     /** Nothing was queued: [Gone.NotNegotiated], [Gone.ConnectionEnded], [NotNow.QueueFull] or [NeverThis.TooLarge]. */
-    sealed interface NotSent :
-        DatagramSend,
-        Delivery.Undelivered.NotSent
+    sealed interface NotSent : DatagramSend
 }
 
 /** How a channel waits for room in its send queue; what [NotNow.QueueFull.awaitRoom] calls. */

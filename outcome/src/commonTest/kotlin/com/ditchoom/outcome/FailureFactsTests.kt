@@ -37,9 +37,17 @@ class FailureFactsTests {
 
     @Test
     fun deliveryWordsAreTheSharedVocabulary() {
-        assertIs<Delivery.Undelivered.NotSent>(DeliveryAtFailure.NotSent)
-        assertIs<Delivery.Undelivered.SentNoAck>(DeliveryAtFailure.SentNoAck)
-        assertIs<Delivery.Delivered.Acked>(DeliveryAtFailure.Acked)
+        assertIs<DeliveryAtFailure>(Delivery.Undelivered.NotSent)
+        assertIs<DeliveryAtFailure>(Delivery.Undelivered.SentNoAck)
+        assertIs<DeliveryAtFailure>(Delivery.Delivered.Acked)
+        // Exhaustive without an else: the failure-time words are exactly these three.
+        fun word(d: DeliveryAtFailure): String =
+            when (d) {
+                Delivery.Undelivered.NotSent -> "not sent"
+                Delivery.Undelivered.SentNoAck -> "sent, no ack"
+                Delivery.Delivered.Acked -> "acked"
+            }
+        assertEquals("not sent", word(Delivery.Undelivered.NotSent))
     }
 
     @Test
