@@ -24,6 +24,5 @@ class LinuxHttp3LoopbackTest : Http3LoopbackTestSuite() {
             ?: error("Test cert not found: $name (tried $candidates)")
     }
 
-    override fun testTlsConfig() =
-        QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
 }
