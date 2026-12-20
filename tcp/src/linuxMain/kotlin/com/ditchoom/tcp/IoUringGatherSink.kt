@@ -12,10 +12,10 @@ import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.loop.uring.IoUringManager
-import com.ditchoom.io.loop.uring.unboundedResult
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
+import com.ditchoom.io.loop.uring.unboundedResult
 import com.ditchoom.tcp.linux.*
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer

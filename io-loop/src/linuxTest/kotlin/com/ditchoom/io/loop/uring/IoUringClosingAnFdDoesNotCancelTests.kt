@@ -57,7 +57,9 @@ class IoUringClosingAnFdDoesNotCancelTests {
                     close(readEnd)
                     val byte = allocArray<ByteVar>(1)
                     byte[0] = 'x'.code.toByte()
-                    check(write(writeEnd, byte, 1.convert()) == 1L) { "the pipe's write end must still take a byte: its reader is the ring's" }
+                    check(
+                        write(writeEnd, byte, 1.convert()) == 1L,
+                    ) { "the pipe's write end must still take a byte: its reader is the ring's" }
                     val ended = assertIs<RingCompletion.Kernel>(withTimeout(10.seconds) { poll.await() })
                     assertTrue((ended.result and POLLIN) != 0, "the poll completed readable, not cancelled by the close: ${ended.result}")
                 } finally {
