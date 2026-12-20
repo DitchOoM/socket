@@ -346,6 +346,7 @@ kotlin {
             testTask {
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
+                filter.excludeTestsMatching("com.ditchoom.tcp.TcpTlsHalfCloseContractTests")
             }
         }
         nodejs {
@@ -354,6 +355,8 @@ kotlin {
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
                 // Binds a loopback TCP listener and dials it: the BidiStream rules over a real socket.
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
+                // Starts a loopback TLS server and dials it: the half-close rules over a real socket.
+                filter.excludeTestsMatching("com.ditchoom.tcp.TcpTlsHalfCloseContractTests")
             }
         }
     }
