@@ -908,6 +908,10 @@ open class com.ditchoom.tcp/TcpReads : com.ditchoom.tcp/HandoffSink, com.ditchoo
     open fun told(com.ditchoom.tcp/HandoffKind, kotlin/Long, kotlin/String) // com.ditchoom.tcp/TcpReads.told|told(com.ditchoom.tcp.HandoffKind;kotlin.Long;kotlin.String){}[0]
 }
 
+final object com.ditchoom.tcp/HalfCloseNotOnTheWire : com.ditchoom.outcome/Rejected { // com.ditchoom.tcp/HalfCloseNotOnTheWire|null[0]
+    final fun toString(): kotlin/String // com.ditchoom.tcp/HalfCloseNotOnTheWire.toString|toString(){}[0]
+}
+
 final object com.ditchoom.tcp/Tcp : com.ditchoom.sansio/Layer<com.ditchoom.transport/SocketObserved> // com.ditchoom.tcp/Tcp|null[0]
 
 final val com.ditchoom.tcp/DEFAULT_REPLY_CAP // com.ditchoom.tcp/DEFAULT_REPLY_CAP|{}DEFAULT_REPLY_CAP[0]

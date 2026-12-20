@@ -1,0 +1,111 @@
+// Klib ABI Dump
+// Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Alias: linux => [linuxArm64, linuxX64]
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:http1-testkit>
+abstract fun interface com.ditchoom.http.h1.testkit/Http1ClientFactory { // com.ditchoom.http.h1.testkit/Http1ClientFactory|null[0]
+    abstract fun create(com.ditchoom.http.h1/H1Settings): com.ditchoom.http.h1.testkit/Http1ClientEngine // com.ditchoom.http.h1.testkit/Http1ClientFactory.create|create(com.ditchoom.http.h1.H1Settings){}[0]
+}
+
+abstract interface com.ditchoom.http.h1.testkit/Http1ClientEngine : com.ditchoom.sansio/Machine { // com.ditchoom.http.h1.testkit/Http1ClientEngine|null[0]
+    abstract fun readiness(): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1.testkit/Http1ClientEngine.readiness|readiness(){}[0]
+    abstract fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/RequestContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse>): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1.testkit/Http1ClientEngine.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.RequestContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.h1.ReceivedResponse>){}[0]
+    abstract fun upgrade(com.ditchoom.http/RequestHead, com.ditchoom.http/RequestContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse>, com.ditchoom.sansio/Machine): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1.testkit/Http1ClientEngine.upgrade|upgrade(com.ditchoom.http.RequestHead;com.ditchoom.http.RequestContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.h1.ReceivedResponse>;com.ditchoom.sansio.Machine){}[0]
+    abstract fun verdict(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Failure // com.ditchoom.http.h1.testkit/Http1ClientEngine.verdict|verdict(com.ditchoom.outcome.Failure){}[0]
+}
+
+abstract class com.ditchoom.http.h1.testkit.contract/Http1KeepAliveContract { // com.ditchoom.http.h1.testkit.contract/Http1KeepAliveContract|null[0]
+    constructor <init>(com.ditchoom.http.h1.testkit/Http1ClientFactory) // com.ditchoom.http.h1.testkit.contract/Http1KeepAliveContract.<init>|<init>(com.ditchoom.http.h1.testkit.Http1ClientFactory){}[0]
+
+    final fun aConnectionReadUntilCloseTakesNoOtherRequestWhenItsExchangeEnds() // com.ditchoom.http.h1.testkit.contract/Http1KeepAliveContract.aConnectionReadUntilCloseTakesNoOtherRequestWhenItsExchangeEnds|aConnectionReadUntilCloseTakesNoOtherRequestWhenItsExchangeEnds(){}[0]
+    final fun aGetIsWrittenAndItsResponseReadWithTheConnectionKept() // com.ditchoom.http.h1.testkit.contract/Http1KeepAliveContract.aGetIsWrittenAndItsResponseReadWithTheConnectionKept|aGetIsWrittenAndItsResponseReadWithTheConnectionKept(){}[0]
+    final fun aResponseReadUntilCloseEndsInOrderWhenThePeerFinishes() // com.ditchoom.http.h1.testkit.contract/Http1KeepAliveContract.aResponseReadUntilCloseEndsInOrderWhenThePeerFinishes|aResponseReadUntilCloseEndsInOrderWhenThePeerFinishes(){}[0]
+    final fun connectionCloseOnEitherSideClosesAfterTheExchange() // com.ditchoom.http.h1.testkit.contract/Http1KeepAliveContract.connectionCloseOnEitherSideClosesAfterTheExchange|connectionCloseOnEitherSideClosesAfterTheExchange(){}[0]
+}
+
+abstract class com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract { // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract|null[0]
+    constructor <init>(com.ditchoom.http.h1.testkit/Http1ClientFactory) // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract.<init>|<init>(com.ditchoom.http.h1.testkit.Http1ClientFactory){}[0]
+
+    final fun aFinalAnswerBeforeTheContentClosesTheConnectionAndSendsNoContent() // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract.aFinalAnswerBeforeTheContentClosesTheConnectionAndSendsNoContent|aFinalAnswerBeforeTheContentClosesTheConnectionAndSendsNoContent(){}[0]
+    final fun chunkedContentSurvivesAStarvedOutletWithoutLosingAByte() // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract.chunkedContentSurvivesAStarvedOutletWithoutLosingAByte|chunkedContentSurvivesAStarvedOutletWithoutLosingAByte(){}[0]
+    final fun contentLengthIsHeldToItsWord() // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract.contentLengthIsHeldToItsWord|contentLengthIsHeldToItsWord(){}[0]
+    final fun contentThatThrowsMidBodyNeverWritesTheLastChunkSoTheServerSeesACutMessage() // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract.contentThatThrowsMidBodyNeverWritesTheLastChunkSoTheServerSeesACutMessage|contentThatThrowsMidBodyNeverWritesTheLastChunkSoTheServerSeesACutMessage(){}[0]
+    final fun contentWithoutALengthIsChunkedWithTrailers() // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract.contentWithoutALengthIsChunkedWithTrailers|contentWithoutALengthIsChunkedWithTrailers(){}[0]
+    final fun expectContinueHoldsTheContentUntil100() // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract.expectContinueHoldsTheContentUntil100|expectContinueHoldsTheContentUntil100(){}[0]
+    final fun expectContinueSendsAnywayWhenTheWaitPasses() // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract.expectContinueSendsAnywayWhenTheWaitPasses|expectContinueSendsAnywayWhenTheWaitPasses(){}[0]
+    final fun framingAndContentThatDisagreeAreRefusedBeforeAnythingIsSent() // com.ditchoom.http.h1.testkit.contract/Http1RequestFramingContract.framingAndContentThatDisagreeAreRefusedBeforeAnythingIsSent|framingAndContentThatDisagreeAreRefusedBeforeAnythingIsSent(){}[0]
+}
+
+abstract class com.ditchoom.http.h1.testkit.contract/Http1ResponseFramingContract { // com.ditchoom.http.h1.testkit.contract/Http1ResponseFramingContract|null[0]
+    constructor <init>(com.ditchoom.http.h1.testkit/Http1ClientFactory) // com.ditchoom.http.h1.testkit.contract/Http1ResponseFramingContract.<init>|<init>(com.ditchoom.http.h1.testkit.Http1ClientFactory){}[0]
+
+    final fun aByteAfterTheResponseIsNeverTheNextRequestsAnswer() // com.ditchoom.http.h1.testkit.contract/Http1ResponseFramingContract.aByteAfterTheResponseIsNeverTheNextRequestsAnswer|aByteAfterTheResponseIsNeverTheNextRequestsAnswer(){}[0]
+    final fun aResponseByteBeforeTheRequestWentOutIsRefused() // com.ditchoom.http.h1.testkit.contract/Http1ResponseFramingContract.aResponseByteBeforeTheRequestWentOutIsRefused|aResponseByteBeforeTheRequestWentOutIsRefused(){}[0]
+    final fun aSwitchNobodyAskedForIsRefused() // com.ditchoom.http.h1.testkit.contract/Http1ResponseFramingContract.aSwitchNobodyAskedForIsRefused|aSwitchNobodyAskedForIsRefused(){}[0]
+    final fun headAnd204And304CarryNoContentWhateverTheirFields() // com.ditchoom.http.h1.testkit.contract/Http1ResponseFramingContract.headAnd204And304CarryNoContentWhateverTheirFields|headAnd204And304CarryNoContentWhateverTheirFields(){}[0]
+}
+
+abstract class com.ditchoom.http.h1.testkit.contract/Http1TruncationContract { // com.ditchoom.http.h1.testkit.contract/Http1TruncationContract|null[0]
+    constructor <init>(com.ditchoom.http.h1.testkit/Http1ClientFactory) // com.ditchoom.http.h1.testkit.contract/Http1TruncationContract.<init>|<init>(com.ditchoom.http.h1.testkit.Http1ClientFactory){}[0]
+
+    final fun aLengthBodyCutShortCountsWhatArrived() // com.ditchoom.http.h1.testkit.contract/Http1TruncationContract.aLengthBodyCutShortCountsWhatArrived|aLengthBodyCutShortCountsWhatArrived(){}[0]
+    final fun theConnectionClosingBeforeAnyResponseByteSaysNothingWasRead() // com.ditchoom.http.h1.testkit.contract/Http1TruncationContract.theConnectionClosingBeforeAnyResponseByteSaysNothingWasRead|theConnectionClosingBeforeAnyResponseByteSaysNothingWasRead(){}[0]
+}
+
+abstract class com.ditchoom.http.h1.testkit.contract/Http1TunnelContract { // com.ditchoom.http.h1.testkit.contract/Http1TunnelContract|null[0]
+    constructor <init>(com.ditchoom.http.h1.testkit/Http1ClientFactory) // com.ditchoom.http.h1.testkit.contract/Http1TunnelContract.<init>|<init>(com.ditchoom.http.h1.testkit.Http1ClientFactory){}[0]
+
+    final fun aConnectTunnelSwitchesOn2xx() // com.ditchoom.http.h1.testkit.contract/Http1TunnelContract.aConnectTunnelSwitchesOn2xx|aConnectTunnelSwitchesOn2xx(){}[0]
+    final fun aRefusedUpgradeIsAnOrdinaryExchangeAndTheMachineAboveIsNeverCalled() // com.ditchoom.http.h1.testkit.contract/Http1TunnelContract.aRefusedUpgradeIsAnOrdinaryExchangeAndTheMachineAboveIsNeverCalled|aRefusedUpgradeIsAnOrdinaryExchangeAndTheMachineAboveIsNeverCalled(){}[0]
+    final fun anUpgradeHandsEveryLaterByteToTheMachineAbove() // com.ditchoom.http.h1.testkit.contract/Http1TunnelContract.anUpgradeHandsEveryLaterByteToTheMachineAbove|anUpgradeHandsEveryLaterByteToTheMachineAbove(){}[0]
+}
+
+final class com.ditchoom.http.h1.testkit/LoggedEngine : com.ditchoom.sansio/Machine { // com.ditchoom.http.h1.testkit/LoggedEngine|null[0]
+    constructor <init>(com.ditchoom.http.h1.testkit/Http1ClientEngine, com.ditchoom.sansio.testkit/EventLog) // com.ditchoom.http.h1.testkit/LoggedEngine.<init>|<init>(com.ditchoom.http.h1.testkit.Http1ClientEngine;com.ditchoom.sansio.testkit.EventLog){}[0]
+
+    final fun onBytes(com.ditchoom.sansio/Inlet, com.ditchoom.sansio/Mark, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Want // com.ditchoom.http.h1.testkit/LoggedEngine.onBytes|onBytes(com.ditchoom.sansio.Inlet;com.ditchoom.sansio.Mark;com.ditchoom.sansio.Nanos){}[0]
+    final fun onEnd(com.ditchoom.outcome/Failure, com.ditchoom.sansio/Nanos) // com.ditchoom.http.h1.testkit/LoggedEngine.onEnd|onEnd(com.ditchoom.outcome.Failure;com.ditchoom.sansio.Nanos){}[0]
+    final fun onFlush(com.ditchoom.sansio/Outlet, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.http.h1.testkit/LoggedEngine.onFlush|onFlush(com.ditchoom.sansio.Outlet;com.ditchoom.sansio.Nanos){}[0]
+}
+
+final class com.ditchoom.http.h1.testkit/LoggedResponse : com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse> { // com.ditchoom.http.h1.testkit/LoggedResponse|null[0]
+    constructor <init>(com.ditchoom.sansio.testkit/EventLog) // com.ditchoom.http.h1.testkit/LoggedResponse.<init>|<init>(com.ditchoom.sansio.testkit.EventLog){}[0]
+
+    final val endList // com.ditchoom.http.h1.testkit/LoggedResponse.endList|{}endList[0]
+        final fun <get-endList>(): kotlin.collections/ArrayList<com.ditchoom.outcome/End> // com.ditchoom.http.h1.testkit/LoggedResponse.endList.<get-endList>|<get-endList>(){}[0]
+
+    final var ends // com.ditchoom.http.h1.testkit/LoggedResponse.ends|{}ends[0]
+        final fun <get-ends>(): kotlin/Int // com.ditchoom.http.h1.testkit/LoggedResponse.ends.<get-ends>|<get-ends>(){}[0]
+        final fun <set-ends>(kotlin/Int) // com.ditchoom.http.h1.testkit/LoggedResponse.ends.<set-ends>|<set-ends>(kotlin.Int){}[0]
+
+    final fun ended(com.ditchoom.outcome/End, com.ditchoom.sansio/Fields) // com.ditchoom.http.h1.testkit/LoggedResponse.ended|ended(com.ditchoom.outcome.End;com.ditchoom.sansio.Fields){}[0]
+    final fun head(com.ditchoom.http.h1/ReceivedResponse) // com.ditchoom.http.h1.testkit/LoggedResponse.head|head(com.ditchoom.http.h1.ReceivedResponse){}[0]
+    final fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http.h1.testkit/LoggedResponse.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
+}
+
+final class com.ditchoom.http.h1.testkit/RecordingMachine : com.ditchoom.sansio/Machine { // com.ditchoom.http.h1.testkit/RecordingMachine|null[0]
+    constructor <init>(com.ditchoom.sansio.testkit/EventLog) // com.ditchoom.http.h1.testkit/RecordingMachine.<init>|<init>(com.ditchoom.sansio.testkit.EventLog){}[0]
+
+    final var opened // com.ditchoom.http.h1.testkit/RecordingMachine.opened|{}opened[0]
+        final fun <get-opened>(): kotlin/Int // com.ditchoom.http.h1.testkit/RecordingMachine.opened.<get-opened>|<get-opened>(){}[0]
+        final fun <set-opened>(kotlin/Int) // com.ditchoom.http.h1.testkit/RecordingMachine.opened.<set-opened>|<set-opened>(kotlin.Int){}[0]
+
+    final fun onBytes(com.ditchoom.sansio/Inlet, com.ditchoom.sansio/Mark, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Want // com.ditchoom.http.h1.testkit/RecordingMachine.onBytes|onBytes(com.ditchoom.sansio.Inlet;com.ditchoom.sansio.Mark;com.ditchoom.sansio.Nanos){}[0]
+    final fun onEnd(com.ditchoom.outcome/Failure, com.ditchoom.sansio/Nanos) // com.ditchoom.http.h1.testkit/RecordingMachine.onEnd|onEnd(com.ditchoom.outcome.Failure;com.ditchoom.sansio.Nanos){}[0]
+    final fun onFlush(com.ditchoom.sansio/Outlet, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.http.h1.testkit/RecordingMachine.onFlush|onFlush(com.ditchoom.sansio.Outlet;com.ditchoom.sansio.Nanos){}[0]
+}
+
+final class com.ditchoom.http.h1.testkit/ScriptedContent : com.ditchoom.http.h1/ResponseContent, com.ditchoom.http/RequestContent { // com.ditchoom.http.h1.testkit/ScriptedContent|null[0]
+    constructor <init>(kotlin.collections/List<kotlin/String>, com.ditchoom.sansio/Fields = ...) // com.ditchoom.http.h1.testkit/ScriptedContent.<init>|<init>(kotlin.collections.List<kotlin.String>;com.ditchoom.sansio.Fields){}[0]
+
+    final val finished // com.ditchoom.http.h1.testkit/ScriptedContent.finished|{}finished[0]
+        final fun <get-finished>(): kotlin/Boolean // com.ditchoom.http.h1.testkit/ScriptedContent.finished.<get-finished>|<get-finished>(){}[0]
+
+    final fun writeTo(com.ditchoom.http/ContentOutlet) // com.ditchoom.http.h1.testkit/ScriptedContent.writeTo|writeTo(com.ditchoom.http.ContentOutlet){}[0]
+}
+
+final fun com.ditchoom.http.h1.testkit/requestHead(com.ditchoom.http/Method, kotlin/String, kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/String>>..., com.ditchoom.http/HttpVersion = ...): com.ditchoom.http/RequestHead // com.ditchoom.http.h1.testkit/requestHead|requestHead(com.ditchoom.http.Method;kotlin.String;kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.String>>...;com.ditchoom.http.HttpVersion){}[0]
+final fun com.ditchoom.http.h1.testkit/wire(kotlin/String): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h1.testkit/wire|wire(kotlin.String){}[0]

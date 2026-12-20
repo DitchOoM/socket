@@ -1,0 +1,92 @@
+public abstract interface class com/ditchoom/http/h1/testkit/Http1ClientEngine : com/ditchoom/sansio/Machine {
+	public abstract fun readiness-qCaBI1g ()I
+	public abstract fun send-emRLoKk (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;)I
+	public abstract fun upgrade-zPo1xTo (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;Lcom/ditchoom/sansio/Machine;)I
+	public abstract fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
+}
+
+public abstract interface class com/ditchoom/http/h1/testkit/Http1ClientFactory {
+	public abstract fun create (Lcom/ditchoom/http/h1/H1Settings;)Lcom/ditchoom/http/h1/testkit/Http1ClientEngine;
+}
+
+public final class com/ditchoom/http/h1/testkit/Http1FixturesKt {
+	public static final fun requestHead-W0QftFk (Ljava/lang/String;Ljava/lang/String;[Lkotlin/Pair;I)Lcom/ditchoom/http/RequestHead;
+	public static synthetic fun requestHead-W0QftFk$default (Ljava/lang/String;Ljava/lang/String;[Lkotlin/Pair;IILjava/lang/Object;)Lcom/ditchoom/http/RequestHead;
+	public static final fun wire (Ljava/lang/String;)Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public final class com/ditchoom/http/h1/testkit/LoggedEngine : com/ditchoom/sansio/Machine {
+	public fun <init> (Lcom/ditchoom/http/h1/testkit/Http1ClientEngine;Lcom/ditchoom/sansio/testkit/EventLog;)V
+	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
+	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
+	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
+}
+
+public final class com/ditchoom/http/h1/testkit/LoggedResponse : com/ditchoom/http/ResponseEvents {
+	public fun <init> (Lcom/ditchoom/sansio/testkit/EventLog;)V
+	public fun ended (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Fields;)V
+	public final fun getEndList ()Ljava/util/ArrayList;
+	public final fun getEnds ()I
+	public synthetic fun head (Lcom/ditchoom/http/ReceivedHead;)V
+	public fun head (Lcom/ditchoom/http/h1/ReceivedResponse;)V
+	public fun piece-XKxGLLw (J)V
+	public final fun setEnds (I)V
+}
+
+public final class com/ditchoom/http/h1/testkit/RecordingMachine : com/ditchoom/sansio/Machine {
+	public fun <init> (Lcom/ditchoom/sansio/testkit/EventLog;)V
+	public final fun getOpened ()I
+	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
+	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
+	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
+	public final fun setOpened (I)V
+}
+
+public final class com/ditchoom/http/h1/testkit/ScriptedContent : com/ditchoom/http/RequestContent, com/ditchoom/http/h1/ResponseContent {
+	public fun <init> (Ljava/util/List;Lcom/ditchoom/sansio/Fields;)V
+	public synthetic fun <init> (Ljava/util/List;Lcom/ditchoom/sansio/Fields;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFinished ()Z
+	public fun writeTo (Lcom/ditchoom/http/ContentOutlet;)V
+}
+
+public abstract class com/ditchoom/http/h1/testkit/contract/Http1KeepAliveContract {
+	public fun <init> (Lcom/ditchoom/http/h1/testkit/Http1ClientFactory;)V
+	public final fun aConnectionReadUntilCloseTakesNoOtherRequestWhenItsExchangeEnds ()V
+	public final fun aGetIsWrittenAndItsResponseReadWithTheConnectionKept ()V
+	public final fun aResponseReadUntilCloseEndsInOrderWhenThePeerFinishes ()V
+	public final fun connectionCloseOnEitherSideClosesAfterTheExchange ()V
+}
+
+public abstract class com/ditchoom/http/h1/testkit/contract/Http1RequestFramingContract {
+	public fun <init> (Lcom/ditchoom/http/h1/testkit/Http1ClientFactory;)V
+	public final fun aFinalAnswerBeforeTheContentClosesTheConnectionAndSendsNoContent ()V
+	public final fun chunkedContentSurvivesAStarvedOutletWithoutLosingAByte ()V
+	public final fun contentLengthIsHeldToItsWord ()V
+	public final fun contentThatThrowsMidBodyNeverWritesTheLastChunkSoTheServerSeesACutMessage ()V
+	public final fun contentWithoutALengthIsChunkedWithTrailers ()V
+	public final fun expectContinueHoldsTheContentUntil100 ()V
+	public final fun expectContinueSendsAnywayWhenTheWaitPasses ()V
+	public final fun framingAndContentThatDisagreeAreRefusedBeforeAnythingIsSent ()V
+}
+
+public abstract class com/ditchoom/http/h1/testkit/contract/Http1ResponseFramingContract {
+	public fun <init> (Lcom/ditchoom/http/h1/testkit/Http1ClientFactory;)V
+	public final fun aByteAfterTheResponseIsNeverTheNextRequestsAnswer ()V
+	public final fun aResponseByteBeforeTheRequestWentOutIsRefused ()V
+	public final fun aSwitchNobodyAskedForIsRefused ()V
+	public final fun headAnd204And304CarryNoContentWhateverTheirFields ()V
+}
+
+public abstract class com/ditchoom/http/h1/testkit/contract/Http1TruncationContract {
+	public fun <init> (Lcom/ditchoom/http/h1/testkit/Http1ClientFactory;)V
+	public final fun aLengthBodyCutShortCountsWhatArrived ()V
+	public final fun theConnectionClosingBeforeAnyResponseByteSaysNothingWasRead ()V
+}
+
+public abstract class com/ditchoom/http/h1/testkit/contract/Http1TunnelContract {
+	public fun <init> (Lcom/ditchoom/http/h1/testkit/Http1ClientFactory;)V
+	public final fun aConnectTunnelSwitchesOn2xx ()V
+	public final fun aRefusedUpgradeIsAnOrdinaryExchangeAndTheMachineAboveIsNeverCalled ()V
+	public final fun anUpgradeHandsEveryLaterByteToTheMachineAbove ()V
+}
+

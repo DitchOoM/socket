@@ -10,6 +10,12 @@ jsRuntimeElements sans-io-testkit
 jvmRuntimeElements http1
 jvmRuntimeElements org.jetbrains.kotlin:kotlin-test
 jvmRuntimeElements sans-io-testkit
+linuxArm64ApiElements http1
+linuxArm64ApiElements org.jetbrains.kotlin:kotlin-test
+linuxArm64ApiElements sans-io-testkit
+linuxX64ApiElements http1
+linuxX64ApiElements org.jetbrains.kotlin:kotlin-test
+linuxX64ApiElements sans-io-testkit
 macosArm64ApiElements http1
 macosArm64ApiElements org.jetbrains.kotlin:kotlin-test
 macosArm64ApiElements sans-io-testkit

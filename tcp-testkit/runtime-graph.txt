@@ -14,6 +14,14 @@ jvmRuntimeElements io-testkit
 jvmRuntimeElements org.jetbrains.kotlin:kotlin-test
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 jvmRuntimeElements tcp
+linuxArm64ApiElements io-testkit
+linuxArm64ApiElements org.jetbrains.kotlin:kotlin-test
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
+linuxArm64ApiElements tcp
+linuxX64ApiElements io-testkit
+linuxX64ApiElements org.jetbrains.kotlin:kotlin-test
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
+linuxX64ApiElements tcp
 macosArm64ApiElements io-testkit
 macosArm64ApiElements org.jetbrains.kotlin:kotlin-test
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
