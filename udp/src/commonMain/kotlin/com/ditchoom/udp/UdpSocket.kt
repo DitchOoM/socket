@@ -4,6 +4,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -92,8 +93,7 @@ expect object UdpSocket {
     ): OnePeerDatagramChannel
 
     /**
-     * Open a **multicast-capable** UDP channel bound to the wildcard address of [family] on [port] (a multicast receiver
-     * binds the group's well-known port).
+     * Open a **multicast-capable** UDP channel bound to the wildcard address of [family] X     * binds the group's well-known port, or takes [LocalPort.Ephemeral] and reads the port the system chose from `localAddress`).
      * The returned [MulticastDatagramChannel] is bound and configured but **not yet joined to any group** —
      * call [MulticastDatagramChannel.joinGroup] to start receiving one. Sending to a group is an ordinary
      * `send(groupAddress, payload)`.
@@ -107,7 +107,7 @@ expect object UdpSocket {
      */
     @InternalSocketApi
     suspend fun bindMulticast(
-        port: Port,
+        port: LocalPort,
         family: IpFamily = IpFamily.V4,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,

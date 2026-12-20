@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -44,16 +43,9 @@ class MulticastConformanceTests {
         opened.clear()
     }
 
-    /** A port nothing holds right now: multicast binds a named port, and a test that wants any asks for one first. */
-    private suspend fun freePort(): Port {
-        val probe = UdpSocket.bind(BindTo.loopback(LocalPort.Ephemeral))
-        val port = probe.localAddress.port
-        probe.close()
-        return port
-    }
-
-    private suspend fun bindMc(port: Int): MulticastDatagramChannel =
-        UdpSocket.bindMulticast(if (port == 0) freePort() else Port(port), IpFamily.V4).also { opened.add(it) }
+    /** Multicast on a port the kernel picks in the bind itself; the caller reads the port back from `localAddress`. */
+    private suspend fun bindMc(): MulticastDatagramChannel =
+        UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V4).also { opened.add(it) }
 
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
@@ -80,7 +72,7 @@ class MulticastConformanceTests {
     @Test
     fun multicastChannelAdvertisesTheCapability() =
         mcTest {
-            val ch = bindMc(0)
+            val ch = bindMc()
             assertTrue(
                 (ch.capabilities[DatagramCapability.Multicast] == Support.Present),
                 "a bindMulticast channel must advertise multicast=true",
@@ -91,7 +83,7 @@ class MulticastConformanceTests {
     @Test
     fun ttlLoopbackAndInterfaceOptionsApplyWithoutThrowing() =
         mcTest {
-            val ch = bindMc(0)
+            val ch = bindMc()
             ch.setTimeToLive(HopLimitPreference.Hops(1))
             ch.setLoopback(MulticastLoopback.Delivered)
             ch.setLoopback(MulticastLoopback.Suppressed)
@@ -103,7 +95,7 @@ class MulticastConformanceTests {
     fun joinAndLeaveOnAConcreteInterfaceSucceed() =
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
-            val ch = bindMc(0)
+            val ch = bindMc()
             val group = UdpSocket.resolve(Host("239.7.7.7"), Port(9))
             val membership = MulticastMembership(group, MulticastInterface.ByName(nif.name))
             ch.joinGroup(membership)
@@ -113,7 +105,7 @@ class MulticastConformanceTests {
     @Test
     fun joinOnMissingInterfaceIsTypedFailure() =
         mcTest {
-            val ch = bindMc(0)
+            val ch = bindMc()
             val group = UdpSocket.resolve(Host("239.7.7.8"), Port(9))
             // A missing named interface is resolved before any join syscall → the precise NoSuchInterface.
             assertFailsWith<MulticastException.NoSuchInterface> {
@@ -125,7 +117,7 @@ class MulticastConformanceTests {
     fun leaveWithoutJoinIsTypedFailure() =
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
-            val ch = bindMc(0)
+            val ch = bindMc()
             val group = UdpSocket.resolve(Host("239.7.7.9"), Port(9))
             assertFailsWith<MulticastException.LeaveFailed> {
                 ch.leaveGroup(MulticastMembership(group, MulticastInterface.ByName(nif.name)))
@@ -139,10 +131,10 @@ class MulticastConformanceTests {
         mcTest {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface for e2e")
             val iface = MulticastInterface.ByName(nif.name)
-            // Port 0, and the group uses the port the receiver was given. SO_REUSEADDR only shares a port
+            // An ephemeral port taken by the bind itself, and the group uses the port the receiver was given. SO_REUSEADDR only shares a port
             // among sockets that all asked for it; a fixed port (it was 42_042) is inside Linux's ephemeral
             // range, so a socket that did not ask may already own it and refuse this bind.
-            val receiver = bindMc(0)
+            val receiver = bindMc()
             val port = receiver.localAddress.port.number
             val group = UdpSocket.resolve(Host("239.42.42.42"), Port(port))
             try {
@@ -151,7 +143,7 @@ class MulticastConformanceTests {
                 return@mcTest logSkip("join failed on ${nif.name}: ${e.message}")
             }
 
-            val sender = bindMc(0)
+            val sender = bindMc()
             runCatching { sender.setOutboundInterface(iface) }
             sender.setTimeToLive(HopLimitPreference.Hops(1))
             sender.setLoopback(MulticastLoopback.Delivered)
@@ -180,8 +172,8 @@ class MulticastConformanceTests {
             val nif =
                 usableMulticastInterface(wantV6 = true) ?: return@mcTest logSkip("no IPv6 multicast interface for e2e")
             val iface = MulticastInterface.ByName(nif.name)
-            // Port 0, for the reason given on the IPv4 test above.
-            val receiver = UdpSocket.bindMulticast(freePort(), IpFamily.V6).also { opened.add(it) }
+            // Ephemeral, for the reason given on the IPv4 test above.
+            val receiver = UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V6).also { opened.add(it) }
             val port = receiver.localAddress.port.number
             val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // an unassigned link-local group, same-host scope
             try {
@@ -190,7 +182,7 @@ class MulticastConformanceTests {
                 return@mcTest logSkip("IPv6 join failed on ${nif.name}: ${e.message}")
             }
 
-            val sender = UdpSocket.bindMulticast(freePort(), IpFamily.V6).also { opened.add(it) }
+            val sender = UdpSocket.bindMulticast(LocalPort.Ephemeral, IpFamily.V6).also { opened.add(it) }
             runCatching { sender.setOutboundInterface(iface) }
             sender.setTimeToLive(HopLimitPreference.Hops(1))
             sender.setLoopback(MulticastLoopback.Delivered)

@@ -12,6 +12,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
@@ -257,7 +258,7 @@ suspend fun ConnectionScope.bindUdpMulticast(
     refusal()?.let { return Outcome.failed(it) }
     val channel =
         try {
-            UdpSocket.bindMulticast(port, family, receiveBufferSize, config.bufferFactory)
+            UdpSocket.bindMulticast(LocalPort.At(port), family, receiveBufferSize, config.bufferFactory)
         } catch (e: UdpBindException) {
             return Outcome.failed(UdpNotBound(e.at, e.error))
         }
