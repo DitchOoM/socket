@@ -478,7 +478,11 @@ class ListenerGivesBuffersBackTests {
             val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val gate = CompletableDeferred<Unit>()
             val held = HeldReceive(socket, gate)
-            val opener = launch { held.cancelled.await(); gate.complete(Unit) }
+            val opener =
+                launch {
+                    held.cancelled.await()
+                    gate.complete(Unit)
+                }
             try {
                 val first = dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds)
                 step("first=${first.toString().take(60)}")
@@ -504,7 +508,11 @@ class ListenerGivesBuffersBackTests {
             val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val gate = CompletableDeferred<Unit>()
             val held = HeldReceive(socket, gate)
-            val opener = launch { held.cancelled.await(); gate.complete(Unit) }
+            val opener =
+                launch {
+                    held.cancelled.await()
+                    gate.complete(Unit)
+                }
             try {
                 val dialling = launch { dialOver(held, "127.0.0.1", silent.localAddress.port.number, 30.seconds) }
                 LiveConns.unreleased.first { it > 0 }
