@@ -1,18 +1,17 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.fromHexString
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.io.ByteStream
-import com.ditchoom.io.testkit.bufferOrNull
-import com.ditchoom.io.testkit.isPeerReset
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +46,7 @@ import kotlin.time.Duration.Companion.seconds
  * shared `srcDir` under `-PwtBrowserInterop`), so the wasmJs reset → neutral-exception mapping is exercised
  * in Chrome too, not just compile-checked.
  */
+@OptIn(com.ditchoom.io.ExperimentalIoApi::class)
 class BrowserWebTransportInteropTest {
     private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
@@ -103,23 +103,20 @@ class BrowserWebTransportInteropTest {
             val session = connectOnOwner("${base}reset", pinnedOptions())
             try {
                 withTimeout(5.seconds) {
-                    val stream = session.openBidiStream()
-                    stream.write("hello".toReadBuffer())
-                    var abort: WebTransportStreamAbortException? = null
-                    while (abort == null) {
-                        try {
-                            stream.write("x".toReadBuffer())
-                            delay(25)
-                        } catch (e: WebTransportStreamAbortException) {
-                            abort = e
-                        }
+                    val stream = session.openedStream()
+                    stream.write("hello".toReadBuffer()).fold({ }, { fail("the first write failed: $it") })
+                    // Writes go on until the peer's STOP_SENDING reaches the page: then the write answers the reset.
+                    var end: End? = null
+                    while (end == null) {
+                        stream.write("x".toReadBuffer()).fold({ }, { end = it as End })
+                        if (end == null) delay(25)
                     }
-                    when (abort) {
-                        is WebTransportStreamException -> assertEquals(0x1e7u, abort.errorCode)
-                        is WebTransportStreamAbortedWithoutCodeException -> Unit
-                    }
+                    val reset = end as? End.PeerReset ?: fail("the write ended as $end, not as the peer's reset")
+                    // Chrome may drop the code (a code-less NetworkError); a conforming browser carries it.
+                    if (reset.code != EndCode.None) assertEquals(RawCode(0x1e7L), reset.code)
                     // The peer's RESET_STREAM ends the read side as a reset, never as a clean end.
-                    assertTrue(stream.read().isPeerReset())
+                    val read = stream.read { }.fold({ fail("the read took bytes") }, { it })
+                    assertTrue(read is End.PeerReset, "the read ended as $read")
                 }
             } finally {
                 session.close()
@@ -153,19 +150,21 @@ private fun browserTest(block: suspend () -> Unit) =
  */
 private fun hexToBuffer(hex: String): PlatformBuffer = BufferFactory.deterministic().fromHexString(hex)
 
+/** The bidirectional stream this session opened, or the test fails with why none was. */
+private suspend fun WebTransportSession.openedStream(): WebTransportStream =
+    when (val opened = open()) {
+        is StreamOpen.Opened -> opened.stream
+        is StreamOpen.NotOpened -> fail("no stream: $opened")
+    }
+
 /** Open a bidi stream, send [msg], half-close the send side, read the echoed reply to end-of-stream. */
 private suspend fun WebTransportSession.roundTripBidi(msg: String): String {
-    val stream = openBidiStream()
-    stream.write(msg.toReadBuffer()) // String → ReadBuffer directly (no ByteArray hop)
-    (stream as com.ditchoom.io.HalfCloseable).finishWriting()
-    return withTimeout(5.seconds) { stream.readUtf8() }
-}
-
-private suspend fun ByteStream.readUtf8(): String {
-    val sb = StringBuilder()
-    while (true) {
-        val buffer = read().bufferOrNull() ?: return sb.toString()
-        sb.append(buffer.readText(buffer.remaining()))
-        buffer.freeIfNeeded()
+    val stream = openedStream()
+    stream.write(msg.toReadBuffer()).fold({ }, { fail("the write failed: $it") }) // String -> ReadBuffer directly (no ByteArray hop)
+    stream.closeWrite().fold({ }, { fail("closeWrite failed: $it") })
+    return withTimeout(5.seconds) {
+        val all = StringBuilder()
+        stream.readEach { all.append(readString()) }
+        all.toString()
     }
 }
