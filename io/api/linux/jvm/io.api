@@ -159,6 +159,7 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun getMostUnused-6dmygjs ()J
 	protected final fun getOurSide ()Lcom/ditchoom/io/OurSide;
 	public final fun landed (Ljava/lang/Object;I)Ljava/lang/Object;
+	public final fun lossSeen ()Lcom/ditchoom/io/LinkLoss;
 	public final fun readDone ()V
 	public final fun setMostUnused-LRkh7Os (J)V
 	public final fun takeNow (I)Ljava/lang/Object;
@@ -556,6 +557,21 @@ public final class com/ditchoom/io/LinkFailures {
 	public final fun getPeerReset ()Lcom/ditchoom/outcome/End$PeerReset;
 	public final fun getUnconfirmed ()Lcom/ditchoom/outcome/End$Lost;
 	public final fun getWeClosed ()Lcom/ditchoom/outcome/End$WeClosed;
+}
+
+public abstract interface class com/ditchoom/io/LinkLoss {
+}
+
+public final class com/ditchoom/io/LinkLoss$NotSeen : com/ditchoom/io/LinkLoss {
+	public static final field INSTANCE Lcom/ditchoom/io/LinkLoss$NotSeen;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LinkLoss$Seen : com/ditchoom/io/LinkLoss {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 }
 
 public abstract interface class com/ditchoom/io/LinkReads {

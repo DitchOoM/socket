@@ -263,6 +263,19 @@ open class ChunkedReads(
         }
     }
 
+    /**
+     * Whether the reads saw the peer reset the link before our side closed it: that end, which no FIN can follow.
+     * The peer's graceful end is not a loss (our direction is still ours to end), and neither is a close of ours.
+     */
+    fun lossSeen(): LinkLoss {
+        val seen = ending
+        return if (ourSide == OurSide.Open && seen is Ending.OfLink && seen.end is End.PeerReset) {
+            LinkLoss.Seen(seen.end)
+        } else {
+            LinkLoss.NotSeen
+        }
+    }
+
     /** Which side closed the link, as the reads saw it. */
     protected val ourSide: OurSide get() = turn.ourSide
 

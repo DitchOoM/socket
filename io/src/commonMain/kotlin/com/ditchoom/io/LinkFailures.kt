@@ -26,3 +26,15 @@ object LinkFailures {
 /** Whether this side closed the link. */
 @InternalIoApi
 enum class OurSide { Open, Closed }
+
+/** Whether a link's reads already saw the peer reset it: what a half-close asks before it claims a FIN could go out. */
+@InternalIoApi
+sealed interface LinkLoss {
+    /** The reads saw no loss: the link is open, or ended gracefully by the peer, or by our own close. */
+    data object NotSeen : LinkLoss
+
+    /** The reads saw the link lost, by the peer's reset, ending it with [end]. */
+    class Seen(
+        val end: End,
+    ) : LinkLoss
+}

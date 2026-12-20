@@ -319,6 +319,9 @@ kotlin {
                     "IPv6SocketTests",
                     // Binds a loopback TCP listener and dials it: the byte-link rules over a real socket.
                     "TcpByteLinkContractTests",
+                    // Binds a loopback TCP listener and dials it: the BidiStream rules over a real socket, plain and under TLS.
+                    "TcpBidiStreamContractTests",
+                    "TcpTlsBidiStreamContractTests",
                     // `@`-prefixed names are outside this module's package (com.ditchoom.tcp).
                 ).forEach {
                     // The package is named once, here: the split moved every suite to .tcp and a stale
@@ -340,12 +343,17 @@ kotlin {
     // No sockets here (the TCP actuals throw, as in a JS browser): the target exists for the types the shared code names.
     wasmJs {
         browser {
-            testTask { filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests") }
+            testTask {
+                filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
+                filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
+            }
         }
         nodejs {
             testTask {
                 // Binds a loopback TCP listener and dials it: the byte-link rules over a real socket.
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
+                // Binds a loopback TCP listener and dials it: the BidiStream rules over a real socket.
+                filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
             }
         }
     }
