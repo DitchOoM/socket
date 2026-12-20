@@ -155,6 +155,7 @@ internal class PieceSource(
             val got = take()
             if (got !== NotNow) return got
             if (peer is PieceInbox.Peer.Over) return peer.end
+            if (inbox.gone()) return Closed
             if (deadline.isInfinite()) {
                 inbox.arrived.receive()
             } else if (withTimeoutOrNull(deadline) { inbox.arrived.receive() } == null) {
@@ -196,7 +197,7 @@ internal class PieceSource(
         while (true) {
             if (inbox.gone()) {
                 leaveCursor()
-                return Closed
+                return NotNow
             }
             if (handle == 0L) {
                 val next = inbox.pop()
