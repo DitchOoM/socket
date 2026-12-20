@@ -2,12 +2,12 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
@@ -253,7 +253,7 @@ abstract class SendOutboxContract {
     private fun heap(of: ByteArray): PlatformBuffer = BufferFactory.managed().wrap(of)
 
     private fun native(of: ByteArray): PlatformBuffer =
-        BufferPool.io.allocate(of.size.bytes).apply {
+        BufferFactory.Default.allocate(of.size.bytes).apply {
             writeBytes(of)
             resetForRead()
         }

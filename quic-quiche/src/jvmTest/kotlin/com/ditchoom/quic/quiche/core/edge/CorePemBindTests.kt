@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -35,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
 class CorePemBindTests {
     private fun pem(path: String): ReadBuffer {
         val bytes = File(path).readBytes()
-        val out = BufferPool.io.allocate(bytes.size.bytes)
+        val out = BufferFactory.Default.allocate(bytes.size.bytes)
         out.writeBytes(bytes)
         out.resetForRead()
         return out

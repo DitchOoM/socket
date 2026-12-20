@@ -865,6 +865,8 @@ internal class VirtualPair private constructor(
         val old = client
         old.connection.closeNow(com.ditchoom.quic.QuicError.NoError)
         runUntil { old.connection.end() is EdgeEnd.Ended }
+        // No connect ran for this client: the server's chain its handshake kept is let go here, as a connect lets it go.
+        old.check().letGo()
         old.loop.close(Runnable { })
         old.loop.run()
         old.scope.cancel()
@@ -924,6 +926,7 @@ internal class VirtualPair private constructor(
 
     private fun stop() {
         accepted.forEach { it.abandon(com.ditchoom.quic.QuicError.NoError) }
+        client.check().letGo()
         client.connection.abandon(com.ditchoom.quic.QuicError.NoError)
         client.loop.close(Runnable { })
         client.loop.run()

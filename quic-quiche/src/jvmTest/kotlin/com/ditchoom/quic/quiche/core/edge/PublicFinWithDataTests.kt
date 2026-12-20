@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SendEnd
@@ -72,7 +73,7 @@ class PublicFinWithDataTests {
                         val client =
                             connectCore(server.port, loops = loops, api = Recording(platformQuicheApi(), offers)).connection.public()
                         val request =
-                            BufferPool.io.allocate(REQUEST.bytes).apply {
+                            BufferFactory.Default.allocate(REQUEST.bytes).apply {
                                 repeat(REQUEST) { writeByte(it.toByte()) }
                                 resetForRead()
                             }
