@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.webtransport.WebTransportStreamCode
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportSession
 
 import com.ditchoom.address.BindTo

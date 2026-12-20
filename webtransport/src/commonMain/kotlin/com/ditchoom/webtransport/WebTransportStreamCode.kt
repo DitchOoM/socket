@@ -1,4 +1,4 @@
-package com.ditchoom.http.h3.webtransport
+package com.ditchoom.webtransport
 
 import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline

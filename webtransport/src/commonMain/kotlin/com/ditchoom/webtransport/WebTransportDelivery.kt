@@ -1,4 +1,4 @@
-package com.ditchoom.http.h3.webtransport
+package com.ditchoom.webtransport
 
 /**
  * Where a WebTransport stream's bytes stand, in the words every protocol shares (see `Delivery`): as a QUIC stream, since the stream is one.

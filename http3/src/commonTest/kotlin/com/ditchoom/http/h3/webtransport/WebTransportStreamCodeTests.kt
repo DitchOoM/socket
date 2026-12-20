@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.webtransport.WebTransportStreamCode
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.Http3ErrorCode
 import kotlin.test.Test
 import kotlin.test.assertEquals

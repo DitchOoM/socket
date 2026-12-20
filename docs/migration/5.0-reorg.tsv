@@ -326,11 +326,11 @@ type	com.ditchoom.socket.http3.codec.QpackStaticTable	internal
 type	com.ditchoom.socket.http3.codec.QpackStream	com.ditchoom.http.h3.QpackStream
 type	com.ditchoom.socket.http3.codec.ReadBufferViewCodec	internal
 type	com.ditchoom.socket.http3.codec.VarIntCodec	internal
-type	com.ditchoom.socket.http3.codec.WebTransportAppErrorCode	com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
+type	com.ditchoom.socket.http3.codec.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
 type	com.ditchoom.socket.http3.codec.WebTransportCloseInfo	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo
 type	com.ditchoom.socket.http3.codec.WebTransportFailure	com.ditchoom.http.h3.webtransport.WebTransportFailure
 type	com.ditchoom.socket.http3.codec.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
-type	com.ditchoom.socket.http3.codec.WebTransportStreamCode	com.ditchoom.http.h3.webtransport.WebTransportStreamCode
+type	com.ditchoom.socket.http3.codec.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
 type	com.ditchoom.socket.http3.codec.WebTransportSubprotocol	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol
 type	com.ditchoom.socket.http3.codec.WebTransportSubprotocolResolution	com.ditchoom.http.h3.webtransport.WebTransportSubprotocolResolution
 type	com.ditchoom.socket.http3.codec.WebTransportVersion	com.ditchoom.http.h3.webtransport.WebTransportVersion
@@ -722,13 +722,13 @@ type	com.ditchoom.socket.http3.Http3ServerResponse	com.ditchoom.http.h3.server.H
 type	com.ditchoom.socket.http3.Http3Settings	com.ditchoom.http.h3.client.Http3Settings
 type	com.ditchoom.socket.http3.Http3TransportException	com.ditchoom.http.h3.Http3TransportException
 type	com.ditchoom.socket.http3.Http3TransportFailure	com.ditchoom.http.h3.Http3TransportFailure
-type	com.ditchoom.socket.http3.WebTransportAppErrorCode	com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
+type	com.ditchoom.socket.http3.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
 type	com.ditchoom.socket.http3.WebTransportCloseInfo	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo
 type	com.ditchoom.socket.http3.WebTransportConnect	com.ditchoom.http.h3.webtransport.WebTransportConnect
 type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.http.h3.webtransport.WebTransportFailure
 type	com.ditchoom.socket.http3.WebTransportRefusal	com.ditchoom.http.h3.webtransport.WebTransportRefusal
 type	com.ditchoom.socket.http3.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
-type	com.ditchoom.socket.http3.WebTransportStreamCode	com.ditchoom.http.h3.webtransport.WebTransportStreamCode
+type	com.ditchoom.socket.http3.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
 type	com.ditchoom.socket.http3.WebTransportSubprotocol	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol
 type	com.ditchoom.socket.http3.WebTransportSubprotocolResolution	com.ditchoom.http.h3.webtransport.WebTransportSubprotocolResolution
 type	com.ditchoom.socket.http3.WebTransportVersion	com.ditchoom.http.h3.webtransport.WebTransportVersion
@@ -2068,3 +2068,8 @@ type	com.ditchoom.outcome.Delivery.Delivered.Completed (interface)	com.ditchoom.
 type	com.ditchoom.outcome.Delivery.Undelivered.Refused (interface)	com.ditchoom.outcome.Delivery.Undelivered.Refused (alpha10: now a final value class)
 member	com.ditchoom.tcp.TcpDelivery : Delivery	(alpha10: TcpDelivery, QuicStreamDelivery, QuicDatagramDelivery, Http3RequestDelivery, WebTransportStreamDelivery, WebTransportDatagramSendDelivery, StreamSend, DatagramSend, WebTransportSend and WebTransportDatagramSend no longer extend Delivery: it is sealed; each stays a closed type of its own)
 report	com.ditchoom.tcp.TcpConnection.shutdownWrite()	TcpConnection.closeWrite() (alpha10, O7: TcpConnection is a BidiStream; closeWrite() is the FIN, close() drains, abort() resets; there is no reset(code) and no stop(code) on TCP)
+type	com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
+type	com.ditchoom.http.h3.webtransport.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
+type	com.ditchoom.http.h3.webtransport.WebTransportStreamDelivery	com.ditchoom.webtransport.WebTransportStreamDelivery (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
+type	com.ditchoom.http.h3.webtransport.WebTransportDatagramSendDelivery	com.ditchoom.webtransport.WebTransportDatagramSendDelivery (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
+type	com.ditchoom.http.h3.webtransport.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure (alpha10 A4: http3's copy, used by nothing but its own test, is deleted; the neutral failure tree is the one)

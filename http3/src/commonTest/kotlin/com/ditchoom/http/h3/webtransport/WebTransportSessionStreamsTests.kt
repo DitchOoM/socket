@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.webtransport.WebTransportStreamCode
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer

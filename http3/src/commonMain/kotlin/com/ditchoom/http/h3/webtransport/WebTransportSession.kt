@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Value

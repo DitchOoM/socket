@@ -2,7 +2,7 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.h3.webtransport.WebTransportStreamCode
+import com.ditchoom.webtransport.WebTransportStreamCode
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
