@@ -2,8 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.transport.ClosedFault
@@ -13,12 +16,16 @@ import com.ditchoom.transport.linkEnd
 import kotlinx.coroutines.CancellationException
 
 /**
- * The body of every engine's `closeWrite()`: runs [block], which ends our direction (close_notify first under TLS, then a
+ * The body of every engine's `closeWrite()`: waits until every write already made has left (the codec writes a link batches
+ * are still owed when `write` returns), then runs [block], which ends our direction (close_notify first under TLS, then a
  * FIN) and throws as a write does when the connection is gone, and answers the outcome. A connection this side closed
  * answers `End.WeClosed`; any other I/O failure ends as a write's does ([linkEnd]); a cancellation is not an outcome.
  */
-internal inline fun endingOurDirection(block: () -> Unit): Outcome<Unit> {
+@OptIn(InternalIoApi::class)
+internal suspend inline fun TcpConnection.endingOurDirection(block: () -> Unit): Outcome<Unit> {
     try {
+        val owed = scopedSends.flushed(Deadline.UntilClosed)
+        if (owed is Failure) return Outcome.failed(owed)
         block()
     } catch (e: CancellationException) {
         throw e
