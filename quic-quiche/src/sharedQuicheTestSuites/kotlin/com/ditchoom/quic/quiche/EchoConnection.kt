@@ -5,8 +5,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.receiveEach
-import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -33,8 +33,11 @@ suspend fun echoConnection(connection: QuicConnection) {
     coroutineScope {
         val datagrams =
             launch {
-                connection.datagrams.negotiated().let { datagrams ->
-                    datagrams.receiveEach { datagrams.send(it.unguarded()) }
+                when (val negotiation = connection.datagrams) {
+                    is DatagramNegotiation.Negotiated ->
+                        negotiation.datagrams.let { datagrams -> datagrams.receiveEach { datagrams.send(it.unguarded()) } }
+                    // A peer that carries no datagrams sends none to echo.
+                    DatagramNegotiation.NotNegotiated -> Unit
                 }
             }
         // A server-initiated stream toward the client with a fixed greeting, for clients that handle the peer's streams
