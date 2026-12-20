@@ -38,7 +38,11 @@ internal class TlsAlertTable : ConformanceTable<AlertOutcome>("tls-alerts") {
     private val dialed = Dialed.Target(Dial("example.test", 443))
     private val offered = listOf(ApplicationProtocol("h3"), ApplicationProtocol("hq-interop"))
 
-    private val handshake = "Failure/Unavailable/Socket/Unreachable(HandshakeFailed(detail=None) at example.test:443)"
+    private fun weClosed(alert: Int) =
+        "Failure/Unavailable/Socket/Unreachable(HandshakeFailed(detail=Text(text=this side closed the handshake with TLS alert $alert)) at example.test:443)"
+
+    private fun peerClosed(alert: Int) =
+        "Failure/Unavailable/Socket/Unreachable(HandshakeFailed(detail=Text(text=the peer closed the handshake with TLS alert $alert)) at example.test:443)"
 
     private fun untrusted(alert: Int) = "Failure/Rejected/Socket/Untrusted(Alerted($alert))"
 
@@ -47,8 +51,8 @@ internal class TlsAlertTable : ConformanceTable<AlertOutcome>("tls-alerts") {
     private fun row(
         code: Int,
         name: String,
-        weSent: String = handshake,
-        peerSent: String = handshake,
+        weSent: String = weClosed(code),
+        peerSent: String = peerClosed(code),
         notDone: String? = null,
     ) = Row(CaseId.TlsAlert(code, name), AlertOutcome(weSent, peerSent), notDone)
 
