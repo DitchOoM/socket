@@ -6,6 +6,9 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import platform.posix.EINVAL
 import platform.posix.fputs
 import platform.posix.stderr
@@ -90,6 +93,27 @@ object IoUringManager {
     internal val pollerSleeping = AtomicInt(0)
 
     private val pollerWorker = AtomicReference<PollerWorker>(PollerWorker.None)
+
+    /** Sockets whose close began and whose descriptor is not yet closed: a goodbye still draining counts here. */
+    private val closingSockets = MutableStateFlow(0)
+
+    /** A close began on a descriptor (see [awaitClosesEnded]). Paired with exactly one [onCloseEnded]. */
+    fun onCloseBegun() {
+        closingSockets.update { it + 1 }
+    }
+
+    /** The close [onCloseBegun] counted is over: its descriptor is closed and uncounted, or it never had one. */
+    fun onCloseEnded() {
+        closingSockets.update { it - 1 }
+    }
+
+    /**
+     * Suspends until every close that began has ended. A socket nobody closed does not hold this up, so what is still
+     * counted open in [activeSockets] afterwards was never closed; a goodbye is bounded by its own limit.
+     */
+    suspend fun awaitClosesEnded() {
+        closingSockets.first { it == 0 }
+    }
 
     /** Called when a socket is opened. */
     fun onSocketOpened() {

@@ -277,7 +277,11 @@ internal class SocketDescriptor(
         while (true) {
             val current = state.value
             if (current and CLOSED_BIT != 0) return false
-            if (state.compareAndSet(current, (current or CLOSED_BIT) + ONE_PARTY)) return true
+            if (state.compareAndSet(current, (current or CLOSED_BIT) + ONE_PARTY)) {
+                // Ended by [release]'s last step, which only the closing begun here can reach.
+                IoUringManager.onCloseBegun()
+                return true
+            }
         }
     }
 
@@ -294,7 +298,10 @@ internal class SocketDescriptor(
     /** Reached by exactly one party. A descriptor that never arrived has nothing to tear down or uncount. */
     private fun release() {
         val fd = descriptor.value
-        if (fd < 0) return
+        if (fd < 0) {
+            IoUringManager.onCloseEnded()
+            return
+        }
         try {
             teardown()
         } finally {
@@ -328,6 +335,7 @@ internal class SocketDescriptor(
         if (reset) setLingerReset(fd)
         closeSocket(fd)
         IoUringManager.onSocketClosed()
+        IoUringManager.onCloseEnded()
     }
 
     private companion object {

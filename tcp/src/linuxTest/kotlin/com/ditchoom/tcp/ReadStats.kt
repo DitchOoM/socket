@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.tcp.harness.HarnessConfig
-import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -20,7 +19,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import platform.posix.IPPROTO_TCP
 import platform.posix.getsockopt
 import platform.posix.ioctl
@@ -39,13 +37,15 @@ internal actual fun runTestNoTimeSkipping(
     runBlocking {
         val site = Throwable()
         FailureDetail.clear()
-        awaitSocketsOfEarlierTests()
+        assertNoSocketsOfEarlierTests()
         val socketsBefore = IoUringManager.activeSockets
         try {
             withTimeout(timeout) {
                 withContext(Dispatchers.Default.limitedParallelism(count)) {
                     block()
                 }
+                // Every close this test began ends before it does: told by the library, not waited for by the clock.
+                IoUringManager.awaitClosesEnded()
             }
         } catch (e: UnsupportedOperationException) {
             if (networkCapabilities().transports.contains(TransportKind.TCP)) throw e
@@ -63,7 +63,7 @@ internal actual fun runTestNoTimeSkipping(
             // taken as the baseline of the next test, which then fails for its own reasons only.
             val left =
                 try {
-                    assertSocketCountReturnsTo(socketsBefore)
+                    withTimeout(timeout) { assertSocketCountReturnsTo(socketsBefore) }
                     ""
                 } catch (leak: AssertionError) {
                     FirstLeak.record(site, leak)
@@ -75,7 +75,7 @@ internal actual fun runTestNoTimeSkipping(
             )
         }
         try {
-            assertSocketCountReturnsTo(socketsBefore)
+            assertSocketCountReturns(socketsBefore)
         } catch (leak: AssertionError) {
             FirstLeak.record(site, leak)
             throw leak
@@ -113,15 +113,20 @@ internal object FirstLeak {
 }
 
 /**
- * Every socket a test opens it closes, and every close uncounts exactly what an open counted: the ring is
- * released on the last close, so a count that drifts either way means a ring that is never released or one
- * released under live sockets. A close may finish on another dispatcher just after the body returns, so the
- * count is given [SOCKET_COUNT_SETTLE] to come back before the test fails naming the drift.
+ * Every socket a test opens it closes, and every close uncounts exactly what an open counted: the ring is released on the last
+ * close, so a count that drifts either way means a ring that is never released or one released under live sockets. A graceful
+ * close returns before its descriptor is gone, so this first suspends until the library reports every close that began as ended
+ * ([IoUringManager.awaitClosesEnded]), then asserts the count. A socket nobody closed does not hold that up: it is a leak, told at once.
  */
 internal suspend fun assertSocketCountReturnsTo(before: Int) {
-    val settled = withTimeoutOrNull(SOCKET_COUNT_SETTLE) { while (IoUringManager.activeSockets != before) delay(10) }
-    if (settled != null) return
+    IoUringManager.awaitClosesEnded()
+    assertSocketCountReturns(before)
+}
+
+/** The count, as it is: no wait. */
+private fun assertSocketCountReturns(before: Int) {
     val after = IoUringManager.activeSockets
+    if (after == before) return
     val drift =
         if (after > before) {
             "left ${after - before} socket(s) counted open"
@@ -132,14 +137,13 @@ internal suspend fun assertSocketCountReturnsTo(before: Int) {
 }
 
 /**
- * A test that counts sockets starts from none: a graceful close returns before its descriptor is gone, so one of an earlier test
- * could otherwise end while this one counts. One that never ends is a leak, told as the earlier test's.
+ * A test starts from the sockets earlier tests were reported for, and no more: each test ends only after the closes it began
+ * ended, so a count above that is a leak, told as the earlier test's. No wait.
  */
-internal suspend fun awaitSocketsOfEarlierTests() {
-    val none = withTimeoutOrNull(SOCKET_COUNT_SETTLE) { while (IoUringManager.activeSockets > reportedOpen.value) delay(10) }
+internal fun assertNoSocketsOfEarlierTests() {
     // One an earlier test was reported for may have closed since: the baseline follows it down.
     reportedOpen.value = minOf(reportedOpen.value, IoUringManager.activeSockets)
-    if (none == null) {
+    if (IoUringManager.activeSockets > reportedOpen.value) {
         throw AssertionError(
             "an earlier test left ${IoUringManager.activeSockets - reportedOpen.value} more socket(s) counted open " +
                 "than the ${reportedOpen.value} it was reported for\n" +
@@ -198,9 +202,6 @@ private val TCP_STATES =
         "LISTEN",
         "CLOSING",
     )
-
-/** A graceful close may hold its descriptor for [GOODBYE_LIMIT] when the peer never ends; past that, and a little for the ring, it is a leak. */
-private val SOCKET_COUNT_SETTLE = GOODBYE_LIMIT + 2.seconds
 
 actual fun supportsIPv6(): Boolean = true // Linux supports IPv6
 
