@@ -49,7 +49,6 @@ internal class BoundIoUringChannel(
 @ExperimentalDatagramApi
 internal fun boundLoopbackIoUringChannel(
     beforeSubmit: suspend () -> Unit = {},
-    beforeSendSubmit: suspend () -> Unit = {},
 ): BoundIoUringChannel {
     val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
     check(fd >= 0) { "socket(AF_INET, SOCK_DGRAM) failed" }
@@ -79,7 +78,6 @@ internal fun boundLoopbackIoUringChannel(
             ipv6 = false,
             clocks = Clocks.System,
             beforeSubmit = beforeSubmit,
-            beforeSendSubmit = beforeSendSubmit,
         )
     IoUringManager.onSocketOpened()
     return BoundIoUringChannel(fd, channel)
