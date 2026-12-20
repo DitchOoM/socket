@@ -19,6 +19,8 @@ import com.ditchoom.outcome.LossKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * An HTTP/2 server on a [ScriptedLink] (RFC 9113 and RFC 8441): its SETTINGS go out at once, with SETTINGS_ENABLE_CONNECT_PROTOCOL
@@ -31,25 +33,47 @@ public class Http2Peer(
     private val link: ScriptedLink,
     private val scope: CoroutineScope,
     connect: ConnectSetting = ConnectSetting.Advertised,
+    window: PeerWindow = PeerWindow.Default,
 ) : TunnelPeer {
     override var request: String = ""
         private set
 
     private var streamId = 0
+    private val clientReset = AtomicReference<ClientReset>(ClientReset.None)
     private val tunnel = CompletableDeferred<MemoryStream>()
     private val pending = Frames()
 
     init {
-        // The server's preface: SETTINGS, with the extended CONNECT parameter when it enables the method.
-        link.peerSends(
-            if (connect ===
-                ConnectSetting.Advertised
-            ) {
-                frame(SETTINGS, 0, 0, setting(SETTINGS_ENABLE_CONNECT_PROTOCOL, 1))
-            } else {
-                frame(SETTINGS, 0, 0)
-            },
-        )
+        // The server's preface: SETTINGS, with the extended CONNECT parameter when it enables the method, and the initial stream window
+        // when the test sets one (RFC 9113 section 6.5.2).
+        val connectParameter = if (connect === ConnectSetting.Advertised) 1 else 0
+        val windowParameter = if (window is PeerWindow.Initial) 1 else 0
+        val parameters = BufferFactory.managed().allocate((6 * (connectParameter + windowParameter)).bytes)
+        if (connect === ConnectSetting.Advertised) {
+            parameters.writeShort(SETTINGS_ENABLE_CONNECT_PROTOCOL.toShort())
+            parameters.writeInt(1)
+        }
+        if (window is PeerWindow.Initial) {
+            parameters.writeShort(SETTINGS_INITIAL_WINDOW_SIZE.toShort())
+            parameters.writeInt(window.bytes)
+        }
+        parameters.resetForRead()
+        link.peerSends(frame(SETTINGS, 0, 0, parameters))
+    }
+
+    /**
+     * Opens the client's send windows by [increment] bytes, on the stream and on the connection (WINDOW_UPDATE, RFC 9113 section
+     * 6.9). Call after [accept]; a peer that never calls it never lets the client send past what its SETTINGS allowed.
+     */
+    public fun grant(increment: Int) {
+        val payload = BufferFactory.managed().allocate(4.bytes)
+        payload.writeInt(increment)
+        payload.resetForRead()
+        link.peerSends(frame(WINDOW_UPDATE, 0, streamId, payload))
+        val connection = BufferFactory.managed().allocate(4.bytes)
+        connection.writeInt(increment)
+        connection.resetForRead()
+        link.peerSends(frame(WINDOW_UPDATE, 0, 0, connection))
     }
 
     // Reads client frames until its first request stream's HEADERS, acknowledging SETTINGS on the way.
@@ -106,10 +130,11 @@ public class Http2Peer(
                     if (f.flags and END_STREAM != 0) ours.closeWrite()
                 }
                 // RFC 9113 section 6.4: the client's RST_STREAM is its abrupt end of both directions.
-                f.type == RST_STREAM && f.stream == streamId ->
-                    ours.reset(
-                        MemoryStreamCode(f.payload.getInt(f.payload.position()).toLong()),
-                    )
+                f.type == RST_STREAM && f.stream == streamId -> {
+                    val code = f.payload.getInt(f.payload.position()).toLong()
+                    clientReset.store(ClientReset.Seen(code))
+                    ours.reset(MemoryStreamCode(code))
+                }
             }
         }
     }
@@ -137,10 +162,14 @@ public class Http2Peer(
         if (tunnel.isCompleted) tunnel.getCompleted().reset(MemoryStreamCode(CANCEL))
     }
 
+    /** Whether the client reset the tunnel's stream (RFC 9113 section 6.4), and with which error code. */
+    public fun clientReset(): ClientReset = clientReset.load()
+
     override fun lose() = link.peerLoses(LossKind.Other)
 
     private companion object {
         const val SETTINGS_ENABLE_CONNECT_PROTOCOL = 0x8
+        const val SETTINGS_INITIAL_WINDOW_SIZE = 0x4
         const val CANCEL = 0x8L
         val CANCEL_CODE: ReadBuffer
             get() =
@@ -155,6 +184,7 @@ private const val DATA = 0x0
 private const val HEADERS = 0x1
 private const val RST_STREAM = 0x3
 private const val SETTINGS = 0x4
+private const val WINDOW_UPDATE = 0x8
 private const val ACK = 0x1
 private const val END_STREAM = 0x1
 private const val END_HEADERS = 0x4
@@ -322,4 +352,26 @@ public sealed interface ConnectSetting {
 
     /** The parameter is absent: extended CONNECT is not allowed. */
     public data object Withheld : ConnectSetting
+}
+
+/** The initial flow-control window the scripted HTTP/2 server's SETTINGS give the client's streams (RFC 9113 section 6.5.2). */
+public sealed interface PeerWindow {
+    /** SETTINGS_INITIAL_WINDOW_SIZE is not sent: the protocol's 65,535 octets apply. */
+    public data object Default : PeerWindow
+
+    /** SETTINGS_INITIAL_WINDOW_SIZE = [bytes]: a tiny window holds a writer back until [Http2Peer.grant]. */
+    public class Initial(
+        public val bytes: Int,
+    ) : PeerWindow
+}
+
+/** Whether the client sent RST_STREAM for the tunnel's stream. */
+public sealed interface ClientReset {
+    /** No RST_STREAM came. */
+    public data object None : ClientReset
+
+    /** RST_STREAM came with the error [code] (RFC 9113 section 7: 8 is CANCEL). */
+    public class Seen(
+        public val code: Long,
+    ) : ClientReset
 }
