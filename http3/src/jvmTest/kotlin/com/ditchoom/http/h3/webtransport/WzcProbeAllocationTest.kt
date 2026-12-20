@@ -87,26 +87,28 @@ class WzcProbeAllocationTest {
                 }
             delay(1500)
             val a = ArrayList<Long>(); val b = ArrayList<Long>(); val c = ArrayList<Long>()
-            var sink = 0L
+            var ta = 0L; var tb = 0L; var tc = 0L
+            var na = 0; var nb = 0; var nc = 0
             repeat(WARM_UP + ROUNDS) { round ->
-                var before = allocated()
-                repeat(400) { raw.ioRead(atLeast = 16) { sink += readLong() + readLong() }.fold({ }, { fail("a $it") }) }
-                if (round >= WARM_UP) a += allocated() - before
-                before = allocated()
-                repeat(400) {
-                    val got = stream.receive.readNextKeeping(Deadline.Within(5.seconds), ReadAtLeast.of(16.bytes))
+                val want = (round + 1L) * RECEIVES * TickCodec.SIZE
+                var before = allocated(); val ra = na
+                while (ta < want) { raw.ioRead { ta += remaining; skip() }.fold({ }, { fail("a $it") }); na++ }
+                if (round >= WARM_UP) a += (allocated() - before) * 1000 + (na - ra)
+                before = allocated(); val rb = nb
+                while (tb < want) {
+                    val got = stream.receive.readNextKeeping(Deadline.Within(5.seconds), ReadAtLeast.Any)
                     val buf = got as? ReadBuffer ?: fail("b $got")
-                    sink += buf.readLong() + buf.readLong()
-                    stream.receive.readKept(buf)
+                    tb += buf.remaining(); buf.position(buf.limit())
+                    stream.receive.readKept(buf); nb++
                 }
-                if (round >= WARM_UP) b += allocated() - before
-                before = allocated()
-                repeat(400) { neutral.ioRead(atLeast = 16) { sink += readLong() + readLong() }.fold({ }, { fail("c $it") }) }
-                if (round >= WARM_UP) c += allocated() - before
+                if (round >= WARM_UP) b += (allocated() - before) * 1000 + (nb - rb)
+                before = allocated(); val rc = nc
+                while (tc < want) { neutral.ioRead { tc += remaining; skip() }.fold({ }, { fail("c $it") }); nc++ }
+                if (round >= WARM_UP) c += (allocated() - before) * 1000 + (nc - rc)
             }
-            println("[probe] raw core io read: ${a.joinToString()}")
-            println("[probe] rich readNextKeeping: ${b.joinToString()}")
-            println("[probe] neutral reads: ${c.joinToString()} $sink")
+            println("[probe] raw core skip-all (B*1000+reads): ${a.joinToString()}")
+            println("[probe] rich keeping skip-all: ${b.joinToString()}")
+            println("[probe] neutral skip-all: ${c.joinToString()}")
         }
 
     // A client connection with one admitted session over it; the server reads every stream to its end and answers a
