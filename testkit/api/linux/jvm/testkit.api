@@ -210,6 +210,31 @@ public final class com/ditchoom/testkit/app/FileProblem$Unreadable : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/testkit/app/ReadCuts {
+}
+
+public final class com/ditchoom/testkit/app/ReadCuts$AsRecorded : com/ditchoom/testkit/app/ReadCuts {
+	public static final field INSTANCE Lcom/ditchoom/testkit/app/ReadCuts$AsRecorded;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/ReadCuts$At : com/ditchoom/testkit/app/ReadCuts {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOffset ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/ReadCuts$EveryByte : com/ditchoom/testkit/app/ReadCuts {
+	public static final field INSTANCE Lcom/ditchoom/testkit/app/ReadCuts$EveryByte;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/testkit/app/RealBytes {
 }
 
@@ -230,6 +255,22 @@ public final class com/ditchoom/testkit/app/RealBytes$Refuse : com/ditchoom/test
 public final class com/ditchoom/testkit/app/RealBytesRefused : java/lang/IllegalStateException {
 	public fun <init> ()V
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/TcpPeer : com/ditchoom/testkit/app/AppPeer {
+	public static final field Companion Lcom/ditchoom/testkit/app/TcpPeer$Companion;
+	public fun plays (Ljava/lang/String;)Z
+	public fun start (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/testkit/app/AppReplay;)V
+	public fun toString ()Ljava/lang/String;
+	public final fun withCutAt (J)Lcom/ditchoom/testkit/app/TcpPeer;
+	public final fun withCuts (Lcom/ditchoom/testkit/app/ReadCuts;)Lcom/ditchoom/testkit/app/TcpPeer;
+	public final fun withEveryByteCut ()Lcom/ditchoom/testkit/app/TcpPeer;
+	public final fun withOrigin (Ljava/lang/String;I)Lcom/ditchoom/testkit/app/TcpPeer;
+	public final fun withPatience-LRDsOJo (J)Lcom/ditchoom/testkit/app/TcpPeer;
+}
+
+public final class com/ditchoom/testkit/app/TcpPeer$Companion {
+	public final fun getDefault ()Lcom/ditchoom/testkit/app/TcpPeer;
 }
 
 public final class com/ditchoom/testkit/echo/EchoWriteFullyKt {

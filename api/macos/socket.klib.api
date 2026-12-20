@@ -3775,6 +3775,7 @@ open class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, co
     open fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/SocketReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     open fun failureOf(kotlin/Throwable): com.ditchoom.outcome/Failure? // com.ditchoom.transport/SocketReads.failureOf|failureOf(kotlin.Throwable){}[0]
     open fun late(com.ditchoom.io/LateLoop) // com.ditchoom.transport/SocketReads.late|late(com.ditchoom.io.LateLoop){}[0]
+    open fun wrote(kotlin/Long) // com.ditchoom.transport/SocketReads.wrote|wrote(kotlin.Long){}[0]
 }
 
 final object com.ditchoom.transport/Buffers : com.ditchoom.sansio/Layer<com.ditchoom.transport/BufferObserved> // com.ditchoom.transport/Buffers|null[0]

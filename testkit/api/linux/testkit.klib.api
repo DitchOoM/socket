@@ -101,6 +101,31 @@ sealed interface com.ditchoom.testkit.app/FileProblem { // com.ditchoom.testkit.
     }
 }
 
+sealed interface com.ditchoom.testkit.app/ReadCuts { // com.ditchoom.testkit.app/ReadCuts|null[0]
+    final class At : com.ditchoom.testkit.app/ReadCuts { // com.ditchoom.testkit.app/ReadCuts.At|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.testkit.app/ReadCuts.At.<init>|<init>(kotlin.Long){}[0]
+
+        final val offset // com.ditchoom.testkit.app/ReadCuts.At.offset|{}offset[0]
+            final fun <get-offset>(): kotlin/Long // com.ditchoom.testkit.app/ReadCuts.At.offset.<get-offset>|<get-offset>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.app/ReadCuts.At.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.app/ReadCuts.At.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.app/ReadCuts.At.toString|toString(){}[0]
+    }
+
+    final object AsRecorded : com.ditchoom.testkit.app/ReadCuts { // com.ditchoom.testkit.app/ReadCuts.AsRecorded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.app/ReadCuts.AsRecorded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.app/ReadCuts.AsRecorded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.app/ReadCuts.AsRecorded.toString|toString(){}[0]
+    }
+
+    final object EveryByte : com.ditchoom.testkit.app/ReadCuts { // com.ditchoom.testkit.app/ReadCuts.EveryByte|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.app/ReadCuts.EveryByte.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.app/ReadCuts.EveryByte.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.app/ReadCuts.EveryByte.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.testkit.app/RealBytes { // com.ditchoom.testkit.app/RealBytes|null[0]
     final object Allow : com.ditchoom.testkit.app/RealBytes { // com.ditchoom.testkit.app/RealBytes.Allow|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.app/RealBytes.Allow.equals|equals(kotlin.Any?){}[0]
@@ -1323,6 +1348,22 @@ final class com.ditchoom.testkit.app/RealBytesRefused : kotlin/IllegalStateExcep
     constructor <init>() // com.ditchoom.testkit.app/RealBytesRefused.<init>|<init>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.testkit.app/RealBytesRefused.toString|toString(){}[0]
+}
+
+final class com.ditchoom.testkit.app/TcpPeer : com.ditchoom.testkit.app/AppPeer { // com.ditchoom.testkit.app/TcpPeer|null[0]
+    final fun plays(kotlin/String): kotlin/Boolean // com.ditchoom.testkit.app/TcpPeer.plays|plays(kotlin.String){}[0]
+    final fun start(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.testkit.app/AppReplay) // com.ditchoom.testkit.app/TcpPeer.start|start(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.testkit.app.AppReplay){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.testkit.app/TcpPeer.toString|toString(){}[0]
+    final fun withCutAt(kotlin/Long): com.ditchoom.testkit.app/TcpPeer // com.ditchoom.testkit.app/TcpPeer.withCutAt|withCutAt(kotlin.Long){}[0]
+    final fun withCuts(com.ditchoom.testkit.app/ReadCuts): com.ditchoom.testkit.app/TcpPeer // com.ditchoom.testkit.app/TcpPeer.withCuts|withCuts(com.ditchoom.testkit.app.ReadCuts){}[0]
+    final fun withEveryByteCut(): com.ditchoom.testkit.app/TcpPeer // com.ditchoom.testkit.app/TcpPeer.withEveryByteCut|withEveryByteCut(){}[0]
+    final fun withOrigin(kotlin/String, kotlin/Int): com.ditchoom.testkit.app/TcpPeer // com.ditchoom.testkit.app/TcpPeer.withOrigin|withOrigin(kotlin.String;kotlin.Int){}[0]
+    final fun withPatience(kotlin.time/Duration): com.ditchoom.testkit.app/TcpPeer // com.ditchoom.testkit.app/TcpPeer.withPatience|withPatience(kotlin.time.Duration){}[0]
+
+    final object Companion { // com.ditchoom.testkit.app/TcpPeer.Companion|null[0]
+        final val Default // com.ditchoom.testkit.app/TcpPeer.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.testkit.app/TcpPeer // com.ditchoom.testkit.app/TcpPeer.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
 }
 
 final class com.ditchoom.testkit.fault/ByteEdit { // com.ditchoom.testkit.fault/ByteEdit|null[0]

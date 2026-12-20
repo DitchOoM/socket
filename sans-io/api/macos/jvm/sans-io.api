@@ -591,10 +591,20 @@ public abstract class com/ditchoom/sansio/Layer {
 
 public final class com/ditchoom/sansio/LayerEvent : com/ditchoom/sansio/ReplayInput, com/ditchoom/sansio/HoldsBytes {
 	public final fun getCall ()Lcom/ditchoom/sansio/CallParts;
+	public final fun getEvent ()Ljava/lang/String;
 	public fun getHeld-6dmygjs ()J
 	public final fun getLayer ()Ljava/lang/String;
+	public final fun getLayerName ()Ljava/lang/String;
 	public fun release ()V
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/sansio/LayerLane {
+	public final fun getLayer ()Ljava/lang/String;
+	public final fun tell (Ljava/lang/String;)V
+	public final fun tell (Ljava/lang/String;J)V
+	public final fun tell (Ljava/lang/String;JJ)V
+	public final fun tell (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;J)V
 }
 
 public final class com/ditchoom/sansio/Level : java/lang/Comparable {
@@ -1529,6 +1539,7 @@ public final class com/ditchoom/sansio/Replaying$On : com/ditchoom/sansio/Replay
 	public final fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getRecorder ()Lcom/ditchoom/sansio/Recorder;
 	public final fun getSent ()Lcom/ditchoom/sansio/SentBytes;
+	public final fun lane (Lcom/ditchoom/sansio/Where$Session;Ljava/lang/String;)Lcom/ditchoom/sansio/LayerLane;
 	public fun toString ()Ljava/lang/String;
 }
 
