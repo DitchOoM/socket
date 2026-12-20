@@ -18,13 +18,6 @@ sealed interface InvalidQuicOption {
         val interval: Duration,
     ) : InvalidQuicOption
 
-    /** A keepalive [interval] no shorter than the [idleTimeout] it is meant to beat: the connection idles out first. */
-    @Value
-    class KeepAliveNotBelowIdleTimeout(
-        val interval: Duration,
-        val idleTimeout: Duration,
-    ) : InvalidQuicOption
-
     /** An [InitialCongestionWindow.Packets] of [packets], which is not positive. */
     @Value
     class InitialCongestionWindowNotPositive(

@@ -159,8 +159,9 @@ sealed interface KeepAlivePolicy {
     data object Off : KeepAlivePolicy
 
     /**
-     * A PING after [interval] with nothing sent or received, on the connection's own timer. [interval] is positive and, when
-     * [QuicOptions.idleTimeout] is [IdleTimeout.After], shorter than it.
+     * A PING after [interval] with nothing sent or received, on the connection's own timer. [interval] is positive. When
+     * [QuicOptions.idleTimeout] is [IdleTimeout.After] and [interval] is not shorter than it, the connect or serve is
+     * refused with [QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout].
      */
     @Value
     class Every(
@@ -217,9 +218,10 @@ class QuicOptions
         /** How long the connection may go without receiving before it ends. */
         val idleTimeout: IdleTimeout,
         /**
-         * Whether an idle connection pings to stay alive. [KeepAlivePolicy.Off] by default. An
-         * [KeepAlivePolicy.Every] interval must be shorter than an [IdleTimeout.After] duration, or construction throws
-         * [InvalidQuicOptionException] with [InvalidQuicOption.KeepAliveNotBelowIdleTimeout].
+         * Whether an idle connection pings to stay alive. [KeepAlivePolicy.Off] by default. The two settings are independent
+         * values, so the order of `withKeepAlive` and `withIdleTimeout` never matters; a connect or a serve whose
+         * [KeepAlivePolicy.Every] interval is not shorter than its [IdleTimeout.After] duration is refused with
+         * [QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout].
          */
         val keepAlive: KeepAlivePolicy,
         /**
@@ -447,10 +449,6 @@ class QuicOptions
         /** The application error codes the library resets a stream with when it must do so itself. */
         val abortCodes: QuicAbortCodes,
     ) {
-        init {
-            keepAliveWithin(keepAlive, idleTimeout)
-        }
-
         private fun copy(
             applicationProtocols: List<ApplicationProtocol> = this.applicationProtocols,
             flowControl: FlowControl = this.flowControl,
@@ -770,26 +768,6 @@ class QuicOptions
                 )
         }
     }
-
-/** Throws [InvalidQuicOptionException] when [keepAlive] would ping no sooner than [idleTimeout] ends the connection. */
-private fun keepAliveWithin(
-    keepAlive: KeepAlivePolicy,
-    idleTimeout: IdleTimeout,
-) {
-    when (keepAlive) {
-        is KeepAlivePolicy.Off -> Unit
-        is KeepAlivePolicy.Every ->
-            when (idleTimeout) {
-                is IdleTimeout.Never -> Unit
-                is IdleTimeout.After ->
-                    if (keepAlive.interval >= idleTimeout.duration) {
-                        throw InvalidQuicOptionException(
-                            InvalidQuicOption.KeepAliveNotBelowIdleTimeout(keepAlive.interval, idleTimeout.duration),
-                        )
-                    }
-            }
-    }
-}
 
 /** The per-call deadline of a request/response-shaped stream: [QuicOptions.streamReadPolicy]'s default, and every stream write's. */
 @InternalQuicApi val DEFAULT_STREAM_DEADLINE: Duration = 15.seconds

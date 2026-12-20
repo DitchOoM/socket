@@ -98,16 +98,13 @@ class QuicOptionsTests {
     }
 
     @Test
-    fun aKeepAliveNoShorterThanABoundedIdleTimeoutIsRefusedWithBoth() {
-        for (interval in listOf(10.seconds, 11.seconds)) {
-            val refused =
-                assertFailsWith<InvalidQuicOptionException> {
-                    QuicOptions.Default
-                        .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
-                        .withIdleTimeout(IdleTimeout.After(10.seconds))
-                        .withKeepAlive(KeepAlivePolicy.Every(interval))
-                }
-            assertEquals<InvalidQuicOption>(InvalidQuicOption.KeepAliveNotBelowIdleTimeout(interval, 10.seconds), refused.reason)
+    fun keepAliveAndIdleTimeoutBuildInEitherOrderToEqualOptionsWhateverTheirValues() {
+        val base = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        for (interval in listOf(9.seconds, 10.seconds, 11.seconds)) {
+            val keepAliveFirst = base.withKeepAlive(KeepAlivePolicy.Every(interval)).withIdleTimeout(IdleTimeout.After(10.seconds))
+            val idleFirst = base.withIdleTimeout(IdleTimeout.After(10.seconds)).withKeepAlive(KeepAlivePolicy.Every(interval))
+            assertEquals(keepAliveFirst, idleFirst)
+            assertEquals<KeepAlivePolicy>(KeepAlivePolicy.Every(interval), keepAliveFirst.keepAlive)
         }
     }
 

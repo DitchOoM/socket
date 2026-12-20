@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.QuicOptions
@@ -17,6 +19,8 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What the core does with every value of each option it decides. Each option's values are listed by an exhaustive `when`,
@@ -52,6 +56,22 @@ class OptionVerdictTests {
             QuicRefusal.Option.MaxUdpPayload.TooLarge((MAX_DATAGRAM + 1).bytes, MAX_DATAGRAM.bytes),
             refusalOf(verdictOn(base.withMaxUdpPayloadSize((MAX_DATAGRAM + 1).bytes), StandbySource.None)),
         )
+    }
+
+    @Test
+    fun aKeepAliveNoShorterThanABoundedIdleTimeoutIsRefusedInEitherOrder() {
+        for (interval in listOf(10.seconds, 11.seconds)) {
+            val keepAliveFirst =
+                base.withKeepAlive(KeepAlivePolicy.Every(interval)).withIdleTimeout(IdleTimeout.After(10.seconds))
+            val idleFirst =
+                base.withIdleTimeout(IdleTimeout.After(10.seconds)).withKeepAlive(KeepAlivePolicy.Every(interval))
+            val expected = QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout(interval, 10.seconds)
+            assertEquals<QuicRefusal>(expected, refusalOf(verdictOn(keepAliveFirst, StandbySource.None)))
+            assertEquals<QuicRefusal>(expected, refusalOf(verdictOn(idleFirst, StandbySource.None)))
+        }
+        val honoured = base.withKeepAlive(KeepAlivePolicy.Every(9.seconds)).withIdleTimeout(IdleTimeout.After(10.seconds))
+        assertHonoured(verdictOn(honoured, StandbySource.None))
+        assertHonoured(verdictOn(base.withKeepAlive(KeepAlivePolicy.Every(1.hours)).withIdleTimeout(IdleTimeout.Never), StandbySource.None))
     }
 
     @Test

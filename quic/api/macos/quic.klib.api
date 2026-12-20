@@ -1895,19 +1895,6 @@ sealed interface com.ditchoom.quic/InvalidQuicOption { // com.ditchoom.quic/Inva
         final fun toString(): kotlin/String // com.ditchoom.quic/InvalidQuicOption.InitialCongestionWindowNotPositive.toString|toString(){}[0]
     }
 
-    final class KeepAliveNotBelowIdleTimeout : com.ditchoom.quic/InvalidQuicOption { // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotBelowIdleTimeout|null[0]
-        constructor <init>(kotlin.time/Duration, kotlin.time/Duration) // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotBelowIdleTimeout.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration){}[0]
-
-        final val idleTimeout // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotBelowIdleTimeout.idleTimeout|{}idleTimeout[0]
-            final fun <get-idleTimeout>(): kotlin.time/Duration // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotBelowIdleTimeout.idleTimeout.<get-idleTimeout>|<get-idleTimeout>(){}[0]
-        final val interval // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotBelowIdleTimeout.interval|{}interval[0]
-            final fun <get-interval>(): kotlin.time/Duration // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotBelowIdleTimeout.interval.<get-interval>|<get-interval>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotBelowIdleTimeout.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotBelowIdleTimeout.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotBelowIdleTimeout.toString|toString(){}[0]
-    }
-
     final class KeepAliveNotPositive : com.ditchoom.quic/InvalidQuicOption { // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotPositive|null[0]
         constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/InvalidQuicOption.KeepAliveNotPositive.<init>|<init>(kotlin.time.Duration){}[0]
 
@@ -3206,6 +3193,21 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
                 final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.EarlyData.ProtocolNotOffered.equals|equals(kotlin.Any?){}[0]
                 final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.EarlyData.ProtocolNotOffered.hashCode|hashCode(){}[0]
                 final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.EarlyData.ProtocolNotOffered.toString|toString(){}[0]
+            }
+        }
+
+        sealed interface KeepAlive : com.ditchoom.quic/QuicRefusal.Option { // com.ditchoom.quic/QuicRefusal.Option.KeepAlive|null[0]
+            final class NotBelowIdleTimeout : com.ditchoom.quic/QuicRefusal.Option.KeepAlive { // com.ditchoom.quic/QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout|null[0]
+                constructor <init>(kotlin.time/Duration, kotlin.time/Duration) // com.ditchoom.quic/QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration){}[0]
+
+                final val idleTimeout // com.ditchoom.quic/QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout.idleTimeout|{}idleTimeout[0]
+                    final fun <get-idleTimeout>(): kotlin.time/Duration // com.ditchoom.quic/QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout.idleTimeout.<get-idleTimeout>|<get-idleTimeout>(){}[0]
+                final val interval // com.ditchoom.quic/QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout.interval|{}interval[0]
+                    final fun <get-interval>(): kotlin.time/Duration // com.ditchoom.quic/QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout.interval.<get-interval>|<get-interval>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout.toString|toString(){}[0]
             }
         }
 
