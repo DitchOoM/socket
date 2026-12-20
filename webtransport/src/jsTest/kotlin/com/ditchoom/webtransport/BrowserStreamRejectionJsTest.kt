@@ -1,9 +1,11 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
@@ -18,7 +20,6 @@ import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -32,31 +33,48 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 class BrowserStreamRejectionJsTest {
     @Test
-    fun write_stopSendingWithCode_isReportedStreamAbort() =
+    fun write_stopSendingWithCode_isResetWithTheCode() =
         onEventLoop {
-            val e = assertFailsWith<WebTransportStreamException> { writeRejectedWith(stopSendingError(487)) }
-            assertEquals(487u, e.errorCode)
+            val end = writeEndOf(stopSendingError(487))
+            assertEquals(487L, ((end as End.PeerReset).code as WireCode).wire)
         }
 
     @Test
-    fun write_chromeCodelessRemoteAbort_isStreamAbortWithoutCode() =
+    fun write_chromeCodelessRemoteAbort_isResetWithNoCode() =
         onEventLoop {
-            val e = assertFailsWith<WebTransportStreamAbortedWithoutCodeException> { writeRejectedWith(chromeRemoteAbort()) }
-            assertEquals(WebTransportFailure.StreamAbortedWithoutCode, e.failure)
+            val end = writeEndOf(chromeRemoteAbort())
+            assertEquals(EndCode.None, (end as End.PeerReset).code)
         }
 
     @Test
-    fun write_sessionClosed_isNotAStreamAbort() =
+    fun write_sessionClosed_isNotAPeerReset() =
         onEventLoop {
-            val thrown = runCatching { writeRejectedWith(sessionClosedError()) }.exceptionOrNull()
-            assertFalse(thrown is WebTransportStreamAbortException, "a session close is not a stream abort: $thrown")
+            val end = writeEndOf(sessionClosedError())
+            assertFalse(end is End.PeerReset, "a session close is not a stream abort: $end")
         }
 
     @Test
-    fun write_localAbort_isNotAStreamAbort() =
+    fun write_localAbort_isNotAPeerReset() =
         onEventLoop {
-            val thrown = runCatching { writeRejectedWith(localAbort()) }.exceptionOrNull()
-            assertFalse(thrown is WebTransportStreamAbortException, "a local abort is not a peer abort: $thrown")
+            val end = writeEndOf(localAbort())
+            assertFalse(end is End.PeerReset, "a local abort is not a peer abort: $end")
+        }
+
+    @Test
+    fun write_afterAFailure_repeatsTheFailure() =
+        onEventLoop {
+            val stream = BrowserSendStream(rejectingWriter(stopSendingError(9)))
+            val first = (stream.write("x".toReadBuffer()) as Outcome<Unit>).fold({ error("wrote") }, { it as End })
+            val second = (stream.write("x".toReadBuffer()) as Outcome<Unit>).fold({ error("wrote") }, { it as End })
+            assertSame(first, second)
+        }
+
+    @Test
+    fun closeWrite_thenWrite_isWeFinished() =
+        onEventLoop {
+            val stream = BrowserSendStream(rejectingWriter(localAbort()))
+            stream.closeWrite()
+            assertSame(End.WeFinished, (stream.write("x".toReadBuffer())).fold({ error("wrote") }, { it as End }))
         }
 
     @Test
@@ -143,9 +161,10 @@ class BrowserStreamRejectionJsTest {
 
     private fun readEndOf(read: Outcome<Unit>): End = read.fold({ error("expected an end, read bytes") }, { it as End })
 
-    private suspend fun writeRejectedWith(reason: dynamic) {
-        BrowserSendStream(rejectingWriter(reason)).writeAvailable("x".toReadBuffer())
-    }
+    private suspend fun writeEndOf(reason: dynamic): End =
+        BrowserSendStream(rejectingWriter(reason)).write("x".toReadBuffer(), Deadline.Within(50.milliseconds)).fold({
+            error("wrote")
+        }, { it as End })
 
     private suspend fun readRejectedWith(reason: dynamic): Outcome<Unit> = BrowserReceiveStream(rejectingReader(reason)).read { }
 }

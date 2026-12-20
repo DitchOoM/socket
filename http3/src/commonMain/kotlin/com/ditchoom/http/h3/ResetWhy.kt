@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.h3.webtransport.WebTransportStreamCode
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -10,6 +9,7 @@ import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
+import com.ditchoom.webtransport.WebTransportStreamCode
 import kotlin.time.Duration
 
 /**

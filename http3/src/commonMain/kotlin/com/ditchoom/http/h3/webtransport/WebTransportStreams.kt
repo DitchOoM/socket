@@ -37,6 +37,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Where
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

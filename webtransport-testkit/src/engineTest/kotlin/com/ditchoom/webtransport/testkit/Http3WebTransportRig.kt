@@ -1,0 +1,165 @@
+package com.ditchoom.webtransport.testkit
+
+import com.ditchoom.address.BindTo
+import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Url
+import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.connectWebTransport
+import com.ditchoom.http.h3.webtransport.neutral
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.read
+import com.ditchoom.io.testkit.contract.BidiConnection
+import com.ditchoom.io.testkit.contract.BidiPair
+import com.ditchoom.io.testkit.contract.ResettablePair
+import com.ditchoom.io.testkit.contract.StoppablePair
+import com.ditchoom.io.testkit.contract.UniConnection
+import com.ditchoom.io.write
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportReceiveStream
+import com.ditchoom.webtransport.WebTransportSendStream
+import com.ditchoom.webtransport.WebTransportSession
+import com.ditchoom.webtransport.WebTransportStream
+import com.ditchoom.webtransport.testkit.contract.WebTransportContractRig
+import com.ditchoom.webtransport.testkit.contract.WebTransportSessions
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The real HTTP/3 WebTransport engine behind the WebTransport contracts: a loopback server and a client over quiche, made per
+ * fixture and closed by [close]. A session's server end is the neutral session of the offer the server accepted.
+ */
+internal class Http3WebTransportRig : WebTransportContractRig {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val owner = ConnectionScope(scope)
+    private val tls = QuicTlsConfig.of("testcerts/cert.crt", "testcerts/cert.key")
+    private val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
+
+    /** The accepting handlers of the pairs end first: a stream lives as long as the `each` block it was handed to. */
+    private val streamsLetGo = ArrayList<suspend () -> Unit>()
+
+    /** The client ends close before the serving ones. */
+    private val clientClosing = ArrayList<suspend () -> Unit>()
+    private val serverClosing = ArrayList<suspend () -> Unit>()
+
+    suspend fun close() {
+        for (close in streamsLetGo + clientClosing.asReversed() + serverClosing.asReversed()) runCatching { close() }
+        scope.cancel()
+    }
+
+    override suspend fun sessions(): WebTransportSessions = withContext(Dispatchers.Default) { sessionsOnTheClock() }
+
+    private suspend fun sessionsOnTheClock(): WebTransportSessions {
+        val server = CompletableDeferred<WebTransportSession>()
+        val port = CompletableDeferred<Int>()
+        val stop = CompletableDeferred<Unit>()
+        val serving =
+            scope.launch {
+                bindHttp3(
+                    Quiche,
+                    tls = tls,
+                    at = BindTo.Ephemeral,
+                    quicOptions = options,
+                    webTransport = WebTransportUse.On(),
+                    onWebTransport = { offer ->
+                        offer.accept {
+                            val session = neutral()
+                            server.complete(session)
+                            // The session is closed when this block ends: it ends with the session.
+                            session.awaitEnd()
+                        }
+                    },
+                    onRequest = { },
+                ) {
+                    port.complete(this.port.number)
+                    stop.await()
+                }.getOrElse { fail("the HTTP/3 server is not serving: $it") }
+            }
+        serverClosing +=
+            {
+                stop.complete(Unit)
+                serving.join()
+            }
+        val client =
+            owner
+                .connectWebTransport(Quiche, Url.Https("https://localhost:${withTimeout(WAIT) { port.await() }}/wt"), quicOptions = options)
+                .getOrElse { fail("the client did not connect: $it") }
+        clientClosing += { client.close(0u, "") }
+        return WebTransportSessions(client, withTimeout(WAIT) { server.await() })
+    }
+
+    // ---- one stream, both ends ------------------------------------------------------------------------------
+
+    private suspend fun streamPair(): Pair<WebTransportStream, WebTransportStream> =
+        withContext(Dispatchers.Default) {
+            val sessions = sessions()
+            val arrivals = Channel<WebTransportStream>(Channel.UNLIMITED)
+            // The accepted end lives as long as the `each` block it was handed to: a pair is used by the whole contract case, so
+            // its block ends when the fixture is closed, before either session is.
+            val letGo = CompletableDeferred<Unit>()
+            val returned = CompletableDeferred<Unit>()
+            scope.async {
+                sessions.server.acceptEach { arrival ->
+                    try {
+                        arrivals.send((arrival as Arrival.Confirmed).stream)
+                        letGo.await()
+                    } finally {
+                        returned.complete(Unit)
+                    }
+                }
+            }
+            streamsLetGo +=
+                {
+                    letGo.complete(Unit)
+                    withTimeout(WAIT) { returned.await() }
+                }
+            val left = (sessions.client.open() as StreamOpen.Opened).stream
+            left.write { writeText(PRIME) }.fold({ }, { fail("the priming write failed: $it") })
+            val right = withTimeout(WAIT) { arrivals.receive() }
+            right.read { readString(PRIME.length) }.fold({ }, { fail("the priming read failed: $it") })
+            left to right
+        }
+
+    override suspend fun bidiPair(): BidiPair = streamPair().let { (left, right) -> BidiPair(left, right) }
+
+    override suspend fun resettablePair(): ResettablePair<WebTransportAppErrorCode, WebTransportStream> =
+        streamPair().let { (left, right) -> ResettablePair(left, right) { WebTransportAppErrorCode(it.toUInt()) } }
+
+    override suspend fun stoppablePair(): StoppablePair<WebTransportAppErrorCode, WebTransportStream> =
+        streamPair().let { (left, right) -> StoppablePair(left, right) { WebTransportAppErrorCode(it.toUInt()) } }
+
+    // ---- one session ------------------------------------------------------------------------------------------
+
+    // Ending the connection is the client closing the session; the verb does not suspend, and the suites open and accept right after it.
+    private fun endFrom(client: WebTransportSession): () -> Unit =
+        { recordedBlocking { withContext(Dispatchers.Default) { client.close(0u, "") } } }
+
+    override suspend fun bidiConnection(): BidiConnection<WebTransportStream> =
+        sessions().let { BidiConnection(it.client, it.server, {}, endFrom(it.client)) }
+
+    override suspend fun uniConnection(): UniConnection<WebTransportSendStream, WebTransportReceiveStream> =
+        sessions().let { UniConnection(it.client, it.server, {}, endFrom(it.client)) }
+
+    private companion object {
+        const val PRIME = "."
+        val WAIT = 10.seconds
+    }
+}

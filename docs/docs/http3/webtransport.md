@@ -41,21 +41,44 @@ connectHttp3(Quiche, Origin.Https("example.com", 443), webTransport = WebTranspo
 }
 ```
 
-To dial a session from a URL, `connectWebTransport(url)` (module `webtransport`) opens one on an owner, in the same three forms as
-`connectTcp` and `connectQuic`. Browsers use the platform's own `WebTransport`; everywhere else it brings up an HTTP/3 connection on the
-owner and a session on it:
+To dial a session from a URL, `connectWebTransport(engine, url)` opens one on an owner, in the same three forms as `connectTcp` and
+`connectQuic`. It is in `http3` (it brings up an HTTP/3 connection on the owner and a session on it), and answers the neutral
+`WebTransportSession` of the `webtransport` module. The browser dial is `webtransport`'s own, `connectWebTransport(url)`, on the
+platform's `WebTransport`:
 
 ```kotlin
+import com.ditchoom.http.h3.webtransport.connectWebTransport
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.webtransport.connectWebTransport
 
 suspend fun hello() =
     connectionScope {
         // The session, and the HTTP/3 connection under it, belong to this owner and end with it.
-        val session = connectWebTransport(Url.Https("https://example.com/wt"))
+        val session = connectWebTransport(Quiche, Url.Https("https://example.com/wt"))
         // The block form ends the session, and its connection, when the block ends.
-        connectWebTransport(Url.Https("https://example.com/wt")) { close(7u, "done") }
+        connectWebTransport(Quiche, Url.Https("https://example.com/wt")) { close(7u, "done") }
     }
+```
+
+The neutral session is the io streams' own shape: `BidiStreams<WebTransportStream>` and `UniStreams<WebTransportSendStream,
+WebTransportReceiveStream>`. A stream opens with `open()` (`openUni()`), answering a `StreamOpen`, and the peer's streams come to
+`acceptEach { }` (`acceptUniEach { }`), each living as long as its block; none is ever `Arrival.Early`, because a session exists only
+after its CONNECT was answered. `closeWrite()` is the FIN, `reset(code)` and `stop(code)` carry a `WebTransportAppErrorCode`, the
+`unsigned long` of the browser's `WebTransportError.streamErrorCode`, and a peer's own come back as `End.PeerReset(code)`:
+
+```kotlin given="session: com.ditchoom.webtransport.WebTransportSession"
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.readEach
+import com.ditchoom.io.write
+
+when (val opened = session.open()) {
+    is StreamOpen.Opened -> {
+        val stream = opened.stream
+        stream.write { writeText("ping") }
+        stream.closeWrite()
+        stream.readEach { println(readString()) }
+    }
+    is StreamOpen.NotOpened -> println("no stream: $opened")
+}
 ```
 
 The **server** supplies an `onWebTransport` handler that receives each CONNECT as a `WebTransportOffer`. `accept` answers 2xx

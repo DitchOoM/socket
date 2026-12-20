@@ -40,6 +40,8 @@ import com.ditchoom.quic.StreamRoomWait
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
+import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportStreamCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope

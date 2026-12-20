@@ -44,3 +44,4 @@ udp-natives-linux-x64
 udp-natives-macos-arm64
 udp-natives-macos-x64
 webtransport
+webtransport-testkit

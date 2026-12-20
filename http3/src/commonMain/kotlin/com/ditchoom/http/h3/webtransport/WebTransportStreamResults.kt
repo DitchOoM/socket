@@ -8,6 +8,7 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.StreamRoom
+import com.ditchoom.webtransport.WebTransportStreamCode
 import kotlin.jvm.JvmInline
 
 // What a WebTransport session's stream calls answer (draft-ietf-webtrans-http3-17 §4, §6): every outcome a value. A

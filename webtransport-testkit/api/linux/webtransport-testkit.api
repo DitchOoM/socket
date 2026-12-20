@@ -1,0 +1,43 @@
+public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportBidiStreamContract : com/ditchoom/io/testkit/contract/BidiStreamContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+}
+
+public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportBidiStreamsContract : com/ditchoom/io/testkit/contract/BidiStreamsContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+}
+
+public abstract interface class com/ditchoom/webtransport/testkit/contract/WebTransportContractRig {
+	public abstract fun bidiConnection (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun bidiPair (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun resettablePair (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun sessions (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun stoppablePair (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun uniConnection (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportResettableSendStreamContract : com/ditchoom/io/testkit/contract/ResettableSendStreamContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+}
+
+public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportSessionContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aCloseReasonPastTheCapsuleLimitIsRefusedAndTheSessionGoesOn ()V
+	public final fun aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason ()V
+	public final fun afterTheCloseEveryOpenAnswersTheEndOfItsSide ()V
+	public final fun everyApplicationCodeReachesThePeerAsTheSameNumber ()V
+}
+
+public final class com/ditchoom/webtransport/testkit/contract/WebTransportSessions {
+	public fun <init> (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/webtransport/WebTransportSession;)V
+	public final fun getClient ()Lcom/ditchoom/webtransport/WebTransportSession;
+	public final fun getServer ()Lcom/ditchoom/webtransport/WebTransportSession;
+}
+
+public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportStoppableReceiveStreamContract : com/ditchoom/io/testkit/contract/StoppableReceiveStreamContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+}
+
+public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportUniStreamsContract : com/ditchoom/io/testkit/contract/UniStreamsContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+}
+

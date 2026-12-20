@@ -108,6 +108,7 @@ include(":quic-quiche-sim")
 include(":quic-quiche-testfixture")
 include(":quic-quiche-diag")
 include(":webtransport")
+include(":webtransport-testkit")
 include(":udp")
 include(":udp-natives")
 for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "all")) {

@@ -5,6 +5,8 @@ import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.BidiStreamsContract
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.EarlyBidiStreamsContract
+import com.ditchoom.io.testkit.contract.EarlyUniStreamsContract
 import com.ditchoom.io.testkit.contract.ResettablePair
 import com.ditchoom.io.testkit.contract.ResettableSendStreamContract
 import com.ditchoom.io.testkit.contract.StoppablePair
@@ -47,6 +49,22 @@ class MemoryBidiStreamsContractTests :
 
 class MemoryUniStreamsContractTests :
     UniStreamsContract<MemorySendStream, MemoryReceiveStream>(
+        ContractFactory {
+            val connection = MemoryConnection()
+            UniConnection(connection.local, connection.remote, connection::completeHandshake, connection::closedByLocal)
+        },
+    )
+
+class MemoryEarlyBidiStreamsContractTests :
+    EarlyBidiStreamsContract<MemoryStream>(
+        ContractFactory {
+            val connection = MemoryConnection()
+            BidiConnection(connection.local, connection.remote, connection::completeHandshake, connection::closedByLocal)
+        },
+    )
+
+class MemoryEarlyUniStreamsContractTests :
+    EarlyUniStreamsContract<MemorySendStream, MemoryReceiveStream>(
         ContractFactory {
             val connection = MemoryConnection()
             UniConnection(connection.local, connection.remote, connection::completeHandshake, connection::closedByLocal)

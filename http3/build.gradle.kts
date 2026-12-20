@@ -17,6 +17,8 @@ plugins {
 layer(LayerGroup.Protocols) {
     // the HTTP message and codec types HTTP/3 speaks; api
     mayUse(":http-core")
+    // the neutral WebTransport session this module implements over Extended CONNECT; api
+    mayUse(":webtransport")
 }
 
 // :http3 (com.ditchoom:http3, package com.ditchoom.http.h3): HTTP/3 (RFC 9114) and QPACK (RFC 9204). The wire (frames,
@@ -143,6 +145,7 @@ kotlin {
             // The contract only: HTTP/3 takes the engine at the call site (connectHttp3(engine, ...)).
             api(project(":quic"))
             api(project(":http-core"))
+            api(project(":webtransport"))
             api(libs.buffer)
             api(libs.buffer.codec)
             implementation(libs.kotlinx.coroutines.core)

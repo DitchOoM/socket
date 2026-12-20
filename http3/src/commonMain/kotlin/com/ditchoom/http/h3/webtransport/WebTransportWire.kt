@@ -13,6 +13,8 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.quic.QuicVarInt
+import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportStreamCode
 
 /**
  * Wire constants and codecs for WebTransport over HTTP/3 (draft-ietf-webtrans-http3 §4 / §6,

@@ -326,11 +326,11 @@ type	com.ditchoom.socket.http3.codec.QpackStaticTable	internal
 type	com.ditchoom.socket.http3.codec.QpackStream	com.ditchoom.http.h3.QpackStream
 type	com.ditchoom.socket.http3.codec.ReadBufferViewCodec	internal
 type	com.ditchoom.socket.http3.codec.VarIntCodec	internal
-type	com.ditchoom.socket.http3.codec.WebTransportAppErrorCode	com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
+type	com.ditchoom.socket.http3.codec.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
 type	com.ditchoom.socket.http3.codec.WebTransportCloseInfo	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo
-type	com.ditchoom.socket.http3.codec.WebTransportFailure	com.ditchoom.http.h3.webtransport.WebTransportFailure
+type	com.ditchoom.socket.http3.codec.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
 type	com.ditchoom.socket.http3.codec.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
-type	com.ditchoom.socket.http3.codec.WebTransportStreamCode	com.ditchoom.http.h3.webtransport.WebTransportStreamCode
+type	com.ditchoom.socket.http3.codec.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
 type	com.ditchoom.socket.http3.codec.WebTransportSubprotocol	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol
 type	com.ditchoom.socket.http3.codec.WebTransportSubprotocolResolution	com.ditchoom.http.h3.webtransport.WebTransportSubprotocolResolution
 type	com.ditchoom.socket.http3.codec.WebTransportVersion	com.ditchoom.http.h3.webtransport.WebTransportVersion
@@ -722,13 +722,13 @@ type	com.ditchoom.socket.http3.Http3ServerResponse	com.ditchoom.http.h3.server.H
 type	com.ditchoom.socket.http3.Http3Settings	com.ditchoom.http.h3.client.Http3Settings
 type	com.ditchoom.socket.http3.Http3TransportException	com.ditchoom.http.h3.Http3TransportException
 type	com.ditchoom.socket.http3.Http3TransportFailure	com.ditchoom.http.h3.Http3TransportFailure
-type	com.ditchoom.socket.http3.WebTransportAppErrorCode	com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
+type	com.ditchoom.socket.http3.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
 type	com.ditchoom.socket.http3.WebTransportCloseInfo	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo
 type	com.ditchoom.socket.http3.WebTransportConnect	com.ditchoom.http.h3.webtransport.WebTransportConnect
-type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.http.h3.webtransport.WebTransportFailure
+type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
 type	com.ditchoom.socket.http3.WebTransportRefusal	com.ditchoom.http.h3.webtransport.WebTransportRefusal
 type	com.ditchoom.socket.http3.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
-type	com.ditchoom.socket.http3.WebTransportStreamCode	com.ditchoom.http.h3.webtransport.WebTransportStreamCode
+type	com.ditchoom.socket.http3.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
 type	com.ditchoom.socket.http3.WebTransportSubprotocol	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol
 type	com.ditchoom.socket.http3.WebTransportSubprotocolResolution	com.ditchoom.http.h3.webtransport.WebTransportSubprotocolResolution
 type	com.ditchoom.socket.http3.WebTransportVersion	com.ditchoom.http.h3.webtransport.WebTransportVersion
@@ -1251,7 +1251,7 @@ type	com.ditchoom.socket.udp.UdpConnectError	com.ditchoom.udp.UdpConnectError
 type	com.ditchoom.socket.udp.UdpConnectException	com.ditchoom.udp.UdpConnectException
 type	com.ditchoom.socket.udp.UdpSocket	com.ditchoom.udp.UdpSocket
 type	com.ditchoom.socket.webtransport.BrowserWebTransportInteropTest	com.ditchoom.webtransport.BrowserWebTransportInteropTest
-type	com.ditchoom.socket.webtransport.Http3WebTransportConfig	com.ditchoom.webtransport.Http3WebTransportConfig
+type	com.ditchoom.socket.webtransport.Http3WebTransportConfig	(deleted in alpha10 A4: the engine is the first argument of com.ditchoom.http.h3.webtransport.connectWebTransport(engine, url, ..., quicOptions = ...))
 type	com.ditchoom.socket.webtransport.MultiplexedWebTransport	(deleted: connectWebTransport(Url.Https))
 type	com.ditchoom.socket.webtransport.NetworkCapabilities	com.ditchoom.webtransport.NetworkCapabilities
 type	com.ditchoom.socket.webtransport.ReadChunkJs	com.ditchoom.webtransport.ReadChunkJs
@@ -1269,11 +1269,13 @@ type	com.ditchoom.socket.webtransport.WebTransportException	com.ditchoom.webtran
 type	com.ditchoom.socket.webtransport.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
 type	com.ditchoom.socket.webtransport.WebTransportFailure.SessionError	com.ditchoom.webtransport.WebTransportFailure.PlatformFailed (or the case that names the failure: ConnectionEnded, SessionEnded, SessionLimitReached, ...)
 type	com.ditchoom.socket.webtransport.WebTransportFailure.TlsHandshake	com.ditchoom.webtransport.WebTransportFailure.TlsBadCertificate (badCertificate = true) or com.ditchoom.webtransport.WebTransportFailure.TlsHandshakeFailed
+type	com.ditchoom.socket.webtransport.WebTransportFailure.StreamAborted	(deleted in alpha10 A4: End.PeerReset(code) on the read or write)
+type	com.ditchoom.socket.webtransport.WebTransportFailure.StreamAbortedWithoutCode	(deleted in alpha10 A4: End.PeerReset(EndCode.None))
 type	com.ditchoom.socket.webtransport.WebTransportOptions	com.ditchoom.webtransport.WebTransportOptions
 type	com.ditchoom.socket.webtransport.WebTransportSession	com.ditchoom.webtransport.WebTransportSession
-type	com.ditchoom.socket.webtransport.WebTransportStreamAbortException	com.ditchoom.webtransport.WebTransportStreamAbortException
-type	com.ditchoom.socket.webtransport.WebTransportStreamAbortedWithoutCodeException	com.ditchoom.webtransport.WebTransportStreamAbortedWithoutCodeException
-type	com.ditchoom.socket.webtransport.WebTransportStreamException	com.ditchoom.webtransport.WebTransportStreamException
+type	com.ditchoom.socket.webtransport.WebTransportStreamAbortException	(deleted in alpha10 A4: a peer's reset or stop is End.PeerReset(code) on the read or write)
+type	com.ditchoom.socket.webtransport.WebTransportStreamAbortedWithoutCodeException	(deleted in alpha10 A4: a reset the platform gave no code for is End.PeerReset(EndCode.None))
+type	com.ditchoom.socket.webtransport.WebTransportStreamException	(deleted in alpha10 A4: a peer's reset or stop is End.PeerReset(code) on the read or write, the code a WebTransportAppErrorCode.end)
 type	com.ditchoom.socket.webtransport.WebTransportSupport	(deleted: connectWebTransport(Url.Https))
 type	com.ditchoom.socket.webtransport.WebTransportSurfaceSmokeTest	com.ditchoom.webtransport.WebTransportSurfaceSmokeTest
 type	com.ditchoom.socket.webtransport.WritableStreamDefaultWriterJs	com.ditchoom.webtransport.WritableStreamDefaultWriterJs
@@ -1522,7 +1524,7 @@ facade	com.ditchoom.socket.udp.MultiplexedUdpSocketKt	com.ditchoom.udp.Multiplex
 facade	com.ditchoom.socket.udp.NwRequiredInterfaceKt	com.ditchoom.udp.NwRequiredInterfaceKt
 facade	com.ditchoom.socket.udp.NwRequiredInterface_appleKt	com.ditchoom.udp.NwRequiredInterface_appleKt
 facade	com.ditchoom.socket.udp.UdpSocketKt	com.ditchoom.udp.UdpSocketKt
-facade	com.ditchoom.socket.webtransport.Http3WebTransportConfigKt	com.ditchoom.webtransport.Http3WebTransportConfigKt
+facade	com.ditchoom.socket.webtransport.Http3WebTransportConfigKt	(deleted in alpha10 A4: see Http3WebTransportConfig)
 facade	com.ditchoom.socket.webtransport.NetworkCapabilitiesBrowserKt	com.ditchoom.webtransport.NetworkCapabilitiesBrowserKt
 facade	com.ditchoom.socket.webtransport.NetworkCapabilitiesHttp3Kt	com.ditchoom.webtransport.NetworkCapabilitiesHttp3Kt
 facade	com.ditchoom.socket.webtransport.NetworkCapabilitiesKt	com.ditchoom.webtransport.NetworkCapabilitiesKt
@@ -2068,3 +2070,26 @@ type	com.ditchoom.outcome.Delivery.Delivered.Completed (interface)	com.ditchoom.
 type	com.ditchoom.outcome.Delivery.Undelivered.Refused (interface)	com.ditchoom.outcome.Delivery.Undelivered.Refused (alpha10: now a final value class)
 member	com.ditchoom.tcp.TcpDelivery : Delivery	(alpha10: TcpDelivery, QuicStreamDelivery, QuicDatagramDelivery, Http3RequestDelivery, WebTransportStreamDelivery, WebTransportDatagramSendDelivery, StreamSend, DatagramSend, WebTransportSend and WebTransportDatagramSend no longer extend Delivery: it is sealed; each stays a closed type of its own)
 report	com.ditchoom.tcp.TcpConnection.shutdownWrite()	TcpConnection.closeWrite() (alpha10, O7: TcpConnection is a BidiStream; closeWrite() is the FIN, close() drains, abort() resets; there is no reset(code) and no stop(code) on TCP)
+type	com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
+type	com.ditchoom.http.h3.webtransport.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
+type	com.ditchoom.http.h3.webtransport.WebTransportStreamDelivery	com.ditchoom.webtransport.WebTransportStreamDelivery (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
+type	com.ditchoom.http.h3.webtransport.WebTransportDatagramSendDelivery	com.ditchoom.webtransport.WebTransportDatagramSendDelivery (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
+type	com.ditchoom.http.h3.webtransport.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure (alpha10 A4: http3's copy, used by nothing but its own test, is deleted; the neutral failure tree is the one)
+type	com.ditchoom.webtransport.WebTransportIn	com.ditchoom.webtransport.WebTransportReceiveStream (alpha10 A4: a StoppableReceiveStream<WebTransportAppErrorCode>; read { }, readEach { }, stop(code))
+type	com.ditchoom.webtransport.WebTransportOut	com.ditchoom.webtransport.WebTransportSendStream (alpha10 A4: a ResettableSendStream<WebTransportAppErrorCode>; write, closeWrite(), reset(code))
+type	com.ditchoom.webtransport.WebTransportBidi	com.ditchoom.webtransport.WebTransportStream (alpha10 A4: a BidiStream with send and receive; closeWrite() replaces finishWriting())
+member	com.ditchoom.webtransport.WebTransportSession.openBidiStream()	com.ditchoom.webtransport.WebTransportSession.open(wait) (alpha10 A4: BidiStreams<WebTransportStream>; answers StreamOpen)
+member	com.ditchoom.webtransport.WebTransportSession.openUniStream()	com.ditchoom.webtransport.WebTransportSession.openUni(wait) (alpha10 A4: UniStreams; answers StreamOpen)
+member	com.ditchoom.webtransport.WebTransportSession.incomingBidiStreams	com.ditchoom.webtransport.WebTransportSession.acceptEach { arrival -> } (alpha10 A4: a stream lives as long as the block; never Arrival.Early)
+member	com.ditchoom.webtransport.WebTransportSession.incomingUniStreams	com.ditchoom.webtransport.WebTransportSession.acceptUniEach { arrival -> } (alpha10 A4)
+type	com.ditchoom.webtransport.WebTransportStreamAbortException	(deleted in alpha10 A4: End.PeerReset(code) on the read or write)
+type	com.ditchoom.webtransport.WebTransportStreamAbortedWithoutCodeException	(deleted in alpha10 A4: End.PeerReset(EndCode.None) on the read or write)
+type	com.ditchoom.webtransport.WebTransportFailure.StreamAborted	(deleted in alpha10 A4: End.PeerReset(code))
+type	com.ditchoom.webtransport.WebTransportFailure.StreamAbortedWithoutCode	(deleted in alpha10 A4: End.PeerReset(EndCode.None))
+type	com.ditchoom.webtransport.WebTransportFailure.StreamOpenDeadlinePassed	(deleted in alpha10 A4: StreamOpen.NotOpened.DeadlinePassed)
+type	com.ditchoom.webtransport.WebTransportFailure.StreamBroken	(deleted in alpha10 A4: End.Lost on the read)
+type	com.ditchoom.webtransport.WebTransportFailure.StreamSendFinished	(deleted in alpha10 A4: End.WeFinished on the write)
+type	com.ditchoom.webtransport.WebTransportFailure.WriteDeadlinePassed	(deleted in alpha10 A4: DeadlinePassed on the write)
+type	com.ditchoom.webtransport.WebTransportFailure.WriterBusy	(deleted in alpha10 A4: Busy(BusyKind.Sender) on the write)
+function	com.ditchoom.webtransport.connectWebTransport(Url.Https)	com.ditchoom.http.h3.webtransport.connectWebTransport(engine, Url.Https) (alpha10 A4: the JVM, Android and native dial lives in http3, which depends on webtransport; the browser's com.ditchoom.webtransport.connectWebTransport(Url.Https) stays)
+type	com.ditchoom.webtransport.NativeWebTransportSession	com.ditchoom.http.h3.webtransport.NeutralWebTransportSession (alpha10 A4: internal; the http3 module implements the neutral session over its own)

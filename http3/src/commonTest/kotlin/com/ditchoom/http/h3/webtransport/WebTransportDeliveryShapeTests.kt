@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.webtransport.WebTransportDatagramSendDelivery
+import com.ditchoom.webtransport.WebTransportStreamDelivery
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

@@ -4,6 +4,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.neverIntercepted
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.QuicStreamId
 import kotlinx.coroutines.CancellationException
@@ -189,12 +190,12 @@ internal class WebTransportSessionStreams(
     }
 
     /** Opens a bidirectional stream whose first send carries the `WT_STREAM` signal and the session id (draft-17 §4.3). */
-    suspend fun openBidi(): WebTransportStreamOpen<WebTransportStream> {
+    suspend fun openBidi(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportStream> {
         when (val now = session.state()) {
             is SessionState.Ended -> return WebTransportStreamOpen.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
         }
-        return when (val opened = session.table.link.openRawStream()) {
+        return when (val opened = session.table.link.openRawStream(wait)) {
             is StreamOpen.Opened -> {
                 val quic = opened.stream
                 started(RawStream.Both(quic.send, quic.receive)) {
@@ -209,12 +210,12 @@ internal class WebTransportSessionStreams(
     }
 
     /** Opens a unidirectional stream whose first send carries its type, 0x54, and the session id (draft-17 §4.2). */
-    suspend fun openUni(): WebTransportStreamOpen<WebTransportSendStream> {
+    suspend fun openUni(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportSendStream> {
         when (val now = session.state()) {
             is SessionState.Ended -> return WebTransportStreamOpen.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
         }
-        return when (val opened = session.table.link.openRawSendStream()) {
+        return when (val opened = session.table.link.openRawSendStream(wait)) {
             is StreamOpen.Opened -> {
                 val quic = opened.stream
                 started(RawStream.SendOnly(quic)) { WebTransportSendStream(quic.seam, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) }

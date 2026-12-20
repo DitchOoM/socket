@@ -18,10 +18,8 @@ plugins {
 }
 
 layer(LayerGroup.Protocols) {
-    // the HTTP message types the Extended CONNECT handshake uses; api
+    // the HTTP message types a session's URL and request use; api
     mayUse(":http-core")
-    // Extended CONNECT over HTTP/3 on JVM, Android and native (the http3Main source set only)
-    mayUse(":http3")
 }
 
 // K/N targets: Apple on a macOS host, Linux on a Linux host, unless `-PappleTargets=false` /
@@ -45,23 +43,15 @@ repositories {
     mavenCentral()
 }
 
-// WebTransport (RFC 9220 + draft-ietf-webtrans-http3) as a top-level transport (v6 Phase 4).
+// WebTransport (RFC 9220 + draft-ietf-webtrans-http3): the session and its streams, as the io stream halves and openers.
 //
-// ONE neutral API, two honest backings:
-//   - jvm / android / native  → Extended CONNECT over :http3 (real QUIC on the classpath)
-//   - browser (js / wasmJs)    → the platform's own `WebTransport` object; the browser does HTTP/3
-//                                internally, so the browser source set pulls NEITHER :http3
-//                                NOR :quic. "Honesty by construction": raw QUIC is simply not
-//                                on the browser classpath, so there are no throwing stubs.
+// ONE neutral API (the session, its streams, its failures), two honest backings:
+//   - jvm / android / native  -> :http3 (it depends on THIS module and implements the session over Extended CONNECT on QUIC;
+//                                its `connectWebTransport(engine, url)` dials). This module depends on neither :http3 nor :quic.
+//   - browser (js / wasmJs)    -> the platform's own `WebTransport` object; `connectWebTransport(url)` is this module's, in
+//                                `browserMain`. The browser does HTTP/3 internally, so there is no throwing stub anywhere.
 //
-// The split is enforced by the source-set graph: the `http3Main` intermediate source set
-// (jvm + android + native) is the only place that depends on :http3; `browserMain`
-// (js + wasmJs) depends on neither. `connectWebTransport` (its `dialWebTransport`) / `networkCapabilities()` are
-// `expect` in commonMain with one `actual` in each of those two shared source sets.
-//
-// Target matrix mirrors :http3 exactly (host-gated): Apple targets only on macOS,
-// Linux-native only on Linux — both modules must expose the same per-host target set or the
-// :http3 dependency fails to resolve.
+// Target matrix mirrors :http3 (host-gated): Apple targets only on macOS, Linux-native only on Linux.
 kotlin {
     jvmToolchain(25)
 
@@ -124,10 +114,7 @@ kotlin {
     }
 
     if (appleTargets) {
-        // Apple QUIC is quiche, provided transitively via :http3 →
-        // :quic-quiche, whose Quiche cinterop klib EMBEDS libquiche.a and carries the Apple
-        // frameworks in its manifest linkerOpts, so the WebTransport conformance test.kexe links quiche +
-        // frameworks straight from that klib. tvOS/watchOS have no quiche target.
+        // The Apple targets carry the neutral session only; its HTTP/3 backing is :http3's. tvOS/watchOS have no quiche target.
         macosArm64()
         iosArm64()
         iosSimulatorArm64()
@@ -138,11 +125,7 @@ kotlin {
     }
 
     if (linuxTargets) {
-        // The linuxX64Test binary stands up a real QUIC server + client (via :testsuite's
-        // WebTransportTestSuite → bindHttp3 / connectWebTransport), which calls into quiche, now
-        // linked from the :quic-quiche Quiche klib's embedded libquiche.a (Gap A) — the old
-        // repo-absolute whole-archive here is redundant and removed. BoringSSL is contributed
-        // transitively by the base :socket: cinterop's staticLibraries, as before.
+        // The Linux targets carry the neutral session only; its HTTP/3 backing is :http3's.
         linuxX64()
         linuxArm64()
     }
@@ -151,9 +134,10 @@ kotlin {
     sourceSets {
         all { languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi") }
         commonMain.dependencies {
-            // The neutral API speaks only buffer types (the Phase-3a byte trichotomy) + coroutines.
-            // No :http3 / :quic-quiche here — those would leak QUIC onto the browser classpath.
+            // The neutral API speaks the io stream halves and openers, buffer types and coroutines.
+            // No :http3 / :quic-quiche here: :http3 depends on this module, not the other way round.
             api(libs.buffer)
+            api(project(":io"))
             // socket-core (Transport SPI + SocketException hierarchy) — NOT the QUIC stack. Needed so
             // WebTransportTransport can implement the transport-agnostic Transport interface and map its
             // failures onto the unified SocketException family (RFC_UNIFIED_ESTABLISHMENT.md). Lightweight
@@ -172,74 +156,26 @@ kotlin {
         }
 
         // --- The split (see the module comment above) ---
-        // `http3Main`: jvm + android + native. The WebTransport-over-HTTP/3 backing; the only
-        // source set that sees :http3. `actual dialWebTransport` here brings up an HTTP/3
-        // connection on the caller's owner and one session on it.
-        val http3Main by creating {
+        // `socketMain`: jvm + android + native, the platforms with raw sockets and QUIC. It holds only what says so
+        // (`networkCapabilities`); the HTTP/3 backing is :http3's.
+        val socketMain by creating {
             dependsOn(commonMain.get())
-            dependencies {
-                // implementation, not api: http3 types stay an implementation detail behind
-                // the neutral WebTransportSession interface — they must not surface in the public API.
-                implementation(project(":http3"))
-                // connectWebTransport takes no engine yet: until WebTransport moves onto the multiplexed contract it
-                // passes Quiche itself (rename list C2/C5).
-                implementation(project(":quic-quiche"))
-                implementation(libs.kotlinx.coroutines.core)
-            }
         }
-        // `browserMain`: js + wasmJs. Wraps the native `WebTransport` object directly; depends on
-        // neither :http3 nor :quic. `actual dialWebTransport` here holds the platform's `WebTransport`
-        // as the owner's session — the browser gives one session per `new WebTransport`.
+        // `browserMain`: js + wasmJs. Wraps the native `WebTransport` object directly. Its `connectWebTransport` holds the
+        // platform's `WebTransport` as the owner's session — the browser gives one session per `new WebTransport`.
         val browserMain by creating {
             dependsOn(commonMain.get())
         }
 
-        jvmMain.get().dependsOn(http3Main)
-        androidMain.get().dependsOn(http3Main)
-        // nativeMain is the default-template parent of appleMain/linuxMain; routing it through
-        // http3Main gives every native target the http3 backing in one edge. It exists only
-        // when some native target is declared.
+        jvmMain.get().dependsOn(socketMain)
+        androidMain.get().dependsOn(socketMain)
+        // nativeMain is the default-template parent of appleMain/linuxMain. It exists only when some native target is declared.
         if (appleTargets || linuxTargets) {
-            named("nativeMain").get().dependsOn(http3Main)
+            named("nativeMain").get().dependsOn(socketMain)
         }
 
         jsMain.get().dependsOn(browserMain)
         wasmJsMain.get().dependsOn(browserMain)
-
-        // --- WebTransport conformance (the :testsuite WebTransportTestSuite) ---
-        // Attached ONLY to the http3-backed test source sets (jvm + native), never commonTest: the
-        // suite drives the native Multiplexed provider + the public bindHttp3, neither of which
-        // exists on browser — and :testsuite has no js/wasmJs targets, so a commonTest edge
-        // would break the browser test compilations. The Jvm*/Linux* subclasses live in those source
-        // sets and supply testTlsConfig + wrapTestBody.
-        jvmTest.dependencies {
-            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
-            implementation(libs.kotlinx.coroutines.debug)
-            implementation(project(":testsuite"))
-        }
-        if (linuxTargets) {
-            // Attach to the SHARED `linuxTest` source set (default-hierarchy parent of linuxX64Test +
-            // linuxArm64Test) so the LinuxWebTransportTest conformance subclass — and the cross-backend
-            // exception-parity test it inherits — builds and runs on BOTH linux arches, not just x64.
-            // (linuxArm64 has no native QUIC harness host in CI, but the binary cross-links on x64 and
-            // runs on real arm64 Linux, e.g. via Apple's `container`.)
-            named("linuxTest") {
-                dependencies {
-                    implementation(project(":testsuite"))
-                }
-            }
-        }
-        if (appleTargets) {
-            // `appleTest` (default-template parent of macos/ios/tvos/watchos Test) gets the suite once;
-            // the Apple QUIC server backing comes transitively through nativeMain → http3 →
-            // quic (quiche), which carries its own cinterop and
-            // linker opts in its manifest, so none need repeating here.
-            named("appleTest") {
-                dependencies {
-                    implementation(project(":testsuite"))
-                }
-            }
-        }
     }
 }
 
@@ -257,28 +193,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-}
-
-// The WebTransport conformance suite (:testsuite's WebTransportTestSuite) stands up a real
-// QUIC server + client, which on JDK 21+ loads quiche via FFM as a classloader resource under
-// META-INF/native/<platform>/. :quic-quiche stages those natives onto its OWN jvmTest classpath
-// but doesn't export them to dependents (they're not in the base jvmJar), so reuse the same staged dir
-// here and depend on its staging task — exactly as :http3 does for its loopback/interop tests.
-// Without it the tests fail with "no native lib could be loaded" instead of running.
-afterEvaluate {
-    val quicProject = project(":quic-quiche")
-    val stagedNatives = quicProject.layout.buildDirectory.dir("generated-native-resources/jvmMain")
-    tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
-        dependsOn(quicProject.tasks.named("stageQuicheNativeResources"))
-        classpath += files(stagedNatives)
-        // Forward `wt.*` system properties to the forked test worker JVM (CLI `-D` does NOT propagate
-        // to test workers). Used by the manually-launched BrowserInteropServer harness
-        // (-Dwt.interop.server=true) for browser interop validation; a no-op for ordinary test runs.
-        for ((k, v) in System.getProperties()) {
-            val key = k.toString()
-            if (key.startsWith("wt.")) systemProperty(key, v.toString())
-        }
     }
 }
 

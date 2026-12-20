@@ -784,22 +784,10 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiConnection<#A>>) // com.ditchoom.io.testkit.contract/BidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiConnection<1:0>>){}[0]
 
     // Targets: [js, wasmJs]
-    final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed|aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(){}[0]
-
-    // Targets: [js, wasmJs]
     final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads|aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes|acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(){}[0]
-
-    // Targets: [js, wasmJs]
     final fun afterTheConnectionEndedAnOpenFailsWithItsEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.afterTheConnectionEndedAnOpenFailsWithItsEnd|afterTheConnectionEndedAnOpenFailsWithItsEnd(){}[0]
-
-    // Targets: [js, wasmJs]
-    final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes|anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes(){}[0]
-
-    // Targets: [js, wasmJs]
-    final fun confirmedAndAcceptReplayAnswerTheSameStream(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.confirmedAndAcceptReplayAnswerTheSameStream|confirmedAndAcceptReplayAnswerTheSameStream(){}[0]
 
     // Targets: [js, wasmJs]
     final fun streamsArriveInTheOrderThePeerOpenedThem(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.streamsArriveInTheOrderThePeerOpenedThem|streamsArriveInTheOrderThePeerOpenedThem(){}[0]
@@ -808,28 +796,54 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
     final fun theAcceptLoopEndsWithTheConnectionsEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.theAcceptLoopEndsWithTheConnectionsEnd|theAcceptLoopEndsWithTheConnectionsEnd(){}[0]
 
     // Targets: [linux]
-    final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed|aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(){}[0]
-
-    // Targets: [linux]
     final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads|aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(){}[0]
 
     // Targets: [linux]
-    final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes() // com.ditchoom.io.testkit.contract/BidiStreamsContract.acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes|acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(){}[0]
-
-    // Targets: [linux]
     final fun afterTheConnectionEndedAnOpenFailsWithItsEnd() // com.ditchoom.io.testkit.contract/BidiStreamsContract.afterTheConnectionEndedAnOpenFailsWithItsEnd|afterTheConnectionEndedAnOpenFailsWithItsEnd(){}[0]
-
-    // Targets: [linux]
-    final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes() // com.ditchoom.io.testkit.contract/BidiStreamsContract.anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes|anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes(){}[0]
-
-    // Targets: [linux]
-    final fun confirmedAndAcceptReplayAnswerTheSameStream() // com.ditchoom.io.testkit.contract/BidiStreamsContract.confirmedAndAcceptReplayAnswerTheSameStream|confirmedAndAcceptReplayAnswerTheSameStream(){}[0]
 
     // Targets: [linux]
     final fun streamsArriveInTheOrderThePeerOpenedThem() // com.ditchoom.io.testkit.contract/BidiStreamsContract.streamsArriveInTheOrderThePeerOpenedThem|streamsArriveInTheOrderThePeerOpenedThem(){}[0]
 
     // Targets: [linux]
     final fun theAcceptLoopEndsWithTheConnectionsEnd() // com.ditchoom.io.testkit.contract/BidiStreamsContract.theAcceptLoopEndsWithTheConnectionsEnd|theAcceptLoopEndsWithTheConnectionsEnd(){}[0]
+}
+
+abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract { // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiConnection<#A>>) // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiConnection<1:0>>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed|aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes|acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes|anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun confirmedAndAcceptReplayAnswerTheSameStream(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.confirmedAndAcceptReplayAnswerTheSameStream|confirmedAndAcceptReplayAnswerTheSameStream(){}[0]
+
+    // Targets: [linux]
+    final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed() // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed|aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(){}[0]
+
+    // Targets: [linux]
+    final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes() // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes|acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(){}[0]
+
+    // Targets: [linux]
+    final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes() // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes|anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes(){}[0]
+
+    // Targets: [linux]
+    final fun confirmedAndAcceptReplayAnswerTheSameStream() // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.confirmedAndAcceptReplayAnswerTheSameStream|confirmedAndAcceptReplayAnswerTheSameStream(){}[0]
+}
+
+abstract class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStream> com.ditchoom.io.testkit.contract/EarlyUniStreamsContract { // com.ditchoom.io.testkit.contract/EarlyUniStreamsContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/UniConnection<#A, #B>>) // com.ditchoom.io.testkit.contract/EarlyUniStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.UniConnection<1:0,1:1>>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anEarlyUniStreamIsGatedLikeABidiOne(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyUniStreamsContract.anEarlyUniStreamIsGatedLikeABidiOne|anEarlyUniStreamIsGatedLikeABidiOne(){}[0]
+
+    // Targets: [linux]
+    final fun anEarlyUniStreamIsGatedLikeABidiOne() // com.ditchoom.io.testkit.contract/EarlyUniStreamsContract.anEarlyUniStreamIsGatedLikeABidiOne|anEarlyUniStreamIsGatedLikeABidiOne(){}[0]
 }
 
 abstract class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStream> com.ditchoom.io.testkit.contract/UniStreamsContract { // com.ditchoom.io.testkit.contract/UniStreamsContract|null[0]
@@ -839,16 +853,10 @@ abstract class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStrea
     final fun afterTheConnectionEndedOpenUniFailsWithItsEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/UniStreamsContract.afterTheConnectionEndedOpenUniFailsWithItsEnd|afterTheConnectionEndedOpenUniFailsWithItsEnd(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun anEarlyUniStreamIsGatedLikeABidiOne(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/UniStreamsContract.anEarlyUniStreamIsGatedLikeABidiOne|anEarlyUniStreamIsGatedLikeABidiOne(){}[0]
-
-    // Targets: [js, wasmJs]
     final fun theOpenerOnlyWritesAndTheAccepterOnlyReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/UniStreamsContract.theOpenerOnlyWritesAndTheAccepterOnlyReads|theOpenerOnlyWritesAndTheAccepterOnlyReads(){}[0]
 
     // Targets: [linux]
     final fun afterTheConnectionEndedOpenUniFailsWithItsEnd() // com.ditchoom.io.testkit.contract/UniStreamsContract.afterTheConnectionEndedOpenUniFailsWithItsEnd|afterTheConnectionEndedOpenUniFailsWithItsEnd(){}[0]
-
-    // Targets: [linux]
-    final fun anEarlyUniStreamIsGatedLikeABidiOne() // com.ditchoom.io.testkit.contract/UniStreamsContract.anEarlyUniStreamIsGatedLikeABidiOne|anEarlyUniStreamIsGatedLikeABidiOne(){}[0]
 
     // Targets: [linux]
     final fun theOpenerOnlyWritesAndTheAccepterOnlyReads() // com.ditchoom.io.testkit.contract/UniStreamsContract.theOpenerOnlyWritesAndTheAccepterOnlyReads|theOpenerOnlyWritesAndTheAccepterOnlyReads(){}[0]

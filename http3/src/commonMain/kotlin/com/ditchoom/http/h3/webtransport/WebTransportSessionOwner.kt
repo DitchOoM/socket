@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.ConnectStreamReader
+import com.ditchoom.io.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
@@ -43,11 +44,15 @@ internal class WebTransportSessionControl internal constructor(
     /** The app is done with the ended session: what its streams still hold that nobody read is stopped and given back. */
     fun sweep() = core.streams.sweep()
 
+    /** The factory the session's connection allocates from: what its neutral streams stage their own bytes in. */
+    val bufferFactory: com.ditchoom.buffer.BufferFactory get() = core.table.link.bufferFactory
+
     /** Opens a bidirectional stream in the session; its header is its first bytes, so the peer learns of it at once. */
-    suspend fun openStream(): WebTransportStreamOpen<WebTransportStream> = core.streams.openBidi()
+    suspend fun openStream(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportStream> = core.streams.openBidi(wait)
 
     /** Opens a stream in the session that this side only sends on. */
-    suspend fun openSendStream(): WebTransportStreamOpen<WebTransportSendStream> = core.streams.openUni()
+    suspend fun openSendStream(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportSendStream> =
+        core.streams.openUni(wait)
 
     /**
      * Runs [handler] for every stream the peer opens in the session, on the connection's handler lane, and answers once
