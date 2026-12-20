@@ -78,7 +78,14 @@ internal fun QuicOptions.forHttp3Server(transport: WebTransportTransport = WebTr
  * `H3_INTERNAL_ERROR`, a write cut short `H3_REQUEST_CANCELLED`, a refused frame `H3_FRAME_ERROR`, and a
  * direction left unread `H3_NO_ERROR`. QUIC's defaults are not HTTP/3 codes.
  */
-private fun QuicOptions.withHttp3AbortCodes(): QuicOptions = if (abortCodes == QuicAbortCodes.Default) withAbortCodes(HTTP3_ABORT_CODES) else this
+private fun QuicOptions.withHttp3AbortCodes(): QuicOptions =
+    if (abortCodes ==
+        QuicAbortCodes.Default
+    ) {
+        withAbortCodes(HTTP3_ABORT_CODES)
+    } else {
+        this
+    }
 
 private val HTTP3_ABORT_CODES =
     QuicAbortCodes.Default

@@ -39,7 +39,14 @@ class FlowControl private constructor(
 
     /** These limits with [initialMaxData] set to [value]. */
     fun withInitialMaxData(value: ByteCount): FlowControl =
-        FlowControl(value, initialMaxStreamDataBidiLocal, initialMaxStreamDataBidiRemote, initialMaxStreamDataUni, maxConnectionWindow, maxStreamWindow)
+        FlowControl(
+            value,
+            initialMaxStreamDataBidiLocal,
+            initialMaxStreamDataBidiRemote,
+            initialMaxStreamDataUni,
+            maxConnectionWindow,
+            maxStreamWindow,
+        )
 
     /** These limits with [initialMaxStreamDataBidiLocal] set to [value]. */
     fun withInitialMaxStreamDataBidiLocal(value: ByteCount): FlowControl =
@@ -51,15 +58,36 @@ class FlowControl private constructor(
 
     /** These limits with [initialMaxStreamDataUni] set to [value]. */
     fun withInitialMaxStreamDataUni(value: ByteCount): FlowControl =
-        FlowControl(initialMaxData, initialMaxStreamDataBidiLocal, initialMaxStreamDataBidiRemote, value, maxConnectionWindow, maxStreamWindow)
+        FlowControl(
+            initialMaxData,
+            initialMaxStreamDataBidiLocal,
+            initialMaxStreamDataBidiRemote,
+            value,
+            maxConnectionWindow,
+            maxStreamWindow,
+        )
 
     /** These limits with [maxConnectionWindow] set to [value]. */
     fun withMaxConnectionWindow(value: ByteCount): FlowControl =
-        FlowControl(initialMaxData, initialMaxStreamDataBidiLocal, initialMaxStreamDataBidiRemote, initialMaxStreamDataUni, value, maxStreamWindow)
+        FlowControl(
+            initialMaxData,
+            initialMaxStreamDataBidiLocal,
+            initialMaxStreamDataBidiRemote,
+            initialMaxStreamDataUni,
+            value,
+            maxStreamWindow,
+        )
 
     /** These limits with [maxStreamWindow] set to [value]. */
     fun withMaxStreamWindow(value: ByteCount): FlowControl =
-        FlowControl(initialMaxData, initialMaxStreamDataBidiLocal, initialMaxStreamDataBidiRemote, initialMaxStreamDataUni, maxConnectionWindow, value)
+        FlowControl(
+            initialMaxData,
+            initialMaxStreamDataBidiLocal,
+            initialMaxStreamDataBidiRemote,
+            initialMaxStreamDataUni,
+            maxConnectionWindow,
+            value,
+        )
 
     companion object {
         /** 128 MiB: twice the stream ceiling, so two streams can run at their full window together. */

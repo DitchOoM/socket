@@ -310,6 +310,7 @@ class QuicAbortCodes private constructor(
 
     companion object {
         /** Handler failure 0x2, write cut 0x0, broken frame 0x1, left unread 0x0. */
-        val Default: QuicAbortCodes = QuicAbortCodes(QuicAppErrorCode(0x2L), QuicAppErrorCode(0x0L), QuicAppErrorCode(0x1L), QuicAppErrorCode(0x0L))
+        val Default: QuicAbortCodes =
+            QuicAbortCodes(QuicAppErrorCode(0x2L), QuicAppErrorCode(0x0L), QuicAppErrorCode(0x1L), QuicAppErrorCode(0x0L))
     }
 }
