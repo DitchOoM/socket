@@ -245,4 +245,5 @@ private val SETTLE_STEP = 250.milliseconds
  * per-platform suites — this sim runs on virtual time, so exercising whatever the library
  * actually ships costs nothing and one fewer constant can drift.
  */
-private val SPARE_POOL: Long = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("migsim"))).activeConnectionIdLimit - 1
+private val SPARE_POOL: Long =
+    QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("migsim"))).activeConnectionIdLimit - 1

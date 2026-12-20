@@ -21,7 +21,7 @@ class NatRebindIdTests {
     @Test
     fun aPeerRebindingAgainAndAgainLeavesNoConnectionIdOnThePathsItLeft() {
         val server = ServerConn()
-        VirtualPair.with(STANDBY_OPTIONS.copy(standbyLink = StandbyLink.OnDemand), serverApi = { server.over(it) }) { pair ->
+        VirtualPair.with(STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand), serverApi = { server.over(it) }) { pair ->
             val run = StandbyRun(pair, ScriptedStandby())
             val echo = run.echoing(this)
             try {
@@ -46,7 +46,7 @@ class NatRebindIdTests {
     @Test
     fun theClientReplacesEachIdTheServerRetires() {
         val server = ServerConn()
-        VirtualPair.with(STANDBY_OPTIONS.copy(standbyLink = StandbyLink.OnDemand), serverApi = { server.over(it) }) { pair ->
+        VirtualPair.with(STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand), serverApi = { server.over(it) }) { pair ->
             val run = StandbyRun(pair, ScriptedStandby())
             val echo = run.echoing(this)
             try {
@@ -68,7 +68,7 @@ class NatRebindIdTests {
     /** After the NAT rebound the client past its id limit, a move of the client's own still finds an id and lands. */
     @Test
     fun aMoveAfterManyRebindsStillMigrates() {
-        VirtualPair.with(STANDBY_OPTIONS.copy(standbyLink = StandbyLink.OnDemand)) { pair ->
+        VirtualPair.with(STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand)) { pair ->
             val run = StandbyRun(pair, ScriptedStandby())
             val echo = run.echoing(this)
             try {

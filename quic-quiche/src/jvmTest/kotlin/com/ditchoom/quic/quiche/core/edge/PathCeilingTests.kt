@@ -91,7 +91,7 @@ class PathCeilingTests {
 
     @Test
     fun anEndpointAdvertisesTheCeilingOnlyWhenItProbesAndTheCeilingExceedsAnEthernetFrame() {
-        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
+        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
         val jumbo = PathCeiling.Known(8972)
         assertEquals(8972, advertised(options.ceilingOn(DatagramSize.Probed, jumbo, DatagramClass.Jumbo)))
         assertIs<ReceiveCeiling.OfOptions>(options.ceilingOn(DatagramSize.Configured, jumbo, DatagramClass.Jumbo), "configured")
@@ -102,20 +102,20 @@ class PathCeilingTests {
             "loops whose buffers hold 1500 bytes",
         )
         assertIs<ReceiveCeiling.OfOptions>(
-            options.copy(maxUdpPayloadSize = 9000.bytes).ceilingOn(DatagramSize.Probed, jumbo, DatagramClass.Jumbo),
+            options.withMaxUdpPayloadSize(9000.bytes).ceilingOn(DatagramSize.Probed, jumbo, DatagramClass.Jumbo),
             "options larger than the ceiling",
         )
     }
 
     @Test
     fun theBuffersHoldWhatTheEndpointAdvertises() {
-        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
+        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
         assertEquals(DatagramClass.Jumbo, options.datagramsOn(DatagramSize.Probed, PathCeiling.Known(8972)))
         assertEquals(DatagramClass.Standard, options.datagramsOn(DatagramSize.Probed, PathCeiling.Known(1472)))
         assertEquals(DatagramClass.Standard, options.datagramsOn(DatagramSize.Configured, PathCeiling.Known(8972)))
         assertEquals(
             DatagramClass.Jumbo,
-            options.copy(maxUdpPayloadSize = 4000.bytes).datagramsOn(DatagramSize.Configured, PathCeiling.Unknown),
+            options.withMaxUdpPayloadSize(4000.bytes).datagramsOn(DatagramSize.Configured, PathCeiling.Unknown),
         )
     }
 

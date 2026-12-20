@@ -112,7 +112,7 @@ class FirstPtoFromHandshakeTests {
         for (congestion in listOf(CongestionControl.Bbr2, CongestionControl.Cubic())) {
             recordedTest {
                 val dir = Files.createTempDirectory("first-pto").toFile()
-                val options = migrationSimOptions().copy(congestionControl = congestion)
+                val options = migrationSimOptions().withCongestionControl(congestion)
                 val pair = QuichePairByHand.open(env, options, configureClient = { env.api.configLogKeys(it) })
                 try {
                     val keyLog = File(dir, "client.keys")

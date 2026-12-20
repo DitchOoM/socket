@@ -53,7 +53,7 @@ class QuichePatchNewScidCapacityTests {
 
     /** A pair whose client pushed id 0 out (Retire Prior To 1) and holds three ids, the peer's retirement not yet in. */
     private suspend fun full(): QuichePairByHand {
-        val pair = QuichePairByHand.open(env, migrationSimOptions().copy(activeConnectionIdLimit = LIMIT))
+        val pair = QuichePairByHand.open(env, migrationSimOptions().withActiveConnectionIdLimit(LIMIT))
         pair.handshakeUpToTheClientsFinished()
         pair.exchange(DEFAULT_PATH_LATENCY) { true }
         pair.issueSpareCids(pair.client)

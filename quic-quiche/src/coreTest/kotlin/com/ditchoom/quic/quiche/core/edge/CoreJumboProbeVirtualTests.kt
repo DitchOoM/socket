@@ -26,11 +26,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreJumboProbeVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-        ).sizedBy(DatagramSize.Probed)
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .sizedBy(DatagramSize.Probed)
 
     @Test
     fun aJumboLinkIsFoundByOneProbeAndCarriesJumboDatagramsARoundTripLater() =
@@ -53,7 +53,7 @@ class CoreJumboProbeVirtualTests {
     /** Under CUBIC, whose window falls only on a congestion event: a cut would be a lost probe counted as congestion. */
     @Test
     fun aLinkSmallerThanTheCeilingFallsBackWithNoCongestionCutAndNoLostData() =
-        VirtualPair.with(options.copy(congestionControl = CongestionControl.Cubic()), ceiling = JUMBO) { pair ->
+        VirtualPair.with(options.withCongestionControl(CongestionControl.Cubic()), ceiling = JUMBO) { pair ->
             pair.carries = ETHERNET
             val windows = ArrayList<Long>()
             val read = upload(pair) { windows.add(pair.clientFirstPath().cwnd) }

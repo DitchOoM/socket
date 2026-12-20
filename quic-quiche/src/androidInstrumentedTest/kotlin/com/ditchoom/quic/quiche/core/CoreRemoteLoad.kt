@@ -197,17 +197,16 @@ class CoreRemoteLoad {
         const val MAX_SAMPLES = 50_000
         const val NANOS = 1_000_000_000L
         val OPTIONS =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("bench")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(10.minutes),
-                migration = MigrationPolicy.Forbidden,
-                flowControl =
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withMigration(MigrationPolicy.Forbidden)
+                .withFlowControl(
                     FlowControl.Default
                         .withInitialMaxData((64L * 1024 * 1024).bytes)
                         .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
                         .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
-                incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
-            )
+                ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
     }
 }

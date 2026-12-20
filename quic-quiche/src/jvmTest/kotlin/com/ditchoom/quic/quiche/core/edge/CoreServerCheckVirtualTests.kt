@@ -53,15 +53,14 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreServerCheckVirtualTests {
     private fun options(verdict: ServerCertVerdict) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            earlyData = ServerEarlyData.Accepted,
-            sessionStore = QuicSessionStore.NotKept,
-            serverCertVerifiers = listOf(RecordingVerifier(verdict)),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withEarlyData(ServerEarlyData.Accepted)
+            .withSessionStore(QuicSessionStore.NotKept)
+            .withServerCertVerifiers(listOf(RecordingVerifier(verdict)))
 
     @Test
     fun anEarlyDataBlockThatRunsAfterTheHandshakeNeverRunsForAServerThatFailsItsCheck() =
@@ -69,7 +68,7 @@ class CoreServerCheckVirtualTests {
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val serving = serve(pair)
             var ran = false
-            val refusing = options(REJECTED).copy(resumption = early(unusableTicket()) { ran = true })
+            val refusing = options(REJECTED).withResumption(early(unusableTicket()) { ran = true })
             val client = pair.reconnect(refusing)
             assertIs<Offer.Unusable>(client.offer, "quiche refused the ticket: the block runs after the handshake")
             val connect = connectOf(client, refusing)
@@ -99,7 +98,7 @@ class CoreServerCheckVirtualTests {
             // The check takes long enough for anything the client sent at completion to reach the server first.
             val answer = CompletableDeferred<Unit>()
             val slow = ServerCertVerifier { answer.await().let { REJECTED } }
-            val refusing = options(REJECTED).copy(serverCertVerifiers = listOf(slow), resumption = early(ticket) {})
+            val refusing = options(REJECTED).withServerCertVerifiers(listOf(slow)).withResumption(early(ticket) {})
             val client = pair.reconnect(refusing)
             assertIs<Offer.Offered>(client.offer, "quiche took the ticket: the request goes as 0-RTT")
             val connect = connectOf(client, refusing)
@@ -124,7 +123,7 @@ class CoreServerCheckVirtualTests {
         VirtualPair.with(options(TRUSTED)) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val serving = serve(pair)
-            val trusting = options(TRUSTED).copy(resumption = early(ticket) {})
+            val trusting = options(TRUSTED).withResumption(early(ticket) {})
             val client = pair.reconnect(trusting)
             val connect = connectOf(client, trusting)
             pair.runUntil { connect.done() && serving.read.isNotEmpty() }
@@ -139,7 +138,7 @@ class CoreServerCheckVirtualTests {
         VirtualPair.with(options(TRUSTED)) { pair ->
             val ticket = ticketOf(pair)
             val verifier = RecordingVerifier(TRUSTED)
-            val resumed = options(TRUSTED).copy(serverCertVerifiers = listOf(verifier), resumption = QuicResumption.Resume(ticket))
+            val resumed = options(TRUSTED).withServerCertVerifiers(listOf(verifier)).withResumption(QuicResumption.Resume(ticket))
             val client = pair.reconnect(resumed)
             val connect = connectOf(client, resumed)
             pair.runUntil { connect.done() }
@@ -182,7 +181,7 @@ class CoreServerCheckVirtualTests {
         var seen: Pair<String, QuicConnectionEnd>? = null
         VirtualPair.with(options(TRUSTED)) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
-            val writing = options(TRUSTED).copy(resumption = early(unusableTicket()) {})
+            val writing = options(TRUSTED).withResumption(early(unusableTicket()) {})
             val client = pair.reconnect(writing)
             var closed = false
             val closing = {

@@ -210,7 +210,7 @@ class CoreNetworkFeedTests {
                 host = "127.0.0.1",
                 port = port,
                 identity = Host("localhost"),
-                options = coreTestOptions.copy(networkMonitor = NetworkMonitorSource.Supplied(monitor), migration = migration),
+                options = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor)).withMigration(migration),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 deadline = ConnectDeadline.after(10.seconds),

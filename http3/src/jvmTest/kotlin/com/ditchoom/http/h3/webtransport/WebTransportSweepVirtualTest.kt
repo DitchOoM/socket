@@ -21,6 +21,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.CompletableDeferred
@@ -45,20 +46,20 @@ class WebTransportSweepVirtualTest {
     private val perStreamBytes = 12 * 1024
 
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(Http3Alpn),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(120.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.toUInt())),
-            flowControl =
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(Http3Alpn))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(120.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.toUInt())))
+            .withFlowControl(
                 FlowControl.Default
                     .withInitialMaxData(64.KiB)
                     .withInitialMaxStreamDataBidiLocal(64.KiB)
                     .withInitialMaxStreamDataBidiRemote(64.KiB)
-                    .withMaxConnectionWindow(64.KiB)
-                    .withMaxStreamWindow(64.KiB),
-        )
+                    .withMaxConnectionWindow((FlowWindow.of(64.KiB) as FlowWindow.Made.Ok).window)
+                    .withMaxStreamWindow((FlowWindow.of(64.KiB) as FlowWindow.Made.Ok).window),
+            )
 
     @Test
     fun theWindowAndTheStreamCountComeBackAfterASessionOfUnreadStreamsEndedAndWasSwept() =

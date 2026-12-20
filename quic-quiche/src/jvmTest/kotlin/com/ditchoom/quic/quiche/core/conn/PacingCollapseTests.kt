@@ -100,7 +100,7 @@ class PacingCollapseTests {
         cc: CongestionControl,
         loopLagNanos: Long,
     ): Paced {
-        val pair = QuichePairByHand.open(env, migrationSimOptions().copy(congestionControl = cc))
+        val pair = QuichePairByHand.open(env, migrationSimOptions().withCongestionControl(cc))
         // Both ends read the pair's virtual clock, pinned: one clock by construction.
         val pacer = Pacer(CoreTestRules.pacing as PacingRule.ByQuiche, ClockVerdict.Pinned)
         val trace = ArrayDeque<String>()

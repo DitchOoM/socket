@@ -47,12 +47,11 @@ class DatagramOpTrailTests {
     private companion object {
         const val SIZE = 40
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(30.seconds),
-                pmtuDiscovery = PmtuDiscovery.Off,
-                datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(8)),
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(30.seconds))
+                .withPmtuDiscovery(PmtuDiscovery.Off)
+                .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(8)))
     }
 }

@@ -495,6 +495,7 @@ report	.enableGrease	.grease, a Grease (Sent or Omitted)
 member	com.ditchoom.socket.quic.QuicOptions.copy	com.ditchoom.socket.quic.QuicOptions.with… (one per setting)
 member	com.ditchoom.socket.quic.QuicOptions.applicationProtocols	com.ditchoom.socket.quic.Alpn (an argument of connect and bind)
 type	com.ditchoom.socket.quic.InvalidQuicOption.NoApplicationProtocol	(deleted: an Alpn is never empty)
+type	com.ditchoom.socket.quic.InvalidQuicOption.KeepAliveNotBelowIdleTimeout	com.ditchoom.quic.QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout (a connect or serve refuses it; QuicOptions construction no longer throws for it)
 member	com.ditchoom.socket.quic.connectQuic	com.ditchoom.quic.connectQuic (engine, Dial(host, port), Alpn, options, config): Outcome<QuicConnection>
 member	com.ditchoom.socket.quic.serveQuic	com.ditchoom.quic.bindQuic (engine, BindTo.., Alpn, tls, options, config): Outcome<QuicListener>
 type	com.ditchoom.socket.quic.QuicConnect	com.ditchoom.outcome.Outcome (Refused is QuicRejected; Failed is Untrusted, NoCommonProtocol, EarlyDataRefused or Unreachable, the leaves TCP answers; the race is not carried)
@@ -2139,8 +2140,8 @@ builder	com.ditchoom.quic.tuning.FlowControl(initialMaxData = )	FlowControl.Defa
 builder	com.ditchoom.quic.tuning.FlowControl(initialMaxStreamDataBidiLocal = )	FlowControl.Default.withInitialMaxStreamDataBidiLocal()
 builder	com.ditchoom.quic.tuning.FlowControl(initialMaxStreamDataBidiRemote = )	FlowControl.Default.withInitialMaxStreamDataBidiRemote()
 builder	com.ditchoom.quic.tuning.FlowControl(initialMaxStreamDataUni = )	FlowControl.Default.withInitialMaxStreamDataUni()
-builder	com.ditchoom.quic.tuning.FlowControl(maxConnectionWindow = )	FlowControl.Default.withMaxConnectionWindow()
-builder	com.ditchoom.quic.tuning.FlowControl(maxStreamWindow = )	FlowControl.Default.withMaxStreamWindow()
+builder	com.ditchoom.quic.tuning.FlowControl(maxConnectionWindow = )	FlowControl.Default.withMaxConnectionWindow(FlowWindow.of(size)): a size above zero, FlowWindow.Made.NotPositive otherwise (alpha10: no exception)
+builder	com.ditchoom.quic.tuning.FlowControl(maxStreamWindow = )	FlowControl.Default.withMaxStreamWindow(FlowWindow.of(size)): a size above zero, FlowWindow.Made.NotPositive otherwise (alpha10: no exception)
 expr	FlowControl()	FlowControl.Default
 report	FlowControl.copy(	the with functions of FlowControl: withInitialMaxData, withInitialMaxStreamDataBidiLocal, withInitialMaxStreamDataBidiRemote, withInitialMaxStreamDataUni, withMaxConnectionWindow, withMaxStreamWindow (alpha10: no copy, no componentN)
 report	FlowControl(	FlowControl.Default, then the with functions of FlowControl (alpha10 options growth: the constructor is private, so a new setting never breaks a compiled caller)
@@ -2157,3 +2158,7 @@ builder	com.ditchoom.http.h3.webtransport.WebTransportLimits(datagramQueue = )	W
 expr	WebTransportLimits()	WebTransportLimits.Default
 report	WebTransportLimits.copy(	the with functions of WebTransportLimits: withSessions, withHeldStreams, withDatagramQueue (alpha10: no copy, no componentN)
 report	WebTransportLimits(	WebTransportLimits.Default, then the with functions of WebTransportLimits (alpha10 options growth: the constructor is private, so a new setting never breaks a compiled caller)
+report	QuicOptions(	QuicOptions.Default, then the with functions of QuicOptions (alpha10 options growth: the constructor is private, so a new setting never breaks a compiled caller)
+report	QuicOptions.copy(	the with functions of QuicOptions (alpha10: no copy, no componentN)
+report	QuicTraceCapture(	QuicTraceCapture.sharing(sink), QuicTraceCapture.perConnection(sinkFor) or QuicTraceCapture.minting(captureFor, qlog) (alpha10 options growth: the constructor is private)
+builder	com.ditchoom.quic.trace.QuicTraceCapture(recordNetworkObservations = )	QuicTraceCapture.sharing(..).withNetworkObservations(NetworkObservations.Recorded | NetworkObservations.Omitted)

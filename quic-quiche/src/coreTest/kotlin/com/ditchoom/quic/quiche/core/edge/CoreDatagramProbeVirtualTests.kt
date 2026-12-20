@@ -24,11 +24,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreDatagramProbeVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-        ).sizedBy(DatagramSize.Probed)
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .sizedBy(DatagramSize.Probed)
 
     @Test
     fun aRequestAndItsReplyLeaveEveryDatagramOfBothEndsAt1200Bytes() =
@@ -85,7 +85,7 @@ class CoreDatagramProbeVirtualTests {
      */
     @Test
     fun theDefaultSizeNeverSendsDataLargerThanTheLinkCarriesAndTheTransferCompletes() {
-        assertEquals(CONFIGURED.bytes, QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test"))).maxUdpPayloadSize)
+        assertEquals(CONFIGURED.bytes, QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).maxUdpPayloadSize)
         VirtualPair.with(options) { pair ->
             pair.carries = NARROW_LINK
             val serverSide = pair.accept()

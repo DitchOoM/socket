@@ -241,7 +241,7 @@ class StreamHandlersTests {
                             connectCore(
                                 server.port,
                                 loops = loops,
-                                options = coreTestOptions.copy(applicationProtocols = listOf(ApplicationProtocol("other"))),
+                                options = coreTestOptions.withApplicationProtocols(listOf(ApplicationProtocol("other"))),
                             )
                         }
                     assertTrue(refused.isFailure, "a client offering no protocol the server speaks does not connect")

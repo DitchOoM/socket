@@ -32,12 +32,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class QuicEndingsLedgerVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(2.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(2.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
 
     private enum class Order { ObservedThenEnded, EndedThenObserved }
 

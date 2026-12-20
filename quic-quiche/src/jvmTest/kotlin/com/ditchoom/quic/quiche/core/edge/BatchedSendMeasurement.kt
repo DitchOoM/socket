@@ -132,7 +132,7 @@ class BatchedSendMeasurement {
             ) { batchedServer ->
                 withCoreServer(
                     bind = bind,
-                    options = options.copy(udpBatching = UdpBatching.OneDatagramPerCall),
+                    options = options.withUdpBatching(UdpBatching.OneDatagramPerCall),
                     stack = NetStack.Native(serverShims.getValue(UdpBatching.OneDatagramPerCall), real.waits),
                     onConnection = { core -> core.public().handleStreams { serve(this) } },
                 ) { unbatchedServer ->
@@ -149,7 +149,7 @@ class BatchedSendMeasurement {
                                 ports.getValue(serverMode),
                                 host = host,
                                 loops = sets.getValue(clientMode),
-                                options = options.copy(udpBatching = clientMode),
+                                options = options.withUdpBatching(clientMode),
                             ).connection.public()
                         }
                     val cells =
@@ -301,13 +301,13 @@ class BatchedSendMeasurement {
         val REQUEST = byteArrayOf('D'.code.toByte())
 
         val options =
-            coreTestOptions.copy(
-                idleTimeout = IdleTimeout.After(60.seconds),
-                flowControl =
+            coreTestOptions
+                .withIdleTimeout(IdleTimeout.After(60.seconds))
+                .withFlowControl(
                     FlowControl.Default
                         .withInitialMaxData((64L * MIB).bytes)
                         .withInitialMaxStreamDataBidiLocal((16L * MIB).bytes)
                         .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes),
-            )
+                )
     }
 }

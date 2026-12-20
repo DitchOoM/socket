@@ -245,11 +245,9 @@ quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamId.kt|Z:message-exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/ScopedRead.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-quic/src/commonMain/kotlin/com/ditchoom/quic/trace/QuicTraceCapture.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/trust/CertificateHash.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/trust/PeerCertificateException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/tuning/CongestionControl.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-quic/src/commonMain/kotlin/com/ditchoom/quic/tuning/FlowControl.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/tuning/Pacing.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 src/androidMain/kotlin/com/ditchoom/transport/PlatformHostResolver.android.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/HandlerStart.jvm.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception

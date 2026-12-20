@@ -448,11 +448,10 @@ class CoreNettyServerMoveTests {
         val POLL = 10.milliseconds
 
         val CLIENT_OPTIONS =
-            QuicOptions(
-                applicationProtocols = listOf(ALPN),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(30.seconds),
-                activeConnectionIdLimit = CLIENT_ID_LIMIT,
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ALPN))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(30.seconds))
+                .withActiveConnectionIdLimit(CLIENT_ID_LIMIT)
     }
 }

@@ -205,18 +205,17 @@ class CoreCandidateRaceTests {
     @OptIn(ExperimentalAtomicApi::class)
     fun anEarlyDataBlockRunsOncePerCandidateTheRaceReaches() =
         recordedBlocking {
-            val early = options.copy(earlyData = ServerEarlyData.Accepted)
+            val early = options.withEarlyData(ServerEarlyData.Accepted)
             serving(early) { listener ->
                 val job = launch { listener.hold() }
                 val ticket = firstTicket(listener.port.number, early)
                 val runs = AtomicInt(0)
                 val resuming =
-                    early.copy(
-                        resumption =
-                            QuicResumption.ResumeWithEarlyData(ticket) {
-                                runs.incrementAndFetch()
-                                open().orFail().send.finishOrFail()
-                            },
+                    early.withResumption(
+                        QuicResumption.ResumeWithEarlyData(ticket) {
+                            runs.incrementAndFetch()
+                            open().orFail().send.finishOrFail()
+                        },
                     )
                 // A blackhole first, so the race really reaches both candidates: the block runs at the top of every
                 // attempt, before that attempt has heard anything, and the second candidate starts one attempt delay
@@ -288,11 +287,10 @@ class CoreCandidateRaceTests {
         val ABANDON_BOUND = 3.seconds
 
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(10.seconds),
-                migration = MigrationPolicy.Manual,
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.seconds))
+                .withMigration(MigrationPolicy.Manual)
     }
 }

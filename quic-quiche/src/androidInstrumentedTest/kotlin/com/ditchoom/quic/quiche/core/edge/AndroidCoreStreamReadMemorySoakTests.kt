@@ -43,11 +43,10 @@ class AndroidCoreStreamReadMemorySoakTests {
     private val loops = LoopSet(1, stack = testNetStack)
 
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(5.minutes),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(5.minutes))
 
     @After
     fun closeLoops() = loops.close()

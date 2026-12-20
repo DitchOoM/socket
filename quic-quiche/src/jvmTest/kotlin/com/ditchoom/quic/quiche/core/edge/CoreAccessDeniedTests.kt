@@ -71,7 +71,7 @@ class CoreAccessDeniedTests {
             host = host,
             port = 4433,
             identity = Host("localhost"),
-            options = coreTestOptions.copy(handshakePolicy = HandshakePolicy.Bounded(BOUND)),
+            options = coreTestOptions.withHandshakePolicy(HandshakePolicy.Bounded(BOUND)),
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
             deadline = ConnectDeadline.after(10.seconds),

@@ -44,16 +44,15 @@ import kotlin.time.Duration.Companion.seconds
  */
 class EndHoldOwnerVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols =
+        QuicOptions.Default
+            .withApplicationProtocols(
                 listOf(
                     com.ditchoom.transport.tls
                         .ApplicationProtocol("test"),
                 ),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-        )
+            ).withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
 
     private fun pattern(size: Int) =
         BufferFactory.Default.allocate(size.bytes).apply {

@@ -22,7 +22,7 @@ class StandbyChangeTests {
     /** A connection under OnDemand holds nothing until asked; KeepCellularReady then takes the hold, once. */
     @Test
     fun onDemandToKeepMidConnectionTakesTheHold() =
-        standbyRun(options = STANDBY_OPTIONS.copy(standbyLink = StandbyLink.OnDemand)) { run ->
+        standbyRun(options = STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand)) { run ->
             run.pair.runFor(1.seconds)
             assertEquals(0, run.standby.holds, "an OnDemand connection took a hold")
             assertIs<StandbyLinkChange.Asked>(
@@ -85,7 +85,7 @@ class StandbyChangeTests {
     /** A change after the connection ended answers Ended and takes nothing. */
     @Test
     fun aChangeAfterTheEndIsANoOp() =
-        standbyRun(options = STANDBY_OPTIONS.copy(standbyLink = StandbyLink.OnDemand)) { run ->
+        standbyRun(options = STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand)) { run ->
             run.pair.client.connection
                 .closeNow(QuicError.NoError)
             run.pair.runUntil {
@@ -107,7 +107,7 @@ class StandbyChangeTests {
             val standby = ScriptedStandby().apply { attach() }
             val start = if (end == Ending.HandshakeFails) PairStart.Started else PairStart.Established
             VirtualPair.with(
-                STANDBY_OPTIONS.copy(idleTimeout = IdleTimeout.After(5.seconds)),
+                STANDBY_OPTIONS.withIdleTimeout(IdleTimeout.After(5.seconds)),
                 standby = standby.source,
                 start = start,
             ) { pair ->

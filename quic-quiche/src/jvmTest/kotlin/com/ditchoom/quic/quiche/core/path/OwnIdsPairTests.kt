@@ -45,7 +45,7 @@ class OwnIdsPairTests {
         }
 
     private suspend fun opened(limit: Long): QuichePairByHand {
-        val pair = QuichePairByHand.open(env, migrationSimOptions().copy(activeConnectionIdLimit = limit))
+        val pair = QuichePairByHand.open(env, migrationSimOptions().withActiveConnectionIdLimit(limit))
         pair.handshakeUpToTheClientsFinished()
         pair.exchange(DEFAULT_PATH_LATENCY) { true }
         pair.issueSpareCids(pair.server)

@@ -43,13 +43,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreOfferedWhenEndedVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withDatagrams(DatagramSupport.Enabled())
 
     /** How the held packets of the client reach the server. */
     private enum class Delivery { OnePass, OnePerPass, ServerStopsInThePass }

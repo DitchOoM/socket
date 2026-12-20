@@ -47,14 +47,13 @@ class CoreQlogTests {
                 val clientQlog = File(dir, "client.sqlog")
                 val serverDir = File(dir, "server").apply { mkdirs() }
                 val capture =
-                    QuicTraceCapture(
-                        captureFor = { QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath)) },
-                        qlog = QlogDeclaration.NotBudgeted,
-                    )
+                    QuicTraceCapture.minting({
+                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
+                    }, QlogDeclaration.NotBudgeted)
                 val accepted = CompletableDeferred<CoreConnection>()
                 withQlogDir(serverDir) {
                     withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->
-                        val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(capture)))
+                        val client = connectCore(server.port, options = coreTestOptions.withTrace(Tracing.Captured(capture)))
                         val stream = client.connection.openStream()
                         val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                         payload.resetForRead()
@@ -88,16 +87,15 @@ class CoreQlogTests {
                 val dir = Files.createTempDirectory("core-qlog-release").toFile()
                 val clientQlog = File(dir, "client.sqlog")
                 val capture =
-                    QuicTraceCapture(
-                        captureFor = { QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath)) },
-                        qlog = QlogDeclaration.NotBudgeted,
-                    )
+                    QuicTraceCapture.minting({
+                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
+                    }, QlogDeclaration.NotBudgeted)
                 val read = CountDownLatch(1)
                 withCoreEchoServer { server ->
                     val client =
                         connectCore(
                             server.port,
-                            options = coreTestOptions.copy(trace = Tracing.Captured(capture)),
+                            options = coreTestOptions.withTrace(Tracing.Captured(capture)),
                             wrapIo = { CloseAfter(it, read) },
                         )
                     try {
@@ -126,10 +124,9 @@ class CoreQlogTests {
                 val dir = Files.createTempDirectory("core-qlog-failed-connect").toFile()
                 val clientQlog = File(dir, "client.sqlog")
                 val capture =
-                    QuicTraceCapture(
-                        captureFor = { QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath)) },
-                        qlog = QlogDeclaration.NotBudgeted,
-                    )
+                    QuicTraceCapture.minting({
+                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
+                    }, QlogDeclaration.NotBudgeted)
                 val read = CountDownLatch(1)
                 val loops = LoopSet(1, stack = testNetStack)
                 withCoreEchoServer { server ->
@@ -140,10 +137,9 @@ class CoreQlogTests {
                                     server.port,
                                     loops = loops,
                                     options =
-                                        coreTestOptions.copy(
-                                            applicationProtocols = listOf(UNSERVED_ALPN),
-                                            trace = Tracing.Captured(capture),
-                                        ),
+                                        coreTestOptions
+                                            .withApplicationProtocols(listOf(UNSERVED_ALPN))
+                                            .withTrace(Tracing.Captured(capture)),
                                     wrapIo = { CloseAfter(it, read) },
                                 )
                             }.exceptionOrNull()

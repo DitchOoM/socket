@@ -14,7 +14,7 @@ class FailedPathRevalidationTests {
     @Test
     fun aPeerStillOnAnAddressWhoseValidationFailedIsFollowedAgain() {
         val server = ServerConn()
-        VirtualPair.with(STANDBY_OPTIONS.copy(standbyLink = StandbyLink.OnDemand), serverApi = { server.over(it) }) { pair ->
+        VirtualPair.with(STANDBY_OPTIONS.withStandbyLink(StandbyLink.OnDemand), serverApi = { server.over(it) }) { pair ->
             val run = StandbyRun(pair, ScriptedStandby())
             val echo = run.echoing(this)
             try {

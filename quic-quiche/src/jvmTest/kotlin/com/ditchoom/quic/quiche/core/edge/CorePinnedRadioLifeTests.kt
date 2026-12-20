@@ -82,7 +82,7 @@ class CorePinnedRadioLifeTests {
     @AfterTest
     fun closeLoops() = jdkLoops.close()
 
-    private val pinnedWifi = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))
+    private val pinnedWifi = coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi))
 
     private fun quiche(test: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) =
         recordedBlocking { skipOnMissingNativeLib(CorePinnedRadioLifeTests::class) { test() } }
@@ -157,7 +157,7 @@ class CorePinnedRadioLifeTests {
                 val radios = FakeRadios()
                 var silent: Silent? = null
                 val client =
-                    pinnedConnect(server.port, pinnedWifi.copy(idleTimeout = IdleTimeout.After(1.seconds)), radios.source, jdkLoops) { io ->
+                    pinnedConnect(server.port, pinnedWifi.withIdleTimeout(IdleTimeout.After(1.seconds)), radios.source, jdkLoops) { io ->
                         Silent(io).also { silent = it }
                     }
                 silent?.dead = true
@@ -202,7 +202,7 @@ class CorePinnedRadioLifeTests {
         quiche {
             withCoreEchoServer { server ->
                 val defaultRoute = SimNetworkMonitor.on(NetworkId.Link(NetworkKind.Cellular, 99L))
-                val options = pinnedWifi.copy(networkMonitor = NetworkMonitorSource.Supplied(defaultRoute))
+                val options = pinnedWifi.withNetworkMonitor(NetworkMonitorSource.Supplied(defaultRoute))
                 val client = pinnedConnect(server.port, options, FakeRadios().source, jdkLoops)
                 val public = client.connection.public()
                 public.close(Shutdown.Graceful(1.seconds))
@@ -220,7 +220,7 @@ class CorePinnedRadioLifeTests {
         quiche {
             withCoreEchoServer { server ->
                 val monitor = RendezvousMonitor(NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 1L), InternetAccess.Unobserved))
-                val options = coreTestOptions.copy(networkMonitor = NetworkMonitorSource.Supplied(monitor))
+                val options = coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
                 val client = pinnedConnect(server.port, options, FakeRadios().source, jdkLoops)
                 withTimeout(RIG_WAIT) { monitor.emitted.subscriptionCount.first { it > 0 } }
                 // Each emit hands its value to the watch; the second returns only once the watch took the first in.

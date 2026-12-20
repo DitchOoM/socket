@@ -39,12 +39,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CloseEdgeVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
 
     @Test
     fun aConnectionFlushingWhenThePeersCloseArrivesKeepsItsIdsThroughTheDrainAndSendsNothing() =
@@ -76,7 +75,7 @@ class CloseEdgeVirtualTests {
 
     @Test
     fun aDatagramAfterTheClosePointIsRefusedNotSaidToBeSent() =
-        VirtualPair.with(options.copy(datagrams = DatagramSupport.Enabled())) { pair ->
+        VirtualPair.with(options.withDatagrams(DatagramSupport.Enabled())) { pair ->
             pair.accept()
             val channel = pair.client.connection.datagramChannel()
             launch { pair.client.connection.close(CloseChoice.Graceful(10.seconds.inWholeNanoseconds, DrainUntil.PeerDone)) }
@@ -112,7 +111,7 @@ class CloseEdgeVirtualTests {
 
     @Test
     fun aSessionTicketThatArrivesWithThePeersCloseIsKept() =
-        VirtualPair.with(options.copy(earlyData = ServerEarlyData.Accepted), start = PairStart.Started) { pair ->
+        VirtualPair.with(options.withEarlyData(ServerEarlyData.Accepted), start = PairStart.Started) { pair ->
             pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Established }
             // What the server sends once its handshake completes, its ticket among it, and its close arrive together.
             pair.hold(End.Server)

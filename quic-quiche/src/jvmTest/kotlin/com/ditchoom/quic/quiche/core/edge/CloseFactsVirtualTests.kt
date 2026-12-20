@@ -76,13 +76,12 @@ class CloseFactsVirtualTests {
     }
 
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept())
 
     /** The test below expects [ShutdownReport.Clean] where the server's ACKs were lost: its bundle says why it is not. */
     @Test

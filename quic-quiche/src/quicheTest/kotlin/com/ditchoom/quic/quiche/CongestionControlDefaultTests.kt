@@ -12,13 +12,17 @@ class CongestionControlDefaultTests {
     fun aConnectionThatChoosesNoCongestionControlRunsBbr2() {
         assertEquals(
             CongestionControl.Bbr2.quicheValue,
-            algorithmHandedToQuiche(QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))),
+            algorithmHandedToQuiche(QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))),
         )
     }
 
     @Test
     fun aCallerChosenCongestionControlIsHandedThrough() {
-        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), congestionControl = CongestionControl.Cubic())
+        val options =
+            QuicOptions.Default
+                .withApplicationProtocols(
+                    listOf(ApplicationProtocol("test")),
+                ).withCongestionControl(CongestionControl.Cubic())
         assertEquals(CongestionControl.Cubic().quicheValue, algorithmHandedToQuiche(options))
     }
 

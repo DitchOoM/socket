@@ -42,13 +42,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreDatagramReceiveStepTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(QUEUE).withSendQueueLen(QUEUE)),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(QUEUE).withSendQueueLen(QUEUE)))
 
     @Test
     fun stepsDeliverTheHeldDatagramsOldestFirstOneEach() =

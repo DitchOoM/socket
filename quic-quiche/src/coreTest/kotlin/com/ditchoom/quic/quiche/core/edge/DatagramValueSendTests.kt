@@ -27,7 +27,7 @@ import kotlin.test.assertSame
  */
 class DatagramValueSendTests {
     private val loops = LoopSet(1, stack = testNetStack)
-    private val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+    private val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
 
     @AfterTest
     fun closeLoops() = loops.close()

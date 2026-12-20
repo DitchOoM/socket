@@ -133,12 +133,11 @@ internal class ReplayClient(
 internal val REPLAY_DEADLINE = 1.hours
 
 internal fun replayOptions(conditions: Conditions): QuicOptions =
-    QuicOptions(
-        applicationProtocols = listOf(ALPN),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(conditions.idleTimeout),
-        handshakePacing = conditions.handshakePacing,
-    )
+    QuicOptions.Default
+        .withApplicationProtocols(listOf(ALPN))
+        .withPeerVerification(PeerVerification.Skipped)
+        .withIdleTimeout(IdleTimeout.After(conditions.idleTimeout))
+        .withHandshakePacing(conditions.handshakePacing)
 
 /** A core server on 127.0.0.1 whose loop the replay drives, over [io]. */
 internal suspend fun replayServer(

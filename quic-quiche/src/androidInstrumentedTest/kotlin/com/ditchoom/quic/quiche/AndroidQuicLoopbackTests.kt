@@ -31,11 +31,10 @@ import kotlin.time.Duration.Companion.seconds
 @RunWith(AndroidJUnit4::class)
 class AndroidQuicLoopbackTests {
     private val testQuicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
 
     /** Verify 127.0.0.2 is bindable (Linux/Android: yes by default for 127.0.0.0/8). */
     private fun assumeLoopbackAliasBindable() {

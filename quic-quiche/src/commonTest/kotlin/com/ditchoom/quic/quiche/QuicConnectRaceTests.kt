@@ -171,7 +171,7 @@ class QuicConnectRaceTests {
         }
     }
 
-    private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("race")))
+    private val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("race")))
 
     private suspend fun TestScope.race(
         vararg script: Pair<SocketAddress, Answer>,

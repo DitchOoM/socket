@@ -7,7 +7,9 @@ import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.HandshakePolicy
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicCloseLinger
@@ -150,8 +152,27 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
             is DatagramSupport.Disabled -> OptionVerdict.Honoured
             is DatagramSupport.Enabled -> datagramVerdict(support.options)
         }
-    return firstRefused(payloadVerdict(options.maxUdpPayloadSize), datagrams)
+    return firstRefused(payloadVerdict(options.maxUdpPayloadSize), keepAliveVerdict(options.keepAlive, options.idleTimeout), datagrams)
 }
+
+/** A keepalive that pings sooner than a bounded idle timeout ends the connection; one that cannot beat it is refused. */
+private fun keepAliveVerdict(
+    keepAlive: KeepAlivePolicy,
+    idleTimeout: IdleTimeout,
+): OptionVerdict =
+    when (keepAlive) {
+        is KeepAlivePolicy.Off -> OptionVerdict.Honoured
+        is KeepAlivePolicy.Every ->
+            when (idleTimeout) {
+                is IdleTimeout.Never -> OptionVerdict.Honoured
+                is IdleTimeout.After ->
+                    if (keepAlive.interval < idleTimeout.duration) {
+                        OptionVerdict.Honoured
+                    } else {
+                        refused(QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout(keepAlive.interval, idleTimeout.duration))
+                    }
+            }
+    }
 
 /** The smallest UDP payload every QUIC path carries (RFC 9000): a handshake packet does not fit in less. */
 internal const val MIN_UDP_PAYLOAD = 1200

@@ -104,7 +104,7 @@ class CoreResetOnAReusedAddressTests {
             host = LENT_LOOPBACK,
             port = port,
             identity = Host("localhost"),
-            options = coreTestOptions.copy(sessionStore = store),
+            options = coreTestOptions.withSessionStore(store),
             factory = leakedMemory(),
             api = platformQuicheApi(),
             deadline = ConnectDeadline.after(LENT_WAIT),

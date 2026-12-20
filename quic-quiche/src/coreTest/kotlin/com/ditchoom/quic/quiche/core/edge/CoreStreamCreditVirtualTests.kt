@@ -49,13 +49,12 @@ class CoreStreamCreditVirtualTests {
     private enum class Order { ArrivalFirst, EndingFirst }
 
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(QuicStreamLimit(LIMIT), QuicStreamLimit(LIMIT)),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept(QuicStreamLimit(LIMIT), QuicStreamLimit(LIMIT)))
 
     @Test fun peerBidirectionalOnTheServer() = table(Shape.PeerBidirectional, usIsServer = true)
 

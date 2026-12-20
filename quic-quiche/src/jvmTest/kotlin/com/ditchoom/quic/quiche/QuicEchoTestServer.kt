@@ -54,15 +54,14 @@ fun main(args: Array<String>) {
     // caller discovers it rather than assuming it. Never identify a socket by a bare constant.
     val requestedPort = if (args.size == 3) args[2].toInt() else 0
     val quicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
             // Advertise RFC 9221 DATAGRAM support so datagram-enabled clients (incl.
             // the Apple group path, issue #109) can round-trip. Stream-only clients
             // are unaffected — this only advertises the transport parameter.
-            datagrams = DatagramSupport.Enabled(),
-        )
+            .withDatagrams(DatagramSupport.Enabled())
     val tlsConfig = QuicTlsConfig.of(certPath, keyPath)
 
     println(startLine(requestedPort))

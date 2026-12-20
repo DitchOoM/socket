@@ -36,7 +36,7 @@ class CoreServerTraceFactoryOffLoopTests {
                 val asked = AtomicInteger()
                 val late = CopyOnWriteArrayList<TraceEvent>()
                 val trace =
-                    QuicTraceCapture(sinkFor = {
+                    QuicTraceCapture.perConnection({
                         when (asked.getAndIncrement()) {
                             0 -> {
                                 entered.countDown()
@@ -46,7 +46,7 @@ class CoreServerTraceFactoryOffLoopTests {
                             else -> TraceSink { }
                         }
                     })
-                withCoreEchoServer(options = coreTestOptions.copy(trace = Tracing.Captured(trace))) { server ->
+                withCoreEchoServer(options = coreTestOptions.withTrace(Tracing.Captured(trace))) { server ->
                     val first = async(Dispatchers.IO) { runCatching { connectCore(server.port, timeout = 3.seconds) } }
                     try {
                         assertTrue(entered.await(10, TimeUnit.SECONDS), "the blocking factory was asked")
@@ -71,8 +71,8 @@ class CoreServerTraceFactoryOffLoopTests {
     fun aThrowingTraceFactoryLeavesItsConnectionServed() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreServerTraceFactoryOffLoopTests::class) {
-                val trace = Tracing.Captured(QuicTraceCapture(sinkFor = { throw IllegalStateException("no sink today") }))
-                withCoreEchoServer(options = coreTestOptions.copy(trace = trace)) { server ->
+                val trace = Tracing.Captured(QuicTraceCapture.perConnection({ throw IllegalStateException("no sink today") }))
+                withCoreEchoServer(options = coreTestOptions.withTrace(trace)) { server ->
                     repeat(2) {
                         val client = runCatching { connectCore(server.port, timeout = 3.seconds) }
                         assertTrue(client.isSuccess, "a throwing factory refused its connection: ${client.exceptionOrNull()}")

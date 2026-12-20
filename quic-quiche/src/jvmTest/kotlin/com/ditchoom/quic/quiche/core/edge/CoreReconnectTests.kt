@@ -43,20 +43,18 @@ import kotlin.time.TestTimeSource
  */
 class CoreReconnectTests {
     private val base =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
 
     @Test
     fun aSecondConnectResumesWithNoTicketFromTheAppAndSendsNoZeroRtt() {
         val options =
-            base.copy(
-                sessionStore = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)),
-                earlyData = ServerEarlyData.Accepted,
-            )
+            base
+                .withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
+                .withEarlyData(ServerEarlyData.Accepted)
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             val from = pair.now()
@@ -71,7 +69,7 @@ class CoreReconnectTests {
     @Test
     fun noTicketIsOfferedTwiceAndAnAppOfferDiscardsTheKeptOne() {
         val cache = RecordingCache()
-        val options = base.copy(sessionStore = QuicSessionStore.Supplied(cache))
+        val options = base.withSessionStore(QuicSessionStore.Supplied(cache))
         VirtualPair.with(options) { pair ->
             val first = cache.kept()
             val second = connected(pair, options)
@@ -80,7 +78,7 @@ class CoreReconnectTests {
             val explicit = assertIs<QuicSessionTicketState.Issued>(second.connection.sessionTicket.value).ticket
             assertEquals(fromSecond, explicit, "the store kept the ticket the connection published")
 
-            val third = connected(pair, options.copy(resumption = QuicResumption.Resume(explicit)))
+            val third = connected(pair, options.withResumption(QuicResumption.Resume(explicit)))
             assertIs<QuicResumptionOutcome.Resumed>(third.connection.resumption)
             val fromThird = cache.kept()
             val fourth = connected(pair, options)
@@ -96,7 +94,7 @@ class CoreReconnectTests {
     @Test
     fun anExpiredTicketIsDroppedAndTheReconnectIsAFullHandshake() {
         val time = TestTimeSource()
-        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory(time)))
+        val options = base.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(time)))
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             time += QuicSessionMemory.MAX_AGE + 1.milliseconds
@@ -113,7 +111,7 @@ class CoreReconnectTests {
     @Test
     fun aRejectedTicketFallsBackToAFullHandshakeAndIsNeverOfferedAgain() {
         val cache = RecordingCache()
-        val options = base.copy(sessionStore = QuicSessionStore.Supplied(cache))
+        val options = base.withSessionStore(QuicSessionStore.Supplied(cache))
         VirtualPair.with(options) { pair ->
             val rejected = cache.kept()
             // A server of another ticket key behind the same name: the cache hands it the first server's ticket.
@@ -133,7 +131,7 @@ class CoreReconnectTests {
 
     @Test
     fun aClientThatOptsOutNeverResumes() {
-        val options = base.copy(sessionStore = QuicSessionStore.NotKept)
+        val options = base.withSessionStore(QuicSessionStore.NotKept)
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             repeat(2) {
@@ -147,7 +145,7 @@ class CoreReconnectTests {
 
     @Test
     fun aConnectQuicheNeverLetSendHandsItsTicketBack() {
-        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
+        val options = base.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             assertEquals(0, endedBeforeItsFirstFlight(pair, options), "the failed connect sent nothing")
@@ -158,7 +156,7 @@ class CoreReconnectTests {
     @Test
     fun anAppCacheGetsBackTheVeryTicketAConnectNeverSent() {
         val cache = RecordingCache()
-        val options = base.copy(sessionStore = QuicSessionStore.Supplied(cache))
+        val options = base.withSessionStore(QuicSessionStore.Supplied(cache))
         VirtualPair.with(options) { pair ->
             val kept = cache.kept()
             endedBeforeItsFirstFlight(pair, options)
@@ -169,7 +167,7 @@ class CoreReconnectTests {
 
     @Test
     fun aTicketWhoseFirstFlightLeftStaysUsedThoughTheConnectFailed() {
-        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
+        val options = base.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             val client = pair.reconnect(options)
@@ -251,7 +249,7 @@ class CoreReconnectTests {
         pair: VirtualPair,
         options: QuicOptions,
     ): Int {
-        val client = pair.reconnect(options.copy(handshakePolicy = HandshakePolicy.Bounded(1.seconds)), ::NothingToSend)
+        val client = pair.reconnect(options.withHandshakePolicy(HandshakePolicy.Bounded(1.seconds)), ::NothingToSend)
         val before = pair.sentBy(End.Client).size
         pair.runUntil { client.connection.end() is EdgeEnd.Ended }
         return pair.sentBy(End.Client).size - before

@@ -44,13 +44,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreOpenAtLimitVirtualTests {
     private fun options(uni: Long = LIMIT) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(QuicStreamLimit(LIMIT.toUInt()), QuicStreamLimit(uni.toUInt())),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept(QuicStreamLimit(LIMIT.toUInt()), QuicStreamLimit(uni.toUInt())))
 
     @Test
     fun anOpenPastThePeersLimitWaitsAndCompletesWhenThePeerReleasesAStream() =

@@ -57,10 +57,9 @@ class TraceRingTests {
         TraceRings.beginTest()
         val seen = mutableListOf<TraceEvent>()
         val own =
-            QuicTraceCapture(
-                { QuicConnectionCapture(TraceSink { seen += it }, qlog = QlogTarget.File("/tmp/x.sqlog")) },
-                QlogDeclaration.NotBudgeted,
-            )
+            QuicTraceCapture.minting({
+                QuicConnectionCapture(TraceSink { seen += it }, qlog = QlogTarget.File("/tmp/x.sqlog"))
+            }, QlogDeclaration.NotBudgeted)
         val traced = options().withTrace(Tracing.Captured(own)).withTraceRing("peer", enabled = true)
         val capture = assertIs<Tracing.Captured>(traced.trace).capture
         val first = capture.captureFor()

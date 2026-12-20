@@ -48,18 +48,17 @@ import kotlin.time.Duration.Companion.seconds
 fun main(args: Array<String>) {
     val tls = QuicTlsConfig.of(args[0], args[1])
     val base =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("bench")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.minutes),
-            flowControl =
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.minutes))
+            .withFlowControl(
                 FlowControl.Default
                     .withInitialMaxData((64L * 1024 * 1024).bytes)
                     .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
                     .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
-            incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
-        )
-    val options = if (args.size > 3) base.copy(trace = Tracing.Captured(perConnectionCapture(File(args[3])))) else base
+            ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
+    val options = if (args.size > 3) base.withTrace(Tracing.Captured(perConnectionCapture(File(args[3])))) else base
     recordedBlocking(Dispatchers.IO) {
         serveQuic(tls, options, BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(args[2].toInt())))) { listener ->
             println("READY port=${listener.port.number}")
@@ -72,19 +71,16 @@ fun main(args: Array<String>) {
 private fun perConnectionCapture(dir: File): QuicTraceCapture {
     dir.mkdirs()
     val next = AtomicInteger()
-    return QuicTraceCapture(
-        captureFor = {
-            val name = "conn-%05d".format(next.getAndIncrement())
-            val trace = File(dir, "$name.trace")
-            QuicConnectionCapture(
-                // Delivery is one event at a time, so appending per event is safe and holds no descriptor open.
-                sink = TraceSink { event -> trace.appendText("$event\n") },
-                qlog = QlogTarget.File(File(dir, "$name.sqlog").absolutePath),
-                trafficSecrets = TrafficSecretsLog.File(File(dir, "$name.keys").absolutePath),
-            )
-        },
-        qlog = QlogDeclaration.NotBudgeted,
-    )
+    return QuicTraceCapture.minting({
+        val name = "conn-%05d".format(next.getAndIncrement())
+        val trace = File(dir, "$name.trace")
+        QuicConnectionCapture(
+            // Delivery is one event at a time, so appending per event is safe and holds no descriptor open.
+            sink = TraceSink { event -> trace.appendText("$event\n") },
+            qlog = QlogTarget.File(File(dir, "$name.sqlog").absolutePath),
+            trafficSecrets = TrafficSecretsLog.File(File(dir, "$name.keys").absolutePath),
+        )
+    }, QlogDeclaration.NotBudgeted)
 }
 
 private suspend fun serve(incoming: QuicIncomingStream) {

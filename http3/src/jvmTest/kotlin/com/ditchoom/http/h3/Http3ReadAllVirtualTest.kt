@@ -37,13 +37,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class Http3ReadAllVirtualTest {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(Http3Alpn),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(120.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(Http3Alpn))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(120.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept())
 
     private val size = 300_000
 

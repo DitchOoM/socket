@@ -366,10 +366,9 @@ class EndingsGiveRunsBackTests {
             tweak: (QuicOptions) -> QuicOptions = { it },
         ): QuicOptions =
             tweak(
-                coreTestOptions.copy(
-                    idleTimeout = IdleTimeout.After(idle),
-                    datagrams = if (datagrams) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled,
-                ),
+                coreTestOptions
+                    .withIdleTimeout(IdleTimeout.After(idle))
+                    .withDatagrams(if (datagrams) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled),
             )
 
         suspend fun <R> serving(
@@ -615,7 +614,7 @@ class EndingsGiveRunsBackTests {
             Ending.OnServer(
                 "caller cancelled while opening",
                 env,
-                env.options { it.copy(incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1u))) },
+                env.options { it.withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1u))) },
                 env.holds,
             ) { port, _ ->
                 val held = CompletableDeferred<Unit>()
@@ -643,7 +642,7 @@ class EndingsGiveRunsBackTests {
                             Quiche,
                             Dial(LOOPBACK, port),
                             ALPN,
-                            env.options { it.copy(handshakePolicy = HandshakePolicy.Bounded(300.milliseconds)) },
+                            env.options { it.withHandshakePolicy(HandshakePolicy.Bounded(300.milliseconds)) },
                             env.config("client"),
                         ).fold({ fail("connected to nobody") }, { })
                     }
@@ -655,7 +654,7 @@ class EndingsGiveRunsBackTests {
                         Quiche,
                         Dial(LOOPBACK, port),
                         ALPN,
-                        env.options { it.copy(peerVerification = PeerVerification.Required) },
+                        env.options { it.withPeerVerification(PeerVerification.Required) },
                         env.config("client"),
                     ).fold({ fail("connected past a failing check") }, { })
                 }
@@ -698,7 +697,7 @@ class EndingsGiveRunsBackTests {
             },
             Ending.Alone("server stopped while connections linger", env) { _ ->
                 val released = CompletableDeferred<Unit>()
-                val lingering = env.options(idle = 1.seconds) { it.copy(closeLinger = QuicCloseLinger.UntilPeerDone(60.seconds)) }
+                val lingering = env.options(idle = 1.seconds) { it.withCloseLinger(QuicCloseLinger.UntilPeerDone(60.seconds)) }
                 env.serving(lingering, {
                     env.unread(this)
                     released.await()
@@ -790,7 +789,7 @@ class EndingsGiveRunsBackTests {
                                         Quiche,
                                         Dial(LOOPBACK, server.port),
                                         ALPN,
-                                        env.options { o -> o.copy(handshakePolicy = HandshakePolicy.Bounded(2.seconds)) },
+                                        env.options { o -> o.withHandshakePolicy(HandshakePolicy.Bounded(2.seconds)) },
                                         env.config("client"),
                                     ).fold({ c ->
                                         c.echoOnce()
@@ -815,11 +814,11 @@ class EndingsGiveRunsBackTests {
         val dg = DatagramSupport.Enabled(DatagramOptions.Default)
         withCoreServer(
             config = ServerConfig(addressValidation = validation, futureTokens = tokens),
-            options = env.options { it.copy(datagrams = if (serverDatagrams) dg else DatagramSupport.Disabled) },
+            options = env.options { it.withDatagrams(if (serverDatagrams) dg else DatagramSupport.Disabled) },
             onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
         ) { server ->
             repeat(2) {
-                val c = env.dial(server.port, env.options { it.copy(datagrams = if (clientDatagrams) dg else DatagramSupport.Disabled) })
+                val c = env.dial(server.port, env.options { it.withDatagrams(if (clientDatagrams) dg else DatagramSupport.Disabled) })
                 c.echoOnce()
                 c.close()
             }
@@ -912,13 +911,13 @@ class EndingsGiveRunsBackTests {
         val keys = QuicSessionTicketKeys.Shared(ticketKeyMaterial())
         val tls = coreTlsConfig().withSessionTicketKeys(keys)
         val cache = OneTicket()
-        val firstOptions = env.options { it.copy(earlyData = ServerEarlyData.Accepted) }
+        val firstOptions = env.options { it.withEarlyData(ServerEarlyData.Accepted) }
         env.serving(firstOptions, env.echo, tls = tls) { listener ->
-            val c = env.dial(listener.port.number, env.options { it.copy(sessionStore = QuicSessionStore.Supplied(cache)) })
+            val c = env.dial(listener.port.number, env.options { it.withSessionStore(QuicSessionStore.Supplied(cache)) })
             withTimeout(WAIT) { cache.kept.await() }
             c.close()
         }
-        env.serving(env.options { it.copy(earlyData = second) }, env.echo, tls = tls) { listener ->
+        env.serving(env.options { it.withEarlyData(second) }, env.echo, tls = tls) { listener ->
             val ticket = withTimeout(WAIT) { cache.kept.await() }
             val resume =
                 QuicResumption.ResumeWithEarlyData(ticket) {
@@ -926,7 +925,7 @@ class EndingsGiveRunsBackTests {
                     s.say(PAYLOAD)
                     s.closeWrite().let { }
                 }
-            val c = env.dial(listener.port.number, env.options { it.copy(resumption = resume) })
+            val c = env.dial(listener.port.number, env.options { it.withResumption(resume) })
             env.unread(c)
             c.close()
         }

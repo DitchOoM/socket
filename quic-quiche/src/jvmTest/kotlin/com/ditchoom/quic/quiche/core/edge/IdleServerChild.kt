@@ -34,7 +34,7 @@ internal object IdleServerChild {
     const val CLASS = "idle-server: class"
 
     /** Long enough that no connection idles out while the test measures. */
-    val OPTIONS = coreTestOptions.copy(idleTimeout = IdleTimeout.After(120.seconds))
+    val OPTIONS = coreTestOptions.withIdleTimeout(IdleTimeout.After(120.seconds))
 
     /** The child's heap: fixed and touched from the start. */
     val HEAP_OPTIONS = listOf("-Xms256m", "-Xmx256m", "-XX:+AlwaysPreTouch")

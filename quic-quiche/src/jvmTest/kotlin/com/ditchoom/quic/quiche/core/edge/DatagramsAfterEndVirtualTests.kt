@@ -43,13 +43,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class DatagramsAfterEndVirtualTests {
     private fun options(idle: IdleTimeout = IdleTimeout.After(30.seconds)) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = idle,
-            pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(QUEUE).withSendQueueLen(SEND_QUEUE)),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(idle)
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(QUEUE).withSendQueueLen(SEND_QUEUE)))
 
     @Test
     fun datagramsHeldWhenThePeerClosesAreReadAfterTheEndThenTheEnd() =

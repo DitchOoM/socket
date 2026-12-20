@@ -153,7 +153,7 @@ class CoreNewTokenTests {
                             server.port,
                             loops = loops,
                             api = NothingToSend(platformQuicheApi()),
-                            options = coreTestOptions.copy(handshakePolicy = HandshakePolicy.Bounded(1.seconds)),
+                            options = coreTestOptions.withHandshakePolicy(HandshakePolicy.Bounded(1.seconds)),
                             tokens = ClientTokens.Kept(memory),
                         )
                     }

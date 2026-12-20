@@ -32,13 +32,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class StoppedStreamCreditVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(LIMIT.toUInt())),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(LIMIT.toUInt())))
 
     @Test
     fun streamsThePeerStopsAfterReadingCloseAtOnceAndGiveTheirCreditBack() =

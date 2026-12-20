@@ -36,7 +36,7 @@ class CoreLentRefusalTests {
             val channel = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             try {
                 // The desktop JVM pins no radio: the verdict refuses the pin.
-                val pinned = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))
+                val pinned = coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi))
                 val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(UNUSED_PORT))
                 withLaneHeld {
                     val connect =
