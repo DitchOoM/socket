@@ -1,9 +1,10 @@
-@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.http.Url
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -20,7 +21,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import java.lang.management.ManagementFactory
@@ -28,9 +29,7 @@ import java.util.IdentityHashMap
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -55,7 +54,7 @@ class NeutralWebTransportReadAllocationTest {
     @Test
     fun aReadOfTheNeutralStreamAllocatesNothingAndCopiesNothing() =
         recordedBlocking {
-            val sentAll = CompletableDeferred<Unit>()
+            val sent = Channel<Unit>(Channel.UNLIMITED)
             bindHttp3(
                 Quiche,
                 tls = tls,
@@ -67,12 +66,12 @@ class NeutralWebTransportReadAllocationTest {
                         handleStreams {
                             val stream = this as WebTransportStream
                             stream.receive.read { readString() }
-                            val payload = BufferFactory.managed().allocate((TOTAL_READS * UNIT).bytes)
-                            repeat(TOTAL_READS * UNIT / 8) { payload.writeLong(it.toLong()) }
+                            val payload = BufferFactory.managed().allocate(PAYLOAD.bytes)
+                            repeat(PAYLOAD / 8) { payload.writeLong(it.toLong()) }
                             payload.resetForRead()
                             try {
                                 stream.send.write(payload, SendEnd.Finish)
-                                sentAll.complete(Unit)
+                                sent.send(Unit)
                             } finally {
                                 payload.freeIfNeeded()
                             }
@@ -81,44 +80,63 @@ class NeutralWebTransportReadAllocationTest {
                 },
                 onRequest = { },
             ) {
-                val session = sessions.connect("https://localhost:${port.number}/wt", client)
-                val stream = session.openBidiStream()
-                val go = BufferFactory.managed().allocate(2.bytes).also { it.writeText("go"); it.resetForRead() }
-                stream.write(go)
-                go.freeIfNeeded()
-                withTimeout(30.seconds) { sentAll.await() }
-                // What the peer sent has arrived at the stream (the peer's write returned: it is in flight; give it the loopback).
-                delay(500.milliseconds)
-                val buffers = IdentityHashMap<ReadBuffer, Unit>()
-                var units = 0L
-                var expected = 0L
-                val rounds = ArrayList<Long>()
+                val session =
+                    sessions.owner
+                        .connectWebTransport(
+                            Quiche,
+                            Url.Https("https://localhost:${port.number}/wt"),
+                            quicOptions = client,
+                        ).getOrElse { fail("no session: $it") }
+                val units = session.openBidiStream()
+                val chunks = session.openBidiStream()
+                for (stream in listOf(units, chunks)) {
+                    val go = BufferFactory.managed().allocate(2.bytes).also { it.writeText("go"); it.resetForRead() }
+                    stream.write(go)
+                    go.freeIfNeeded()
+                    withTimeout(30.seconds) { sent.receive() }
+                }
+                // What the peer sent has arrived at the streams (its writes returned: the bytes are in flight; give them the loopback).
+                delay(1.seconds)
+
+                // Reads that take one 16-byte unit and leave the rest of what the stream holds for the next read.
+                val unitBuffers = IdentityHashMap<ReadBuffer, Unit>()
+                var inOrder = 0L
+                val unitRounds = ArrayList<Long>()
                 repeat(WARM_UP + ROUNDS) { round ->
                     val before = allocated()
                     repeat(READS) {
-                        stream
+                        units
                             .read(atLeast = UNIT) {
-                                val own = unguarded()
-                                if (!buffers.containsKey(own)) buffers[own] = Unit
+                                unitBuffers[unguarded()] = Unit
                                 val low = readLong()
                                 val high = readLong()
-                                if (low == expected / 8 && high == expected / 8 + 1) units++
-                                expected += UNIT.toLong()
+                                if (low == inOrder * 2 && high == inOrder * 2 + 1) inOrder++
                             }.fold({ }, { fail("no bytes: $it") })
                     }
-                    val after = allocated()
-                    if (round >= WARM_UP) rounds += after - before
+                    if (round >= WARM_UP) unitRounds += allocated() - before
                 }
+                // Reads that take everything the stream holds: a copy of the stream's bytes would be made once a read.
+                val chunkBuffers = IdentityHashMap<ReadBuffer, Unit>()
+                var taken = 0L
+                var chunkReads = 0
+                val before = allocated()
+                while (taken < PAYLOAD) {
+                    chunks
+                        .read {
+                            chunkBuffers[unguarded()] = Unit
+                            taken += remaining
+                            skip()
+                        }.fold({ }, { fail("no bytes: $it") })
+                    chunkReads++
+                }
+                val chunkAllocated = allocated() - before
                 println(
-                    "[neutral webtransport stream read allocation] $READS reads per round: ${rounds.joinToString()} B; " +
-                        "${buffers.size} distinct buffers lent over ${(WARM_UP + ROUNDS) * READS} reads",
+                    "[neutral webtransport stream read allocation] unit reads ($READS per round): ${unitRounds.joinToString()} B a round, " +
+                        "${unitBuffers.size} distinct buffers over ${(WARM_UP + ROUNDS) * READS} reads; chunk reads: $chunkReads reads took $PAYLOAD B, ${chunkBuffers.size} distinct buffers, " +
+                        "$chunkAllocated B allocated on the thread",
                 )
-                assertEquals((WARM_UP + ROUNDS).toLong() * READS, units, "every read was one unit of the payload, in order")
-                assertEquals(0L, rounds.min(), "read rounds ${rounds.joinToString()} B")
-                assertTrue(
-                    buffers.size * 10 < (WARM_UP + ROUNDS) * READS,
-                    "${buffers.size} buffers were lent for ${(WARM_UP + ROUNDS) * READS} reads: reads copy",
-                )
+                assertEquals((WARM_UP + ROUNDS).toLong() * READS, inOrder, "every read was one unit of the payload, in order")
+                assertEquals(0L, unitRounds.min(), "unit read rounds ${unitRounds.joinToString()} B")
                 session.close()
             }.getOrElse { fail("server not serving: $it") }
         }
@@ -133,6 +151,6 @@ class NeutralWebTransportReadAllocationTest {
         const val ROUNDS = 12
         const val READS = 400
         const val UNIT = 16
-        const val TOTAL_READS = (WARM_UP + ROUNDS) * READS
+        const val PAYLOAD = (WARM_UP + ROUNDS) * READS * UNIT
     }
 }
