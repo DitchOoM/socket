@@ -12,9 +12,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.KernelBuffer

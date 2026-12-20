@@ -414,7 +414,13 @@ internal open class NWSocketWrapper(
             if (ourDirection.end()) {
                 val sent = CompletableDeferred<Unit>()
                 nw_helper_send_tcp_final(conn) { domain, code, description ->
-                    if (domain == 0) sent.complete(Unit) else sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
+                    if (domain ==
+                        0
+                    ) {
+                        sent.complete(Unit)
+                    } else {
+                        sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
+                    }
                 }
                 sent.await()
             }

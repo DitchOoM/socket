@@ -1,8 +1,8 @@
 package com.ditchoom.io.testkit.contract
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -14,4 +14,5 @@ import kotlinx.coroutines.withContext
  * and `runTest` still gives the test its overall time limit and failure reporting.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun runContractTest(body: suspend CoroutineScope.() -> Unit): TestResult = runTest { withContext(Dispatchers.Default.limitedParallelism(1)) { body() } }
+internal fun runContractTest(body: suspend CoroutineScope.() -> Unit): TestResult =
+    runTest { withContext(Dispatchers.Default.limitedParallelism(1)) { body() } }

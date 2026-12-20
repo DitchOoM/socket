@@ -87,4 +87,3 @@ class TcpBidiStreamContractTests : BidiStreamContract(pairs) {
         val pairs = LoopbackPairs(tls = false)
     }
 }
-
