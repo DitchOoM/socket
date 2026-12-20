@@ -44,7 +44,7 @@ import java.nio.channels.DatagramChannel as NioChannel
  * path is gone", and the one a migration trigger or an ICE agent branches on — could not be constructed
  * on the JVM at all. A trigger wired to it looked correct and could never fire.
  *
- * These drive the production send loop ([writeAbsorbingBackpressure]) with a writer that throws exactly
+ * These drive the production classifier ([jvmSendErrorOf], which the send path calls on every IOException) with exactly
  * what the JDK's natives throw. The types and `strerror` phrases are not invented: each is either
  * measured on JDK 21.0.9 / macOS 26.6.2 (the probe and its output are in PR #457's description) or read
  * off jdk21u `jdk-21.0.9-ga` and AOSP libcore `android-14.0.0_r1`, with the producing line cited in
@@ -57,17 +57,10 @@ import java.nio.channels.DatagramChannel as NioChannel
  * socket bound to the v6 loopback — are exercised on a real channel in [JvmSendErrorRealSocketTests].
  */
 class JvmSendErrorMappingTests {
-    private val neverWaits: suspend (Duration) -> WriteReadiness = { error("a throwing write must not wait on readiness") }
-
     private fun report(
         thrown: IOException,
         size: Int = 64,
-    ): DatagramSendError =
-        runBlocking {
-            assertFailsWith<DatagramSendException> {
-                writeAbsorbingBackpressure(ByteBuffer.allocate(size), { throw thrown }, neverWaits)
-            }.error
-        }
+    ): DatagramSendError = jvmSendErrorOf(thrown, attempted = size.bytes, limit = 65507.bytes)
 
     // --- Unreachable: the member #457 is about ---------------------------------------------------
 

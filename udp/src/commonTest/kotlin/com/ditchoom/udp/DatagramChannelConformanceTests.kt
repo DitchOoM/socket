@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -51,8 +52,8 @@ class DatagramChannelConformanceTests {
             val net = MemoryDatagramNetwork()
             val a = net.bind(addrA)
             val b = net.bind(addrB)
-            b.send(payload("one"), to = addrA)
-            b.send(payload("two"), to = addrA)
+            b.send(addrA, payload("one"))
+            b.send(addrA, payload("two"))
             // Two sends → two whole datagrams, never concatenated into "onetwo".
             assertEquals("one", a.receiveCopied().text())
             assertEquals("two", a.receiveCopied().text())
@@ -63,7 +64,7 @@ class DatagramChannelConformanceTests {
         runTest {
             val net = MemoryDatagramNetwork()
             val a = net.bind(addrA)
-            net.bind(addrB).send(payload("hi"), to = addrA)
+            net.bind(addrB).send(addrA, payload("hi"))
             val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
             assertEquals(addrB, d.peer)
         }
@@ -75,8 +76,8 @@ class DatagramChannelConformanceTests {
             val a = net.bind(addrA)
             val b = net.bind(addrB)
             val c = net.bind(addrC)
-            a.send(payload("toB"), to = addrB)
-            a.send(payload("toC"), to = addrC)
+            a.send(addrB, payload("toB"))
+            a.send(addrC, payload("toC"))
             assertEquals("toB", b.receiveCopied().text())
             assertEquals("toC", c.receiveCopied().text())
         }
@@ -87,7 +88,7 @@ class DatagramChannelConformanceTests {
             val net = MemoryDatagramNetwork()
             val a = net.bind(addrA)
             // Nothing bound at addrC — unreliable drop, must not throw.
-            a.send(payload("void"), to = addrC)
+            a.send(addrC, payload("void"))
         }
 
     @Test
@@ -147,12 +148,12 @@ class DatagramChannelConformanceTests {
         }
 
     @Test
-    fun sendAfterCloseThrows() =
+    fun sendAfterCloseIsDroppedAsClosed() =
         runTest {
             val net = MemoryDatagramNetwork()
             val a = net.bind(addrA)
             a.close()
-            assertFailsWith<IllegalStateException> { a.send(payload("x"), to = addrB) }
+            assertSame(DatagramSend.Dropped.Closed, a.send(addrB, payload("x")))
         }
 
     @Test
@@ -221,16 +222,16 @@ class DatagramChannelConformanceTests {
             val b = net.bind(addrB)
             val buf = payload("keep")
             val before = buf.remaining()
-            a.send(buf, to = addrB)
+            a.send(addrB, buf)
             assertEquals(before, buf.remaining(), "send must not consume the caller's payload buffer")
             assertEquals("keep", b.receiveCopied().text())
         }
 
     @Test
-    fun maxWritableSizeIsPositive() =
+    fun maxPayloadIsPositive() =
         runTest {
             val net = MemoryDatagramNetwork()
-            assertTrue(net.bind(addrA).maxWritableSize > ByteCount.ZERO)
+            assertTrue(net.bind(addrA).maxPayload > ByteCount.ZERO)
         }
 
     // ---- control plane (capability-gated §7.2) ----
@@ -247,7 +248,7 @@ class DatagramChannelConformanceTests {
                     hopLimit = HopLimitPreference.Hops(55),
                     source = SourceAddress.From(addrB),
                 )
-            b.send(payload("cp"), to = addrA, options = opts)
+            b.send(addrA, payload("cp"), options = opts)
             val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
 
             if ((net.capabilities[DatagramCapability.EcnSend] == Support.Present) &&
@@ -272,8 +273,8 @@ class DatagramChannelConformanceTests {
             val a = net.bind(addrA)
             val b = net.bind(addrB)
             b.send(
+                addrA,
                 payload("cp"),
-                to = addrA,
                 options =
                     DatagramSendOptions(
                         ecn = EcnPreference.Ect0,
@@ -314,36 +315,6 @@ class DatagramChannelConformanceTests {
         }
 
     // ---- batching hooks (§10.5) ----
-
-    @Test
-    fun sendBatchDefaultFansOut() =
-        runTest {
-            val net = MemoryDatagramNetwork()
-            val a = net.bind(addrA)
-            val b = net.bind(addrB)
-            a.sendBatch(
-                listOf(
-                    OutboundDatagram(payload("1"), to = addrB),
-                    OutboundDatagram(payload("2"), to = addrB),
-                    OutboundDatagram(payload("3"), to = addrB),
-                ),
-            )
-            assertEquals("1", b.receiveCopied().text())
-            assertEquals("2", b.receiveCopied().text())
-            assertEquals("3", b.receiveCopied().text())
-        }
-
-    @Test
-    fun connectedSendBatchSharesOneControlPlaneAndFansOutToFixedPeer() =
-        runTest {
-            val net = MemoryDatagramNetwork()
-            val (a, b) = net.connectedPair(addrA, addrB)
-            // The GSO-shaped connected batch: bare payloads, one shared options, fixed destination.
-            a.sendBatch(listOf(payload("1"), payload("2"), payload("3")))
-            assertEquals("1", b.receiveCopied().text())
-            assertEquals("2", b.receiveCopied().text())
-            assertEquals("3", b.receiveCopied().text())
-        }
 }
 
 /**

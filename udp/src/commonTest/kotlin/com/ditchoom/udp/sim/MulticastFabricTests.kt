@@ -233,34 +233,6 @@ class MulticastFabricTests {
             fabric.close()
         }
 
-    @Test
-    fun sendBatchFansEachDatagramOutToTheGroup() =
-        runTest {
-            val fabric = MulticastFabric(BufferFactory.Default, scope = this)
-            val sender = fabric.open(addr(1))
-            val member = fabric.open(addr(2))
-            member.joinGroup(membership(group))
-
-            val p0 = payload("b0")
-            val p1 = payload("b1")
-            val p2 = payload("b2")
-            sender.sendBatch(
-                listOf(
-                    OutboundDatagram(p0, group),
-                    OutboundDatagram(p1, group),
-                    OutboundDatagram(p2, group),
-                ),
-            )
-
-            assertEquals("b0", member.recvText())
-            assertEquals("b1", member.recvText())
-            assertEquals("b2", member.recvText())
-            p0.freeNativeMemory()
-            p1.freeNativeMemory()
-            p2.freeNativeMemory()
-            fabric.close()
-        }
-
     // ---- IPv6 ----
 
     @Test

@@ -252,22 +252,6 @@ class UdpNodeConformanceTests {
 
     // ---- batching hooks (§10.5) ----
 
-    @Test
-    fun sendBatchDefaultFansOut() =
-        udpTest {
-            val a = bind()
-            val b = bind()
-            a.sendBatch(
-                listOf(
-                    OutboundDatagram(payload("1"), to = b.addr()),
-                    OutboundDatagram(payload("2"), to = b.addr()),
-                    OutboundDatagram(payload("3"), to = b.addr()),
-                ),
-            )
-            // Every datagram of the batch arrives whole; arrival order is not part of the UDP contract.
-            assertEquals(listOf("1", "2", "3"), List(3) { b.recv().text() }.sorted())
-        }
-
     // ---- zero-alloc many-dest send target (RFC §4) ----
 
     @Test
