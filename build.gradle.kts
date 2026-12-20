@@ -1979,6 +1979,52 @@ allprojects {
     }
 }
 
+// ─── Native test exit capture ──────────────────────────────────────────────────────────────────
+//
+// Gradle starts a Kotlin/Native test binary itself and, when it dies, says only "Test running process exited
+// unexpectedly": no status, no signal, no memory figures (alpha09 run 50571990979, :tcp:linuxX64Test). Every
+// KotlinNativeTest task runs its binary through .github/scripts/native-test-launcher.sh, which records the exit
+// status and terminating signal, the cgroup oom_kill counter, a per-second memory log and, on a signal death,
+// the kernel's OOM lines and the binary. Evidence lands in <module>/build/test-results/native-exit/<task>/, which
+// every CI failure upload of **/build/test-results/ already carries. Build code only; the binary under test and
+// every published artifact are untouched. Off with -PnativeExitCapture=false (and on Windows hosts, which have no sh).
+val nativeExitCapture =
+    providers
+        .gradleProperty("nativeExitCapture")
+        .map { it != "false" }
+        .getOrElse(true)
+val nativeTestLauncher =
+    rootProject.layout.projectDirectory
+        .file(".github/scripts/native-test-launcher.sh")
+        .asFile
+val nativeExitHostHasSh = !System.getProperty("os.name").startsWith("Windows")
+if (nativeExitCapture && nativeTestLauncher.isFile && nativeExitHostHasSh) {
+    allprojects {
+        tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+            val taskName = name
+            val evidence = layout.buildDirectory.dir("test-results/native-exit/$taskName")
+            val stub = layout.buildDirectory.file("native-exit-launchers/$taskName.sh")
+            doFirst {
+                val real = executable
+                val stubFile = stub.get().asFile
+                if (real.canonicalPath != stubFile.canonicalPath) {
+                    fun quoted(text: String) = "'" + text.replace("'", "'\\''") + "'"
+                    stubFile.parentFile.mkdirs()
+                    stubFile.writeText(
+                        "#!/bin/sh\nexec ${quoted(nativeTestLauncher.absolutePath)} ${quoted(evidence.get().asFile.absolutePath)} " +
+                            "${quoted(taskName)} ${quoted(real.absolutePath)} \"\$@\"\n",
+                    )
+                    stubFile.setExecutable(true)
+                    executable(stubFile)
+                    for (key in listOf("NATIVE_CRASH_DIR", "NATIVE_CRASH")) {
+                        System.getenv(key)?.let { environment(key, it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ─── Built on JDK 25, run on JDK 17+ ───────────────────────────────────────────────────────────
 //
 // Every module compiles with the JDK 25 toolchain, but published bytecode stays where consumers are: Java 17
