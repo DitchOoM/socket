@@ -21,7 +21,6 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
@@ -52,7 +51,7 @@ import kotlin.time.Duration.Companion.seconds
 internal class Http3WebTransportRig : WebTransportContractRig {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val owner = ConnectionScope(scope)
-    private val tls = QuicTlsConfig.of("testcerts/cert.crt", "testcerts/cert.key")
+    private val tls = engineTestTlsConfig()
     private val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
 
     /**
