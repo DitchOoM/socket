@@ -1997,7 +1997,8 @@ val nativeTestLauncher =
     rootProject.layout.projectDirectory
         .file(".github/scripts/native-test-launcher.sh")
         .asFile
-if (nativeExitCapture && nativeTestLauncher.isFile && !org.gradle.internal.os.OperatingSystem.current().isWindows) {
+val nativeExitHostHasSh = !System.getProperty("os.name").startsWith("Windows")
+if (nativeExitCapture && nativeTestLauncher.isFile && nativeExitHostHasSh) {
     allprojects {
         tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
             val taskName = name
