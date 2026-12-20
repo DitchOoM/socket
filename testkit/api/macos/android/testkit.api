@@ -1034,6 +1034,15 @@ public final class com/ditchoom/testkit/udp/CopiedReceiveKt {
 	public static synthetic fun receiveCopied$default (Lcom/ditchoom/io/datagram/DatagramReceiver;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/testkit/udp/Rfc9443Claims {
+	public static final field INSTANCE Lcom/ditchoom/testkit/udp/Rfc9443Claims;
+	public final fun getDtls ()Lcom/ditchoom/udp/ChannelClaim;
+	public final fun getRtpRtcp ()Lcom/ditchoom/udp/ChannelClaim;
+	public final fun getStun ()Lcom/ditchoom/udp/ChannelClaim;
+	public final fun getZrtp ()Lcom/ditchoom/udp/ChannelClaim;
+	public final fun turnChannel (Ljava/util/Set;)Lcom/ditchoom/udp/ChannelClaim;
+}
+
 public abstract interface class com/ditchoom/testkit/walk/AttemptOutcome {
 }
 

@@ -7,6 +7,16 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:quic-quiche>
+final object com.ditchoom.quic.quiche.link/QuicClaim : com.ditchoom.udp/DatagramClaim<com.ditchoom.udp/AnyPeerDatagramChannel> { // com.ditchoom.quic.quiche.link/QuicClaim|null[0]
+    final val covers // com.ditchoom.quic.quiche.link/QuicClaim.covers|{}covers[0]
+        final fun <get-covers>(): kotlin.collections/List<com.ditchoom.udp/Cover> // com.ditchoom.quic.quiche.link/QuicClaim.covers.<get-covers>|<get-covers>(){}[0]
+    final val name // com.ditchoom.quic.quiche.link/QuicClaim.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.quic.quiche.link/QuicClaim.name.<get-name>|<get-name>(){}[0]
+
+    final fun besideTurn(kotlin.collections/Set<com.ditchoom.address/SocketAddress>): com.ditchoom.udp/DatagramClaim<com.ditchoom.udp/AnyPeerDatagramChannel> // com.ditchoom.quic.quiche.link/QuicClaim.besideTurn|besideTurn(kotlin.collections.Set<com.ditchoom.address.SocketAddress>){}[0]
+    final fun handle(com.ditchoom.udp/AnyPeerDatagramChannel): com.ditchoom.udp/AnyPeerDatagramChannel // com.ditchoom.quic.quiche.link/QuicClaim.handle|handle(com.ditchoom.udp.AnyPeerDatagramChannel){}[0]
+}
+
 final object com.ditchoom.quic.quiche/Quiche : com.ditchoom.quic/QuicEngine { // com.ditchoom.quic.quiche/Quiche|null[0]
     final val peerCertificates // com.ditchoom.quic.quiche/Quiche.peerCertificates|{}peerCertificates[0]
         final fun <get-peerCertificates>(): com.ditchoom.quic.trust/PeerCertificateSupport // com.ditchoom.quic.quiche/Quiche.peerCertificates.<get-peerCertificates>|<get-peerCertificates>(){}[0]

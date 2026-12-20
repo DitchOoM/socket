@@ -35,3 +35,12 @@ public final class com/ditchoom/quic/quiche/QuicheBindingKt {
 	public static final fun loadedQuicheBinding ()Lcom/ditchoom/quic/quiche/QuicheBinding;
 }
 
+public final class com/ditchoom/quic/quiche/link/QuicClaim : com/ditchoom/udp/DatagramClaim {
+	public static final field INSTANCE Lcom/ditchoom/quic/quiche/link/QuicClaim;
+	public final fun besideTurn (Ljava/util/Set;)Lcom/ditchoom/udp/DatagramClaim;
+	public fun getCovers ()Ljava/util/List;
+	public fun getName ()Ljava/lang/String;
+	public fun handle (Lcom/ditchoom/udp/AnyPeerDatagramChannel;)Lcom/ditchoom/udp/AnyPeerDatagramChannel;
+	public synthetic fun handle (Lcom/ditchoom/udp/AnyPeerDatagramChannel;)Ljava/lang/Object;
+}
+

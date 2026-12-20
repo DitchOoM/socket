@@ -1231,10 +1231,11 @@ type	com.ditchoom.socket.udp.MulticastDatagramChannel	com.ditchoom.udp.Multicast
 type	com.ditchoom.socket.udp.MulticastException	com.ditchoom.udp.MulticastException
 type	com.ditchoom.socket.udp.MulticastInterface	com.ditchoom.udp.MulticastInterface
 type	com.ditchoom.socket.udp.MulticastMembership	com.ditchoom.udp.MulticastMembership
-type	com.ditchoom.socket.udp.MultiplexedDatagram	com.ditchoom.udp.MultiplexedDatagram
-type	com.ditchoom.socket.udp.MultiplexedDropCounts	com.ditchoom.udp.MultiplexedDropCounts
-type	com.ditchoom.socket.udp.MultiplexedProtocol	com.ditchoom.udp.MultiplexedProtocol
-type	com.ditchoom.socket.udp.MultiplexedUdpSocket	com.ditchoom.udp.MultiplexedUdpSocket
+type	com.ditchoom.socket.udp.MultiplexedDatagram	(deleted in alpha10 O9: a handle receives datagrams as `ReceivedDatagram`s lent to a `receive { }` / `receiveEach { }` block)
+type	com.ditchoom.socket.udp.MultiplexedDropCounts	com.ditchoom.udp.SharedDropCounts
+type	com.ditchoom.socket.udp.MultiplexedProtocol	(deleted in alpha10 O9: `udp` no longer lists protocols; each protocol ships a `DatagramClaim<Handle>` with its first bytes (`FirstBytes`) beside its link, and a handle is the protocol's, so there is no classification to `when` over; QUIC is `com.ditchoom.quic.quiche.link.QuicClaim`)
+type	com.ditchoom.socket.udp.MultiplexedUdpSocket	(deleted in alpha10 O9: `AnyPeerDatagramChannel.share(scope) { val quic = claim(QuicClaim); unclaimed(Unclaimed.Drop); quic }` answers `Outcome<SharedPort<R>>` whose `handles` are what the block returned; each handle is an `AnyPeerDatagramChannel`)
+type	com.ditchoom.socket.udp.TurnRelays	(deleted in alpha10 O9: `ClaimSources.Only(relays)` for TURN's claim, `ClaimSources.AnyExcept(relays)` for QUIC beside TURN)
 type	com.ditchoom.socket.udp.NonSuspendingAddressedSend	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
 type	com.ditchoom.socket.udp.NonSuspendingConnectedSend	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
 type	com.ditchoom.socket.udp.NwRequiredInterface	com.ditchoom.udp.NwRequiredInterface
@@ -1244,7 +1245,6 @@ type	com.ditchoom.socket.udp.SocketAddress	com.ditchoom.address.SocketAddress
 type	com.ditchoom.socket.udp.SocketAddressCodec	com.ditchoom.udp.SocketAddressCodec
 type	com.ditchoom.socket.udp.SocketAddressResolver	(deleted: SocketAddress(ip, port); resolve through TransportConfig.nameResolution)
 type	com.ditchoom.socket.udp.SourceAddressRejection	com.ditchoom.udp.SourceAddressRejection
-type	com.ditchoom.socket.udp.TurnRelays	com.ditchoom.udp.TurnRelays
 type	com.ditchoom.socket.udp.UdpBindError	com.ditchoom.udp.UdpBindError
 type	com.ditchoom.socket.udp.UdpBindException	com.ditchoom.udp.UdpBindException
 type	com.ditchoom.socket.udp.UdpConnectError	com.ditchoom.udp.UdpConnectError
@@ -2093,3 +2093,23 @@ type	com.ditchoom.webtransport.WebTransportFailure.WriteDeadlinePassed	(deleted 
 type	com.ditchoom.webtransport.WebTransportFailure.WriterBusy	(deleted in alpha10 A4: Busy(BusyKind.Sender) on the write)
 function	com.ditchoom.webtransport.connectWebTransport(Url.Https)	com.ditchoom.http.h3.webtransport.connectWebTransport(engine, Url.Https) (alpha10 A4: the JVM, Android and native dial lives in http3, which depends on webtransport; the browser's com.ditchoom.webtransport.connectWebTransport(Url.Https) stays)
 type	com.ditchoom.webtransport.NativeWebTransportSession	com.ditchoom.http.h3.webtransport.NeutralWebTransportSession (alpha10 A4: internal; the http3 module implements the neutral session over its own)
+type	com.ditchoom.udp.MultiplexedUdpSocket	(deleted in alpha10 O9: there is no udp-mux module. `AnyPeerDatagramChannel.share(scope) { val quic = claim(QuicClaim); unclaimed(Unclaimed.Drop); quic }` answers `Outcome<SharedPort<R>>` whose `handles` are what the block returned; each handle is an `AnyPeerDatagramChannel`, so the QUIC stack takes it where it took `MultiplexedUdpSocket.quic`)
+type	com.ditchoom.udp.MultiplexedProtocol	(deleted in alpha10 O9: `udp` no longer lists protocols; each protocol ships a `DatagramClaim<Handle>` with its first bytes (`FirstBytes`) beside its link, and a handle is the protocol's, so there is no classification to `when` over)
+type	com.ditchoom.udp.MultiplexedProtocol.NonQuic	(deleted in alpha10 O9: a claim's handle receives only its own datagrams)
+type	com.ditchoom.udp.MultiplexedProtocol.Stun	(deleted in alpha10 O9: the STUN module's claim, `com.ditchoom.stun.link`; a test reference is `com.ditchoom.testkit.udp.Rfc9443Claims.Stun`)
+type	com.ditchoom.udp.MultiplexedProtocol.Zrtp	(deleted in alpha10 O9: the ZRTP claim; reference `Rfc9443Claims.Zrtp`)
+type	com.ditchoom.udp.MultiplexedProtocol.Dtls	(deleted in alpha10 O9: the DTLS claim; reference `Rfc9443Claims.Dtls`)
+type	com.ditchoom.udp.MultiplexedProtocol.TurnChannel	(deleted in alpha10 O9: the TURN claim over `ClaimSources.Only(relays)`; reference `Rfc9443Claims.turnChannel(relays)`)
+type	com.ditchoom.udp.MultiplexedProtocol.RtpRtcp	(deleted in alpha10 O9: the RTP/RTCP claim; reference `Rfc9443Claims.RtpRtcp`)
+type	com.ditchoom.udp.MultiplexedProtocol.Quic	com.ditchoom.quic.quiche.link.QuicClaim (alpha10 O9: QUIC's claim, 64..127 and 192..255; `QuicClaim.besideTurn(relays)` yields 64..79 from the relays to TURN)
+type	com.ditchoom.udp.MultiplexedProtocol.Unroutable	(deleted in alpha10 O9: a datagram no claim covers is `Unclaimed.Drop` (counted in `SharedDropCounts.unclaimed`) or `Unclaimed.Deliver(handler)`; a zero-length datagram is `SharedDropCounts.empty`)
+type	com.ditchoom.udp.MultiplexedDatagram	(deleted in alpha10 O9: a handle receives datagrams as `ReceivedDatagram`s lent to a `receive { }` / `receiveEach { }` block, as every endpoint does)
+type	com.ditchoom.udp.MultiplexedDropCounts	com.ditchoom.udp.SharedDropCounts (alpha10 O9: `SharedPort.dropped()`; per cause `unclaimed`, `empty`, `oversize`, and per claim `byClaim`)
+type	com.ditchoom.udp.TurnRelays	com.ditchoom.udp.ClaimSources.Only / ClaimSources.AnyExcept (alpha10 O9: the relays are a claim's senders, not a classifier argument)
+member	com.ditchoom.udp.demultiplex	com.ditchoom.udp.share (alpha10 O9: `AnyPeerDatagramChannel.share(scope, limits, bufferFactory) { claim(..) ... }`, answers `Outcome<SharedPort<R>>`; two claims over one first byte from one sender fail at open as `ClaimsOverlap`)
+member	com.ditchoom.udp.classifyMultiplexedDatagram	(deleted in alpha10 O9: the first-byte table is each claim's `FirstBytes`; `share` builds the 256-entry routing table from them)
+member	com.ditchoom.udp.MultiplexedUdpSocket.quic	the `QuicClaim` handle `claim(QuicClaim)` returns inside `share { }` (alpha10 O9)
+member	com.ditchoom.udp.MultiplexedUdpSocket.datagrams	the other claims' handles, each an `AnyPeerDatagramChannel` read with `receiveEach { }` (alpha10 O9: no single classified flow; the owner of a protocol reads its own handle)
+member	com.ditchoom.udp.MultiplexedUdpSocket.dropped	com.ditchoom.udp.SharedPort.dropped() (alpha10 O9)
+member	com.ditchoom.udp.MultiplexedUdpSocket.send(to, payload)	the handle's own `send(to, payload)` (alpha10 O9: never waits; a send that finds the socket busy is queued in the handle and answers Sent, Full only when its outbox has no room: the false Full of the lock-contended QUIC branch is gone)
+member	com.ditchoom.udp.MultiplexedUdpSocket.close()	com.ditchoom.udp.SharedPort.close() (alpha10 O9; a handle's own `close()` detaches that handle only)

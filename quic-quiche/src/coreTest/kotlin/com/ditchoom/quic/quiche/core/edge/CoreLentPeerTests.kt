@@ -21,7 +21,6 @@ import com.ditchoom.quic.quiche.core.udp.LentDrop
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -36,8 +35,8 @@ class CoreLentPeerTests {
     fun aClientAndAServerOnDualStackWildcardChannelsEchoOverIpv4() =
         recordedBlocking {
             // The wildcard bind of each platform: dual-stack `::` where the platform has it, so IPv4 arrives mapped.
-            val server = UdpSocket.bind(bufferFactory = leakedMemory()).demultiplex(this)
-            val client = UdpSocket.bind(bufferFactory = leakedMemory()).demultiplex(this)
+            val server = UdpSocket.bind(bufferFactory = leakedMemory()).shareQuic(this)
+            val client = UdpSocket.bind(bufferFactory = leakedMemory()).shareQuic(this)
             val (listener, handlers) = echoingListener(server.quic)
             val loops = LoopSet(1, stack = testNetStack)
             try {
@@ -63,7 +62,7 @@ class CoreLentPeerTests {
                     .bind(
                         BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             val stranger = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             val loops = LoopSet(1, stack = testNetStack)
             try {

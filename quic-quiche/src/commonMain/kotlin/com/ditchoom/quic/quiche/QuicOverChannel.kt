@@ -30,7 +30,7 @@ import kotlin.time.Duration
 
 /**
  * Connects to [peer] over [channel], a datagram channel the caller bound and keeps: the QUIC branch of a port it shares
- * with ICE and STUN (`MultiplexedUdpSocket.quic` of `:udp`), for direct peer-to-peer QUIC. One attempt, no race;
+ * with ICE and STUN (``share { claim(QuicClaim) }` of `:udp`), for direct peer-to-peer QUIC. One attempt, no race;
  * [identity] is the host presented and verified, [timeout] bounds the handshake. The connection belongs to this owner
  * and never closes [channel] and cannot move off it. GREASE of the fixed bit is off, since a greased first byte lands in the
  * DTLS and STUN ranges (RFC 9443 section 3). A channel carries one QUIC role at a time: while one holds it, this is

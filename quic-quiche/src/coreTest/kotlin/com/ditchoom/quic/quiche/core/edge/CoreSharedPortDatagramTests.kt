@@ -23,7 +23,6 @@ import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -42,7 +41,7 @@ class CoreSharedPortDatagramTests {
                         .bind(
                             BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                             bufferFactory = leakedMemory(),
-                        ).demultiplex(this)
+                        ).shareQuic(this)
                 try {
                     val client =
                         coreConnect(

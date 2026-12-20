@@ -30,7 +30,6 @@ import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,7 +70,7 @@ class CoreLentChannelAllocationTests {
                                     .bind(
                                         BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                                         bufferFactory = BufferPool.io,
-                                    ).demultiplex(demux)
+                                    ).shareQuic(demux)
                             val loops = LoopSet(1, stack = testNetStack)
                             try {
                                 val client =

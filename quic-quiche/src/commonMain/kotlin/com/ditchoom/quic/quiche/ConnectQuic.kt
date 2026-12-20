@@ -73,7 +73,7 @@ internal suspend fun <R> serveQuic(
 
 /**
  * Connects to [peer] over [channel], a datagram channel the caller bound and keeps: the QUIC branch of a port it shares
- * with ICE and STUN (`MultiplexedUdpSocket.quic` of `:udp`), for direct peer-to-peer QUIC. One attempt, no race;
+ * with ICE and STUN (``share { claim(QuicClaim) }` of `:udp`), for direct peer-to-peer QUIC. One attempt, no race;
  * [identity] is the host presented and verified. The connection never closes [channel] and cannot move off it, so
  * closing the connection leaves the port serving everything else on it. GREASE of the fixed bit is off, since a greased
  * first byte lands in the DTLS and STUN ranges (RFC 9443 section 3). A channel carries one QUIC role at a time, a client
