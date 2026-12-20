@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -68,6 +69,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -370,7 +372,7 @@ class CoreEntryTests {
         recordedBlocking {
             serving(serverOptions) { listener ->
                 val client = connect(listener.port.number, clientOptions).getOrElse { throw AssertionError("$it") }
-                assertIs<DatagramAnswer.NotNegotiated>(client.datagrams.send(bytes(payload(16))))
+                assertSame(DatagramSend.Dropped.TooBig, client.datagrams.send(bytes(payload(16))))
                 client.close(Shutdown.Immediate)
             }
             val withDatagrams = serverOptions.copy(datagrams = DatagramSupport.Enabled())
@@ -380,7 +382,7 @@ class CoreEntryTests {
                         listener.port.number,
                         clientOptions.copy(datagrams = DatagramSupport.Enabled()),
                     ).getOrElse { throw AssertionError("$it") }
-                assertIs<DatagramAnswer.Queued>(client.datagrams.send(bytes(payload(16))))
+                assertSame(DatagramSend.Sent, client.datagrams.send(bytes(payload(16))))
                 client.close(Shutdown.Immediate)
                 // The server's connection holds the datagram nobody received until its application lets the connection go.
                 assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() }).connection.close(Shutdown.Immediate)

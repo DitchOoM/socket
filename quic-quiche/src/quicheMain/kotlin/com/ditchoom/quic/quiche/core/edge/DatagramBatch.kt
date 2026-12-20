@@ -7,6 +7,7 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.quic.quiche.core.conn.BatchLease
+import com.ditchoom.quic.quiche.core.conn.BatchReader
 import com.ditchoom.quic.quiche.core.conn.BatchWaiter
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
@@ -176,6 +177,7 @@ internal class BatchOp(
     val hand = Hand<BatchAnswer>()
 
     override val lease: BatchLease get() = batch.lease
+    override val parking = BatchReader.Parked(this)
     private val id = conn.ops.id()
 
     /** This operation's mark in its connection's trail. */
@@ -198,7 +200,7 @@ internal class BatchOp(
                 is Datagrams.Off -> refused(DatagramRefusal.NotNegotiated)
                 is Datagrams.On -> {
                     batch.clear()
-                    when (datagrams.box.lend(this, inside.now())) {
+                    when (datagrams.box.lend(this) { inside.now() }) {
                         Receipt.Delivered -> {
                             batch.lease.lent()
                             when (settle(BatchAnswer.Taken)) {

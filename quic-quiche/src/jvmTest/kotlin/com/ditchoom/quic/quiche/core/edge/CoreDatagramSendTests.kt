@@ -12,6 +12,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.ConcurrentReceiveException
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
@@ -26,8 +27,6 @@ import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.quiche.DatagramRefusal
-import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -193,8 +192,7 @@ class CoreDatagramSendTests {
             val server = serverSide.coreDatagrams
             val first = async(start = CoroutineStart.UNDISPATCHED) { server.receiveDatagram() }
             assertSame(SingleDatagramReceive.Overlapped, server.receiveDatagram())
-            val refusal = assertFailsWith<QuicDatagramRefused> { serverSide.datagramChannel().receiveCopied() }
-            assertIs<DatagramRefusal.ReceiverBusy>(refusal.refusal)
+            assertFailsWith<ConcurrentReceiveException> { serverSide.datagramChannel().receiveCopied() }
             assertSame(
                 DatagramAnswer.Queued,
                 pair.client.connection.coreDatagrams

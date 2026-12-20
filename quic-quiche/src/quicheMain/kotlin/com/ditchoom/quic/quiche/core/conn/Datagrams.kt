@@ -49,6 +49,9 @@ internal interface BatchWaiter {
     /** The receiver's hold on what it is lent; one per receiver, whichever receive is under way. */
     val lease: BatchLease
 
+    /** What the box holds while this batch is parked: made once with the receive, so parking allocates nothing. */
+    val parking: BatchReader.Parked
+
     /** The datagram [length] bytes long in [buffer], lent to the batch from its first byte. */
     fun lent(
         buffer: PlatformBuffer,
