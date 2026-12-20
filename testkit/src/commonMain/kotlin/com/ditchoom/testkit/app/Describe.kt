@@ -56,17 +56,23 @@ internal fun describe(
 ): String =
     buildString {
         append("socket recording ").append(read.label).append('\n')
-        append("began ").append(
-            when (val b = read.began) {
-                Began.Unknown -> "at an unknown time"
-                is Began.At -> Instant.fromEpochMilliseconds(b.epochMillis).toString()
-                else -> b.toString()
-            },
-        ).append('\n')
+        append("began ")
+            .append(
+                when (val b = read.began) {
+                    Began.Unknown -> "at an unknown time"
+                    is Began.At -> Instant.fromEpochMilliseconds(b.epochMillis).toString()
+                    else -> b.toString()
+                },
+            ).append('\n')
         append("connections ").append(read.connections.size)
         for (i in 0 until read.connections.size) {
             val c = read.connections[i]
-            append("\n  ").append(c.session.name).append("  ").append(c.protocol).append("  ").append(c.origin)
+            append("\n  ")
+                .append(c.session.name)
+                .append("  ")
+                .append(c.protocol)
+                .append("  ")
+                .append(c.origin)
         }
         for (peer in peers) for (line in peer.describe(read, memory)) append("\n").append(line)
     }

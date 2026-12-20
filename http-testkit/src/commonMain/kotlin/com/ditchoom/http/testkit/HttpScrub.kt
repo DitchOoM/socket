@@ -6,15 +6,14 @@ package com.ditchoom.http.testkit
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.client.FieldReserved
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.FieldReserved
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
@@ -63,7 +62,13 @@ import com.ditchoom.sansio.Origin as RecordedOrigin
  * Not found, so not called scrubbed ([PeerScrub.CouldNotCheck]): a body in a coding the kit cannot read (a `content-encoding`, an image,
  * protobuf), and calls to more than one host (a scrub handles one).
  */
-@OptIn(ExperimentalHttpApi::class, ExperimentalSansIoApi::class, com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.http.client.HttpBindingApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+@OptIn(
+    ExperimentalHttpApi::class,
+    ExperimentalSansIoApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+    com.ditchoom.http.client.HttpBindingApi::class,
+    kotlinx.coroutines.ExperimentalCoroutinesApi::class,
+)
 internal class HttpScrub(
     private val peer: HttpPeer,
     private val secrets: Secrets,
@@ -77,7 +82,12 @@ internal class HttpScrub(
             try {
                 HttpExchanges.of(file, memory).all
             } catch (e: NotAnHttpConnection) {
-                return PeerScrub.Unsupported(file.connections.protocols().filter { peer.plays(it) }.ifEmpty { listOf(e.protocol) })
+                return PeerScrub.Unsupported(
+                    file.connections
+                        .protocols()
+                        .filter { peer.plays(it) }
+                        .ifEmpty { listOf(e.protocol) },
+                )
             }
         val places = unreadable(decoded)
         if (places.isNotEmpty()) return PeerScrub.CouldNotCheck(places)
@@ -85,10 +95,14 @@ internal class HttpScrub(
             try {
                 decoded.map { peer.named(it.request.authority) }.distinct()
             } catch (e: AppFileRefused) {
-                return PeerScrub.Unreadable("the recording does not say where its connections went: name it on the peer (HttpPeer.withOrigin)")
+                return PeerScrub.Unreadable(
+                    "the recording does not say where its connections went: name it on the peer (HttpPeer.withOrigin)",
+                )
             }
         if (authorities.size > 1) {
-            return PeerScrub.CouldNotCheck(listOf("calls to ${authorities.size} hosts (${authorities.joinToString()}): a scrub handles one host"))
+            return PeerScrub.CouldNotCheck(
+                listOf("calls to ${authorities.size} hosts (${authorities.joinToString()}): a scrub handles one host"),
+            )
         }
         if (authorities.isEmpty()) return PeerScrub.Unreadable("the recording holds no complete call")
         val authority = authorities[0]
@@ -103,7 +117,6 @@ internal class HttpScrub(
             val call = e.request.line()
             if (e.request.body is HttpBody.Held) for (c in codings(e.request.fields)) out += "$call request body: $c"
             if (e.response.body is HttpBody.Held) for (c in codings(e.response.fields)) out += "$call response body: $c"
-
         }
         return out
     }
@@ -261,7 +274,11 @@ internal class HttpScrub(
     }
 
     private fun contentType(fields: List<HttpField>): String =
-        fields.filter { it.name.equals("content-type", ignoreCase = true) }.map { it.value }.plus("application/octet-stream").first()
+        fields
+            .filter { it.name.equals("content-type", ignoreCase = true) }
+            .map { it.value }
+            .plus("application/octet-stream")
+            .first()
 
     private fun notes(): List<String> {
         val parts = ArrayList<String>()
@@ -287,9 +304,22 @@ internal class HttpScrub(
         val Credentials = setOf("authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key")
 
         /** The fields the connection writes itself, from the call. */
-        val Written = setOf("host", "content-length", "content-type", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer")
+        val Written =
+            setOf("host", "content-length", "content-type", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer")
 
         /** Content types of bodies that are not text: their bytes cannot be searched in a way that means anything. */
-        val Opaque = listOf("image/", "audio/", "video/", "application/octet-stream", "application/x-protobuf", "application/protobuf", "application/grpc", "application/zip", "application/gzip", "application/pdf")
+        val Opaque =
+            listOf(
+                "image/",
+                "audio/",
+                "video/",
+                "application/octet-stream",
+                "application/x-protobuf",
+                "application/protobuf",
+                "application/grpc",
+                "application/zip",
+                "application/gzip",
+                "application/pdf",
+            )
     }
 }

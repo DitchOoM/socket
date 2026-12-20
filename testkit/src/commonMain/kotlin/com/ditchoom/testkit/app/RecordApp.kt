@@ -1,4 +1,9 @@
-@file:OptIn(ExperimentalSansIoApi::class, RecordsRealBytes::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(
+    ExperimentalSansIoApi::class,
+    RecordsRealBytes::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
 
 package com.ditchoom.testkit.app
 
@@ -9,24 +14,24 @@ import com.ditchoom.sansio.Began
 import com.ditchoom.sansio.Connections
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FromStart
-import com.ditchoom.sansio.RealBytesOnCi
-import com.ditchoom.sansio.RealBytesRefusedOnCi
 import com.ditchoom.sansio.Origin
 import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.RealBytesOnCi
+import com.ditchoom.sansio.RealBytesRefusedOnCi
 import com.ditchoom.sansio.RecordedConnection
-import com.ditchoom.sansio.Recording
-import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.Recording
 import com.ditchoom.sansio.RecordingLabel
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.ReplayFact
+import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.Secrets
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
-import com.ditchoom.tcp.Reach
-import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.toReadBack
+import com.ditchoom.tcp.Reach
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -95,7 +100,12 @@ private suspend fun recordOn(
         recorder.release()
         return AppRecorded.RefusedOnCi
     }
-    val began = Began.At(config.clocks.wall.now().toEpochMilliseconds())
+    val began =
+        Began.At(
+            config.clocks.wall
+                .now()
+                .toEpochMilliseconds(),
+        )
     var dialed: List<String> = emptyList()
     try {
         coroutineScope {
@@ -154,7 +164,10 @@ private class AppScrub(
                 is PeerScrub.CouldNotCheck -> held(raw, HeldBack.CouldNotCheck(scrubbed.places))
                 is PeerScrub.Unreadable -> held(raw, HeldBack.CannotScrub("the recording could not be decoded: ${scrubbed.failure}"))
                 is PeerScrub.Unsupported ->
-                    held(raw, HeldBack.CannotScrub("${used[0]} does not scrub ${scrubbed.protocols.joinToString().ifEmpty { "this file" }}"))
+                    held(
+                        raw,
+                        HeldBack.CannotScrub("${used[0]} does not scrub ${scrubbed.protocols.joinToString().ifEmpty { "this file" }}"),
+                    )
             }
         } finally {
             raw.release()

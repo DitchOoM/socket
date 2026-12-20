@@ -12,10 +12,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.Method
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
-import com.ditchoom.http.Method
 import com.ditchoom.sansio.Began
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.ReadBack
@@ -130,7 +130,8 @@ private fun contains(
     return false
 }
 
-private fun read(file: PlatformBuffer): ReadBack.Replayable = assertIs<ReadBack.Replayable>(RecordingFile.read(file, BufferFactory.managed()))
+private fun read(file: PlatformBuffer): ReadBack.Replayable =
+    assertIs<ReadBack.Replayable>(RecordingFile.read(file, BufferFactory.managed()))
 
 class ScrubTests {
     @Test
@@ -140,7 +141,13 @@ class ScrubTests {
             val net = cannedNetwork(canned())
             val saved =
                 assertIs<AppRecorded.Saved>(
-                    recordAppOn(net, "src/test/recordings/orders.rec", HttpPeer.Default, secrets = Secrets.of(*all.toTypedArray()), files = files) {
+                    recordAppOn(
+                        net,
+                        "src/test/recordings/orders.rec",
+                        HttpPeer.Default,
+                        secrets = Secrets.of(*all.toTypedArray()),
+                        files = files,
+                    ) {
                         shop()
                     },
                 )
@@ -165,6 +172,7 @@ class ScrubTests {
             val net = cannedNetwork(canned())
             val _ = recordAppOn(net, "orders.rec", HttpPeer.Default, secrets = Secrets.of(*all.toTypedArray()), files = files) { shop() }
             val file = files.written.getValue("orders.rec")
+
             fun x(s: String) = "x".repeat(s.length)
             // Answer 5: a scrubbed file needs no word from the test; the same app, with the scrubbed values, gets the recorded answers.
             replayApp(
@@ -195,7 +203,13 @@ class ScrubTests {
             val net = cannedNetwork(canned(extra = listOf("content-encoding" to "gzip")))
             val held =
                 assertIs<AppRecorded.Held>(
-                    recordAppOn(net, "src/test/recordings/orders.rec", HttpPeer.Default, secrets = Secrets.of(*all.toTypedArray()), files = files) {
+                    recordAppOn(
+                        net,
+                        "src/test/recordings/orders.rec",
+                        HttpPeer.Default,
+                        secrets = Secrets.of(*all.toTypedArray()),
+                        files = files,
+                    ) {
                         shop()
                     },
                 )
@@ -239,7 +253,13 @@ class ScrubTests {
             assertEquals(RecordingLabel.Scrubbed, done.file.label)
             val exchanges = HttpExchanges.of(done.file, memory).all
             assertEquals(listOf("/items/7", "/items/8"), exchanges.map { it.request.target })
-            assertEquals("x".repeat(secret.length), exchanges[0].response.fields.single { it.name == "x-note" }.value)
+            assertEquals(
+                "x".repeat(secret.length),
+                exchanges[0]
+                    .response.fields
+                    .single { it.name == "x-note" }
+                    .value,
+            )
             done.file.release()
             read.release()
             file.freeNativeMemory()
