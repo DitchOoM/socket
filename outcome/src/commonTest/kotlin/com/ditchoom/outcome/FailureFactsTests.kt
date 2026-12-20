@@ -40,6 +40,7 @@ class FailureFactsTests {
         assertIs<DeliveryAtFailure>(Delivery.Undelivered.NotSent)
         assertIs<DeliveryAtFailure>(Delivery.Undelivered.SentNoAck)
         assertIs<DeliveryAtFailure>(Delivery.Delivered.Acked)
+
         // Exhaustive without an else: the failure-time words are exactly these three.
         fun word(d: DeliveryAtFailure): String =
             when (d) {
