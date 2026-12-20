@@ -762,9 +762,19 @@
       "multiplexing": "pass",
       "rebind-addr": {
         "known-failure": {
-          "why": "peer: the stock quiche server never retransmits the response bytes it sent to our client's old address in the last 16 ms before the simulator moved the client (31 packets, 16.3 kB at the first move; 50 at the second), because stock quiche never declares lost a packet sent on a path the peer has left (the acknowledgements that follow arrive on the new path and acknowledge nothing the old path sent; patched out of our libquiche as DitchOoM/socket#393). The client's packets reach the server from every new port, the server answers each one's PATH_CHALLENGE, we answer all 12 challenges, the transfer runs on at full rate and the server's FIN reaches us at 10.2 s, but the response is missing those ranges for good, our client's read stalls at the first (offset 553089) and the runner stops it at 60 s; each of our later probes (a PING at 2, 4, 8 and 16 s) draws one retransmission of the same already-delivered chunk and never the missing bytes (run of 2026-12-15, commit a6e46bc22)",
+          "why": "peer: the stock quiche server never retransmits the response bytes it sent to our client's old address in the last 16 ms before the simulator moved the client (31 packets, 16.3 kB at the first move; 50 at the second), because stock quiche never declares lost a packet sent on a path the peer has left (the acknowledgements that follow arrive on the new path and acknowledge nothing the old path sent; patched out of our libquiche as DitchOoM/socket#393). The client's packets reach the server from every new port, the server answers each one's PATH_CHALLENGE, we answer all 12 challenges, the transfer runs on at full rate and the server's FIN reaches us at 10.2 s, but the response is missing those ranges for good, our client's read stalls at the first (offset 553089) and the runner stops it at 60 s; each of our later probes (a PING at 2, 4, 8 and 16 s) draws one retransmission of the same already-delivered chunk and never the missing bytes (run of 2026-12-15, commit a6e46bc22); or the server ends the connection itself at the third move (run 50608822340, commit 9ac09a336), as in rebind-port: it challenges the new address, logs \"failed validation\" for that path on our matching PATH_RESPONSE (32 ms after its challenge, as for the second move, which it validated) and \"Connection migrated\" back to the old one; the next packet, an acknowledgement from the new address, is \"recv failed: InvalidState\", which quiche answers with a PROTOCOL_VIOLATION close; that CONNECTION_CLOSE goes to the old address, which the simulator no longer maps, so it never reaches us, and our client, which answered all four challenges that reached it and probed on time, idles out at 40.7 s, 30.1 s after its last receipt",
           "signature": {
-            "kind": "peer-old-path-data-never-resent"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-old-path-data-never-resent"
+              },
+              {
+                "kind": "peer-closed-on-an-address-we-had-left",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              }
+            ]
           }
         }
       },
