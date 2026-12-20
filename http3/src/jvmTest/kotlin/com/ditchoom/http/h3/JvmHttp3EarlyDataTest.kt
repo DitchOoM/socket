@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.transport.InternalSocketApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.transport.InternalSocketApi::class, InternalDatagramLoopApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.h3
 
