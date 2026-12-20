@@ -70,6 +70,8 @@ internal class IoUringGatherSink(
     private val ringSend: RingSend = RingSend.Ring,
     /** The memory a cancelled write's unsent rest is copied into: the connection's injected factory. */
     override val copies: BufferFactory = BufferFactory.managed(),
+    /** Told by the connection when it ended its own direction: a send after it is a write after our FIN, not a reset. */
+    private val ourDirection: OurDirection = OurDirection(),
     private val closeLink: () -> Unit,
 ) : GatherSink {
     lateinit var writer: PackingWriter
@@ -116,8 +118,8 @@ internal class IoUringGatherSink(
             val sent = sendNow(fd, first, count)
             if (sent == -EAGAIN) return Inline.NeedsRing
             if (sent < 0) {
-                val failure = mapErrnoToException(-sent, "sendmsg")
-                if ((failure is TransportException && failure.failure is TransportFailure.Closed)) closeLink()
+                val failure = ourDirection.sendFailure(-sent, "sendmsg")
+                if (endsTheLink(failure)) closeLink()
                 writer.gatherFailed(failure)
                 return Inline.Done
             }
@@ -208,8 +210,8 @@ internal class IoUringGatherSink(
             // operation carried, so the owner settles the write (withdrawn whole, or finished from a copy) and goes on.
             val result = if (sent == -ECANCELED && writer.abandonedPending && descriptor.isOpen) 0 else sent
             if (result < 0) {
-                val failure = mapErrnoToException(-result, "sendmsg")
-                if ((failure is TransportException && failure.failure is TransportFailure.Closed)) closeLink()
+                val failure = ourDirection.sendFailure(-result, "sendmsg")
+                if (endsTheLink(failure)) closeLink()
                 writer.gatherFailed(failure)
                 return@launch
             }

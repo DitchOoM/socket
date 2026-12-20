@@ -243,7 +243,7 @@ open class LinuxSocketWrapper(
      */
     private val packer: Lazy<PackingWriter> =
         lazy(LazyThreadSafetyMode.PUBLICATION) {
-            val sink = IoUringGatherSink(descriptor, copies = config.bufferFactory, closeLink = ::closeInternal)
+            val sink = IoUringGatherSink(descriptor, copies = config.bufferFactory, ourDirection = ourDirection, closeLink = ::closeInternal)
             PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
         }
 
@@ -268,10 +268,15 @@ open class LinuxSocketWrapper(
     /** Ends our direction with a FIN after every byte written; reads go on. */
     override suspend fun closeWrite(): Outcome<Unit> =
         endingOurDirection {
-            descriptor.withOpen { fd ->
-                if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+            if (ourDirection.end()) {
+                descriptor.withOpen { fd ->
+                    if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+                }
             }
         }
+
+    /** Whether this side ended its own direction ([closeWrite]). */
+    private val ourDirection = OurDirection()
 
     /** The end of this connection's memory: what its own read pool keeps goes back to the factory, and a buffer still out is freed when it comes back. */
     private fun releaseBuffers() {
