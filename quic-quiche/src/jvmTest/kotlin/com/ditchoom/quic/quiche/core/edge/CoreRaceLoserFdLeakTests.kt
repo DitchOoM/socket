@@ -14,21 +14,21 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OpenHandleMeter
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.link.OpenLinks
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * A candidate that loses a connect race returns everything it took.
@@ -122,16 +122,18 @@ class CoreRaceLoserFdLeakTests {
                     identity = "localhost",
                 )
             val transport = TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Simultaneous)
+            val linksBefore = OpenLinks.count
             // Pays for the quiche dlopen, the pools and the loop threads before the baseline, so none is read as a leak.
             repeat(WARMUP_RACES) { race(gate, peer, options, transport) }
-            delay(SETTLE)
+            // The warm-up's sockets are closed by their loops after the races returned: the library says when each is.
+            awaitLinksClosed(linksBefore)
             val before = openHandles()
             val notLive =
                 (1..RACES).mapNotNull { n ->
                     race(gate, peer, options, transport).takeUnless { it.hadOpenedItsSocket() }?.let { "race $n: $it" }
                 }
             assertEquals(emptyList<String>(), notLive, "every race must have had two live candidates for the measurement to mean anything")
-            check(Measured(before, settledAfter(before), settledAtThePeer()))
+            check(Measured(before, settledAfter(linksBefore), settledAtThePeer()))
         }
     }
 
@@ -154,33 +156,29 @@ class CoreRaceLoserFdLeakTests {
         this is QuicCandidateLoss.ClosedAsLate || this is QuicCandidateLoss.Abandoned
 
     /**
-     * How many accepted connections are still open once the peers have had [SETTLE_BOUND] to see their clients close. The
-     * clients' idle timeout is far longer, so a connection nobody closed is still open here; the bound is a hang guard.
+     * How many accepted connections are still open once the peers saw their clients close: each is awaited by its own end, the
+     * event the connection publishes. The clients' idle timeout is far longer, so a connection nobody closed is still open when
+     * [HANG_GUARD] ends; the guard bounds a hang, it is not a pace.
      */
     private suspend fun settledAtThePeer(): Int {
-        val started = TimeSource.Monotonic.markNow()
-        var open = accepted.count { it.end() is EdgeEnd.Open }
-        while (open > 0 && started.elapsedNow() < SETTLE_BOUND) {
-            delay(SETTLE)
-            open = accepted.count { it.end() is EdgeEnd.Open }
-        }
-        return open
+        withTimeoutOrNull(HANG_GUARD) { accepted.forEach { it.edge.closed.await() } }
+        return accepted.count { it.end() is EdgeEnd.Open }
     }
 
     private fun openHandles(): OpenHandleMeter.Handles = OpenHandleMeter.forThisProcess().openHandles()
 
+    /** Suspends until every socket opened since [linksBefore] was counted is closed; [HANG_GUARD] only bounds a socket nobody closes. */
+    private suspend fun awaitLinksClosed(linksBefore: Int) {
+        withTimeoutOrNull(HANG_GUARD) { OpenLinks.sockets.first { it <= linksBefore } }
+    }
+
     /**
-     * The handles after the races. A closed socket's descriptor is released by its loop's next selection, so the count is
-     * read until the leak is within tolerance; [SETTLE_BOUND] is a hang guard, not a pace.
+     * The handles after the races. A closed socket's descriptor is released by its loop's next selection: the library counts each
+     * close as it ends ([OpenLinks]), so the handles are read once every close that began has ended, not until a clock says.
      */
-    private suspend fun settledAfter(before: OpenHandleMeter.Handles): OpenHandleMeter.Handles {
-        val started = TimeSource.Monotonic.markNow()
-        var after = openHandles()
-        while (after.leakedSince(before) > MAX_TOLERATED && started.elapsedNow() < SETTLE_BOUND) {
-            delay(SETTLE)
-            after = openHandles()
-        }
-        return after
+    private suspend fun settledAfter(linksBefore: Int): OpenHandleMeter.Handles {
+        awaitLinksClosed(linksBefore)
+        return openHandles()
     }
 
     private companion object {
@@ -194,7 +192,6 @@ class CoreRaceLoserFdLeakTests {
 
         /** The measured delta is 0; the tolerance absorbs an unrelated descriptor the JVM may open. */
         const val MAX_TOLERATED = 4L
-        val SETTLE = 100.milliseconds
-        val SETTLE_BOUND = 3.seconds
+        val HANG_GUARD = 60.seconds
     }
 }

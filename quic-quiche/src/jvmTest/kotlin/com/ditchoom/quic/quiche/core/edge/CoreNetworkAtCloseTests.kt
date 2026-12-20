@@ -27,8 +27,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -78,11 +78,10 @@ class CoreNetworkAtCloseTests {
         val sight = Made()
         VirtualPair.with(options, sight = sight.of(monitor)) { pair ->
             val watching = watch(monitor, sight)
-            settle()
             val client = pair.client.connection.public()
             // The link goes down, and the connection lives three seconds on it before it closes.
             monitor.set(NetworkState.Offline)
-            settle()
+            sight.sees(NetworkState.Offline)
             pair.runFor(3.seconds)
             launch { client.close(Shutdown.Graceful(1.seconds)) }
             pair.runUntil { client.life() is QuicConnectionLife.Ended }
@@ -93,7 +92,7 @@ class CoreNetworkAtCloseTests {
             // The world moves on: an hour passes and the network comes back on another link.
             pair.runFor(1.hours)
             monitor.set(NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 2L), InternetAccess.Observed.Confirmed))
-            settle()
+            sight.sees(NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 2L), InternetAccess.Observed.Confirmed))
             assertSame(atEnd, endedOf(client.life()).network, "the network is frozen at the end, not read again")
             watching.cancel()
         }
@@ -106,12 +105,13 @@ class CoreNetworkAtCloseTests {
         val sight = Made()
         VirtualPair.with(options, sight = sight.of(monitor)) { pair ->
             val watching = watch(monitor, sight)
-            settle()
+            // The monitor keeps no observation for a late subscriber: it is told when the watch has subscribed.
+            monitor.awaitSubscribed()
             monitor.observe(NetworkState.Offline)
-            settle()
+            sight.sawSequence(1)
             pair.runFor(5.seconds)
             monitor.observe(NetworkState.Offline)
-            settle()
+            sight.sawSequence(2)
             pair.runFor(1.seconds)
             pair.client.connection.closeNow(QuicError.NoError)
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
@@ -142,23 +142,21 @@ class CoreNetworkAtCloseTests {
         val idleSight = Made()
         VirtualPair.with(options, sight = idleSight.of(idleMonitor)) { pair ->
             val watching = watch(idleMonitor, idleSight)
-            settle()
             idleMonitor.set(NetworkState.Offline)
-            settle()
+            idleSight.sees(NetworkState.Offline)
             pair.hold(End.Client)
             pair.hold(End.Server)
             pair.runUntil(within = 2.minutes) { pair.client.connection.end() is EdgeEnd.Ended }
-            assertFrozen(pair, idleMonitor, NetworkState.Offline)
+            assertFrozen(pair, idleMonitor, idleSight, NetworkState.Offline)
             watching.cancel()
         }
         val handshakeMonitor = SimNetworkMonitor.on(wifi)
         val handshakeSight = Made()
         VirtualPair.with(options, start = PairStart.Started, sight = handshakeSight.of(handshakeMonitor)) { pair ->
             val watching = watch(handshakeMonitor, handshakeSight)
-            settle()
             pair.hold(End.Client)
             pair.runUntil(within = 2.minutes) { pair.client.connection.end() is EdgeEnd.Ended }
-            assertFrozen(pair, handshakeMonitor, NetworkState.Routable(wifi, InternetAccess.Unobserved))
+            assertFrozen(pair, handshakeMonitor, handshakeSight, NetworkState.Routable(wifi, InternetAccess.Unobserved))
             watching.cancel()
         }
     }
@@ -175,12 +173,12 @@ class CoreNetworkAtCloseTests {
         VirtualPair.with(options, sight = { clock -> sightOf(pin, NetworkMonitor.AlwaysAvailable, clock).also { sight = it } }) { pair ->
             val watching = Job(coroutineContext[Job])
             CoroutineScope(coroutineContext + watching).watchRadio(pin, sight, coroutineContext + watching, pair.client.connection::network)
-            settle()
+            sight.sees(NetworkState.Routable(pin.pin.id, InternetAccess.Unobserved))
             pair.runFor(2.seconds)
             pair.defaultDark = true
             val lostAt = pair.now()
             states.value = RadioNow.Lost
-            settle()
+            sight.sees(NetworkState.Offline)
             pair.runFor(10.seconds)
             assertIs<EdgeEnd.Open>(pair.client.connection.end(), "a lost radio's report ended the connection")
             pair.runUntil(within = 40.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
@@ -196,6 +194,7 @@ class CoreNetworkAtCloseTests {
     private suspend fun assertFrozen(
         pair: VirtualPair,
         monitor: SimNetworkMonitor,
+        made: Made,
         state: NetworkState,
     ) {
         val ended = assertIs<EdgeEnd.Ended>(pair.client.connection.end())
@@ -203,7 +202,7 @@ class CoreNetworkAtCloseTests {
         assertEquals(state, atEnd.observation.state)
         pair.runFor(1.hours)
         monitor.set(NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 2L), InternetAccess.Observed.Confirmed))
-        settle()
+        made.sees(NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 2L), InternetAccess.Observed.Confirmed))
         assertSame(atEnd, assertIs<EdgeEnd.Ended>(pair.client.connection.end()).network)
     }
 
@@ -227,8 +226,17 @@ class CoreNetworkAtCloseTests {
         return watching
     }
 
-    /** Lets the watch take what the monitor emitted. */
-    private suspend fun settle() = repeat(SETTLE_YIELDS) { yield() }
+    /** Suspends until the watch has put an observation of [state] in the sight: the library's own event, not a count of yields. */
+    private suspend fun NetworkSight.sees(state: NetworkState) = watched().awaitObserved { it.state == state }
+
+    private suspend fun Made.sees(state: NetworkState) = sight.sees(state)
+
+    private suspend fun NetworkSight.sawSequence(sequence: Long) =
+        watched().awaitObserved { it is NetworkObservation.Sequenced && it.sequence == ObservationSequence(sequence) }
+
+    private suspend fun Made.sawSequence(sequence: Long) = sight.sawSequence(sequence)
+
+    private fun NetworkSight.watched(): NetworkSight.Watched = assertIs<NetworkSight.Watched>(this)
 
     private fun endedOf(life: QuicConnectionLife): QuicConnectionLife.Ended = assertIs<QuicConnectionLife.Ended>(life)
 
@@ -247,10 +255,11 @@ class CoreNetworkAtCloseTests {
             emitted.emit(NetworkObservation.Sequenced(newState, ObservationSequence(++sequence)))
         }
 
-        override fun close() {}
-    }
+        /** Suspends until a collector has subscribed to [observations]: an emission before that is lost. */
+        suspend fun awaitSubscribed() {
+            emitted.subscriptionCount.first { it > 0 }
+        }
 
-    private companion object {
-        const val SETTLE_YIELDS = 8
+        override fun close() {}
     }
 }

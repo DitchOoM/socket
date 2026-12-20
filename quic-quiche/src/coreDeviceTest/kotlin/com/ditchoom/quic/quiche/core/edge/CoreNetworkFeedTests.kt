@@ -138,13 +138,20 @@ class CoreNetworkFeedTests {
 
         @Volatile var closedSeconds = 0
 
+        /** Completed when the move opens its socket beside the carrying one. */
+        val secondOpened = CompletableDeferred<Unit>()
+
         val secondClosed = CompletableDeferred<Unit>()
 
         override fun openBeside(
             bind: PathKey,
             ticket: SocketTicket,
             pin: SocketPin,
-        ): Beside = real.openBeside(bind, ticket, pin).also { opened++ }
+        ): Beside =
+            real.openBeside(bind, ticket, pin).also {
+                opened++
+                secondOpened.complete(Unit)
+            }
 
         override fun closeSecond() {
             closedSeconds++
@@ -378,7 +385,8 @@ class CoreNetworkFeedTests {
 
                     source = WILDCARD
                     monitor.state.value = WIFI_AFTER
-                    withTimeout(5.seconds) { while (io.opened == 0) delay(5) }
+                    // The move opens its socket from the loop; the test's own hang guard bounds the wait for that event.
+                    withTimeout(5.seconds) { io.secondOpened.await() }
                     val second = SecondHandle.of(io.real)
                     assertTrue(second.open(), "the move opened a socket beside the carrying one")
                     val payload = Random(7).nextBytes(2_000)

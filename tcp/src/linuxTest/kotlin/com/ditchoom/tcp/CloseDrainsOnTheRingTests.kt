@@ -61,8 +61,10 @@ class CloseDrainsOnTheRingTests {
 
     private fun steppedConfig(clock: SteppedClock) = TransportConfig.Default.withClocks(Clocks(clock, Clocks.System.wall))
 
+    /** The library says when every close that began has ended (its descriptor closed and uncounted); the guard only bounds a hang. */
     private suspend fun awaitCount(expected: Int) {
-        withTimeout(HANG_GUARD) { while (IoUringManager.activeSockets != expected) delay(5.milliseconds) }
+        withTimeout(HANG_GUARD) { IoUringManager.awaitClosesEnded() }
+        assertEquals(expected, IoUringManager.activeSockets, "a close ended with its socket still counted open")
     }
 
     @Test

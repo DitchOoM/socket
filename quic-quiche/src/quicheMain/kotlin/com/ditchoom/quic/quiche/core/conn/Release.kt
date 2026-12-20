@@ -47,6 +47,10 @@ internal class Release(
 ) {
     private val state = AtomicReference<Freeing>(Freeing.Live)
 
+    init {
+        LiveConns.made()
+    }
+
     /** Any thread: free the connection when nobody is inside, then run [then]. */
     fun request(then: Runnable) {
         while (true) {
@@ -103,9 +107,17 @@ internal class Release(
                     freeRest(paths, was.then)
                 } finally {
                     sink.released()
+                    LiveConns.released()
                 }
             }
-            is Freeing.QuicheFreedRequested -> if (state.compareAndSet(was, Freeing.Freed)) freeRest(paths, was.then)
+            is Freeing.QuicheFreedRequested ->
+                if (state.compareAndSet(was, Freeing.Freed)) {
+                    try {
+                        freeRest(paths, was.then)
+                    } finally {
+                        LiveConns.released()
+                    }
+                }
             is Freeing.Live, is Freeing.QuicheFreed, is Freeing.Freed -> Unit
         }
     }

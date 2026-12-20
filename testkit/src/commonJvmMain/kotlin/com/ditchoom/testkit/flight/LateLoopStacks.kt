@@ -7,6 +7,8 @@ import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LateLoops
 import com.ditchoom.io.LoopWaitedOn
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
@@ -30,16 +32,14 @@ private const val SAMPLE_SECONDS = 1
 /** What the tool that reads another thread's stack may take before it is stopped. */
 private const val NATIVE_TOOL_SECONDS = 20L
 
-/** How many times the watch has looked at the gauges: a test that proves nothing was taken waits for looks, not for time. */
-internal val lateLoopWatchLooks =
-    java.util.concurrent.atomic
-        .AtomicLong()
+/** How many times the watch has looked at the gauges: a test that proves nothing was taken awaits looks, not time. */
+internal val lateLoopWatchLooks = MutableStateFlow(0L)
 
 internal actual fun startLateLoopWatch(report: LateLoopSink) {
     Thread({
         while (true) {
             LockSupport.parkNanos(WATCH_EVERY.inWholeNanoseconds)
-            lateLoopWatchLooks.incrementAndGet()
+            lateLoopWatchLooks.update { it + 1 }
             for (gauge in LateLoops.running()) {
                 val ran = gauge.passRunningFor()
                 // On the loop's own clock: a pass still running past the bound is a loop that is held right now.
