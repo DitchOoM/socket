@@ -74,6 +74,9 @@ internal class QuicStreamContractRig {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val closing = ArrayList<suspend () -> Unit>()
 
+    /** The dialing ends close before the serving ones: a connection its peer ended first keeps its memory until closed. */
+    private val clientClosing = ArrayList<suspend () -> Unit>()
+
     private val options =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
@@ -90,7 +93,7 @@ internal class QuicStreamContractRig {
 
     /** Closes every fixture this rig made. */
     suspend fun close() {
-        for (close in closing.asReversed()) runCatching { close() }.onFailure { System.err.println("RIGCLOSE " + it) }
+        for (close in clientClosing.asReversed() + closing.asReversed()) runCatching { close() }
         scope.cancel()
         loops.close()
     }
@@ -137,7 +140,10 @@ internal class QuicStreamContractRig {
         val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
         val connect = connectQuicOnCore(peer, clientOptions, TransportConfig.Default.leaked(), WAIT)
         val client = (connect as? QuicConnect.Connected)?.value ?: error("the client did not connect: $connect")
-        closing += { client.close(Shutdown.Immediate) }
+        clientClosing += {
+            client.close(Shutdown.Graceful())
+            client.awaitEnd()
+        }
         return client
     }
 
@@ -162,7 +168,7 @@ internal class QuicStreamContractRig {
             }
         // The server's end of the connection, and the handler that holds the accepted stream, end with the fixture.
         closing += {
-            both.server.close(Shutdown.Immediate)
+            both.server.close(Shutdown.Graceful())
             accepting.await()
         }
         val left = (both.client.open() as StreamOpen.Opened).stream
@@ -219,7 +225,7 @@ internal class QuicStreamContractRig {
                     )
                 val connect = connectQuicOnCore(peer, resumed, TransportConfig.Default.leaked(), WAIT)
                 ((connect as? QuicConnect.Connected)?.value ?: error("the resumed client did not connect: $connect")).also {
-                    closing += { it.close(Shutdown.Immediate) }
+                    clientClosing += { it.close(Shutdown.Immediate) }
                 }
             }
         val server =
