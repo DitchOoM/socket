@@ -1803,8 +1803,6 @@ final class com.ditchoom.io.testkit.echo/ScriptedEchoStream : com.ditchoom.io.te
 final class com.ditchoom.io.testkit.message/MemoryLossyChannel : com.ditchoom.io.message/LossyChannel { // com.ditchoom.io.testkit.message/MemoryLossyChannel|null[0]
     final val delivery // com.ditchoom.io.testkit.message/MemoryLossyChannel.delivery|{}delivery[0]
         final fun <get-delivery>(): com.ditchoom.io.datagram/DatagramDelivery // com.ditchoom.io.testkit.message/MemoryLossyChannel.delivery.<get-delivery>|<get-delivery>(){}[0]
-    final val isOpen // com.ditchoom.io.testkit.message/MemoryLossyChannel.isOpen|{}isOpen[0]
-        final fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.io.testkit.message/MemoryLossyChannel.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
     final val label // com.ditchoom.io.testkit.message/MemoryLossyChannel.label|{}label[0]
         final fun <get-label>(): kotlin/String // com.ditchoom.io.testkit.message/MemoryLossyChannel.label.<get-label>|<get-label>(){}[0]
     final val maxPayload // com.ditchoom.io.testkit.message/MemoryLossyChannel.maxPayload|{}maxPayload[0]

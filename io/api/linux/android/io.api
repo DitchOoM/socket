@@ -2410,7 +2410,6 @@ public abstract interface class com/ditchoom/io/message/LossyChannel : com/ditch
 	public abstract fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
 	public abstract fun getLabel ()Ljava/lang/String;
 	public abstract fun getMaxPayload-6dmygjs ()J
-	public abstract fun isOpen ()Z
 	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
 }
 

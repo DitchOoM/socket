@@ -446,8 +446,6 @@ abstract interface com.ditchoom.io.decode/DeclaresDecodeCost { // com.ditchoom.i
 abstract interface com.ditchoom.io.message/LossyChannel : com.ditchoom.io.datagram/DatagramReceiver { // com.ditchoom.io.message/LossyChannel|null[0]
     abstract val delivery // com.ditchoom.io.message/LossyChannel.delivery|{}delivery[0]
         abstract fun <get-delivery>(): com.ditchoom.io.datagram/DatagramDelivery // com.ditchoom.io.message/LossyChannel.delivery.<get-delivery>|<get-delivery>(){}[0]
-    abstract val isOpen // com.ditchoom.io.message/LossyChannel.isOpen|{}isOpen[0]
-        abstract fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.io.message/LossyChannel.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
     abstract val label // com.ditchoom.io.message/LossyChannel.label|{}label[0]
         abstract fun <get-label>(): kotlin/String // com.ditchoom.io.message/LossyChannel.label.<get-label>|<get-label>(){}[0]
     abstract val maxPayload // com.ditchoom.io.message/LossyChannel.maxPayload|{}maxPayload[0]
