@@ -97,7 +97,7 @@ internal fun QuicOptions.forQuiche(role: QuicRole): QuicOptions {
         is DatagramSupport.Disabled -> copy(incomingStreams = incoming)
         is DatagramSupport.Enabled -> {
             val handOff = carriedRuleOf(datagrams.options).quicheHandOff()
-            copy(incomingStreams = incoming, datagrams = DatagramSupport.Enabled(datagrams.options.copy(sendQueueLen = handOff)))
+            copy(incomingStreams = incoming, datagrams = DatagramSupport.Enabled(datagrams.options.withSendQueueLen(handOff)))
         }
     }
 }

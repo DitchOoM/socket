@@ -23,4 +23,4 @@ internal expect suspend fun <R> withOwnerOnlyPemFiles(
 
 /** Runs [block], which binds a server, with this identity on owner-only files that are gone once [block] returns. */
 internal suspend fun <R> PemIdentity.onFiles(block: suspend (QuicTlsConfig) -> R): R =
-    withOwnerOnlyPemFiles(certificateChain, privateKey) { files -> block(files.copy(sessionTicketKeys = sessionTicketKeys)) }
+    withOwnerOnlyPemFiles(certificateChain, privateKey) { files -> block(files.withSessionTicketKeys(sessionTicketKeys)) }
