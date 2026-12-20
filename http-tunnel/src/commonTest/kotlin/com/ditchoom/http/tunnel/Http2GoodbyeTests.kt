@@ -52,7 +52,7 @@ class Http2GoodbyeTests {
             val seen = assertIs<ClientReset.Seen>(peer.clientReset(), "the peer never answered and the stream was not reset")
             assertEquals(8L, seen.code, "RST_STREAM(CANCEL)")
             val end = assertIs<End.Lost>(reading.await())
-            assertEquals(LossKind.EndUnconfirmed, end.kind)
+            assertEquals(LossKind.EndUnconfirmed, end.why)
         }
 
     @Test
