@@ -50,6 +50,8 @@ internal actual suspend fun startAlpnTlsServer(
 
 internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.OnTheWire
 
+internal actual fun rawNegotiatedProtocol(socket: TcpConnection): String = "not read on this platform"
+
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd
 
 internal actual val identitiesArePkcs12Only: Boolean = false

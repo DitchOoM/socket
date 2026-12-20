@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_protocol
 import com.ditchoom.tcp.testkit.contract.TlsHalfClose
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
@@ -49,6 +50,14 @@ internal actual suspend fun startAlpnTlsServer(
         object : AlpnTlsServer {
             override val port: Int = port
 
+            override suspend fun served(): String =
+                withContext(Dispatchers.IO) {
+                    memScoped {
+                        val chars = allocArray<ByteVar>(LINE)
+                        fgets(chars, LINE, child)?.toKString()?.trim() ?: "the server printed nothing"
+                    }
+                }
+
             override suspend fun close() {
                 withContext(Dispatchers.IO) {
                     pclose(child)
@@ -80,10 +89,12 @@ private fun nodeServer(
         const server = tls.createServer(
             { key: `${AlpnTestCertificate.KEY_PEM}`, cert: `${AlpnTestCertificate.CERT_PEM}`, allowHalfOpen: true$protocols },
             (peer) => {
+                // The selected protocol as the char codes Node holds it in (false when none), read after a failure.
+                console.log('selected ' + (peer.alpnProtocol === false ? 'none' : Array.from(peer.alpnProtocol).map((c) => c.charCodeAt(0).toString(16)).join(' ')));
                 peer.on('error', () => {});
                 $answer
             });
-        server.on('tlsClientError', () => {});
+        server.on('tlsClientError', (e) => console.log('tlsClientError ' + e.message));
         server.once('connection', () => server.close());
         server.listen(0, '127.0.0.1', () => console.log(server.address().port));
         setTimeout(() => process.exit(0), 30000).unref();
@@ -91,6 +102,16 @@ private fun nodeServer(
 }
 
 internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.NotOnTheWire
+
+/**
+ * What `sec_protocol_metadata_get_negotiated_protocol` returned on the connection Network.framework made: nothing (NULL), or the
+ * protocol's UTF-8 octets as hex. The library reads the same call, so this is what it saw.
+ */
+internal actual fun rawNegotiatedProtocol(socket: TcpConnection): String {
+    val wrapper = socket as? NWSocketWrapper ?: return "not a Network.framework connection: $socket"
+    val picked = nw_helper_tls_negotiated_protocol(wrapper.connection) ?: return "NULL (no protocol negotiated)"
+    return "octets " + picked.encodeToByteArray().joinToString(" ") { (it.toInt() and 0xff).toString(16) }
+}
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd
 
