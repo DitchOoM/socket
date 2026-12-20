@@ -7,6 +7,7 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.trace.net.TracedBlockReason
 import com.ditchoom.trace.net.TracedCapability
 import com.ditchoom.trace.net.TracedInternetAccess
@@ -17,7 +18,6 @@ import com.ditchoom.trace.net.TracedNetworkState
 import com.ditchoom.trace.net.TracedResolution
 import com.ditchoom.trace.osnet.decodeOsNetworkFacts
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.io.datagram.LocalAddress
 import kotlin.time.Duration.Companion.nanoseconds
 import com.ditchoom.transport.Liveness as TransportLiveness
 

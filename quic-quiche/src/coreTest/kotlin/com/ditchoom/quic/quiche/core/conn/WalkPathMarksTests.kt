@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.trace.TraceEvent
-import com.ditchoom.io.datagram.LocalAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration

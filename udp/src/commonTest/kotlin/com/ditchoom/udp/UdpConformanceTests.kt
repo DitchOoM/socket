@@ -1,8 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.Datagrams
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
@@ -16,6 +13,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -27,7 +26,6 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue

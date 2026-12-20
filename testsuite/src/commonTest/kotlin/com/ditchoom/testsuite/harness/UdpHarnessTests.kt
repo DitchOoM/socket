@@ -2,19 +2,19 @@
 
 package com.ditchoom.testsuite.harness
 
-import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

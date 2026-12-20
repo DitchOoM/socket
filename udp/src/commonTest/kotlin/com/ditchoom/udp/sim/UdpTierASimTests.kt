@@ -2,10 +2,10 @@
 
 package com.ditchoom.udp.sim
 
-import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied

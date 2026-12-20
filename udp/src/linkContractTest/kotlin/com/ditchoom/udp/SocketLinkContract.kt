@@ -7,7 +7,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.receive
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
@@ -26,6 +25,7 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Level

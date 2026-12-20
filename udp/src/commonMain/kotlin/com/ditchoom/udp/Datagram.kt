@@ -1,7 +1,6 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.SocketAddress
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.transport.ExperimentalDatagramApi

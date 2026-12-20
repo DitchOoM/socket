@@ -7,6 +7,10 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.ReceivedDatagram
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.Grease
 import com.ditchoom.quic.MigrationPolicy
@@ -17,10 +21,6 @@ import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.io.datagram.ReceivedDatagram
-import com.ditchoom.io.datagram.DatagramReceiveResult
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.receiveEach
 
 /**
  * A datagram channel the caller lent a connection or a server, such as the QUIC branch of a demultiplexed port that

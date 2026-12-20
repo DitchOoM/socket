@@ -15,9 +15,9 @@ import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.udp.nw.nw_udp_copy_remote_sockaddr

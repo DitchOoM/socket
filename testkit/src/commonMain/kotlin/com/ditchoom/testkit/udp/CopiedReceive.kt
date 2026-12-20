@@ -9,18 +9,18 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.DatagramCloseReason
-import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceiver
-import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceiver
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.InternalDatagramLoopApi
 
 /**
  * A received datagram copied out of the endpoint's receive memory into a buffer of the caller's own: a snapshot for tests and

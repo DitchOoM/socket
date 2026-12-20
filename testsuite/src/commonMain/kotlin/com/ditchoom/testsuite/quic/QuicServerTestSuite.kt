@@ -19,6 +19,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.Gone
@@ -62,10 +64,8 @@ import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MultiplexedProtocol
-import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.CompletableDeferred

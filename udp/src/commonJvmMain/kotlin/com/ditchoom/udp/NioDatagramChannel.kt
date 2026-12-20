@@ -2,13 +2,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.DatagramDelivery
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.io.datagram.DatagramHandler
-import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceiveResult
-import com.ditchoom.io.datagram.receive
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
@@ -17,26 +10,28 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.loop.ChannelLoopGroup
-import com.ditchoom.io.loop.Readiness
-import com.ditchoom.io.loop.edge.ReadinessSeat
-import com.ditchoom.io.datagram.DatagramCloseReason
-import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.receive
+import com.ditchoom.io.loop.ChannelLoopGroup
+import com.ditchoom.io.loop.edge.ReadinessSeat
+import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.SocketOption
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedChannelException
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.nanoseconds
-import kotlin.time.Duration.Companion.seconds
 import java.nio.channels.DatagramChannel as NioChannel
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */

@@ -9,7 +9,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.receive
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -25,6 +24,7 @@ import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome

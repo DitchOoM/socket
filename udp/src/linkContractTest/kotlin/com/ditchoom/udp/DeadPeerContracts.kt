@@ -7,7 +7,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.receive
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramMachine
@@ -18,6 +17,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.test.Test

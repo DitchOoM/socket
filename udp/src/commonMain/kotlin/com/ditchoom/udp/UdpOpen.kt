@@ -9,7 +9,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpFamily
@@ -17,6 +16,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome

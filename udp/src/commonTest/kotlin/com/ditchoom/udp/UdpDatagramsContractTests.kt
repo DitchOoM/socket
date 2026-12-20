@@ -73,7 +73,8 @@ internal class UdpOnePeerDatagramsContractTests : DatagramsContract() {
         val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val sender =
             UdpSocket.connect(
-                com.ditchoom.address.Dial.loopback(receiver.localAddress.port),
+                com.ditchoom.address.Dial
+                    .loopback(receiver.localAddress.port),
                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
             )
         val seen = sender.localAddress.fold({ it }, { error("the connected socket has no local address") })

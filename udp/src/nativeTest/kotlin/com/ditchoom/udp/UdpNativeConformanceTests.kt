@@ -1,8 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.Datagrams
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
@@ -16,6 +13,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.udp.CopiedReceive
@@ -27,7 +26,6 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -204,7 +202,8 @@ class UdpNativeConformanceTests {
                         ecn = EcnPreference.Ect0,
                         hopLimit = HopLimitPreference.Hops(55),
                         source = SourceAddress.From(b.addr()),
-                    ))
+                    ),
+            )
             val caps = a.capabilities
             val d = assertIs<CopiedReceive.Received>(a.recv()).datagram
             if (!(caps[DatagramCapability.EcnReceive] == Support.Present)) assertEquals(Ecn.Unknown, d.ecn)
@@ -226,7 +225,8 @@ class UdpNativeConformanceTests {
                         dscp = Dscp.Code(46),
                         fragmentation = Fragmentation.DontFragment,
                         hopLimit = HopLimitPreference.Hops(10),
-                    ))
+                    ),
+            )
             assertEquals("opts", a.recv().text())
         }
 

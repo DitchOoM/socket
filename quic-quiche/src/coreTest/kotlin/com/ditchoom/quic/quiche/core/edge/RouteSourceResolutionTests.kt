@@ -10,6 +10,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.quiche.ConnectedUdpOpener
 import com.ditchoom.quic.quiche.LocalEndpointSupport
@@ -20,7 +21,6 @@ import com.ditchoom.quic.quiche.UnresolvedRouteSourceException
 import com.ditchoom.quic.quiche.hostSockAddrLayout
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
 import kotlin.test.Test

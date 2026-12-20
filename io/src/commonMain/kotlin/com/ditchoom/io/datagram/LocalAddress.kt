@@ -1,7 +1,7 @@
 package com.ditchoom.io.datagram
 
-import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.io.ExperimentalIoApi
 import kotlin.jvm.JvmInline
 
 /**

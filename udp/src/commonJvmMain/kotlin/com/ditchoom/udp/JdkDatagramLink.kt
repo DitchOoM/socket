@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.receive
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
@@ -28,6 +27,7 @@ import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.SendWait
+import com.ditchoom.io.datagram.receive
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.NetworkInterface

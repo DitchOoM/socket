@@ -8,7 +8,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.receive
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
@@ -18,6 +17,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome

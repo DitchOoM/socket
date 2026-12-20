@@ -5,10 +5,10 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -221,12 +221,20 @@ private suspend fun probeSend(
         when (mode) {
             SendMode.Addressed -> {
                 val s = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-                reported = runCatching { s.send(receiver.localAddress, payload) }.let { it.exceptionOrNull() ?: it.getOrNull().takeIf { sent -> sent is DatagramSend.Dropped } }
+                reported =
+                    runCatching { s.send(receiver.localAddress, payload) }.let {
+                        it.exceptionOrNull()
+                            ?: it.getOrNull().takeIf { sent -> sent is DatagramSend.Dropped }
+                    }
                 AutoCloseableChannel { s.close() }
             }
             SendMode.Connected -> {
                 val s = UdpSocket.connect(Dial("127.0.0.1", receiver.localAddress.port.number))
-                reported = runCatching { s.send(payload) }.let { it.exceptionOrNull() ?: it.getOrNull().takeIf { sent -> sent is DatagramSend.Dropped } }
+                reported =
+                    runCatching { s.send(payload) }.let {
+                        it.exceptionOrNull()
+                            ?: it.getOrNull().takeIf { sent -> sent is DatagramSend.Dropped }
+                    }
                 AutoCloseableChannel { s.close() }
             }
         }

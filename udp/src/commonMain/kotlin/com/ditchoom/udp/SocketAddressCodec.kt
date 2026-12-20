@@ -7,7 +7,6 @@
  */
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.Port

@@ -2,7 +2,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.DatagramReceiveResult
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

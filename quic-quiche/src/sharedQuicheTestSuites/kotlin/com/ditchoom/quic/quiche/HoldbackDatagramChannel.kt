@@ -3,6 +3,9 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.udp.CopiedReceive
@@ -10,10 +13,7 @@ import com.ditchoom.testkit.udp.lendTo
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.io.datagram.DatagramHandler
-import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.io.datagram.ReceiveStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource

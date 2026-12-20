@@ -14,6 +14,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -39,11 +41,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

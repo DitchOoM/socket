@@ -14,9 +14,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.transport.toInetSocketAddress
 import java.io.IOException
 import java.net.InetSocketAddress

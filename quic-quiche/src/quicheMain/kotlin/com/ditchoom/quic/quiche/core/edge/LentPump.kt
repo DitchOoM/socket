@@ -5,6 +5,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.DatagramDrop
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.PathKey
@@ -17,9 +20,6 @@ import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.io.datagram.DatagramDrop
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.ReceivedDatagram
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
