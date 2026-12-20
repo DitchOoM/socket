@@ -26,7 +26,7 @@ import com.ditchoom.io.chunk.Leases
  * reference kept past the block is refused until the endpoint lends its next datagram, and then names that one: do not keep it.
  *
  * The control-plane fields carry the §7.2 typed absent states ([Ecn.Unknown], [LocalAddress.Unknown], [HopLimit.Unknown]) when
- * the platform cannot report them; whether one is ever populated is [DatagramSource.capabilities].
+ * the platform cannot report them; whether one is ever populated is the endpoint's capabilities.
  */
 @LentDsl
 @ExperimentalIoApi
@@ -39,7 +39,7 @@ class ReceivedDatagram
         private var local: LocalAddress = LocalAddress.Unknown
         private var hops: HopLimit = HopLimit.Unknown
 
-        /** The source endpoint. On a connected source this equals [OnePeerDatagramSource.peer]. */
+        /** The source endpoint. On a connected source this equals [Datagrams.OnePeer.peer]. */
         val peer: SocketAddress get() = lent { from }
 
         /** Received ECN codepoint, or [Ecn.Unknown] if the platform cannot report it. */
@@ -191,7 +191,7 @@ class DatagramLender {
  * ```
  */
 @OptIn(InternalIoApi::class)
-suspend inline fun <R : Any> DatagramSource.receive(crossinline block: (ReceivedDatagram) -> R): DatagramReceive<R> {
+suspend inline fun <R : Any> Datagrams.receive(crossinline block: (ReceivedDatagram) -> R): DatagramReceive<R> {
     val once = ReceiveOnce<R>()
     val handler = DatagramHandler { datagram -> once.put(block(datagram)) }
     return when (val step = receiveStep(handler)) {
@@ -211,7 +211,7 @@ suspend inline fun <R : Any> DatagramSource.receive(crossinline block: (Received
  * ```
  */
 @OptIn(InternalIoApi::class)
-suspend inline fun DatagramSource.receiveEach(crossinline each: (ReceivedDatagram) -> Unit): DatagramReceive.Closed {
+suspend inline fun Datagrams.receiveEach(crossinline each: (ReceivedDatagram) -> Unit): DatagramReceive.Closed {
     val handler = DatagramHandler { datagram -> each(datagram) }
     while (true) {
         when (val step = receiveStep(handler)) {

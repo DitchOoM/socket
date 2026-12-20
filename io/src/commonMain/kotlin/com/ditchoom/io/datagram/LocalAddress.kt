@@ -9,7 +9,7 @@ import kotlin.jvm.JvmInline
  * read side. Two uses:
  * - per-datagram `Datagram.localAddress`: which local IP received the packet (IP_PKTINFO), absent when
  *   the platform cannot report it (`DatagramCapabilities.localAddressReceive`, §7.2);
- * - per-endpoint `OnePeerDatagramSource.localAddress`: absent when the transport does not surface
+ * - per-endpoint `OnePeerDatagramChannel.localAddress` in udp: absent when the transport does not surface
  *   its local UDP endpoint at all (a QUIC datagram flow).
  *
  * Zero-alloc by construction: `@JvmInline` over the nullable reference, stored as a bare
