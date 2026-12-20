@@ -162,7 +162,8 @@ class DatagramSendOptions private constructor(
     fun withDscp(dscp: Dscp): DatagramSendOptions = DatagramSendOptions(ecn, dscp, fragmentation, hopLimit, source)
 
     /** These options asking for [fragmentation]. Correctness-critical. */
-    fun withFragmentation(fragmentation: Fragmentation): DatagramSendOptions = DatagramSendOptions(ecn, dscp, fragmentation, hopLimit, source)
+    fun withFragmentation(fragmentation: Fragmentation): DatagramSendOptions =
+        DatagramSendOptions(ecn, dscp, fragmentation, hopLimit, source)
 
     /** These options asking for [hopLimit]. Advisory. */
     fun withHopLimit(hopLimit: HopLimitPreference): DatagramSendOptions = DatagramSendOptions(ecn, dscp, fragmentation, hopLimit, source)
@@ -174,6 +175,12 @@ class DatagramSendOptions private constructor(
     companion object {
         /** The shared "everything OS default" options: the zero-alloc default send path. */
         val Default: DatagramSendOptions =
-            DatagramSendOptions(EcnPreference.OsDefault, Dscp.OsDefault, Fragmentation.Allowed, HopLimitPreference.OsDefault, SourceAddress.Os)
+            DatagramSendOptions(
+                EcnPreference.OsDefault,
+                Dscp.OsDefault,
+                Fragmentation.Allowed,
+                HopLimitPreference.OsDefault,
+                SourceAddress.Os,
+            )
     }
 }

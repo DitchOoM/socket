@@ -243,7 +243,11 @@ class DatagramChannelConformanceTests {
             val a = net.bind(addrA)
             val b = net.bind(addrB)
             val opts =
-                DatagramSendOptions.Default.withEcn(EcnPreference.Ect0).withHopLimit(HopLimitPreference.Hops(55)).withSource(SourceAddress.From(addrB))
+                DatagramSendOptions.Default
+                    .withEcn(
+                        EcnPreference.Ect0,
+                    ).withHopLimit(HopLimitPreference.Hops(55))
+                    .withSource(SourceAddress.From(addrB))
             b.send(addrA, payload("cp"), options = opts)
             val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
 
@@ -272,7 +276,11 @@ class DatagramChannelConformanceTests {
                 addrA,
                 payload("cp"),
                 options =
-                    DatagramSendOptions.Default.withEcn(EcnPreference.Ect0).withHopLimit(HopLimitPreference.Hops(55)).withSource(SourceAddress.From(addrB)),
+                    DatagramSendOptions.Default
+                        .withEcn(
+                            EcnPreference.Ect0,
+                        ).withHopLimit(HopLimitPreference.Hops(55))
+                        .withSource(SourceAddress.From(addrB)),
             )
             val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
             // Absent read capabilities → typed absent states, never fabricated values.

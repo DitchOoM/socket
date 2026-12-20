@@ -162,7 +162,11 @@ class AppleReplySourceTests {
                 request.payload.freeNativeMemory()
                 val refused =
                     assertFailsWith<DatagramSendException>("$other cannot be the source of a datagram to $loopback") {
-                        server.send(request.peer, payload(), DatagramSendOptions.Default.withSource(SourceAddress.From(resolve(other, ANY_PORT))))
+                        server.send(
+                            request.peer,
+                            payload(),
+                            DatagramSendOptions.Default.withSource(SourceAddress.From(resolve(other, ANY_PORT))),
+                        )
                     }
                 val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused.error)
                 assertEquals(SourceAddressRejection.WrongFamily, error.reason)
@@ -178,7 +182,11 @@ class AppleReplySourceTests {
                 client.send(resolve(loopback, server.localAddress.port.number), payload())
                 val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
                 request.payload.freeNativeMemory()
-                server.send(request.peer, payload(), DatagramSendOptions.Default.withSource(SourceAddress.From(resolve(wildcard, ANY_PORT))))
+                server.send(
+                    request.peer,
+                    payload(),
+                    DatagramSendOptions.Default.withSource(SourceAddress.From(resolve(wildcard, ANY_PORT))),
+                )
                 val reply = assertNotNull(client.receiveWithin(RECEIVE_WINDOW), "fromLocal=$wildcard: the reply never arrived")
                 reply.payload.freeNativeMemory()
             }
