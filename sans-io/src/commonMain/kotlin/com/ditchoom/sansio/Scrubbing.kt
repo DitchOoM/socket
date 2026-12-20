@@ -60,6 +60,11 @@ internal class Scrubbing(
                         overwritten += overwriteContents(f, buffers)
                         out += r.at to copy
                     }
+                    is LayerEvent -> {
+                        val (copy, buffers) = cloner.layerEvent(f)
+                        overwritten += scan(buffers)
+                        out += r.at to copy
+                    }
                     is UploadSent -> {
                         val (copy, buffer) = cloner.uploadSent(f)
                         uploads.getOrPut("${f.at.name}#${f.seq}") { ArrayList() }.add(buffer)

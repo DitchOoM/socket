@@ -28,6 +28,7 @@ import com.ditchoom.sansio.Handed
 import com.ditchoom.sansio.HoldsBytes
 import com.ditchoom.sansio.LinkAnswered
 import com.ditchoom.sansio.LinkEnded
+import com.ditchoom.sansio.LayerEvent
 import com.ditchoom.sansio.LinkOpened
 import com.ditchoom.sansio.MessageHandled
 import com.ditchoom.sansio.Nanos
@@ -491,7 +492,8 @@ private class Playing(
                     refuse(index, "ring ${f.ring} place ${f.seq} handled as ${f.how}", "the session made no such place")
                 }
             }
-            is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is LinkAnswered, is ReplayAnswer -> Unit
+            // A layer's event (a socket read, a datagram) belongs to the peer of that layer, never to a protocol machine.
+            is LayerEvent, is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is LinkAnswered, is ReplayAnswer -> Unit
         }
     }
 

@@ -156,7 +156,7 @@ class RecordingFileTests {
         scenario()
         val facts = recorder.recording().encodeFacts(memory)
         val whole = facts.readText(facts.remaining())
-        assertTrue(whole.startsWith("socket-recording v3 FACTS\n"))
+        assertTrue(whole.startsWith("socket-recording v4 FACTS\n"))
         for (secret in listOf("abcdefg", "hello", "never settled", "KEEP")) assertFalse(secret in whole, "a file of facts held '$secret'")
         val copy = copyOf(facts, memory) { _, b -> b }
         val read = readBack(copy)
