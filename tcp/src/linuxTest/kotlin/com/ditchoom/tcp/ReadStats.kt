@@ -68,6 +68,9 @@ internal actual fun runTestNoTimeSkipping(
                 } catch (leak: AssertionError) {
                     FirstLeak.record(site, leak)
                     "\nand this failed test ${leak.message}"
+                } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                    // A close that began and never ended (a goodbye on a clock nobody advances): the counts below are as they stand.
+                    "\nand a close this failed test began had not ended within its ${timeout} budget"
                 }
             throw AssertionError(
                 "${t::class.simpleName}: ${t.message}$left\n${IoUringManager.diagnosticSnapshot()}\nnative snapshot file: $filed",
