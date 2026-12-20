@@ -47,7 +47,7 @@ internal actual suspend fun startAlpnTlsServer(
     }
 }
 
-internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
+internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.OnTheWire
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd
 

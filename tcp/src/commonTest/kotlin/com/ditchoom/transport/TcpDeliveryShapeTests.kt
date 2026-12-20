@@ -1,6 +1,5 @@
 package com.ditchoom.transport
 
-import com.ditchoom.outcome.Delivery
 import com.ditchoom.tcp.TcpDelivery
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,11 +31,9 @@ class TcpDeliveryShapeTests {
     }
 
     @Test
-    fun leavesAreTheSharedWords() {
-        assertTrue(widen(TcpDelivery.Queued) is Delivery.Pending.Queued)
-        assertTrue(widen(TcpDelivery.Acked) is Delivery.Delivered.Acked)
-        assertTrue(widen(TcpDelivery.NotSent) is Delivery.Undelivered.NotSent)
+    fun leavesAreGroupedByTheSharedLevels() {
+        assertTrue(TcpDelivery.Queued is TcpDelivery.Pending)
+        assertTrue(TcpDelivery.Acked is TcpDelivery.Delivered)
+        assertTrue(TcpDelivery.NotSent is TcpDelivery.Undelivered)
     }
-
-    private fun widen(d: Delivery): Delivery = d
 }

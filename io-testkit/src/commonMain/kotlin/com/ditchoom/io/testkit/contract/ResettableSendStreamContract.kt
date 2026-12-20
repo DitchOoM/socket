@@ -8,7 +8,6 @@ import com.ditchoom.io.read
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -30,7 +29,7 @@ abstract class ResettableSendStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun theResetEndsThePeersReadAtOnceWithTheCode() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.write { writeText("never read") }.mustSucceed()
             pair.left.reset(pair.code(7))
@@ -42,7 +41,7 @@ abstract class ResettableSendStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun afterTheResetOurWritesFailWeReset() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.reset(pair.code(9))
             val failure = pair.left.write { writeText("late") }.failureOrFail()
@@ -52,7 +51,7 @@ abstract class ResettableSendStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun theOtherDirectionGoesOn() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.reset(pair.code(3))
             pair.right.write { writeText("pong") }.mustSucceed()
@@ -65,7 +64,7 @@ abstract class ResettableSendStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun resettingTwiceKeepsTheFirstCode() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.reset(pair.code(1))
             pair.left.reset(pair.code(2))

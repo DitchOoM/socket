@@ -14,7 +14,6 @@ import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -114,9 +113,10 @@ internal class TlsRecords(
                 if (record.ciphertextSent.count == 0) break
             }
             // Nothing sealed and plaintext left: the engine will not seal any more (its outbound is done). Returning the empty
-            // count would have a caller that writes until the buffer is empty spin on it for ever; this is a closed write side.
+            // count would have a caller that writes until the buffer is empty spin on it for ever; this is a closed write side: our
+            // close_notify went out (closeWrite or a goodbye), so our direction is over.
             if (plaintextConsumed == 0 && plainText.hasRemaining() && engine.isOutboundDone) {
-                throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Write))
+                throw TransportException(ClosedFault.WriteFinished)
             }
             return BytesWritten(plaintextConsumed)
         } catch (e: Throwable) {

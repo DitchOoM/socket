@@ -1397,10 +1397,10 @@ public final class com/ditchoom/io/datagram/DatagramOutlet$DefaultImpls {
 	public static synthetic fun put-R5K-oAQ$default (Lcom/ditchoom/io/datagram/DatagramOutlet;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/Ecn;ILjava/lang/Object;)I
 }
 
-public abstract interface class com/ditchoom/io/datagram/DatagramReceiveResult {
+public abstract interface class com/ditchoom/io/datagram/DatagramReceipt {
 }
 
-public final class com/ditchoom/io/datagram/DatagramReceiveResult$Closed : com/ditchoom/io/datagram/DatagramReceiveResult, com/ditchoom/io/datagram/ReceiveStep {
+public final class com/ditchoom/io/datagram/DatagramReceipt$Closed : com/ditchoom/io/datagram/DatagramReceipt, com/ditchoom/io/datagram/ReceiveStep {
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1410,7 +1410,7 @@ public final class com/ditchoom/io/datagram/DatagramReceiveResult$Closed : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/io/datagram/DatagramReceiveResult$Received : com/ditchoom/io/datagram/DatagramReceiveResult {
+public final class com/ditchoom/io/datagram/DatagramReceipt$Received : com/ditchoom/io/datagram/DatagramReceipt {
 	public fun <init> (Ljava/lang/Object;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/Object;
@@ -2395,5 +2395,236 @@ public final class com/ditchoom/io/decode/LoopFrameAsk$Answer : java/lang/Enum {
 public final class com/ditchoom/io/decode/ThreadAllocation_jvmKt {
 	public static final fun getThreadAllocationMeasured ()Z
 	public static final fun threadAllocatedBytes ()J
+}
+
+public final class com/ditchoom/io/message/Boundary : java/lang/Enum {
+	public static final field End Lcom/ditchoom/io/message/Boundary;
+	public static final field More Lcom/ditchoom/io/message/Boundary;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/message/Boundary;
+	public static fun values ()[Lcom/ditchoom/io/message/Boundary;
+}
+
+public abstract interface class com/ditchoom/io/message/LossyChannel {
+	public abstract fun close ()V
+	public abstract fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
+	public abstract fun getLabel ()Ljava/lang/String;
+	public abstract fun getMaxPayload-6dmygjs ()J
+	public abstract fun receiveStep (Lcom/ditchoom/io/message/LossyHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public abstract interface class com/ditchoom/io/message/LossyHandler {
+	public abstract fun handle (Lcom/ditchoom/io/message/ReceivedLossy;)V
+}
+
+public final class com/ditchoom/io/message/LossyLender {
+	public fun <init> ()V
+	public final fun lend (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/LossyHandler;)Lcom/ditchoom/io/datagram/ReceiveStep;
+}
+
+public final class com/ditchoom/io/message/MessageAlreadyEnded : java/lang/IllegalStateException {
+}
+
+public abstract interface class com/ditchoom/io/message/MessageChannel : com/ditchoom/io/message/MessageIn, com/ditchoom/io/message/MessageOut {
+	public abstract fun reset (Lcom/ditchoom/io/StreamCode;)V
+}
+
+public final class com/ditchoom/io/message/MessageChannelKt {
+	public static final fun asStream (Lcom/ditchoom/io/message/MessageChannel;Ljava/lang/Object;)Lcom/ditchoom/io/message/ResettableBidiStream;
+}
+
+public abstract interface class com/ditchoom/io/message/MessageEnd {
+}
+
+public final class com/ditchoom/io/message/MessageEnd$Cut : com/ditchoom/io/message/MessageEnd {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/message/MessageEnd$Whole : com/ditchoom/io/message/MessageEnd {
+	public static final field INSTANCE Lcom/ditchoom/io/message/MessageEnd$Whole;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/message/MessageIn {
+	public abstract fun getMaxMessage ()Lcom/ditchoom/io/message/MessageLimit;
+	public abstract fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
+	public abstract fun getScopedMessages ()Lcom/ditchoom/io/message/ReceivedMessage;
+}
+
+public final class com/ditchoom/io/message/MessageInKt {
+	public static final fun asMessageLoopEnd (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/End;
+	public static final fun readAll (Lcom/ditchoom/io/message/ReceivedMessage;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readAll$default (Lcom/ditchoom/io/message/ReceivedMessage;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun readEach (Lcom/ditchoom/io/message/ReceivedMessage;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun receive (Lcom/ditchoom/io/message/MessageIn;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun receive$default (Lcom/ditchoom/io/message/MessageIn;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun receiveEach (Lcom/ditchoom/io/message/MessageIn;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun receiveEach$default (Lcom/ditchoom/io/message/MessageIn;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/io/message/MessageLimit {
+	public static final field Companion Lcom/ditchoom/io/message/MessageLimit$Companion;
+	public abstract fun admits (J)Z
+}
+
+public final class com/ditchoom/io/message/MessageLimit$Bytes : com/ditchoom/io/message/MessageLimit {
+	public static final field Companion Lcom/ditchoom/io/message/MessageLimit$Bytes$Companion;
+	public fun admits (J)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSize-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/message/MessageLimit$Bytes$Companion {
+}
+
+public final class com/ditchoom/io/message/MessageLimit$Companion {
+	public final fun getDefault ()Lcom/ditchoom/io/message/MessageLimit$Bytes;
+	public final fun of-LRkh7Os (J)Lcom/ditchoom/io/message/MessageLimit$Made;
+}
+
+public abstract interface class com/ditchoom/io/message/MessageLimit$Made {
+}
+
+public final class com/ditchoom/io/message/MessageLimit$Made$Limit : com/ditchoom/io/message/MessageLimit$Made {
+	public fun <init> (Lcom/ditchoom/io/message/MessageLimit$Bytes;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimit ()Lcom/ditchoom/io/message/MessageLimit$Bytes;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/message/MessageLimit$Made$NotPositive : com/ditchoom/io/message/MessageLimit$Made {
+	public static final field INSTANCE Lcom/ditchoom/io/message/MessageLimit$Made$NotPositive;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/message/MessageLimit$Unbounded : com/ditchoom/io/message/MessageLimit {
+	public static final field INSTANCE Lcom/ditchoom/io/message/MessageLimit$Unbounded;
+	public fun admits (J)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/message/MessageLink {
+	public abstract fun abort (Lcom/ditchoom/outcome/EndCode;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun finish (Lcom/ditchoom/io/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
+	public abstract fun read (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/io/message/MessageReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun stop (Lcom/ditchoom/outcome/EndCode;)V
+	public abstract fun write (Ljava/util/List;Lcom/ditchoom/io/message/Boundary;Lcom/ditchoom/io/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/message/MessageLinkKt {
+	public static final fun asBytes (Lcom/ditchoom/io/message/MessageLink;)Lcom/ditchoom/io/ByteLink;
+}
+
+public abstract interface class com/ditchoom/io/message/MessageOut {
+	public abstract fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getPeerMax ()Lcom/ditchoom/io/message/MessageLimit;
+	public abstract fun getScopedMessageSends ()Lcom/ditchoom/io/message/MessageSends;
+	public abstract fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+}
+
+public final class com/ditchoom/io/message/MessageOutKt {
+	public static final fun messageTooLarge (JLcom/ditchoom/io/message/MessageLimit;)Lcom/ditchoom/outcome/TooLarge;
+	public static final fun send (Lcom/ditchoom/io/message/MessageOut;Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun send$default (Lcom/ditchoom/io/message/MessageOut;Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun sendPieces (Lcom/ditchoom/io/message/MessageOut;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun sendPieces$default (Lcom/ditchoom/io/message/MessageOut;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/message/MessagePiece {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getBoundary ()Lcom/ditchoom/io/message/Boundary;
+	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun getKind ()Ljava/lang/Object;
+	public final fun set (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/Boundary;)Lcom/ditchoom/io/message/MessagePiece;
+}
+
+public abstract interface class com/ditchoom/io/message/MessagePieces {
+	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public abstract fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun now ()Ljava/lang/Object;
+	public abstract fun stop (Lcom/ditchoom/outcome/End$Overrun;)V
+}
+
+public final class com/ditchoom/io/message/MessagePieces$DefaultImpls {
+	public static fun giveBack (Lcom/ditchoom/io/message/MessagePieces;Lcom/ditchoom/buffer/ReadBuffer;)V
+	public static fun now (Lcom/ditchoom/io/message/MessagePieces;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/io/message/MessageReads {
+	public abstract fun ended (Lcom/ditchoom/outcome/End;)V
+	public abstract fun finished ()V
+	public abstract fun piece (ILcom/ditchoom/io/message/Boundary;)V
+}
+
+public abstract interface class com/ditchoom/io/message/MessageSends {
+	public abstract fun abandon ()V
+	public fun pieceNow (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/Boundary;)Ljava/lang/Object;
+	public abstract fun pieceWaiting-zkXUZaI (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/Boundary;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/message/MessageSends$DefaultImpls {
+	public static fun pieceNow (Lcom/ditchoom/io/message/MessageSends;Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/Boundary;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/message/PieceWriter {
+	public final fun end-ogkYw7w (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun more-ogkYw7w (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/message/ReceivedLossy {
+	public fun <init> ()V
+	public final fun copy (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static synthetic fun copy$default (Lcom/ditchoom/io/message/ReceivedLossy;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public final fun end ()V
+	public final fun getPayload-Qf91F-g ()J
+	public final fun lend (J)V
+	public final fun retain-ttxrByg ()J
+	public final fun unguarded ()Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public final class com/ditchoom/io/message/ReceivedLossyKt {
+	public static final fun receive (Lcom/ditchoom/io/message/LossyChannel;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun receiveEach (Lcom/ditchoom/io/message/LossyChannel;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/message/ReceivedMessage {
+	public fun <init> (Lcom/ditchoom/io/message/MessagePieces;Lcom/ditchoom/io/message/MessageLimit;)V
+	public final fun beginNow (Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public final fun beginWaiting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun done ()V
+	public final fun getKind ()Ljava/lang/Object;
+	public final fun isNotNow (Ljava/lang/Object;)Z
+	public final fun lendPiece-Qf91F-g ()J
+	public final fun nextPieceNow ()Ljava/lang/Object;
+	public final fun nextPieceWaiting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun nextStreamBytes-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun nextStreamBytesNow-LRDsOJo (J)Ljava/lang/Object;
+	public final fun pieceBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun pieceDone ()V
+	public final fun release (Lcom/ditchoom/buffer/ReadBuffer;)V
+}
+
+public abstract interface class com/ditchoom/io/message/ResettableBidiStream : com/ditchoom/io/BidiStream, com/ditchoom/io/ResettableSendStream {
+}
+
+public final class com/ditchoom/io/message/ResettableBidiStream$DefaultImpls {
+	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/io/message/ResettableBidiStream;)J
+	public static fun getMemory (Lcom/ditchoom/io/message/ResettableBidiStream;)Lcom/ditchoom/buffer/BufferFactory;
 }
 

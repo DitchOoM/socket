@@ -14,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * The connection's end and a read, put in one order by hand: the end has published that the buffer keeps bytes and
@@ -174,6 +175,33 @@ class ReadHoldCellTests {
         hold.end()
         assertIs<ReadHold.Left>(hold.now())
         assertEquals(0, hold.unread.load(), "every lent byte was read, yet the stream is left unread")
+    }
+
+    /**
+     * The flight of an HTTP/3 response whose body read came back empty: a keeping read that needs one byte more than the
+     * stream keeps parks after the FIN, and the loop, entered in place, finds it short. Before the loop answers it, the
+     * read's job is cancelled and the body read parks, needing one byte of the nineteen kept. The short answer is the
+     * cancelled read's: the body read must still wait, and be lent the nineteen bytes.
+     */
+    @Test
+    fun aShortAnswerDecidedForACancelledReadNeverReachesTheReadParkedAfterIt() {
+        val hold = HoldModel()
+        hold.holds(19)
+        val keeping = hold.parks(20)
+        assertTrue(keeping.published)
+        var body = keeping
+        hold.drains {
+            hold.cancelledAt(keeping.waiting.epoch)
+            body = hold.parks(1)
+        }
+        assertEquals(1, keeping.caller.cancelled.load(), "the cancelled read was not answered its cancellation")
+        assertTrue(body.published, "the body read did not park")
+        assertEquals(0, body.caller.short.load(), "the body read was answered the short end the loop decided for the cancelled read")
+        assertSame(body.waiting, hold.now())
+        assertSame(Landed.First, hold.drains())
+        hold.blockReturns(19)
+        assertEquals(19, hold.seenCount())
+        assertEquals(1, body.caller.resumed.load())
     }
 
     private companion object {

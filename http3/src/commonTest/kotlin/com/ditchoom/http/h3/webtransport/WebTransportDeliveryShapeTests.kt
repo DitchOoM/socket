@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.outcome.Delivery
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -59,11 +58,9 @@ class WebTransportDeliveryShapeTests {
     }
 
     @Test
-    fun sendResultsUseTheSharedWords() {
-        assertTrue(widen(WebTransportSend.Queued) is Delivery.Pending.Queued)
-        assertTrue(widen(WebTransportDatagramSend.Queued) is Delivery.Pending.Queued)
-        assertTrue(widen(WebTransportGone.NotNegotiated as WebTransportDatagramSend) is Delivery.Undelivered.NotSent)
+    fun sendResultsAreQueuedOrNotSent() {
+        assertTrue(WebTransportSend.Queued is WebTransportSend)
+        assertTrue(WebTransportDatagramSend.Queued is WebTransportDatagramSend)
+        assertTrue((WebTransportGone.NotNegotiated as WebTransportDatagramSend) is WebTransportDatagramSend.NotSent)
     }
-
-    private fun widen(d: Delivery): Delivery = d
 }

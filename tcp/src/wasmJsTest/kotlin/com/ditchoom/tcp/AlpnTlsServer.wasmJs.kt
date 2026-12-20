@@ -5,7 +5,7 @@ internal actual suspend fun startAlpnTlsServer(
     ends: ServerEnds,
 ): AlpnTlsServer = throw UnsupportedOperationException("no TCP in the browser")
 
-internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
+internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.OnTheWire
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd
 

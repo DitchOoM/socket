@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.writeFully
@@ -367,7 +367,7 @@ class ClosePointVirtualTests {
     }
 
     private fun bytes(size: Int) =
-        BufferFactory.Default.allocate(size.bytes).apply {
+        BufferFactory.deterministic().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

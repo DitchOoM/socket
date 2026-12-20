@@ -300,7 +300,7 @@ internal open class NWSocketWrapper(
 
     /** The writer for runs of codec writes: the connection's, once it is ready and while this side has not closed it. */
     private fun packerNow(): PackingWriter? {
-        if (closedLocally || !connectionReady) return null
+        if (closedLocally || !connectionReady || ourDirection.isEnded()) return null
         return connection?.let(::packerFor)
     }
 
@@ -332,6 +332,9 @@ internal open class NWSocketWrapper(
 
     private val packerCell = AtomicReference<Sending?>(null)
 
+    /** Whether this side ended its own direction ([closeWrite]): a write after it is refused. */
+    private val ourDirection = OurDirection()
+
     /**
      * What Network.framework still holds of the bytes we handed it: sends it took and has not completed. The bytes it already passed
      * to the socket are not visible from here, so this is a floor on what the peer has not acknowledged, never a guess above it.
@@ -348,6 +351,7 @@ internal open class NWSocketWrapper(
         deadline: Duration,
     ): WriteResult {
         if (closedLocally) throw TransportException(ClosedFault.Closed)
+        ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val packer = packerFor(conn)
         // The default Deadline.UntilClosed passes an infinite deadline: suspend on back-pressure
@@ -379,6 +383,7 @@ internal open class NWSocketWrapper(
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
         if (closedLocally) throw TransportException(ClosedFault.Closed)
+        ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val written = packerFor(conn).writeGroupWithin(buffers, deadline)
         if (written < 0) {
@@ -393,23 +398,33 @@ internal open class NWSocketWrapper(
     /**
      * Ends our direction with the final send (a FIN) after every earlier one; reads go on.
      *
-     * Not under TLS, where it answers [WriteShutdown.Unsupported]: Network.framework completes the final send
+     * Not under TLS, where it answers [HalfCloseNotOnTheWire]: Network.framework completes the final send
      * without error but puts nothing on the wire, neither close_notify nor a FIN; the FIN goes only when the socket
      * closes. Reads go on and deliver whatever the peer sends, but a peer that waits for our end never gets it.
      * Measured on macOS 27.2.1 (26B131, Xcode 27.2) with a standalone C client and a byte-logging proxy, TLS 1.2 and
      * 1.3, for the shared final context, a custom `is_final` context, the final context carrying data, and the default
      * stream context; plain TCP sends its FIN in every case. The header documents a "write close" for all of them.
      */
-    internal suspend fun shutdownWrite(): WriteShutdown {
-        if (config.tls != null) return WriteShutdown.Unsupported
-        if (closedLocally) throw TransportException(ClosedFault.Closed)
-        val conn = connection ?: throw TransportException(ClosedFault.Closed)
-        val sent = CompletableDeferred<Unit>()
-        nw_helper_send_tcp_final(conn) { domain, code, description ->
-            if (domain == 0) sent.complete(Unit) else sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
+    override suspend fun closeWrite(): Outcome<Unit> {
+        if (config.tls != null) return Outcome.failed(HalfCloseNotOnTheWire)
+        return endingOurDirection {
+            if (closedLocally) throw TransportException(ClosedFault.Closed)
+            val conn = connection ?: throw TransportException(ClosedFault.Closed)
+            // The first call sends the final context; a second sends nothing.
+            if (ourDirection.end()) {
+                val sent = CompletableDeferred<Unit>()
+                nw_helper_send_tcp_final(conn) { domain, code, description ->
+                    if (domain ==
+                        0
+                    ) {
+                        sent.complete(Unit)
+                    } else {
+                        sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
+                    }
+                }
+                sent.await()
+            }
         }
-        sent.await()
-        return WriteShutdown.Sent
     }
 
     internal fun closeInternal() {

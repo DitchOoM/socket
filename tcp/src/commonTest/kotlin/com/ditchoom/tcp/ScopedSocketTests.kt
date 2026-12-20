@@ -85,7 +85,7 @@ class ScopedSocketTests {
                 val sent = bytesOf("hello")
                 client.write(sent).ok()
                 assertEquals(0, sent.remaining(), "the position moved past what was sent")
-                assertEquals(WriteShutdown.Sent, client.shutdownWrite())
+                client.closeWriteOrFail()
                 assertEquals(End.PeerFinished, withTimeout(10.seconds) { end.await() })
                 assertEquals("hello", got.toString())
                 // The peer's end is of its direction only.

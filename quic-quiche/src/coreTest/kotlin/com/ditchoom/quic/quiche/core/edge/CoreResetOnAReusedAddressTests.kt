@@ -8,9 +8,9 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
@@ -144,7 +144,7 @@ class CoreResetOnAReusedAddressTests {
 
         fun sendLastAgain() {
             val destination = checkNotNull(to) { "no short-header datagram was sent" }
-            val again = BufferFactory.Default.allocate(last.size.bytes)
+            val again = BufferFactory.deterministic().allocate(last.size.bytes)
             again.writeBytes(last)
             again.resetForRead()
             inner.send(destination, again, DatagramSendOptions.Default)

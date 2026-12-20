@@ -199,19 +199,14 @@ internal class ByteStreamLink(
     }
 
     /**
-     * Ends our direction (a FIN; close_notify first under TLS) while reads go on. A socket this library did not make
-     * cannot: its direction ends when the whole link does.
+     * Ends our direction (a FIN; close_notify first under TLS) while reads go on. Network.framework under TLS cannot
+     * ([HalfCloseNotOnTheWire]): nothing is sent there, and our direction ends when the whole link does.
      */
     override suspend fun finish(to: LinkWrites) {
-        try {
-            stream.shutdownWrite()
+        stream.closeWrite().fold({
             counts.halfClosed()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            return to.ended(linkEnd(e))
-        }
-        to.written()
+            to.written()
+        }, { why -> if (why === HalfCloseNotOnTheWire) to.written() else to.ended(endOf(why)) })
     }
 
     /** TCP cannot tell the peer to stop sending: what arrives after is read and dropped. */

@@ -868,7 +868,13 @@ class LinuxTcpConnection internal constructor(
      */
     private val packer: Lazy<PackingWriter> =
         lazy(LazyThreadSafetyMode.PUBLICATION) {
-            val sink = IoUringGatherSink(descriptor, copies = config.bufferFactory, closeLink = ::closeInternal)
+            val sink =
+                IoUringGatherSink(
+                    descriptor,
+                    copies = config.bufferFactory,
+                    ourDirection = ourDirection,
+                    closeLink = ::closeInternal,
+                )
             PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
         }
 
@@ -959,6 +965,7 @@ class LinuxTcpConnection internal constructor(
         size: Int,
         timeout: Duration,
     ): Int {
+        ourDirection.refuseWrite()
         val mark = config.clocks.marks.markNow()
         var recordHalfSent = false
         try {
@@ -989,17 +996,24 @@ class LinuxTcpConnection internal constructor(
     private fun writeTimeout(deadline: Duration) = TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
 
     private fun handleWriteError(errorCode: Int): Nothing {
-        val ex = mapErrnoToException(errorCode, "send")
-        if ((ex is TransportException && ex.failure is TransportFailure.Closed)) closeInternal()
+        val ex = ourDirection.sendFailure(errorCode, "send")
+        if (endsTheLink(ex)) closeInternal()
         throw ex
     }
 
+    /** Whether this side ended its own direction ([closeWrite]). */
+    private val ourDirection = OurDirection()
+
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
-    internal suspend fun shutdownWrite(): WriteShutdown =
-        descriptor.withOpen { fd ->
-            if (ssl != null) sslSendCloseNotify(fd)
-            if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
-            WriteShutdown.Sent
+    override suspend fun closeWrite(): Outcome<Unit> =
+        endingOurDirection {
+            // The first call ends it; a second sends nothing (a second SSL_shutdown would wait for the peer's close_notify).
+            if (ourDirection.end()) {
+                descriptor.withOpen { fd ->
+                    if (ssl != null) sslSendCloseNotify(fd)
+                    if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+                }
+            }
         }
 
     /** Sends close_notify, waiting for the socket to take it; the peer's own is not awaited (reads see it). */

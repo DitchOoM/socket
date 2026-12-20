@@ -12,6 +12,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
@@ -25,7 +26,7 @@ import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsSide
-import com.ditchoom.tcp.WriteShutdown
+import com.ditchoom.tcp.endingOurDirection
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.localAddressOrNull
 import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
@@ -247,11 +248,13 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     override fun toString() = "${this::class.simpleName}(close=${closeState.get()}, open=$isOpen, tls=${tlsHandler != null})"
 
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
-    internal suspend fun shutdownWrite(): WriteShutdown =
-        offTheAndroidMainThread {
-            if (!isOpen) throw TransportException(ClosedFault.Closed)
-            tlsHandler?.sendCloseNotify(Duration.INFINITE)
-            socket.shutdownOutputNow()
+    final override suspend fun closeWrite(): Outcome<Unit> =
+        endingOurDirection {
+            offTheAndroidMainThread {
+                if (!isOpen) throw TransportException(ClosedFault.Closed)
+                tlsHandler?.sendCloseNotify(Duration.INFINITE)
+                socket.shutdownOutputNow()
+            }
         }
 
     /** Whether our goodbye is decided: said by [sayGoodbye], or given up by [abort]. Once. */

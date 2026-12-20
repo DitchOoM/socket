@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.testkit.bufferOrNull
@@ -289,7 +289,7 @@ class UniStreamVirtualTests {
     private fun payload(size: Int) = ByteArray(size) { it.toByte() }
 
     private fun bytes(size: Int) =
-        BufferFactory.Default.allocate(size.bytes).apply {
+        BufferFactory.deterministic().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

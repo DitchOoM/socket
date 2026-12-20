@@ -1,6 +1,6 @@
 package com.ditchoom.quic
 
-import com.ditchoom.outcome.DeliveryAtFailure
+import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.FailureException
 import com.ditchoom.outcome.FailureFacts
 
@@ -92,8 +92,8 @@ internal data class QuicEndFacts(
         get() =
             when (end) {
                 is QuicConnectionEnd.Refused -> FailureFacts.State.NeverOpened
-                is QuicConnectionEnd.Lifecycle.NeverSent -> FailureFacts.State.Ended(DeliveryAtFailure.NotSent)
-                else -> FailureFacts.State.Ended(DeliveryAtFailure.SentNoAck)
+                is QuicConnectionEnd.Lifecycle.NeverSent -> FailureFacts.State.Ended(Delivery.Undelivered.NotSent)
+                else -> FailureFacts.State.Ended(Delivery.Undelivered.SentNoAck)
             }
 
     override val cause: FailureFacts.Cause

@@ -347,7 +347,8 @@ class CoreEarlyEdgeTests {
                     } catch (ended: Exception) {
                         // The test asserts on what its handler saw.
                     } finally {
-                        connection.closeNow(QuicError.NoError)
+                        // Nobody reads this connection again: what it held for readers when it ended goes back to the pool (closeNow keeps it).
+                        connection.abandon(QuicError.NoError)
                     }
                 }
             }

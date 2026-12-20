@@ -11,7 +11,7 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
-import com.ditchoom.outcome.DeliveryAtFailure
+import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
@@ -73,7 +73,7 @@ class TransportFailureContractTest : FailureTreeContract() {
     @Test
     fun aResetOfAnOpenConnectionEndedAndMayHaveBeenDelivered() {
         val state = assertIs<FailureFacts.State.Ended>(TransportFailure.Closed.ConnectionReset().state)
-        assertEquals(DeliveryAtFailure.SentNoAck, state.delivery)
+        assertEquals(Delivery.Undelivered.SentNoAck, state.delivery)
     }
 
     @Test
@@ -114,6 +114,7 @@ private fun allLeaves(): List<TransportFailure> {
             ClosedFault.NotConnected,
             ClosedFault.LoopStopped,
             ClosedFault.WriteCancelledInFlight,
+            ClosedFault.WriteFinished,
             ClosedFault.Answered(End.PeerFinished),
             ClosedFault.Platform(DETAIL),
             TransportFailure.Connect.Refused(DIALED),
@@ -179,6 +180,7 @@ private fun leafName(leaf: TransportFailure): String =
         ClosedFault.NotConnected -> "NotConnected"
         ClosedFault.LoopStopped -> "LoopStopped"
         ClosedFault.WriteCancelledInFlight -> "WriteCancelledInFlight"
+        ClosedFault.WriteFinished -> "WriteFinished"
         is ClosedFault.Answered -> "Answered"
         is ClosedFault.Platform -> "ClosedPlatform"
         is TransportFailure.Connect.Refused -> "Refused"

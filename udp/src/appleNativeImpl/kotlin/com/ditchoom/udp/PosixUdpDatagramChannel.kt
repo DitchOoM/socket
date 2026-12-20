@@ -20,7 +20,7 @@ import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
@@ -98,7 +98,7 @@ import platform.posix.write
  *  - [close] therefore never closes the socket. Waking a parked receiver is the [WakePipe]'s job: the
  *    receive loop `poll`s both
  *    descriptors and calls `recvmsg` only when the *socket* is readable, and [close] writes one byte
- *    to the pipe. A receiver woken by that byte answers [DatagramReceiveResult.Closed] —
+ *    to the pipe. A receiver woken by that byte answers [DatagramReceipt.Closed] —
  *    never a datagram, and never a `recvmsg` on a number some later `socket()`/`open()` has recycled
  *    (which reads another socket's datagram and delivers it as a valid-looking `Received`).
  *  - Darwin leaves no cheaper wake: `shutdown()` on an *unconnected* UDP socket is `ENOTCONN`, so the
@@ -174,7 +174,7 @@ internal class PosixUdpDatagramChannel(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
-    private val closedResult = DatagramReceiveResult.Closed()
+    private val closedResult = DatagramReceipt.Closed()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         when (scratch.acquire()) {
@@ -230,7 +230,7 @@ internal class PosixUdpDatagramChannel(
                                 // Negated: OsError carries a *negative* errno (that is what
                                 // the Linux backend's io_uring `res` already is). Darwin's `recvfrom`
                                 // returns a bare -1, which names nothing, so the errno is read instead.
-                                is Step.Failed -> DatagramReceiveResult.Closed(DatagramCloseReason.OsError(-step.errno))
+                                is Step.Failed -> DatagramReceipt.Closed(DatagramCloseReason.OsError(-step.errno))
                                 is Step.Delivered -> {
                                     val peer = sockaddrToAppleSocketAddress(addr.ptr.reinterpret())
                                     if (peer == null) {

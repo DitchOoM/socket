@@ -7,7 +7,7 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.datagram.receiveEach
@@ -41,7 +41,7 @@ internal class LentChannel(
     fun isOpen(): Boolean = channel.isOpen
 
     /** Receives datagram after datagram, each lent to [each], until the caller's channel ends. */
-    suspend fun receiveEach(each: (ReceivedDatagram) -> Unit): DatagramReceiveResult.Closed = channel.receiveEach { each(it) }
+    suspend fun receiveEach(each: (ReceivedDatagram) -> Unit): DatagramReceipt.Closed = channel.receiveEach { each(it) }
 
     /** Hands [payload] to the caller's channel for [to]: it never waits, and a datagram it does not take is dropped, as the network may. */
     fun send(

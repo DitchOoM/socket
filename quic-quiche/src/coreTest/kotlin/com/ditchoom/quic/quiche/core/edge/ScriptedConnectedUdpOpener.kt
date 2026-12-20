@@ -11,7 +11,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
@@ -112,7 +112,7 @@ internal class ScriptedProbeChannel(
     override val maxPayload: ByteCount = MAX_UDP_DATAGRAM_SIZE
     override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceiveResult.Closed()
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceipt.Closed()
 
     override fun send(
         payload: ReadBuffer,

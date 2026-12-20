@@ -3,7 +3,6 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
-import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
@@ -115,13 +114,11 @@ sealed interface WebTransportNeverThis {
  * What a try-send on a session's stream came to, as the core's `StreamSend`: [Queued], or a [WebTransportGone],
  * [WebTransportNotNow] or [WebTransportNeverThis] reason. Each answer but a too-large one is one object per stream.
  */
-sealed interface WebTransportSend : Delivery {
+sealed interface WebTransportSend {
     /** All of the value was queued, or the FIN was. It is in the send buffer, not on the wire yet. */
-    data object Queued : WebTransportSend, Delivery.Pending.Queued
+    data object Queued : WebTransportSend
 
-    sealed interface NotSent :
-        WebTransportSend,
-        Delivery.Undelivered.NotSent
+    sealed interface NotSent : WebTransportSend
 }
 
 /** What [WebTransportNotNow.WindowFull.awaitRoom] came to: [Room], [DeadlinePassed], or the [WebTransportGone.Over] that ended the direction. */

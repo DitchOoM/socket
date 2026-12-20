@@ -51,50 +51,51 @@ public abstract interface class com/ditchoom/outcome/Delivery {
 public abstract interface class com/ditchoom/outcome/Delivery$Delivered : com/ditchoom/outcome/Delivery {
 }
 
-public abstract interface class com/ditchoom/outcome/Delivery$Delivered$Acked : com/ditchoom/outcome/Delivery$Delivered {
+public final class com/ditchoom/outcome/Delivery$Delivered$Acked : com/ditchoom/outcome/Delivery$Delivered, com/ditchoom/outcome/DeliveryAtFailure {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Delivery$Delivered$Acked;
+	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/outcome/Delivery$Delivered$Completed : com/ditchoom/outcome/Delivery$Delivered {
+public final class com/ditchoom/outcome/Delivery$Delivered$Completed : com/ditchoom/outcome/Delivery$Delivered {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Delivery$Delivered$Completed;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/outcome/Delivery$Pending : com/ditchoom/outcome/Delivery {
 }
 
-public abstract interface class com/ditchoom/outcome/Delivery$Pending$Queued : com/ditchoom/outcome/Delivery$Pending {
+public final class com/ditchoom/outcome/Delivery$Pending$Queued : com/ditchoom/outcome/Delivery$Pending {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Delivery$Pending$Queued;
+	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/outcome/Delivery$Pending$Sent : com/ditchoom/outcome/Delivery$Pending {
+public final class com/ditchoom/outcome/Delivery$Pending$Sent : com/ditchoom/outcome/Delivery$Pending {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Delivery$Pending$Sent;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/outcome/Delivery$Undelivered : com/ditchoom/outcome/Delivery {
 }
 
-public abstract interface class com/ditchoom/outcome/Delivery$Undelivered$NotSent : com/ditchoom/outcome/Delivery$Undelivered {
+public final class com/ditchoom/outcome/Delivery$Undelivered$NotSent : com/ditchoom/outcome/Delivery$Undelivered, com/ditchoom/outcome/DeliveryAtFailure {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Delivery$Undelivered$NotSent;
+	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/outcome/Delivery$Undelivered$Refused : com/ditchoom/outcome/Delivery$Undelivered {
-	public abstract fun getReason ()Lcom/ditchoom/outcome/Failure;
+public final class com/ditchoom/outcome/Delivery$Undelivered$Refused : com/ditchoom/outcome/Delivery$Undelivered {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/outcome/Delivery$Undelivered$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered {
+public final class com/ditchoom/outcome/Delivery$Undelivered$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered, com/ditchoom/outcome/DeliveryAtFailure {
+	public static final field INSTANCE Lcom/ditchoom/outcome/Delivery$Undelivered$SentNoAck;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/outcome/DeliveryAtFailure : com/ditchoom/outcome/Delivery {
-}
-
-public final class com/ditchoom/outcome/DeliveryAtFailure$Acked : com/ditchoom/outcome/Delivery$Delivered$Acked, com/ditchoom/outcome/DeliveryAtFailure {
-	public static final field INSTANCE Lcom/ditchoom/outcome/DeliveryAtFailure$Acked;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/DeliveryAtFailure$NotSent : com/ditchoom/outcome/Delivery$Undelivered$NotSent, com/ditchoom/outcome/DeliveryAtFailure {
-	public static final field INSTANCE Lcom/ditchoom/outcome/DeliveryAtFailure$NotSent;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/DeliveryAtFailure$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered$SentNoAck, com/ditchoom/outcome/DeliveryAtFailure {
-	public static final field INSTANCE Lcom/ditchoom/outcome/DeliveryAtFailure$SentNoAck;
-	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/outcome/End : com/ditchoom/outcome/Failure {

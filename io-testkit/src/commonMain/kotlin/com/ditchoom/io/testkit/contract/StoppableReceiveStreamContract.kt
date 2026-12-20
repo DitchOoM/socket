@@ -8,7 +8,6 @@ import com.ditchoom.io.read
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -29,7 +28,7 @@ abstract class StoppableReceiveStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun theStopFailsThePeersWriteWithTheCode() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.stop(pair.code(5))
             val failure = pair.right.write { writeText("too late") }.failureOrFail()
@@ -39,7 +38,7 @@ abstract class StoppableReceiveStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun afterTheStopOurReadsEndByUs() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.stop(pair.code(5))
             val seen = pair.left.read { readString() }.failureOrFail()
@@ -49,7 +48,7 @@ abstract class StoppableReceiveStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun ourSendHalfGoesOn() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.stop(pair.code(5))
             pair.left.write { writeText("still sending") }.mustSucceed()
@@ -60,7 +59,7 @@ abstract class StoppableReceiveStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun aStopAfterThePeerFinishedChangesNothing() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.right.closeWrite().mustSucceed()
             assertSame(End.PeerFinished, pair.left.readToEnd().end)

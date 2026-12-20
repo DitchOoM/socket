@@ -656,7 +656,7 @@ type	com.ditchoom.socket.ServerSocket	com.ditchoom.tcp.TcpListener
 type	com.ditchoom.socket.SlowStep	com.ditchoom.transport.SlowStep
 type	com.ditchoom.socket.SocketClosedException	com.ditchoom.transport.TransportFailure.Closed (a leaf of the tree, thrown inside TransportException)
 type	com.ditchoom.socket.SocketConnectionException	com.ditchoom.transport.TransportFailure.Connect
-type	com.ditchoom.socket.SocketController	com.ditchoom.tcp.SocketController
+type	com.ditchoom.socket.SocketController	(deleted in alpha10: TcpConnection is a BidiStream and carries localPort() and remotePort() itself, with the write verbs of ByteSink; the half-close is closeWrite(), a FIN with reads still open)
 type	com.ditchoom.socket.SocketEvents	com.ditchoom.transport.SocketEvents
 type	com.ditchoom.socket.SocketException	com.ditchoom.transport.TransportException (one final exception; the leaf is `failure`, a TransportFailure)
 type	com.ditchoom.socket.SocketIOException	com.ditchoom.transport.TransportFailure.Io (IoFault.*)
@@ -2042,7 +2042,7 @@ type	com.ditchoom.udp.ReceiveStep	com.ditchoom.io.datagram.ReceiveStep (alpha10,
 type	com.ditchoom.udp.DatagramHandler	com.ditchoom.io.datagram.DatagramHandler (alpha10, DS8: the shared receive moves into io)
 type	com.ditchoom.udp.DatagramLender	com.ditchoom.io.datagram.DatagramLender (alpha10, DS8: the shared receive moves into io)
 type	com.ditchoom.udp.ConcurrentReceiveException	com.ditchoom.io.datagram.ConcurrentReceiveException (alpha10, DS8: the shared receive moves into io)
-type	com.ditchoom.udp.UdpReceive	com.ditchoom.io.datagram.DatagramReceiveResult (alpha10, DS8: not DatagramReceive, which quic already names)
+type	com.ditchoom.udp.UdpReceive	com.ditchoom.io.datagram.DatagramReceipt (alpha10, DS8: not DatagramReceive, which quic already names; renamed from DatagramReceiveResult, a deleted 4.x name)
 function	com.ditchoom.udp.receive	com.ditchoom.io.datagram.receive (alpha10, DS8: now an extension of Datagrams)
 function	com.ditchoom.udp.receiveEach	com.ditchoom.io.datagram.receiveEach (alpha10, DS8: now an extension of Datagrams)
 type	com.ditchoom.transport.LocalAddress	com.ditchoom.io.datagram.LocalAddress (alpha10, DS8: io sits below root; its datagram types need it)
@@ -2059,3 +2059,12 @@ member	com.ditchoom.udp.AnyPeerDatagramChannel.maxWritableSize	com.ditchoom.io.d
 member	com.ditchoom.udp.OnePeerDatagramChannel.maxWritableSize	com.ditchoom.io.datagram.Datagrams.maxPayload (alpha10, DS8)
 member	com.ditchoom.udp.MultiplexedUdpSocket.send(payload, to)	com.ditchoom.udp.MultiplexedUdpSocket.send(to, payload) (alpha10, DS8: the destination comes first; answers DatagramSend)
 type	com.ditchoom.quic.quiche.ImmediateSend	(deleted in alpha10, DS8: it had no callers; a send never suspends, so there is nothing left to make immediate)
+type	com.ditchoom.outcome.DeliveryAtFailure.NotSent	com.ditchoom.outcome.Delivery.Undelivered.NotSent (alpha10: Delivery is sealed and holds the cases; DeliveryAtFailure stays as the sealed type a failure's state carries)
+type	com.ditchoom.outcome.DeliveryAtFailure.SentNoAck	com.ditchoom.outcome.Delivery.Undelivered.SentNoAck (alpha10: as above)
+type	com.ditchoom.outcome.DeliveryAtFailure.Acked	com.ditchoom.outcome.Delivery.Delivered.Acked (alpha10: as above)
+type	com.ditchoom.outcome.Delivery.Pending.Queued (interface)	com.ditchoom.outcome.Delivery.Pending.Queued (alpha10: now a data object; Delivery is sealed, so a protocol type no longer extends it)
+type	com.ditchoom.outcome.Delivery.Pending.Sent (interface)	com.ditchoom.outcome.Delivery.Pending.Sent (alpha10: now a data object)
+type	com.ditchoom.outcome.Delivery.Delivered.Completed (interface)	com.ditchoom.outcome.Delivery.Delivered.Completed (alpha10: now a data object)
+type	com.ditchoom.outcome.Delivery.Undelivered.Refused (interface)	com.ditchoom.outcome.Delivery.Undelivered.Refused (alpha10: now a final value class)
+member	com.ditchoom.tcp.TcpDelivery : Delivery	(alpha10: TcpDelivery, QuicStreamDelivery, QuicDatagramDelivery, Http3RequestDelivery, WebTransportStreamDelivery, WebTransportDatagramSendDelivery, StreamSend, DatagramSend, WebTransportSend and WebTransportDatagramSend no longer extend Delivery: it is sealed; each stays a closed type of its own)
+report	com.ditchoom.tcp.TcpConnection.shutdownWrite()	TcpConnection.closeWrite() (alpha10, O7: TcpConnection is a BidiStream; closeWrite() is the FIN, close() drains, abort() resets; there is no reset(code) and no stop(code) on TCP)

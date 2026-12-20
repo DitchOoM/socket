@@ -90,7 +90,7 @@ class ServerTlsTests {
     fun aClientThatEndsItsDirectionIsReadToItsEndAndStillReadsTheAnswer() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (skippedOnArt(ServerTlsTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
-            if (tlsWriteShutdown == WriteShutdown.Unsupported) {
+            if (tlsHalfClose == TlsHalfClose.NotOnTheWire) {
                 // The client under test cannot end its direction under TLS here (Network.framework has no TLS half-close).
                 recordSkip(
                     ServerTlsTests::class,
@@ -112,11 +112,11 @@ class ServerTlsTests {
                 }
                 // The client's close_notify was read; the server's answer still reaches it.
                 write { writeText("pong:$got") }.orThrow()
-                shutdownWrite()
+                closeWriteIfPossible()
             }) { port ->
                 connectTcp(Dial(LOOPBACK, port), client()) {
                     write { writeText("ping") }.orThrow()
-                    assertEquals(WriteShutdown.Sent, shutdownWrite())
+                    closeWriteOrFail()
                     assertEquals("pong:ping", readToEndString())
                 }.orReturn { error("no connection: $it") }
             }
@@ -141,7 +141,7 @@ class ServerTlsTests {
                                 socket.writeAll(b)
                                 sent += n
                             }
-                            socket.shutdownWrite()
+                            socket.closeWriteIfPossible()
                         }
                     var received = 0
                     while (true) {

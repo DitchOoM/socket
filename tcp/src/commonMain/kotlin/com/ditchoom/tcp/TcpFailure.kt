@@ -1,6 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.outcome.DeliveryAtFailure
+import com.ditchoom.outcome.Delivery
 import com.ditchoom.outcome.FailureException
 import com.ditchoom.outcome.FailureFacts
 
@@ -25,7 +25,7 @@ public sealed interface TcpFailure : FailureFacts {
      */
     public data object ListenerNotBound : TcpFailure {
         override val description: String get() = "the listener is not bound"
-        override val state: FailureFacts.State get() = FailureFacts.State.StillUsable(DeliveryAtFailure.NotSent)
+        override val state: FailureFacts.State get() = FailureFacts.State.StillUsable(Delivery.Undelivered.NotSent)
         override val cause: FailureFacts.Cause get() = FailureFacts.Cause.Caller
         override val retry: FailureFacts.Retry get() = FailureFacts.Retry.NotAsIs
     }

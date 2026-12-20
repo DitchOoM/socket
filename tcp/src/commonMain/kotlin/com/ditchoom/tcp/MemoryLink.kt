@@ -189,6 +189,11 @@ class MemoryLink(
         if (now is Sends.Stalled) now.resumed.complete(Unit)
     }
 
+    /** Our direction ends, as a FIN does: sends fail from now on, and reads go on. */
+    fun finishSends() {
+        peerGone.compareAndSet(null, TransportException(ClosedFault.Closed))
+    }
+
     /** This side closes the link: reads and sends answer it. */
     fun close() {
         // Codec writes still owed leave first, in the background; then the link closes.

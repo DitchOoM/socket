@@ -38,8 +38,8 @@ internal enum class TlsTruncation { Reported, LooksLikeAnEnd }
 
 internal expect val tlsTruncation: TlsTruncation
 
-/** What a TLS client's [shutdownWrite] answers on this platform: Network.framework cannot read on after one. */
-internal expect val tlsWriteShutdown: WriteShutdown
+/** What a TLS client's [TcpConnection.closeWrite] does on this platform: Network.framework puts nothing on the wire. */
+internal expect val tlsHalfClose: TlsHalfClose
 
 /** Whether this platform's server and client identities must be PKCS#12 (Apple takes no PEM identity). */
 internal expect val identitiesArePkcs12Only: Boolean

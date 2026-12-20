@@ -9,7 +9,6 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
-import com.ditchoom.outcome.Delivery
 import kotlin.jvm.JvmInline
 
 // The stream calls HTTP/3 and WebTransport are written on, with the answers they branch on, until they move to the verbs
@@ -320,14 +319,12 @@ sealed interface StreamWrite {
  * allocates nothing; only [NotNow.WindowFull.awaitRoom] suspends.
  */
 @InternalQuicApi
-sealed interface StreamSend : Delivery {
+sealed interface StreamSend {
     /** Every byte was queued, in order after the bytes queued before them, or the FIN was. They are not on the wire yet. */
-    data object Queued : StreamSend, Delivery.Pending.Queued
+    data object Queued : StreamSend
 
     /** Nothing was queued: [Gone.Finished], [Gone.PeerStopped], [Gone.ConnectionEnded], [NotNow.WindowFull], [NotNow.SenderBusy] or [NeverThis.TooLarge]. */
-    sealed interface NotSent :
-        StreamSend,
-        Delivery.Undelivered.NotSent
+    sealed interface NotSent : StreamSend
 }
 
 /** What [NotNow.WindowFull.awaitRoom] came to: [Room], [DeadlinePassed], or the [Gone.Over] that ended the direction. */

@@ -10,7 +10,6 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import kotlinx.coroutines.async
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,7 +33,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     @Test
     @JupiterTest
     fun theOpenerOnlyWritesAndTheAccepterOnlyReads() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             connection.completeHandshake()
             val accepting = accepting { each -> connection.remote.acceptUniEach(each) }
@@ -55,7 +54,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     @Test
     @JupiterTest
     fun anEarlyUniStreamIsGatedLikeABidiOne() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             val accepting = accepting { each -> connection.remote.acceptUniEach(each) }
             val out = assertIs<StreamOpen.Opened<Out>>(connection.local.openUni()).stream
@@ -74,7 +73,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     @Test
     @JupiterTest
     fun afterTheConnectionEndedOpenUniFailsWithItsEnd() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             connection.endConnection(over)
             val ended = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.local.openUni())

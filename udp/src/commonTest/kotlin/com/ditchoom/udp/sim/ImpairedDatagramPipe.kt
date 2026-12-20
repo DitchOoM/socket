@@ -15,7 +15,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.Ecn
@@ -152,7 +152,7 @@ class ImpairedDatagramPipe(
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val result = inbound.receiveCatching()
-            if (!result.isSuccess) return DatagramReceiveResult.Closed()
+            if (!result.isSuccess) return DatagramReceipt.Closed()
             val payload = result.getOrThrow()
             try {
                 return lender.lend(payload, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
