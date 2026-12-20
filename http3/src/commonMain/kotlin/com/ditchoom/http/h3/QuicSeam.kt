@@ -25,7 +25,6 @@ import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.ObservableQuicLink
-import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -41,6 +40,7 @@ import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where

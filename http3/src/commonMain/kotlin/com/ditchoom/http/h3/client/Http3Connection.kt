@@ -8,9 +8,8 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.writeText
-import com.ditchoom.quic.StreamPriority
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
@@ -39,6 +38,7 @@ import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderDriver
 import com.ditchoom.http.h3.QpackDecoderInstruction
@@ -46,7 +46,6 @@ import com.ditchoom.http.h3.QpackDecoderStream
 import com.ditchoom.http.h3.QpackEncoderDriver
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
-import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
@@ -94,6 +93,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
@@ -399,7 +399,12 @@ class Http3Connection private constructor(
     ): Http3Response {
         val field = PriorityField.serialize(priority)
         if (field.isEmpty()) return request(request)
-        return request(request.copy(headers = request.headers.filterNot { it.name == PriorityField.NAME } + QpackHeaderField(PriorityField.NAME, field)))
+        return request(
+            request.copy(
+                headers =
+                    request.headers.filterNot { it.name == PriorityField.NAME } + QpackHeaderField(PriorityField.NAME, field),
+            ),
+        )
     }
 
     /**

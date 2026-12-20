@@ -80,7 +80,22 @@ class PriorityFieldTests {
 
     @Test
     fun aFieldThatIsNotADictionaryIsMalformed() {
-        for (bad in listOf("U=1", "u=", "u=1,", ",u=1", "u=1 i", "u=1;", "1=u", "u=(1", "u=\"x", "u=:a", "u=?2", "u=1,,i", "=1", "u=1;A=1")) {
+        for (bad in listOf(
+            "U=1",
+            "u=",
+            "u=1,",
+            ",u=1",
+            "u=1 i",
+            "u=1;",
+            "1=u",
+            "u=(1",
+            "u=\"x",
+            "u=:a",
+            "u=?2",
+            "u=1,,i",
+            "=1",
+            "u=1;A=1",
+        )) {
             assertIs<PriorityField.Parsed.Malformed>(PriorityField.parse(bad), "\"$bad\" is not a Dictionary")
         }
     }
@@ -155,7 +170,20 @@ class PriorityFieldTests {
         }
 
     private val requestFrameBytes =
-        byteArrayOf(0x80.toByte(), 0x0F, 0x07, 0x00, 0x07, 0x04, 'u'.code.toByte(), '='.code.toByte(), '1'.code.toByte(), ','.code.toByte(), ' '.code.toByte(), 'i'.code.toByte())
+        byteArrayOf(
+            0x80.toByte(),
+            0x0F,
+            0x07,
+            0x00,
+            0x07,
+            0x04,
+            'u'.code.toByte(),
+            '='.code.toByte(),
+            '1'.code.toByte(),
+            ','.code.toByte(),
+            ' '.code.toByte(),
+            'i'.code.toByte(),
+        )
 
     @Test
     fun aRequestUpdateIsWrittenAsTheRfcSays() {
@@ -171,7 +199,10 @@ class PriorityFieldTests {
 
     @Test
     fun theTwoCodecsAgreeOnTheFrame() {
-        for (frame in listOf<Http3Frame>(Http3Frame.PriorityUpdateRequest(4, text("u=1, i")), Http3Frame.PriorityUpdatePush(64, text("")))) {
+        for (frame in listOf<Http3Frame>(
+            Http3Frame.PriorityUpdateRequest(4, text("u=1, i")),
+            Http3Frame.PriorityUpdatePush(64, text("")),
+        )) {
             val generated = encoded(frame)
             val hand = FixtureBuffers.allocate(64.bytes)
             HandwrittenHttp3FrameCodec.encode(hand, frame, EncodeContext.Empty)
@@ -217,5 +248,6 @@ class PriorityFieldTests {
         }
     }
 
-    private fun parsed(value: com.ditchoom.buffer.ReadBuffer): StreamPriority = (PriorityField.parse(value) as PriorityField.Parsed.Priority).priority
+    private fun parsed(value: com.ditchoom.buffer.ReadBuffer): StreamPriority =
+        (PriorityField.parse(value) as PriorityField.Parsed.Priority).priority
 }

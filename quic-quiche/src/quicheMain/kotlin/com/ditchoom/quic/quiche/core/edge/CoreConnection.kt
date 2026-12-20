@@ -24,10 +24,10 @@ import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.QuicUnreadAtClose
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.CallerPlace

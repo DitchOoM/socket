@@ -188,9 +188,21 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame>, FrameDetector {
                 value.encodedFieldSection.position(savedPosition)
             }
             is Http3Frame.PriorityUpdateRequest ->
-                writePriorityUpdate(buffer, Http3FrameType.PRIORITY_UPDATE_REQUEST, value.prioritizedElementId, value.priorityFieldValue, context)
+                writePriorityUpdate(
+                    buffer,
+                    Http3FrameType.PRIORITY_UPDATE_REQUEST,
+                    value.prioritizedElementId,
+                    value.priorityFieldValue,
+                    context,
+                )
             is Http3Frame.PriorityUpdatePush ->
-                writePriorityUpdate(buffer, Http3FrameType.PRIORITY_UPDATE_PUSH, value.prioritizedElementId, value.priorityFieldValue, context)
+                writePriorityUpdate(
+                    buffer,
+                    Http3FrameType.PRIORITY_UPDATE_PUSH,
+                    value.prioritizedElementId,
+                    value.priorityFieldValue,
+                    context,
+                )
             is Http3Frame.Settings -> {
                 VarIntCodec.encode(buffer, Http3FrameType.SETTINGS, context)
                 VarIntCodec.encode(buffer, settingsBodyLength(value.entries).toLong(), context)
@@ -273,9 +285,15 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame>, FrameDetector {
                         VarIntCodec.encodedLength(Http3FrameType.PUSH_PROMISE) + VarIntCodec.encodedLength(body.toLong()) + body
                     }
                     is Http3Frame.PriorityUpdateRequest ->
-                        frameSize(Http3FrameType.PRIORITY_UPDATE_REQUEST, VarIntCodec.encodedLength(value.prioritizedElementId) + value.priorityFieldValue.remaining())
+                        frameSize(
+                            Http3FrameType.PRIORITY_UPDATE_REQUEST,
+                            VarIntCodec.encodedLength(value.prioritizedElementId) + value.priorityFieldValue.remaining(),
+                        )
                     is Http3Frame.PriorityUpdatePush ->
-                        frameSize(Http3FrameType.PRIORITY_UPDATE_PUSH, VarIntCodec.encodedLength(value.prioritizedElementId) + value.priorityFieldValue.remaining())
+                        frameSize(
+                            Http3FrameType.PRIORITY_UPDATE_PUSH,
+                            VarIntCodec.encodedLength(value.prioritizedElementId) + value.priorityFieldValue.remaining(),
+                        )
                     is Http3Frame.Settings -> {
                         val body = settingsBodyLength(value.entries)
                         VarIntCodec.encodedLength(Http3FrameType.SETTINGS) + VarIntCodec.encodedLength(body.toLong()) + body

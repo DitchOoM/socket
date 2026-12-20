@@ -39,6 +39,7 @@ import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderDriver
 import com.ditchoom.http.h3.QpackDecoderInstruction
@@ -46,7 +47,6 @@ import com.ditchoom.http.h3.QpackDecoderStream
 import com.ditchoom.http.h3.QpackEncoderDriver
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
-import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream

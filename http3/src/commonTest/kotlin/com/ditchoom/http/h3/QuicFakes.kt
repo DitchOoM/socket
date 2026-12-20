@@ -47,13 +47,13 @@ import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite

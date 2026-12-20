@@ -110,10 +110,10 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_source_ids
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stats
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_capacity
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_data_unacknowledged
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_priority
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_recv
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_send
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_send_count
-import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_priority
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_shutdown
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_writable_next
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_take_new_token

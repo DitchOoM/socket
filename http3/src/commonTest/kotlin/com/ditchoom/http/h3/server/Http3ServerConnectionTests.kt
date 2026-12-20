@@ -50,10 +50,10 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.Interleaving
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.Interleaving
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.Urgency
