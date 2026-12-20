@@ -29,7 +29,7 @@ import com.ditchoom.quic.QuicStreamUnfinished
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
-import com.ditchoom.quic.StreamOpen
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord

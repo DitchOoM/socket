@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext

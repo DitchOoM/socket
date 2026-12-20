@@ -14,7 +14,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.StreamOpen
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**

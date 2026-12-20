@@ -176,7 +176,7 @@ class CoreReadInboxTests {
 
     private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
 
-    private fun <S> com.ditchoom.quic.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
+    private fun <S> com.ditchoom.io.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 
     private class Collect : QuicStreamReceiver {
         private val got = ArrayList<Byte>()

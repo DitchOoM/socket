@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline

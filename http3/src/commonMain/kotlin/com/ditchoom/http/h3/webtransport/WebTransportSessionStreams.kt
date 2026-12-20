@@ -5,7 +5,7 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.neverIntercepted
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.StreamOpen
+import com.ditchoom.io.StreamOpen
 import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference

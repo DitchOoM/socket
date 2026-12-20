@@ -16,7 +16,7 @@ import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
 import com.ditchoom.http.h3.utf8
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.StreamOpen
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.testkit.flight.recordedTest

@@ -12,7 +12,7 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.StreamOpen
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.edge.incomingStreamsOf

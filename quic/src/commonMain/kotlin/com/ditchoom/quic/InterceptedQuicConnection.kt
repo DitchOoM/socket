@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi

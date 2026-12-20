@@ -52,7 +52,7 @@ import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.StreamOpen
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite

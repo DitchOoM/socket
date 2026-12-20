@@ -5,7 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.StreamOpen
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.quiche.core.conn.FirstFlight
 import com.ditchoom.quic.quiche.core.conn.Offer
 import com.ditchoom.quic.quiche.core.conn.forgetParams

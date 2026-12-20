@@ -343,7 +343,7 @@ class CoreReceiverTests {
 
     private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
 
-    private fun <S> com.ditchoom.quic.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
+    private fun <S> com.ditchoom.io.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 
     private suspend fun echo(incoming: QuicIncomingStream) {
         when (incoming) {
