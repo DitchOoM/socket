@@ -509,7 +509,7 @@ class SharedPortTests {
 
             assertEquals(DatagramSend.Sent, shared.handles.quic.send(peer, buffer(0xC1.toByte())))
 
-            assertEquals(List(3) { DatagramSend.Sent }, answers, "taken, though the socket was busy")
+            assertEquals<List<DatagramSend>>(List(3) { DatagramSend.Sent }, answers, "taken, though the socket was busy")
             assertEquals(
                 listOf<Byte>(0xC1.toByte(), 0xC2.toByte(), 0x01, 0x02),
                 channel.sent.map { it.firstByte },
