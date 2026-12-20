@@ -122,7 +122,7 @@ class QuicIdleTimeoutVirtualTests {
         wait: Duration,
         sent: List<Long>,
     ) = VirtualPair.with(
-        options(idle) { copy(keepAlive = KeepAlivePolicy.Every(interval), streamReadPolicy = Deadline.UntilClosed) },
+        options(idle) { withStreamReadPolicy(Deadline.UntilClosed).withKeepAlive(KeepAlivePolicy.Every(interval)) },
     ) { pair ->
         val server = pair.accept().public()
         val client = pair.client.connection.public()
@@ -150,7 +150,7 @@ class QuicIdleTimeoutVirtualTests {
 
     @Test
     fun aSilentPeersStreamStarvesTheDefaultReadAtItsDeadlineWhileTheConnectionStaysHealthy() =
-        VirtualPair.with(options(SILENCE_IDLE) { copy(keepAlive = KeepAlivePolicy.Every(500.milliseconds)) }) { pair ->
+        VirtualPair.with(options(SILENCE_IDLE) { withKeepAlive(KeepAlivePolicy.Every(500.milliseconds)) }) { pair ->
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             val never = CompletableDeferred<Unit>()
@@ -191,7 +191,7 @@ class QuicIdleTimeoutVirtualTests {
 
     @Test
     fun anUntilClosedReadWaitsOutASilenceBeyondTheDefaultDeadlineAndTheSecondWriteArrives() =
-        VirtualPair.with(options(SILENCE_IDLE) { copy(streamReadPolicy = Deadline.UntilClosed) }) { pair ->
+        VirtualPair.with(options(SILENCE_IDLE) { withStreamReadPolicy(Deadline.UntilClosed) }) { pair ->
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             val goOn = CompletableDeferred<Unit>()
@@ -211,7 +211,7 @@ class QuicIdleTimeoutVirtualTests {
                 assertEquals("hi", readText(pair, stream, 5.seconds))
                 assertEquals(
                     Deadline.UntilClosed,
-                    resolveStreamReadPolicy(options(SILENCE_IDLE) { copy(streamReadPolicy = Deadline.UntilClosed) }),
+                    resolveStreamReadPolicy(options(SILENCE_IDLE) { withStreamReadPolicy(Deadline.UntilClosed) }),
                 )
                 val second = Got()
                 reading(stream, 1_000.seconds, second)
@@ -239,7 +239,7 @@ class QuicIdleTimeoutVirtualTests {
     @Test
     fun aHandshakeStalledPastTheBoundEndsAsAHandshakeTimeoutAtTheBoundNotAtTheIdleTimer() =
         VirtualPair.with(
-            options(STALLED_IDLE) { copy(handshakePolicy = HandshakePolicy.Bounded(STALL_BOUND)) },
+            options(STALLED_IDLE) { withHandshakePolicy(HandshakePolicy.Bounded(STALL_BOUND)) },
             start = PairStart.Started,
             network = silentPeer,
         ) { pair ->
@@ -258,7 +258,7 @@ class QuicIdleTimeoutVirtualTests {
         val ticket = ticketOfAServerWithIdle(REMEMBERED_IDLE)
         VirtualPair.with(
             options(STALLED_IDLE) {
-                copy(handshakePolicy = HandshakePolicy.Bounded(RESUMED_BOUND), resumption = QuicResumption.Resume(ticket))
+                withHandshakePolicy(HandshakePolicy.Bounded(RESUMED_BOUND)).withResumption(QuicResumption.Resume(ticket))
             },
             start = PairStart.Started,
             network = silentPeer,
@@ -276,7 +276,7 @@ class QuicIdleTimeoutVirtualTests {
     /** A session ticket of a server that ran with an idle timeout of [idle] and is gone. */
     private fun ticketOfAServerWithIdle(idle: Duration): QuicSessionTicket {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(options(idle) { copy(sessionStore = QuicSessionStore.NotKept) }) { pair ->
+        VirtualPair.with(options(idle) { withSessionStore(QuicSessionStore.NotKept) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }

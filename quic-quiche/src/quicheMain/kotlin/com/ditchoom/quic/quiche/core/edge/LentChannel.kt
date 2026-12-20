@@ -128,7 +128,7 @@ private const val NOT_V4 = 0x1_0000_0000L
  * peer allowed to grease it sends short-header packets whose first byte lands in the DTLS and STUN ranges, which no
  * demultiplexer can classify (RFC 9443 section 3).
  */
-internal fun QuicOptions.onLentChannel(): QuicOptions = if (grease == Grease.Sent) copy(grease = Grease.Omitted) else this
+internal fun QuicOptions.onLentChannel(): QuicOptions = if (grease == Grease.Sent) withGrease(Grease.Omitted) else this
 
 /** The options a connection on [this] ride runs with: on a lent channel, as [onLentChannel] says. */
 internal fun ClientRide.optionsFor(options: QuicOptions): QuicOptions =
