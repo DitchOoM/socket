@@ -1752,6 +1752,10 @@ sealed interface com.ditchoom.quic/EncodedDatagramNegotiation { // com.ditchoom.
 
         final val encoded // com.ditchoom.quic/EncodedDatagramNegotiation.Negotiated.encoded|{}encoded[0]
             final fun <get-encoded>(): com.ditchoom.quic/EncodedDatagrams // com.ditchoom.quic/EncodedDatagramNegotiation.Negotiated.encoded.<get-encoded>|<get-encoded>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/EncodedDatagramNegotiation.Negotiated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/EncodedDatagramNegotiation.Negotiated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/EncodedDatagramNegotiation.Negotiated.toString|toString(){}[0]
     }
 
     final object NotNegotiated : com.ditchoom.quic/EncodedDatagramNegotiation { // com.ditchoom.quic/EncodedDatagramNegotiation.NotNegotiated|null[0]

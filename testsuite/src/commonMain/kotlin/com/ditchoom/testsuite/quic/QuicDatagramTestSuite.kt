@@ -256,7 +256,10 @@ abstract class QuicDatagramTestSuite {
                         }
                     try {
                         withConnection("localhost", listener.port.number, dgramOptions, timeout = 10.seconds) { connection ->
-                            for (answer in listOf(connection.datagrams, assertNotNull(withTimeoutOrNull(10.seconds.scaled) { served.await() }))) {
+                            for (answer in listOf(
+                                connection.datagrams,
+                                assertNotNull(withTimeoutOrNull(10.seconds.scaled) { served.await() }),
+                            )) {
                                 assertTrue(
                                     assertIs<DatagramNegotiation.Negotiated>(answer).datagrams.maxPayload.inWholeBytes > 0,
                                     "a negotiated connection has room for a datagram",

@@ -472,7 +472,10 @@ public abstract interface class com/ditchoom/quic/EncodedDatagramNegotiation {
 
 public final class com/ditchoom/quic/EncodedDatagramNegotiation$Negotiated : com/ditchoom/quic/EncodedDatagramNegotiation {
 	public fun <init> (Lcom/ditchoom/quic/EncodedDatagrams;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEncoded ()Lcom/ditchoom/quic/EncodedDatagrams;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/EncodedDatagramNegotiation$NotNegotiated : com/ditchoom/quic/EncodedDatagramNegotiation {
