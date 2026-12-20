@@ -106,7 +106,7 @@ internal fun pinOf(network: Network): PinHandle = handleOf(network)
 
 private fun unavailableOf(reason: RadioRequestRefusal): PinnedRadioUnavailable =
     when (reason) {
-        is RadioRequestRefusal.MissingPermission -> reason.let { (refused) -> PinnedRadioUnavailable.NotPermitted(refused) }
+        is RadioRequestRefusal.MissingPermission -> PinnedRadioUnavailable.NotPermitted(reason.cause)
         is RadioRequestRefusal.NoApplicationContext -> PinnedRadioUnavailable.NoPlatformContext
-        is RadioRequestRefusal.TooManyRequests -> reason.let { (refused) -> PinnedRadioUnavailable.NotPermitted(refused) }
+        is RadioRequestRefusal.TooManyRequests -> PinnedRadioUnavailable.NotPermitted(reason.cause)
     }
