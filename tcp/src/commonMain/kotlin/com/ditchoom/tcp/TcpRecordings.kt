@@ -164,7 +164,7 @@ public object TcpRecordings {
             if (fact !is LayerEvent || fact.at != session || fact.layer != TcpWire.LAYER) continue
             val call = fact.call
             val at = kept.at
-            when (call.kind.substringAfter('/')) {
+            when (fact.event) {
                 TcpWire.CONNECT -> steps += TcpStep.ConnectAnswered(at, ConnectAnswer.of(call.number(0)))
                 TcpWire.READ -> steps += TcpStep.BytesRead(at, call.number(0).toInt(), call)
                 TcpWire.WRITE -> steps += TcpStep.BytesWritten(at, call.number(0))
