@@ -18,7 +18,7 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
@@ -60,10 +60,10 @@ internal class PieceInbox {
     private val reader = AtomicReference<Reader>(Reader.Here)
 
     /** A piece, or the end, arrived: wakes a reader that waits. */
-    val arrived = Channel<Unit>(Channel.CONFLATED)
+    val arrived = Signal()
 
-    /** The peer's direction ended: wakes whoever waits for that. */
-    private val over = Channel<Unit>(Channel.CONFLATED)
+    /** The peer's direction ended: completed once, wakes whoever waits for that. */
+    private val over = CompletableDeferred<Unit>()
 
     fun peer(): Peer = peer.load()
 
@@ -78,15 +78,15 @@ internal class PieceInbox {
             return
         }
         queue.push(handleOf(piece))
-        arrived.trySend(Unit)
+        arrived.raise()
         if (gone()) drain()
     }
 
     /** The peer's direction ended with [end]: the first end stays. */
     fun ended(end: End) {
         peer.compareAndSet(Peer.Open, Peer.Over(end))
-        arrived.trySend(Unit)
-        over.trySend(Unit)
+        arrived.raise()
+        over.complete(Unit)
     }
 
     // ── the reader's side ────────────────────────────────────────────────────────────────────────────────────────
@@ -102,7 +102,7 @@ internal class PieceInbox {
     /** Waits until the peer's direction is over, or [bound] has passed: whether it is over. */
     suspend fun awaitOver(bound: Duration): Boolean {
         if (peer.load() is Peer.Over) return true
-        return withTimeoutOrNull(bound) { over.receive() } != null || peer.load() is Peer.Over
+        return withTimeoutOrNull(bound) { over.await() } != null || peer.load() is Peer.Over
     }
 
     /** The reader will not read again: what it never took is closed. */
@@ -157,8 +157,8 @@ internal class PieceSource(
             if (peer is PieceInbox.Peer.Over) return peer.end
             if (inbox.gone()) return Closed
             if (deadline.isInfinite()) {
-                inbox.arrived.receive()
-            } else if (withTimeoutOrNull(deadline) { inbox.arrived.receive() } == null) {
+                inbox.arrived.await()
+            } else if (withTimeoutOrNull(deadline) { inbox.arrived.await() } == null) {
                 return DeadlinePassed(0)
             }
         }

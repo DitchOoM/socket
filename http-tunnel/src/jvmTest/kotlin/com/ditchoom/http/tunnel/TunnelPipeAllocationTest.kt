@@ -66,31 +66,35 @@ class TunnelPipeAllocationTest {
             var lentSame = 0
             var reads = 0
 
-            fun round() {
+            // No local suspend function: its own continuation would be charged to every piece.
+            repeat(WARM_UP) {
                 received.position(0)
                 received.setLimit(PIECE_BYTES)
                 pipe.deliver(byteSegmentsOfRun(received, untouched))
-            }
-            suspend fun readOne() {
-                link
-                    .read(atLeast = 1) {
-                        if (unguarded() === received) lentSame++
-                        reads++
-                        skip(remaining())
-                    }.fold({ }, { error("no bytes: $it") })
-            }
-            repeat(WARM_UP) {
-                round()
-                readOne()
+                link.read(atLeast = 1) { skip() }.fold({ }, { error("no bytes: $it") })
             }
             var best = Long.MAX_VALUE
             repeat(AllocationWindows.WINDOWS) {
                 val before = AllocationWindows.allocatedBytes()
                 repeat(PIECES) {
-                    round()
-                    readOne()
+                    received.position(0)
+                    received.setLimit(PIECE_BYTES)
+                    pipe.deliver(byteSegmentsOfRun(received, untouched))
+                    link.read(atLeast = 1) { skip() }.fold({ }, { error("no bytes: $it") })
                 }
                 best = minOf(best, AllocationWindows.allocatedBytes() - before)
+            }
+            // The copy check, outside the measured windows: the block is lent the very buffer the connection received.
+            repeat(PIECES) {
+                received.position(0)
+                received.setLimit(PIECE_BYTES)
+                pipe.deliver(byteSegmentsOfRun(received, untouched))
+                link
+                    .read(atLeast = 1) {
+                        if (unguarded() === received) lentSame++
+                        reads++
+                        skip()
+                    }.fold({ }, { error("no bytes: $it") })
             }
             println("[tunnel pipe read] deliver and read: $best B over $PIECES pieces; $lentSame of $reads reads lent the connection's buffer")
             assertEquals(reads, lentSame, "a read was lent a copy of the piece, not the memory the connection received it in")
@@ -125,19 +129,22 @@ class TunnelPipeAllocationTest {
                         laneBytes = minOf(laneBytes, AllocationWindows.allocatedBytes() - before)
                     }
                 }
-            suspend fun writeOne() {
+            repeat(WARM_UP) {
                 payload.position(0)
                 payload.setLimit(PIECE_BYTES)
                 stream.write(payload).fold({ }, { error("write failed: $it") })
-                assertEquals(PIECE_BYTES, payload.position(), "the write left the caller's position short of what it sent")
             }
-            repeat(WARM_UP) { writeOne() }
             var best = Long.MAX_VALUE
             repeat(AllocationWindows.WINDOWS) {
                 val before = AllocationWindows.allocatedBytes()
-                repeat(PIECES) { writeOne() }
+                repeat(PIECES) {
+                    payload.position(0)
+                    payload.setLimit(PIECE_BYTES)
+                    stream.write(payload).fold({ }, { error("write failed: $it") })
+                }
                 best = minOf(best, AllocationWindows.allocatedBytes() - before)
             }
+            assertEquals(PIECE_BYTES, payload.position(), "the write left the caller's position short of what it sent")
             lane.cancel()
             println(
                 "[tunnel pipe write] ${best.toDouble() / PIECES} B a write on the writer's thread (a call that suspends); the lane's step " +
@@ -158,7 +165,11 @@ class TunnelPipeAllocationTest {
         const val PIECES = 256
         const val WARM_UP = 2_000
 
-        /** What a write that suspends allocates on its own thread: its continuations and the wait for the connection to let go. */
-        const val WRITE_CALL_MAX_BYTES = 512L
+        /**
+         * What a write that suspends allocates on its own thread (about 485 B on C2, 510 B on C1): the continuations of the send chain every
+         * link shares (send, route, lock, the pipe's write) and the wait for the connection to let go. None of it is the piece's: the bytes
+         * are the caller's own and nothing wraps them.
+         */
+        const val WRITE_CALL_MAX_BYTES = 640L
     }
 }

@@ -22,12 +22,12 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.LaneWake
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -70,8 +70,8 @@ internal class TunnelPipe(
     private val slot = AtomicLong(0L)
 
     /** The lent segments were let go of: the connection wrote them, or dropped them. */
-    private val letGo = Channel<Unit>(Channel.CONFLATED)
-    private val lent = RunRelease { letGo.trySend(Unit) }
+    private val letGo = Signal()
+    private val lent = RunRelease { letGo.raise() }
 
     private val writeEnd = AtomicReference<WriteEnd>(WriteEnd.Open)
     private val laneWake = AtomicReference<LaneWake>(NoWake)
@@ -141,6 +141,7 @@ internal class TunnelPipe(
     /** Waits until the peer's direction is over, or [bound] has passed: whether it is. */
     suspend fun awaitReadsOver(bound: Duration): Boolean = inbox.awaitOver(bound)
 
+    // One suspend function, so a write that waits keeps one continuation of its own: the lend, the wait and the loop share it.
     private suspend fun write(
         bytes: ReadBuffer,
         wait: Duration,
@@ -152,37 +153,36 @@ internal class TunnelPipe(
             val last = bytes.limit()
             val n = minOf(last - first, piece)
             bytes.setLimit(first + n)
-            val answer = lend(bytes, wait)
+            // Lent as they are: the lane frames these very bytes, and lets go of them when the windows took them and the link wrote them.
+            slot.store(handleOf(byteSegmentsOfRun(bytes, lent)))
+            wake()
+            var answer: Any = Unit
+            val ended = writeEnd.load()
+            if (ended is WriteEnd.Ended && takeBack()) {
+                // Our direction ended while the bytes were being handed over: the lane never looked.
+                answer = ended.end
+            } else {
+                try {
+                    if (wait.isInfinite()) {
+                        letGo.await()
+                    } else if (withTimeoutOrNull(wait) { letGo.await() } == null) {
+                        if (!takeBack()) cut()
+                        answer = DeadlinePassed(0)
+                    }
+                } catch (cancelled: CancellationException) {
+                    if (!takeBack()) cut()
+                    throw cancelled
+                }
+                if (answer === Unit) {
+                    val after = writeEnd.load()
+                    if (after is WriteEnd.Ended && after.end !== End.WeFinished) answer = after.end
+                }
+            }
             bytes.setLimit(last)
             bytes.position(first + n)
-            if (answer is com.ditchoom.outcome.Failure) return Outcome.failed(answer)
+            if (answer is Failure) return Outcome.failed(answer)
         }
         return Outcome.Ok
-    }
-
-    /** Lends [bytes] to the lane and waits until it let go of them: [Unit], or the failure the write ended with. */
-    private suspend fun lend(
-        bytes: ReadBuffer,
-        wait: Duration,
-    ): Any {
-        slot.store(handleOf(byteSegmentsOfRun(bytes, lent)))
-        wake()
-        // Our direction ended while the bytes were being handed over: the lane may never look.
-        val ended = writeEnd.load()
-        if (ended is WriteEnd.Ended && takeBack()) return ended.end
-        try {
-            if (wait.isInfinite()) {
-                letGo.receive()
-            } else if (withTimeoutOrNull(wait) { letGo.receive() } == null) {
-                if (!takeBack()) cut()
-                return DeadlinePassed(0)
-            }
-        } catch (cancelled: CancellationException) {
-            if (!takeBack()) cut()
-            throw cancelled
-        }
-        val after = writeEnd.load()
-        return if (after is WriteEnd.Ended && after.end !== End.WeFinished) after.end else Unit
     }
 
     /** The lent bytes, if the lane never took them: closed here, and whether they were. */
@@ -190,7 +190,7 @@ internal class TunnelPipe(
         val back = slot.exchange(0L)
         if (back == NONE) return false
         byteSegmentsOf(back).close()
-        letGo.tryReceive()
+        letGo.take()
         return true
     }
 
@@ -200,7 +200,7 @@ internal class TunnelPipe(
      */
     private suspend fun cut() {
         ender.load().aborted()
-        withContext(NonCancellable) { withTimeoutOrNull(CUT_WAIT) { letGo.receive() } }
+        withContext(NonCancellable) { withTimeoutOrNull(CUT_WAIT) { letGo.await() } }
     }
 
     /** [SendStream.closeWrite]: our direction ends in order, after everything written. */
