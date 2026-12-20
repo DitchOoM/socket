@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+#
+# Tests for native-test-launcher.sh with real processes standing in for a test binary: one that passes, one
+# that exits 3, one killed by SIGSEGV, one killed by SIGKILL from OUTSIDE (the alpha09 shape: the process
+# vanishes with no output), one the launcher is told to stop, one whose cgroup oom_kill counter rises.
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+script="$here/../native-test-launcher.sh"
+tmp="$(mktemp -d)"
+trap 'kill "$(cat "$tmp/pids" 2>/dev/null)" 2>/dev/null; rm -rf "$tmp"' EXIT
+pass=0
+fail=0
+check() { if [ "$2" -eq 0 ]; then echo "ok: $1"; pass=$((pass + 1)); else echo "FAIL: $1"; fail=$((fail + 1)); fi; }
+field() { sed -n "s/^$2=//p" "$1/exit.txt" | tail -1; }
+
+export NATIVE_EXIT_CGROUP_DIR="$tmp/cg" NATIVE_EXIT_SAMPLE_SECONDS=0.2
+mkdir -p "$tmp/cg"
+printf 'low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n' >"$tmp/cg/memory.events"
+
+mk() { printf '#!/bin/sh\n%s\n' "$2" >"$tmp/$1"; chmod +x "$tmp/$1"; }
+mk ok 'echo out-line; echo err-line >&2; sleep 1; exit 0'
+mk three 'echo "args: $*"; exit 3'
+mk segv 'sleep 0.5; kill -SEGV $$'
+mk longrun 'sleep 30'
+mk oomer 'echo "oom_kill 1" > "$CGROUPFILE"; kill -KILL $$'
+
+# 1. a passing binary: status 0, output passes through, its memory log is not kept
+d="$tmp/e1"
+out="$(bash "$script" "$d" ok "$tmp/ok" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && [ "$(field "$d" exit_status)" = 0 ] && [ "$(field "$d" signal)" = none ] && [ "$(field "$d" state)" = exited ] \
+  && ! ls "$d"/mem.log* >/dev/null 2>&1 && ! [ -e "$d/kernel.txt" ] && echo "$out" | grep -q out-line && echo "$out" | grep -q err-line; check "a pass is recorded with status 0, output intact, no memory log or kernel file kept" $?
+
+# 2. a nonzero exit keeps its status and arguments reach the binary
+d="$tmp/e2"
+out="$(bash "$script" "$d" three "$tmp/three" --a "b c" 2>&1)"; rc=$?
+[ "$rc" -eq 3 ] && [ "$(field "$d" exit_status)" = 3 ] && [ "$(field "$d" signal)" = none ] && echo "$out" | grep -q 'args: --a b c' && [ -s "$d/kernel.txt" ]; check "exit 3 is recorded as 3, no signal, arguments passed, kernel evidence written" $?
+
+# 3. SIGSEGV
+d="$tmp/e3"
+bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 139 ] && [ "$(field "$d" signal)" = 11 ] && [ "$(field "$d" signal_name)" = SEGV ] && [ -f "$d/segv.kexe.gz" ] && [ -s "$d/mem.log" ]; check "a SIGSEGV death is recorded as signal 11, with the binary and the memory log kept" $?
+
+# 4. SIGKILL from outside: the pid comes from the record, the kill is ours, on our own child only
+d="$tmp/e4"
+bash "$script" "$d" longrun "$tmp/longrun" >/dev/null 2>&1 &
+lp=$!
+echo "$lp" >"$tmp/pids"
+cpid=""
+for _ in $(seq 1 50); do cpid="$(field "$d" child_pid)"; [ -n "$cpid" ] && break; sleep 0.1; done
+sleep 0.5
+[ -n "$cpid" ] && kill -KILL "$cpid"
+wait "$lp"; rc=$?
+[ "$rc" -eq 137 ] && [ "$(field "$d" signal)" = 9 ] && [ "$(field "$d" signal_name)" = KILL ] && [ "$(field "$d" state)" = exited ] && [ -s "$d/mem.log" ] && [ -f "$d/longrun.kexe.gz" ]; check "a binary SIGKILLed from outside is recorded as signal 9" $?
+: >"$tmp/pids"
+
+# 5. the launcher told to stop forwards it, and the record says so
+d="$tmp/e5"
+bash "$script" "$d" longrun "$tmp/longrun" >/dev/null 2>&1 &
+lp=$!
+echo "$lp" >"$tmp/pids"
+for _ in $(seq 1 50); do [ -n "$(field "$d" child_pid)" ] && break; sleep 0.1; done
+sleep 0.3
+kill -TERM "$lp"
+wait "$lp"; rc=$?
+[ "$rc" -eq 143 ] && [ "$(field "$d" forwarded_to_child)" = TERM ] && [ "$(field "$d" signal)" = 15 ]; check "SIGTERM to the launcher reaches the binary and is recorded" $?
+: >"$tmp/pids"
+
+# 6. the cgroup's oom_kill counter rising during the run is named
+d="$tmp/e6"
+CGROUPFILE="$tmp/cg/memory.events" bash "$script" "$d" oomer "$tmp/oomer" >/dev/null 2>&1
+[ "$(field "$d" cgroup_oom_kill_delta)" = 1 ] && [ "$(field "$d" verdict)" = OOM_KILL_COUNTER_ROSE ] && grep -q 'oom_kill 0 -> 1' "$d/kernel.txt"; check "an oom_kill counter that rose is a verdict" $?
+printf 'oom_kill 0\n' >"$tmp/cg/memory.events"
+
+# 7. over the cap the binary is dropped and the record says so; the memory log rotates at its line limit
+d="$tmp/e7"
+NATIVE_EXIT_KEXE_CAP_BYTES=1 NATIVE_EXIT_MEM_LINES=2 bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1
+[ ! -e "$d/segv.kexe.gz" ] && grep -q '^kexe_dropped=' "$d/exit.txt" && [ -f "$d/mem.log.1" ] && [ "$(wc -l <"$d/mem.log")" -le 2 ]; check "a binary over the cap is dropped and said so; the memory log rotates" $?
+
+# 8. a run through linux-native-crash.sh `cores` is handed the status when armed
+cat >"$tmp/fakecrash" <<'C'
+#!/usr/bin/env bash
+echo "cores called: $*" >>"$FAKE_LOG"
+C
+chmod +x "$tmp/fakecrash"
+d="$tmp/e8"
+FAKE_LOG="$tmp/fake.log" NATIVE_CRASH_DIR="$tmp/nc" NATIVE_CRASH="$tmp/fakecrash" bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1
+grep -q "cores called: cores $tmp/nc $tmp/segv .* 139" "$tmp/fake.log"; check "an armed core capture is asked to read the cores of a signal death" $?
+
+echo "passed $pass, failed $fail"
+[ "$fail" -eq 0 ]
