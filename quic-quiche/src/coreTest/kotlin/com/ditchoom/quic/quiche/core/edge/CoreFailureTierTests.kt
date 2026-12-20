@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -55,7 +55,7 @@ class CoreFailureTierTests {
                     // An edge of its own: the planted buffer the read keeps must not reach the other stream's reads.
                     val own =
                         EdgeState(
-                            BufferFactory.Default.allocate(ALPN_BYTES.bytes),
+                            BufferFactory.deterministic().allocate(ALPN_BYTES.bytes),
                             TraceCapture.Off,
                             TicketHome.NotKept,
                             ChainHome.NotKept,
@@ -169,7 +169,7 @@ class CoreFailureTierTests {
         ) { rig ->
             val stream = rig.connection.openStream()
             val payload = Random(9).nextBytes(20_000)
-            val head = BufferFactory.Default.allocate(HEAD_BYTES.bytes)
+            val head = BufferFactory.deterministic().allocate(HEAD_BYTES.bytes)
             head.writeBytes(payload, 0, HEAD_BYTES)
             head.resetForRead()
             rig.io.refuseCallerSends(1)

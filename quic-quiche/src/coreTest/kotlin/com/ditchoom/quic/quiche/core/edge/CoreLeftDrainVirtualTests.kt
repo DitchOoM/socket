@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.Nanos
@@ -346,7 +346,8 @@ class CoreLeftDrainVirtualTests {
         suspend fun all(pair: VirtualPair) {
             val stream = pair.client.connection.openStream()
             stream.writeAvailable(
-                BufferFactory.Default
+                BufferFactory
+                    .deterministic()
                     .allocate(1.bytes)
                     .apply { writeByte(1) }
                     .also { it.resetForRead() },

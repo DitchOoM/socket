@@ -3,8 +3,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.DatagramSupport
@@ -246,7 +246,7 @@ class CoreOfferedWhenEndedVirtualTests {
     }
 
     private fun payload(size: Int) =
-        BufferFactory.Default.allocate(size.bytes).also {
+        BufferFactory.deterministic().allocate(size.bytes).also {
             it.position(size)
             it.resetForRead()
         }

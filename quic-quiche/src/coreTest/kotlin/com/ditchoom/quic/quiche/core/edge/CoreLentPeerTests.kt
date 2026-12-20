@@ -6,8 +6,8 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicError
@@ -69,7 +69,7 @@ class CoreLentPeerTests {
             try {
                 val lent = lentClient(shared.quic, listener.port.number, loops)
                 stranger.send(
-                    BufferFactory.Default.allocate(STRANGER.bytes).apply {
+                    BufferFactory.deterministic().allocate(STRANGER.bytes).apply {
                         writeByte(0x40)
                         repeat(STRANGER - 1) { writeByte(0) }
                         resetForRead()
