@@ -38,6 +38,19 @@ sealed interface QuicRefusal {
             ) : MaxUdpPayload
         }
 
+        /** [QuicOptions.keepAlive] and [QuicOptions.idleTimeout] that cannot work together. */
+        sealed interface KeepAlive : Option {
+            /**
+             * A keepalive [interval] no shorter than the [idleTimeout] it is meant to beat: the connection idles out before
+             * its first PING (RFC 9000 §10.1.2).
+             */
+            @Value
+            class NotBelowIdleTimeout(
+                val interval: Duration,
+                val idleTimeout: Duration,
+            ) : KeepAlive
+        }
+
         /** A [com.ditchoom.quic.DatagramMaxAge.Within] out of range. */
         sealed interface DatagramMaxAge : Option {
             /** [age] is not positive: every datagram would be dropped. */
