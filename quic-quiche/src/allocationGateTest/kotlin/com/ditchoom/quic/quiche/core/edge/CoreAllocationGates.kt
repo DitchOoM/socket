@@ -21,6 +21,8 @@ import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.write
@@ -42,10 +44,7 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.UdpReceive
-import com.ditchoom.udp.receive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -256,7 +255,7 @@ class CoreAllocationGates {
         }
     }
 
-    private suspend fun echoDatagrams(channel: ConnectedDatagramChannel) {
+    private suspend fun echoDatagrams(channel: CoreDatagramChannel) {
         // The block-scoped view is lent for the block only, so the echo copies into one buffer kept for the whole loop and sends after.
         val echo = BufferPool.io.allocate(ECHO_PAYLOAD.bytes)
         try {
@@ -267,7 +266,7 @@ class CoreAllocationGates {
                         echo.write(datagram.unguarded())
                         echo.resetForRead()
                     }
-                if (step is UdpReceive.Closed) return
+                if (step is DatagramReceiveResult.Closed) return
                 channel.send(echo)
             }
         } finally {
@@ -380,14 +379,14 @@ private object WholeBuffer : Encoder<ReadBuffer> {
 }
 
 private suspend fun datagramRoundTrip(
-    channel: ConnectedDatagramChannel,
+    channel: CoreDatagramChannel,
     payload: PlatformBuffer,
 ) {
     payload.position(0)
     channel.send(payload)
     when (val result = channel.receive { datagram -> datagram.unguarded().remaining() }) {
-        is UdpReceive.Received -> Unit
-        is UdpReceive.Closed -> fail("the echo ended early: ${result.reason}")
+        is DatagramReceiveResult.Received -> Unit
+        is DatagramReceiveResult.Closed -> fail("the echo ended early: ${result.reason}")
     }
 }
 

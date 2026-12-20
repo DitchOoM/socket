@@ -3,23 +3,23 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.lendTo
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
 
 /**
- * A server-side [AddressedDatagramChannel] decorator that can **withhold one inbound datagram** and
+ * A server-side [AnyPeerDatagramChannel] decorator that can **withhold one inbound datagram** and
  * deliver it later, reproducing the arrival a real network produces by reordering: a packet sent on
  * a path the peer has since migrated away from, overtaken by the RETIRE_CONNECTION_ID that travels
  * the new (faster) path.
@@ -43,8 +43,8 @@ import kotlin.time.TimeSource
  * withheld or released — instead of only that a deadline passed.
  */
 internal class HoldbackDatagramChannel(
-    private val delegate: AddressedDatagramChannel,
-) : AddressedDatagramChannel by delegate {
+    private val delegate: AnyPeerDatagramChannel,
+) : AnyPeerDatagramChannel by delegate {
     @Volatile
     private var lastDcid: ByteArray? = null
 

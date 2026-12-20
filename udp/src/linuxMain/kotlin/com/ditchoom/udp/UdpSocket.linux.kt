@@ -16,10 +16,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_connect
 import com.ditchoom.udp.linux.socket_getsockname
@@ -72,7 +72,7 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AddressedDatagramChannel {
+    ): AnyPeerDatagramChannel {
         val local = at.toEndpoint()
         val fd = openDatagramSocket(local.family)
         // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly]. Unicast binds must keep the kernel's
@@ -85,7 +85,7 @@ actual object UdpSocket {
                 close(fd)
                 error("getsockname failed for bound UDP socket")
             }
-        return AddressedIoUringDatagramChannel(
+        return AnyPeerIoUringDatagramChannel(
             fd = fd,
             localAddress = boundLocal,
             ipv6 = local.family == IpFamily.V6,
@@ -101,7 +101,7 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): ConnectedDatagramChannel {
+    ): OnePeerDatagramChannel {
         val peer = resolve(to.host, to.port) as LinuxSocketAddress
         // Every refusal on the way to a connected socket is reported typed, with the errno read at the
         // failing call, so a sealed reason is constructible on Linux.
@@ -133,7 +133,7 @@ actual object UdpSocket {
         // Connected contract: localAddress is the typed maybe-known state — a failing getsockname
         // degrades to LocalAddress.Unknown rather than aborting a perfectly usable connected socket.
         val local = localAddressOf(fd)?.let { LocalAddress.of(it) } ?: LocalAddress.Unknown
-        return ConnectedIoUringDatagramChannel(
+        return OnePeerIoUringDatagramChannel(
             fd = fd,
             peer = peer,
             localAddress = local,
@@ -165,7 +165,7 @@ actual object UdpSocket {
                 error("getsockname failed for bound UDP socket")
             }
         val base =
-            AddressedIoUringDatagramChannel(
+            AnyPeerIoUringDatagramChannel(
                 fd = fd,
                 localAddress = boundLocal,
                 ipv6 = v6,

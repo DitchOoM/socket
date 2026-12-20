@@ -1,8 +1,8 @@
 package com.ditchoom.transport
 
 /**
- * Marks the datagram trichotomy ([SocketAddress] / `Datagram` / `DatagramSource` / `DatagramSink` /
- * `DatagramChannel` and their value types) as **experimental and opt-in**.
+ * Marks the datagram trichotomy ([SocketAddress] / `Datagram` / `Datagrams` /
+ * `Datagrams.OnePeer` / `Datagrams.AnyPeer` and their value types) as **experimental and opt-in**.
  *
  * The datagram surface is the unreliable, pre-framed, addressed counterpart of a byte stream. It is *incubating*: changing
  * an opt-in-experimental API is not a semver-major break. The marker is dropped once conformance is green across every

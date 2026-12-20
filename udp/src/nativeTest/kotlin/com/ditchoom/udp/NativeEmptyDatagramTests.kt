@@ -31,7 +31,7 @@ class NativeEmptyDatagramTests {
                 try {
                     val empty = BufferFactory.managed().allocate(0.bytes)
                     empty.resetForRead()
-                    a.send(empty, to = b.localAddress)
+                    a.send(b.localAddress, empty)
                     assertEquals(0, empty.remaining())
                     val got = assertIs<CopiedReceive.Received>(b.receiveCopied()).datagram
                     assertEquals(0, got.payload.remaining())

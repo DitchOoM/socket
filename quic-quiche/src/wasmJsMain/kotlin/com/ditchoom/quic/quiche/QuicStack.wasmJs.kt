@@ -14,7 +14,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlin.time.Duration
 
 // No QUIC on this platform: every connect and serve is refused with QuicRefusal.Platform.NoQuic.
@@ -49,7 +49,7 @@ internal actual suspend fun <R> coreServe(
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreConnectOver(
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
     options: QuicOptions,
@@ -58,7 +58,7 @@ internal actual suspend fun coreConnectOver(
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreServeOver(
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
 ): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)

@@ -5,8 +5,8 @@ import com.ditchoom.transport.PlatformDetail
 
 /**
  * Node.js [MulticastDatagramChannel]. Data plane (`receive`/`send`/`close`/`localAddress`) delegates to a
- * plain [AddressedNodeDatagramChannel] over the same `dgram` socket (`by base` — addressed, so sending to
- * a group is an ordinary `send(payload, to = groupAddress)`); this class adds Node's first-class
+ * plain [AnyPeerNodeDatagramChannel] over the same `dgram` socket (`by base` — addressed, so sending to
+ * a group is an ordinary `send(groupAddress, payload)`); this class adds Node's first-class
  * multicast control (`addMembership` / `setMulticastTTL` / `setMulticastLoopback` /
  * `setMulticastInterface`).
  *
@@ -18,10 +18,10 @@ import com.ditchoom.transport.PlatformDetail
 @ExperimentalDatagramApi
 internal class MulticastNodeDatagramChannel(
     private val socket: DgramSocket,
-    private val base: AddressedNodeDatagramChannel,
+    private val base: AnyPeerNodeDatagramChannel,
     private val ipv6: Boolean,
 ) : MulticastDatagramChannel,
-    AddressedDatagramChannel by base {
+    AnyPeerDatagramChannel by base {
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
     override suspend fun joinGroup(membership: MulticastMembership) {

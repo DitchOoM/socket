@@ -1,4 +1,8 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(
+    kotlinx.coroutines.DelicateCoroutinesApi::class,
+    kotlinx.cinterop.ExperimentalForeignApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+)
 
 package com.ditchoom.udp
 
@@ -14,18 +18,23 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_cancel64
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
-import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
-import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT
 import com.ditchoom.udp.linux.IPV6_PKTINFO
@@ -66,7 +75,9 @@ import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.value
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
@@ -144,7 +155,7 @@ private const val RECEIVE_BURST = 64
 
 /**
  * Shared core of the Linux io_uring datagram channels — the `recvmsg`/`sendmsg` machinery behind
- * [ConnectedIoUringDatagramChannel] and [AddressedIoUringDatagramChannel]. The real-socket lift of the
+ * [OnePeerIoUringDatagramChannel] and [AnyPeerIoUringDatagramChannel]. The real-socket lift of the
  * quiche `IoUringUdpChannel`/`IoUringUdpServerChannel`, reshaped to the public datagram trichotomy
  * (RFC §7) with the **full Linux control plane** (§7.1's richest platform):
  *
@@ -167,9 +178,9 @@ private const val RECEIVE_BURST = 64
  * add only the mode-specific send arity, so the base type cannot express "send without knowing the
  * mode".
  *
- * Receive from one coroutine. Send from any number: each send's buffers and submission are its own, and the
- * socket-wide send options are put in force by a [SendOptionGate], which runs overlapping sends that want the
- * same options together and serializes those that want different ones.
+ * Receive from one coroutine. A send never waits: it is one non-blocking `sendmsg` on the caller's thread, and answers
+ * [com.ditchoom.io.datagram.DatagramSend.Sent] or a drop (a full socket buffer is `Full`). Sends are confined to one coroutine
+ * at a time, as the socket-wide send options are set before each one.
  */
 @ExperimentalDatagramApi
 internal abstract class IoUringDatagramChannelCore(
@@ -191,12 +202,7 @@ internal abstract class IoUringDatagramChannelCore(
      * nothing and pays an empty suspend call per receive.
      */
     private val beforeSubmit: suspend () -> Unit = {},
-    /**
-     * Test seam: runs in [sendDatagram] after the send's socket options are in force and before its `sendmsg`
-     * is handed to the poller, the window in which another sender's options could replace them.
-     */
-    private val beforeSendSubmit: suspend () -> Unit = {},
-) : DatagramChannel {
+) {
     /**
      * Who releases the descriptor — the last party out — in one CAS; see [LastOutHandoff].
      *
@@ -218,9 +224,6 @@ internal abstract class IoUringDatagramChannelCore(
      */
     private val inFlightReceive = AtomicLong(NO_OP_IN_FLIGHT)
 
-    /** The `user_data` of this channel's in-flight send submission, or [NO_OP_IN_FLIGHT]. */
-    private val inFlightSend = AtomicLong(NO_OP_IN_FLIGHT)
-
     /** Connected mode: `recvmsg` skips the source sockaddr and `sendmsg` omits `msg_name`. */
     private val connected get() = connectedPeer != null
 
@@ -228,15 +231,18 @@ internal abstract class IoUringDatagramChannelCore(
         enableReceiveControlPlane()
     }
 
-    override val isOpen: Boolean get() = !handoff.closed
+    val isOpen: Boolean get() = !handoff.closed
+
+    /** Raw UDP: a datagram may be lost, reordered or duplicated. */
+    val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). PMTU is a consumer concern. */
-    override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD
+    val maxPayload: ByteCount = MAX_UDP_PAYLOAD
 
     // Linux is §7.1's richest platform: the full send + receive control plane is implemented,
     // send-side source selection included, so multicast is the only absent capability
     // left here, and [MulticastIoUringDatagramChannel] flips that one on for a channel that has joined.
-    override val capabilities: DatagramCapabilities =
+    val capabilities: DatagramCapabilities =
         DatagramCapabilities {
             present(DatagramCapability.EcnSend)
             present(DatagramCapability.EcnReceive)
@@ -288,22 +294,6 @@ internal abstract class IoUringDatagramChannelCore(
             v.value = value
             setsockopt(fd, level, optName, v.ptr, sizeOf<IntVar>().convert())
         }
-    }
-
-    private val sendOptionGate = SendOptionGate()
-
-    /** The socket-wide options [options] needs in force; the TOS octet is -1 when it names neither ECN nor DSCP. */
-    private fun sendWire(options: DatagramSendOptions): SendOptionGate.Wire {
-        val dscpCode = options.dscp.codeOr(NO_DSCP)
-        val named = options.ecn != EcnPreference.OsDefault || dscpCode != NO_DSCP
-        val tos =
-            if (named) {
-                ((if (dscpCode != NO_DSCP) dscpCode else 0) shl 2) or
-                    (if (options.ecn != EcnPreference.OsDefault) options.ecn.codepoint else 0)
-            } else {
-                -1
-            }
-        return SendOptionGate.Wire(tos, options.fragmentation == Fragmentation.DontFragment, options.hopLimit.hopsOr(-1))
     }
 
     private fun applyControlPlane(options: DatagramSendOptions) {
@@ -388,9 +378,9 @@ internal abstract class IoUringDatagramChannelCore(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one (the idle re-arm included), freed at close. */
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
-    private val closedResult = UdpReceive.Closed()
+    private val closedResult = DatagramReceiveResult.Closed()
 
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+    suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         when (scratch.acquire()) {
             ScratchCell.Acquired.Held -> Unit
             ScratchCell.Acquired.Retired -> return closedResult
@@ -466,7 +456,7 @@ internal abstract class IoUringDatagramChannelCore(
                                 // Idle re-arm — the deadline fired with no data; loop and re-submit.
                                 n == -ETIMEDOUT || n == -ETIME -> null
                                 // Socket closed underneath us (EBADF / ECANCELED) or a hard error.
-                                else -> UdpReceive.Closed(DatagramCloseReason.OsError(n))
+                                else -> DatagramReceiveResult.Closed(DatagramCloseReason.OsError(n))
                             }
                         }
                     } finally {
@@ -502,63 +492,47 @@ internal abstract class IoUringDatagramChannelCore(
     private var receivedWithoutWaiting = 0
 
     /**
-     * Shared `sendmsg` path. [target] carries the addressed wrapper's REQUIRED per-send destination;
-     * the connected wrapper passes `null` and the kernel routes to the `connect()`ed peer — so the
-     * null-target branch is only reachable in connected mode by construction (no runtime guard).
+     * Shared `sendmsg` path. [target] carries the any-peer wrapper's REQUIRED per-send destination; the one-peer wrapper passes
+     * `null` and the kernel routes to the `connect()`ed peer, so the null-target branch is only reachable in one-peer mode by
+     * construction (no runtime guard).
+     *
+     * Never waits: the datagram goes to the kernel in one `sendmsg` on the caller's thread, and a socket with no room answers
+     * [DatagramSend.Dropped.Full]. Nothing is submitted to the ring, so nothing of the caller's buffer is held after the return.
      */
-    protected suspend fun sendDatagram(
+    protected fun sendDatagram(
         payload: ReadBuffer,
         target: SocketAddress?,
         options: DatagramSendOptions,
-    ) {
-        // Admission, not a flag read — the same reason receive() takes one: applyControlPlane's
-        // setsockopt and the sendmsg submission both name the descriptor, and the submission does it
-        // from the poller thread. A refused sender never touches it and reports the closed sink it
-        // always did.
+    ): DatagramSend {
+        // Admission, not a flag read, the same reason receive() takes one: applyControlPlane's setsockopt and the sendmsg both
+        // name the descriptor. A refused sender never touches it.
         when (handoff.enter()) {
-            LastOutHandoff.Admission.Refused -> error("sink is closed")
+            LastOutHandoff.Admission.Refused -> return DatagramSend.Dropped.Closed
             LastOutHandoff.Admission.Admitted -> Unit
         }
         try {
-            sendAdmitted(payload, target, options)
+            return sendAdmitted(payload, target, options)
         } finally {
-            leave()
+            leaveWithoutWaiting()
         }
     }
 
-    private suspend fun sendAdmitted(
+    private fun sendAdmitted(
         payload: ReadBuffer,
         target: SocketAddress?,
         options: DatagramSendOptions,
-    ) {
-        // First, so that a source refused *here* leaves the socket exactly as it found it —
-        // applyControlPlane's setsockopts are socket-wide and outlive this call, and a send that never
-        // happens should not have changed the next one's TOS. This covers only the refusals this
-        // library decides ([SourcePin]); one the kernel makes necessarily comes after the options were
-        // applied, since applying them is part of making the call that gets refused. That is not a
-        // hole: those options are the caller's own request and are re-applied on change, so the socket
-        // is left in the state the caller asked for either way.
-        val pin = sourcePinFor(options.source)
-        sendOptionGate.hold(sendWire(options), putInForce = { applyControlPlane(options) }) {
-            sendWithOptionsInForce(payload, target, pin)
-        }
-    }
-
-    /** The send itself, run while the gate holds this send's options in force. */
-    private suspend fun sendWithOptionsInForce(
-        payload: ReadBuffer,
-        target: SocketAddress?,
-        pin: SourcePin,
-    ) {
-        beforeSendSubmit()
-        // Send the readable window [position, limit) straight from the buffer's native memory — no
-        // copy, and reading position()/remaining() does not consume it (send-does-not-consume). A buffer
-        // without native memory is staged into a pooled native one, held until the submission has ended
-        // (submitAndWait returns or throws only after the kernel is done with it, cancellation included).
+    ): DatagramSend {
+        // Send the readable window [position, limit) straight from the buffer's native memory: no copy, and reading
+        // position()/remaining() does not consume it (send-does-not-consume). A buffer without native memory is staged into a
+        // pooled native one, held until the sendmsg has returned.
         val len = payload.remaining()
-        // Parity guard: the same condition reports the same typed reason on every backend.
-        if (len.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len.bytes, maxWritableSize))
-        payload.withNativeWindow { basePtr ->
+        // Parity guard: the same condition reports the same drop on every backend.
+        if (len.bytes > maxPayload) return DatagramSend.Dropped.TooBig
+        // First, so that a source refused *here* leaves the socket exactly as it found it: applyControlPlane's setsockopts are
+        // socket-wide and outlive this call, and a send that never happens should not have changed the next one's TOS.
+        val pin = sourcePinFor(options.source)
+        applyControlPlane(options)
+        return payload.withNativeWindow { basePtr ->
             memScoped {
                 val iov = alloc<iovec>()
                 val msg = alloc<msghdr>()
@@ -570,48 +544,30 @@ internal abstract class IoUringDatagramChannelCore(
                     msg.msg_name = addr.ptr
                     msg.msg_namelen = addrLen
                 } else {
-                    // Connected mode by construction — omitting msg_name routes to the connect()ed peer.
+                    // One-peer mode by construction: omitting msg_name routes to the connect()ed peer.
                     msg.msg_name = null
                     msg.msg_namelen = 0u.convert()
                 }
                 msg.msg_iov = iov.ptr
                 msg.msg_iovlen = 1.convert()
                 when (pin) {
-                    // No source named: no ancillary data at all, and the kernel routes and picks — the
-                    // default.
+                    // No source named: no ancillary data at all, and the kernel routes and picks.
                     SourcePin.OsRouting -> {
                         msg.msg_control = null
                         msg.msg_controllen = 0u.convert()
                     }
                     is SourcePin.Pinned -> writePktInfo(msg, pin.address)
                 }
-
-                // A failed send is a negative `res` carrying -errno on either path. Discarding it would make a
-                // failed sendmsg indistinguishable from a delivered datagram, which for quiche means a packet
-                // counted as in flight that never left the host.
-                val submitted = AtomicLong(NO_OP_IN_FLIGHT)
-                val res =
-                    when (val sent = sendNow(msg.ptr)) {
-                        -EAGAIN ->
-                            submitOnRing(1.seconds, clocks.marks) { sqe, userData ->
-                                // On the poller thread, exactly like receive's: a close that got here first means
-                                // this send must not name the descriptor, and a nop retires the submission instead.
-                                if (handoff.closed) {
-                                    io_uring_prep_nop(sqe)
-                                } else {
-                                    submitted.value = userData
-                                    inFlightSend.value = userData
-                                    io_uring_prep_sendmsg(sqe, fd, msg.ptr, 0u)
-                                }
-                            }
-                        else -> sent
-                    }
-                // Only this send's own slot: overlapping senders each write the field, and a finished one must not
-                // erase another's in-flight send.
-                inFlightSend.compareAndSet(submitted.value, NO_OP_IN_FLIGHT)
-                // Checked before `res`: a nop reports 0, which would otherwise read as a delivered datagram.
-                if (handoff.closed) error("sink is closed")
-                if (res < 0) throw DatagramSendException(sendFailure(-res, attempted = len.bytes, pin = pin))
+                // A failed send is a negative result carrying -errno. Discarding it would make a failed sendmsg indistinguishable
+                // from a delivered datagram, which for quiche means a packet counted as in flight that never left the host.
+                val sent = sendNow(msg.ptr)
+                when {
+                    // A closed channel sends nothing and reports 0, which is not a delivered datagram.
+                    handoff.closed -> DatagramSend.Dropped.Closed
+                    sent == -EAGAIN -> DatagramSend.Dropped.Full
+                    sent < 0 -> sendFailure(-sent, attempted = len.bytes, pin = pin).dropOrThrow()
+                    else -> DatagramSend.Sent
+                }
             }
         }
     }
@@ -790,11 +746,11 @@ internal abstract class IoUringDatagramChannelCore(
         attempted: ByteCount,
         pin: SourcePin,
     ): DatagramSendError {
-        if (pin !is SourcePin.Pinned) return sendErrnoToError(errnoCode, attempted = attempted, limit = maxWritableSize)
+        if (pin !is SourcePin.Pinned) return sendErrnoToError(errnoCode, attempted = attempted, limit = maxPayload)
         return when (val locality = localityOf(pin.address)) {
             // The host has the address, so whatever went wrong is not that it lacks it: the send's own
             // errno is the answer, exactly as it would be for an unpinned send.
-            AddressLocality.Holds -> sendErrnoToError(errnoCode, attempted = attempted, limit = maxWritableSize)
+            AddressLocality.Holds -> sendErrnoToError(errnoCode, attempted = attempted, limit = maxPayload)
             AddressLocality.DoesNotHold ->
                 DatagramSendError.SourceAddressUnavailable(
                     pin.address.ip.toString(),
@@ -926,6 +882,14 @@ internal abstract class IoUringDatagramChannelCore(
         }
     }
 
+    /** [leave] for a party that cannot wait (a send): the last one out releases the descriptor off this thread. */
+    private fun leaveWithoutWaiting() {
+        when (handoff.exit()) {
+            LastOutHandoff.Departure.NotLast -> Unit
+            LastOutHandoff.Departure.LastOut -> GlobalScope.launch(Dispatchers.Default + NonCancellable) { releaseDescriptor() }
+        }
+    }
+
     /** Reached by exactly one party — the CAS that lands the word on closed-and-empty. */
     private fun releaseDescriptor() {
         close(fd)
@@ -962,17 +926,15 @@ internal abstract class IoUringDatagramChannelCore(
      * deadline. That costs latency, never correctness — the descriptor is still held open by its
      * admission until that receiver leaves.
      */
-    override fun close() {
+    fun close() {
         scratch.retire()
         when (handoff.close()) {
             LastOutHandoff.Closing.AlreadyClosed -> Unit
             LastOutHandoff.Closing.Admitted -> {
                 IoUringManager.submitNoWaitUnsafe { sqe ->
                     val parked = inFlightReceive.value
-                    val sending = inFlightSend.value
                     when {
                         parked != NO_OP_IN_FLIGHT -> io_uring_prep_cancel64(sqe, parked.toULong(), 0)
-                        sending != NO_OP_IN_FLIGHT -> io_uring_prep_cancel64(sqe, sending.toULong(), 0)
                         else -> io_uring_prep_nop(sqe)
                     }
                 }
@@ -1026,7 +988,7 @@ internal abstract class IoUringDatagramChannelCore(
  * failing does not invalidate an otherwise usable connected socket.
  */
 @ExperimentalDatagramApi
-internal class ConnectedIoUringDatagramChannel(
+internal class OnePeerIoUringDatagramChannel(
     fd: Int,
     peer: LinuxSocketAddress,
     override val localAddress: LocalAddress,
@@ -1045,13 +1007,13 @@ internal class ConnectedIoUringDatagramChannel(
         receiveBufferSize,
         bufferFactory,
     ),
-    ConnectedDatagramChannel {
+    OnePeerDatagramChannel {
     override val peer: SocketAddress = peer
 
-    override suspend fun send(
+    override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = sendDatagram(payload, target = null, options)
+    ): DatagramSend = sendDatagram(payload, target = null, options)
 }
 
 /**
@@ -1060,7 +1022,7 @@ internal class ConnectedIoUringDatagramChannel(
  * getsockname cannot report the bound endpoint.
  */
 @ExperimentalDatagramApi
-internal class AddressedIoUringDatagramChannel(
+internal class AnyPeerIoUringDatagramChannel(
     fd: Int,
     override val localAddress: SocketAddress,
     ipv6: Boolean,
@@ -1068,7 +1030,6 @@ internal class AddressedIoUringDatagramChannel(
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     beforeSubmit: suspend () -> Unit = {},
-    beforeSendSubmit: suspend () -> Unit = {},
 ) : IoUringDatagramChannelCore(
         fd,
         null,
@@ -1078,12 +1039,11 @@ internal class AddressedIoUringDatagramChannel(
         receiveBufferSize,
         bufferFactory,
         beforeSubmit,
-        beforeSendSubmit,
     ),
-    AddressedDatagramChannel {
-    override suspend fun send(
-        payload: ReadBuffer,
+    AnyPeerDatagramChannel {
+    override fun send(
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = sendDatagram(payload, to, options)
+    ): DatagramSend = sendDatagram(payload, to, options)
 }

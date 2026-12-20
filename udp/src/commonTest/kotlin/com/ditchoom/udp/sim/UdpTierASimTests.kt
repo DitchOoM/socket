@@ -5,11 +5,11 @@ package com.ditchoom.udp.sim
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramChannel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -28,12 +28,12 @@ import kotlin.time.Duration.Companion.milliseconds
 class UdpTierASimTests {
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
-    private suspend fun DatagramChannel.recvBytes(): ByteArray {
+    private suspend fun Datagrams.recvBytes(): ByteArray {
         val datagram = (receiveCopied() as CopiedReceive.Received).datagram
         return datagram.payload.readByteArray(datagram.payload.remaining())
     }
 
-    private suspend fun DatagramChannel.recvText(): String = recvBytes().decodeToString()
+    private suspend fun Datagrams.recvText(): String = recvBytes().decodeToString()
 
     @Test
     fun clean_roundTripsEveryDatagramInOrderVerbatim() =

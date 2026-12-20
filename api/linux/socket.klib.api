@@ -231,23 +231,6 @@ abstract interface com.ditchoom.transport/ConnectSummary : com.ditchoom.sansio/O
         abstract fun <get-timing>(): com.ditchoom.transport/ConnectTiming // com.ditchoom.transport/ConnectSummary.timing.<get-timing>|<get-timing>(){}[0]
 }
 
-abstract interface com.ditchoom.transport/DatagramCloseReason { // com.ditchoom.transport/DatagramCloseReason|null[0]
-    final class OsError : com.ditchoom.transport/DatagramCloseReason { // com.ditchoom.transport/DatagramCloseReason.OsError|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.transport/DatagramCloseReason.OsError.<init>|<init>(kotlin.Int){}[0]
-
-        final val code // com.ditchoom.transport/DatagramCloseReason.OsError.code|{}code[0]
-            final fun <get-code>(): kotlin/Int // com.ditchoom.transport/DatagramCloseReason.OsError.code.<get-code>|<get-code>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DatagramCloseReason.OsError.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DatagramCloseReason.OsError.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/DatagramCloseReason.OsError.toString|toString(){}[0]
-    }
-
-    final object Normal : com.ditchoom.transport/DatagramCloseReason { // com.ditchoom.transport/DatagramCloseReason.Normal|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/DatagramCloseReason.Normal.toString|toString(){}[0]
-    }
-}
-
 abstract interface com.ditchoom.transport/DialTarget { // com.ditchoom.transport/DialTarget|null[0]
     abstract val dialAddress // com.ditchoom.transport/DialTarget.dialAddress|{}dialAddress[0]
         abstract fun <get-dialAddress>(): com.ditchoom.address/IpAddress // com.ditchoom.transport/DialTarget.dialAddress.<get-dialAddress>|<get-dialAddress>(){}[0]
@@ -3680,23 +3663,6 @@ final class com.ditchoom.transport/Untrusted : com.ditchoom.outcome/Rejected { /
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Untrusted.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/Untrusted.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/Untrusted.toString|toString(){}[0]
-}
-
-final value class com.ditchoom.transport/LocalAddress { // com.ditchoom.transport/LocalAddress|null[0]
-    final val ref // com.ditchoom.transport/LocalAddress.ref|{}ref[0]
-        final fun <get-ref>(): com.ditchoom.address/SocketAddress? // com.ditchoom.transport/LocalAddress.ref.<get-ref>|<get-ref>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/LocalAddress.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.transport/LocalAddress.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.transport/LocalAddress.toString|toString(){}[0]
-    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<com.ditchoom.address/SocketAddress, #A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.transport/LocalAddress.fold|fold(kotlin.Function1<com.ditchoom.address.SocketAddress,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
-
-    final object Companion { // com.ditchoom.transport/LocalAddress.Companion|null[0]
-        final val Unknown // com.ditchoom.transport/LocalAddress.Companion.Unknown|{}Unknown[0]
-            final fun <get-Unknown>(): com.ditchoom.transport/LocalAddress // com.ditchoom.transport/LocalAddress.Companion.Unknown.<get-Unknown>|<get-Unknown>(){}[0]
-
-        final fun of(com.ditchoom.address/SocketAddress): com.ditchoom.transport/LocalAddress // com.ditchoom.transport/LocalAddress.Companion.of|of(com.ditchoom.address.SocketAddress){}[0]
-    }
 }
 
 final value class com.ditchoom.transport/SizeClass { // com.ditchoom.transport/SizeClass|null[0]

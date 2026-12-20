@@ -19,7 +19,7 @@ import com.ditchoom.quic.quiche.core.udp.LentDrop
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.assertIs
@@ -30,7 +30,7 @@ internal val LENT_WAIT = 10.seconds
 
 /** A lent client on [channel], connected to [port] on loopback, on [loops]. */
 internal suspend fun lentClient(
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     port: Int,
     loops: Loops = Loops.Shared,
     host: String = LENT_LOOPBACK,
@@ -50,7 +50,7 @@ internal suspend fun lentClient(
     )
 
 /** A listener on [channel] (lent) whose connections echo every stream, and the job running its handlers. */
-internal suspend fun CoroutineScope.echoingListener(channel: AddressedDatagramChannel): Pair<QuicListener, kotlinx.coroutines.Job> {
+internal suspend fun CoroutineScope.echoingListener(channel: AnyPeerDatagramChannel): Pair<QuicListener, kotlinx.coroutines.Job> {
     val listener =
         assertIs<QuicServe.Serving<QuicListener>>(
             serveQuicOnCore(channel, platformTlsConfig(), coreTestOptions, memory = leakedMemory()),
@@ -75,7 +75,7 @@ internal suspend fun CoroutineScope.echoingOwnedListener(): Pair<QuicListener, k
 internal fun CoreClient.lentDrops(why: LentDrop): Long = assertIs<IoDrops.Lent>(socket.io).drops.count(why)
 
 /** Whether a connect or serve could claim [channel] now; a claim made to find out is given back at once. */
-internal fun claimable(channel: AddressedDatagramChannel): Boolean =
+internal fun claimable(channel: AnyPeerDatagramChannel): Boolean =
     when (val claimed = LentChannels.claim(channel)) {
         is Claimed.Lent -> true.also { claimed.channel.claim.entryFailed() }
         is Claimed.InUse -> false

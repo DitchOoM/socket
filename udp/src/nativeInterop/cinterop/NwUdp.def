@@ -366,6 +366,7 @@ int32_t udp_send_from(int fd, const void * _Nonnull buf, int32_t len,
         errno = EAFNOSUPPORT;
         return -1;
     }
-    ssize_t n = sendmsg(fd, &msg, 0);
+    // Never waits: a socket with no room answers EAGAIN, which the channel reports as a full drop.
+    ssize_t n = sendmsg(fd, &msg, MSG_DONTWAIT);
     return n < 0 ? -1 : (int32_t)n;
 }

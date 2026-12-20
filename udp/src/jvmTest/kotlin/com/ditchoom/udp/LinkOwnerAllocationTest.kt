@@ -14,6 +14,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testshared.AllocationWindows

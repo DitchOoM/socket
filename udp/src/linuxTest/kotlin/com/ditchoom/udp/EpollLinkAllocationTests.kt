@@ -19,6 +19,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Put
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.cinterop.ExperimentalForeignApi

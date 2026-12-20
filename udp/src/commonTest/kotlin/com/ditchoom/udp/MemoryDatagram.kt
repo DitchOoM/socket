@@ -8,12 +8,18 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.testkit.udp.CopiedDatagram
-import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import kotlinx.coroutines.channels.Channel
 
 /**
@@ -29,49 +35,53 @@ import kotlinx.coroutines.channels.Channel
  * - **Unreliable** — a datagram addressed to an unbound endpoint is silently dropped.
  * - **Capability-honest** — a read-side control-plane field is carried only when [capabilities]
  *   advertises it; otherwise the receiver sees the §7.2 typed absent state.
- * - **Mode is a type** — [bind] returns an [AddressedDatagramChannel]; [connectedPair] returns two
- *   [ConnectedDatagramChannel]s whose sends target the fixed peer with no address parameter.
+ * - **Mode is a type** — [bind] returns an [AnyPeerDatagramChannel]; [connectedPair] returns two
+ *   [OnePeerDatagramChannel]s whose sends target the fixed peer with no address parameter.
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal class MemoryDatagramNetwork(
     val capabilities: DatagramCapabilities = FullMemoryCapabilities,
+    /** How many datagrams one endpoint's mailbox holds before a send to it is [DatagramSend.Dropped.Full]. */
+    private val mailboxLen: Int = Channel.UNLIMITED,
 ) {
     private val endpoints = HashMap<SocketAddress, Channel<CopiedDatagram>>()
 
     /** Bind an **addressed** endpoint at [local]; sends addressed to [local] arrive here. */
-    fun bind(local: SocketAddress): MemoryAddressedDatagramChannel {
-        val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
+    fun bind(local: SocketAddress): MemoryAnyPeerDatagramChannel {
+        val inbound = Channel<CopiedDatagram>(mailboxLen)
         endpoints[local] = inbound
-        return MemoryAddressedDatagramChannel(MemoryDatagramCore(local, inbound, this, capabilities))
+        return MemoryAnyPeerDatagramChannel(MemoryDatagramCore(local, inbound, this, capabilities))
     }
 
     /** A **connected** pair: each channel's sends reach the other; peers are fixed by the type. */
     fun connectedPair(
         addrA: SocketAddress,
         addrB: SocketAddress,
-    ): Pair<MemoryConnectedDatagramChannel, MemoryConnectedDatagramChannel> {
-        val inA = Channel<CopiedDatagram>(Channel.UNLIMITED)
-        val inB = Channel<CopiedDatagram>(Channel.UNLIMITED)
+    ): Pair<MemoryOnePeerDatagramChannel, MemoryOnePeerDatagramChannel> {
+        val inA = Channel<CopiedDatagram>(mailboxLen)
+        val inB = Channel<CopiedDatagram>(mailboxLen)
         endpoints[addrA] = inA
         endpoints[addrB] = inB
-        val a = MemoryConnectedDatagramChannel(MemoryDatagramCore(addrA, inA, this, capabilities), peer = addrB)
-        val b = MemoryConnectedDatagramChannel(MemoryDatagramCore(addrB, inB, this, capabilities), peer = addrA)
+        val a = MemoryOnePeerDatagramChannel(MemoryDatagramCore(addrA, inA, this, capabilities), peer = addrB)
+        val b = MemoryOnePeerDatagramChannel(MemoryDatagramCore(addrB, inB, this, capabilities), peer = addrA)
         return a to b
     }
 
     fun deliver(
         to: SocketAddress,
         datagram: CopiedDatagram,
-    ) {
-        // Unreliable: no endpoint bound at `to` → dropped, like a UDP packet into the void.
-        endpoints[to]?.trySend(datagram)
+    ): DatagramSend {
+        // Unreliable: no endpoint bound at `to` → dropped, like a UDP packet into the void. A full mailbox is the one drop the sender is told.
+        val mailbox = endpoints[to] ?: return DatagramSend.Sent
+        val result = mailbox.trySend(datagram)
+        return if (result.isFailure && !result.isClosed) DatagramSend.Dropped.Full else DatagramSend.Sent
     }
 }
 
 /**
  * The shared mailbox / capability / close plumbing behind both memory channel modes. The addressing
- * mode itself lives ONLY in the thin wrappers ([MemoryAddressedDatagramChannel] /
- * [MemoryConnectedDatagramChannel]) — the core has no `to ?: connectedPeer` fallback because the
+ * mode itself lives ONLY in the thin wrappers ([MemoryAnyPeerDatagramChannel] /
+ * [MemoryOnePeerDatagramChannel]) — the core has no `to ?: connectedPeer` fallback because the
  * destination always arrives already resolved by the wrapper's type.
  */
 @OptIn(ExperimentalDatagramApi::class)
@@ -87,13 +97,15 @@ internal class MemoryDatagramCore(
     val isOpen: Boolean get() = !closed && !inbound.isClosedForReceive
 
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). */
-    val maxWritableSize: ByteCount = 65507.bytes
+    val maxPayload: ByteCount = 65507.bytes
+
+    val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     private val lender = DatagramLender()
 
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         val result = inbound.receiveCatching()
-        if (!result.isSuccess) return UdpReceive.Closed(closeReason)
+        if (!result.isSuccess) return DatagramReceiveResult.Closed(closeReason)
         val datagram = result.getOrThrow()
         try {
             return lender.lend(datagram.payload, datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit, handler)
@@ -106,8 +118,9 @@ internal class MemoryDatagramCore(
         dest: SocketAddress,
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) {
-        check(!closed) { "sink is closed" }
+    ): DatagramSend {
+        if (closed) return DatagramSend.Dropped.Closed
+        if (payload.remaining().bytes > maxPayload) return DatagramSend.Dropped.TooBig
 
         // Copy the payload so the caller keeps ownership of its buffer.
         val slice = payload.slice()
@@ -141,7 +154,7 @@ internal class MemoryDatagramCore(
                 LocalAddress.Unknown
             }
 
-        network.deliver(
+        return network.deliver(
             dest,
             CopiedDatagram(
                 payload = delivered,
@@ -162,24 +175,26 @@ internal class MemoryDatagramCore(
 
 /** The addressed memory endpoint: bound by construction, sends REQUIRE `to`. */
 @OptIn(ExperimentalDatagramApi::class)
-internal class MemoryAddressedDatagramChannel(
+internal class MemoryAnyPeerDatagramChannel(
     private val core: MemoryDatagramCore,
-) : AddressedDatagramChannel {
+) : AnyPeerDatagramChannel {
     override val localAddress: SocketAddress get() = core.localAddress
 
     override val isOpen: Boolean get() = core.isOpen
 
     override val capabilities: DatagramCapabilities get() = core.capabilities
 
-    override val maxWritableSize: ByteCount get() = core.maxWritableSize
+    override val maxPayload: ByteCount get() = core.maxPayload
+
+    override val delivery: DatagramDelivery get() = core.delivery
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = core.receiveStep(handler)
 
-    override suspend fun send(
-        payload: ReadBuffer,
+    override fun send(
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = core.sendTo(to, payload, options)
+    ): DatagramSend = core.sendTo(to, payload, options)
 
     override fun close() = core.close()
 
@@ -189,10 +204,10 @@ internal class MemoryAddressedDatagramChannel(
 
 /** The connected memory endpoint: one fixed [peer], sends take no address. */
 @OptIn(ExperimentalDatagramApi::class)
-internal class MemoryConnectedDatagramChannel(
+internal class MemoryOnePeerDatagramChannel(
     private val core: MemoryDatagramCore,
     override val peer: SocketAddress,
-) : ConnectedDatagramChannel {
+) : OnePeerDatagramChannel {
     /** The memory pair knows its local endpoint, so it is a known [LocalAddress]. */
     override val localAddress: LocalAddress = LocalAddress.of(core.localAddress)
 
@@ -200,14 +215,16 @@ internal class MemoryConnectedDatagramChannel(
 
     override val capabilities: DatagramCapabilities get() = core.capabilities
 
-    override val maxWritableSize: ByteCount get() = core.maxWritableSize
+    override val maxPayload: ByteCount get() = core.maxPayload
+
+    override val delivery: DatagramDelivery get() = core.delivery
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = core.receiveStep(handler)
 
-    override suspend fun send(
+    override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = core.sendTo(peer, payload, options)
+    ): DatagramSend = core.sendTo(peer, payload, options)
 
     override fun close() = core.close()
 

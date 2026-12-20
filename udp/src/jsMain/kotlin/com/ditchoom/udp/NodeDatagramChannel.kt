@@ -9,19 +9,26 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.wrapNodeBuffer
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
+import org.khronos.webgl.Uint8Array
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
 private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
+
+/** Datagrams Node may hold between the caller and the wire before a send is dropped as full. */
+private const val MAX_IN_FLIGHT = 128
 
 /**
  * Shared Node.js datagram machinery over a `dgram.Socket` — the RFC Phase 4 net-new actual (nothing to
@@ -38,30 +45,33 @@ private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
  *
  * Not thread-safe (Node is single-threaded anyway); confine [receive] and sends each to one coroutine,
  * per [DatagramChannel]'s contract. The addressing mode is fixed at construction by the final wrapper —
- * [ConnectedNodeDatagramChannel] (send targets the `dgram` connected peer) or
- * [AddressedNodeDatagramChannel] (every send names its destination) — so a destination-less send on an
+ * [OnePeerNodeDatagramChannel] (send targets the `dgram` connected peer) or
+ * [AnyPeerNodeDatagramChannel] (every send names its destination) — so a destination-less send on an
  * unconnected socket is unrepresentable, not a runtime error.
  */
 @ExperimentalDatagramApi
 internal abstract class NodeDatagramChannelCore(
     protected val socket: DgramSocket,
-) : DatagramChannel {
+) {
     private var closed = false
 
     // UNLIMITED so a burst of `message` events never blocks the event loop; receive() drains in order.
     private val incoming = Channel<Arrival>(Channel.UNLIMITED)
 
     private val lender = DatagramLender()
-    private val closedResult = UdpReceive.Closed()
+    private val closedResult = DatagramReceiveResult.Closed()
 
-    override val isOpen: Boolean get() = !closed
+    val isOpen: Boolean get() = !closed
+
+    /** Raw UDP: a datagram may be lost, reordered or duplicated. */
+    val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). Path-MTU/PMTUD is a consumer concern. */
-    override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD
+    val maxPayload: ByteCount = MAX_UDP_PAYLOAD
 
     // Node `dgram` exposes exactly one control-plane knob: setTTL. No ECN/DSCP/DF send, no recv cmsg
     // (§7.1 Node column). Everything else degrades correctly per §7.2.
-    override val capabilities: DatagramCapabilities =
+    val capabilities: DatagramCapabilities =
         DatagramCapabilities {
             present(DatagramCapability.HopLimitSend) // dgram.setTTL
             // `dgram.send` takes a JS Uint8Array: there is no native-address concept to require, so SendBuffers stays AnyBuffer.
@@ -100,7 +110,7 @@ internal abstract class NodeDatagramChannelCore(
         val peer: SocketAddress,
     )
 
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+    suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         if (closed) return closedResult
         val arrival =
             try {
@@ -112,50 +122,60 @@ internal abstract class NodeDatagramChannelCore(
     }
 
     /**
-     * Shared send path: [target] is the wire destination for the addressed wrapper, or `null` for the
-     * connected wrapper (the destination-less `dgram.send` overload routes to the connected peer).
+     * What the network said about an earlier datagram, told to the next send: the kernel's own way with a connected socket (an ICMP
+     * unreachable is reported on the send after it). [DatagramSend.Sent] while nothing is waiting to be told.
      */
-    protected suspend fun sendPayload(
+    private var news: DatagramSend = DatagramSend.Sent
+
+    /** Sends handed to Node whose callback has not come yet; a send past [MAX_IN_FLIGHT] is dropped as full. */
+    private var inFlight = 0
+
+    /**
+     * Shared send path: [target] is the wire destination for the any-peer wrapper, or `null` for the one-peer wrapper (the
+     * destination-less `dgram.send` overload routes to the connected peer). Never waits.
+     */
+    protected fun sendPayload(
         payload: ReadBuffer,
         target: SocketAddress?,
         options: DatagramSendOptions,
-    ) {
-        check(!closed) { "sink is closed" }
-        applyControlPlane(options)
-        // asUint8Array() views the remaining bytes without consuming them, so no slice() is
-        // needed to honor send-does-not-consume — and taking one would be a leak: on a pooled payload
-        // ReadBuffer.slice() returns a TrackedSlice holding a reference on the chunk, which this path
-        // has nowhere to release, pinning one chunk out of the pool per send.
+    ): DatagramSend {
+        if (closed) return DatagramSend.Dropped.Closed
         val length = payload.remaining()
-        // Parity guard: Node reports EMSGSIZE only after the async callback, and only for some sizes;
-        // the same condition reports the same typed reason on every backend.
-        if (length.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(length.bytes, maxWritableSize))
-        val msg = payload.asUint8Array()
-        // Node keeps `msg` (a view of the caller's own ArrayBuffer, not a copy) until this callback fires:
-        // inline when the kernel takes the datagram at once, later when the socket was full. A send
-        // cancelled from outside must therefore not return before the callback does, or the caller
-        // reuses the payload while Node still reads it and the wire carries the new bytes. The wait
-        // after a cancel is the same "free only in the completion" rule the native backends follow; it
-        // is short because it ends when the socket drains or fails (closing the socket completes it).
-        val completion = CompletableDeferred<Any?>()
-        val callback: (Any?) -> Unit = { error -> completion.complete(error) }
+        // Parity guard: Node reports EMSGSIZE only after the async callback, and only for some sizes; the same condition reports
+        // the same drop on every backend.
+        if (length.bytes > maxPayload) return DatagramSend.Dropped.TooBig
+        val told = news
+        if (told !== DatagramSend.Sent) {
+            news = DatagramSend.Sent
+            return told
+        }
+        if (inFlight >= MAX_IN_FLIGHT) return DatagramSend.Dropped.Full
+        applyControlPlane(options)
+        // Node keeps the message until its callback fires (inline when the kernel takes the datagram at once, later when the socket
+        // was full), and a send that does not wait cannot hold the caller's buffer that long. The one copy is the platform
+        // boundary: asUint8Array() views the remaining bytes without consuming them, and the copy is the datagram Node owns.
+        val msg = Uint8Array(payload.asUint8Array())
+        inFlight++
+        val callback: (Any?) -> Unit = { error ->
+            inFlight--
+            if (error != null) {
+                when (nodeSendError(error, length)) {
+                    is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> news = DatagramSend.Dropped.PathGone
+                    // The datagram was taken and then lost, as any datagram may be.
+                    else -> Unit
+                }
+            }
+        }
         if (target != null) {
             socket.send(msg, 0, length, target.port.number, target.ip.toString(), callback)
         } else {
-            // Connected wrapper only, by construction — the base type cannot reach this path.
+            // One-peer wrapper only, by construction: the base type cannot reach this path.
             socket.send(msg, 0, length, callback)
         }
-        val error =
-            try {
-                completion.await()
-            } catch (cancelled: CancellationException) {
-                withContext(NonCancellable) { completion.await() }
-                throw cancelled
-            }
-        if (error != null) throw DatagramSendException(nodeSendError(error, length))
+        return DatagramSend.Sent
     }
 
-    override fun close() {
+    fun close() {
         if (closed) return
         closed = true
         incoming.close() // releases a parked receive() with ClosedReceiveChannelException → Closed
@@ -170,19 +190,19 @@ internal abstract class NodeDatagramChannelCore(
  * destination parameter; the destination-less `dgram.send` overload routes to the `connect()`ed peer.
  */
 @ExperimentalDatagramApi
-internal class ConnectedNodeDatagramChannel(
+internal class OnePeerNodeDatagramChannel(
     socket: DgramSocket,
     override val peer: SocketAddress,
 ) : NodeDatagramChannelCore(socket),
-    ConnectedDatagramChannel {
+    OnePeerDatagramChannel {
     // socket.address() throws if the socket is unbound — failing here IS the construct-time contract.
     override val localAddress: LocalAddress =
         LocalAddress.of(socket.address().let { SocketAddress(IpAddress(it.address), Port(it.port)) })
 
-    override suspend fun send(
+    override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = sendPayload(payload, target = null, options)
+    ): DatagramSend = sendPayload(payload, target = null, options)
 }
 
 /**
@@ -190,19 +210,19 @@ internal class ConnectedNodeDatagramChannel(
  * destination; [localAddress] is plainly non-null (a bound `dgram` socket always reports it).
  */
 @ExperimentalDatagramApi
-internal class AddressedNodeDatagramChannel(
+internal class AnyPeerNodeDatagramChannel(
     socket: DgramSocket,
 ) : NodeDatagramChannelCore(socket),
-    AddressedDatagramChannel {
+    AnyPeerDatagramChannel {
     // socket.address() throws if the socket is unbound — failing here IS the construct-time contract.
     override val localAddress: SocketAddress =
         socket.address().let { SocketAddress(IpAddress(it.address), Port(it.port)) }
 
-    override suspend fun send(
-        payload: ReadBuffer,
+    override fun send(
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = sendPayload(payload, to, options)
+    ): DatagramSend = sendPayload(payload, to, options)
 }
 
 /**

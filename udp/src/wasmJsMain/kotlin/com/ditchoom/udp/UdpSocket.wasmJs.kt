@@ -22,7 +22,7 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AddressedDatagramChannel = unsupported()
+    ): AnyPeerDatagramChannel = unsupported()
 
     @InternalSocketApi
     actual suspend fun connect(
@@ -30,7 +30,7 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): ConnectedDatagramChannel = unsupported()
+    ): OnePeerDatagramChannel = unsupported()
 
     @InternalSocketApi
     actual suspend fun bindMulticast(

@@ -284,6 +284,44 @@ public abstract interface class com/ditchoom/io/testkit/contract/ContractFactory
 	public abstract fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract class com/ditchoom/io/testkit/contract/DatagramsContract {
+	public fun <init> ()V
+	public final fun aFullQueueAnswersFullAndNeverWaits ()V
+	public final fun aPayloadPastTheLimitIsTooBig ()V
+	public final fun aReceivedDatagramIsLentToItsBlockOnly ()V
+	public final fun aSendBorrowsTheBufferAndLeavesItsPosition ()V
+	public final fun aSendNeverSuspendsAndAlwaysAnswers ()V
+	public final fun aSendOnAClosedEndpointIsClosed ()V
+	public final fun everyReceivedDatagramCarriesItsPeer ()V
+	protected abstract fun rig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/io/testkit/contract/DatagramsRig {
+	public abstract fun close ()V
+	public abstract fun getFullQueue ()Lcom/ditchoom/io/testkit/contract/FullQueue;
+	public abstract fun getReceiver ()Lcom/ditchoom/io/datagram/Datagrams;
+	public abstract fun getSender ()Lcom/ditchoom/io/datagram/Datagrams;
+	public abstract fun getSenderAsSeenByReceiver ()Lcom/ditchoom/address/SocketAddress;
+	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public abstract interface class com/ditchoom/io/testkit/contract/FullQueue {
+}
+
+public final class com/ditchoom/io/testkit/contract/FullQueue$CanBeForced : com/ditchoom/io/testkit/contract/FullQueue {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/contract/FullQueue$CanBeForced;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/contract/FullQueue$HostDecides : com/ditchoom/io/testkit/contract/FullQueue {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/contract/FullQueue$HostDecides;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/testkit/contract/ResettablePair {
 	public fun <init> (Lcom/ditchoom/io/BidiStream;Lcom/ditchoom/io/BidiStream;Lkotlin/jvm/functions/Function1;)V
 	public final fun getCode ()Lkotlin/jvm/functions/Function1;

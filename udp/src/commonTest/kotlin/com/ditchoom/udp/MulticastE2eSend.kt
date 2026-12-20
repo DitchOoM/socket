@@ -37,7 +37,7 @@ internal suspend fun MulticastDatagramChannel.sendForMulticastE2e(
     to: SocketAddress,
 ): String? =
     try {
-        send(datagram, to = to)
+        send(to, datagram)
         null
     } catch (e: DatagramSendException) {
         when (val error = e.error) {

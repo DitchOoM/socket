@@ -23,7 +23,7 @@ import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.launch
@@ -92,7 +92,7 @@ class CoreLentReleaseTests {
         }
 
     private suspend fun dial(
-        channel: AddressedDatagramChannel,
+        channel: AnyPeerDatagramChannel,
         port: Int,
     ): QuicConnection {
         val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(port))

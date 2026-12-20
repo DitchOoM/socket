@@ -78,7 +78,7 @@ internal sealed interface RouteProbeFailure {
     ) : RouteProbeFailure
 
     /**
-     * The probe connected, but the platform reported [com.ditchoom.transport.LocalAddress.Unknown] —
+     * The probe connected, but the platform reported [com.ditchoom.io.datagram.LocalAddress.Unknown] —
      * `getsockname` failed, or the backend does not surface a local endpoint on a connected socket.
      *
      * Both backends that run the probe report it in practice (NIO reads `getLocalAddress`, io_uring

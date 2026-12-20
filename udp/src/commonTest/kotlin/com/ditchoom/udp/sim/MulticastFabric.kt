@@ -7,8 +7,15 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
@@ -17,11 +24,8 @@ import com.ditchoom.testkit.udp.CopiedDatagram
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.lendAndFree
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.HopLimitPreference
 import com.ditchoom.udp.MulticastDatagramChannel
@@ -30,8 +34,6 @@ import com.ditchoom.udp.MulticastFault
 import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -111,22 +113,23 @@ class MulticastFabric(
         private val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
 
         override val isOpen: Boolean get() = !inbound.isClosedForSend
-        override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
+        override val maxPayload: ByteCount = MAX_UDP_PAYLOAD.bytes
+        override val delivery: DatagramDelivery = DatagramDelivery.Raw
         override val capabilities: DatagramCapabilities = MULTICAST_CAPS
 
         private val lender = DatagramLender()
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val took = inbound.receiveCatching()
-            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else UdpReceive.Closed()
+            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceiveResult.Closed()
         }
 
-        override suspend fun send(
-            payload: ReadBuffer,
+        override fun send(
             to: SocketAddress,
+            payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) {
-            check(isOpen) { "sink is closed" }
+        ): DatagramSend {
+            if (!isOpen) return DatagramSend.Dropped.Closed
             // A multicast channel is addressed by type: [to] is the group, required at compile time —
             // the old "no destination" runtime caller error is now unrepresentable.
             val egress = outboundInterface
@@ -144,6 +147,7 @@ class MulticastFabric(
                         }
                 }
             }
+            return DatagramSend.Sent
         }
 
         /** True iff this endpoint has joined [groupHost] on an interface that a send out [egress] reaches. */

@@ -19,6 +19,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.Gone
@@ -61,11 +63,9 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MultiplexedProtocol
-import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.CompletableDeferred
@@ -303,7 +303,7 @@ abstract class QuicServerTestSuite {
                         mux.datagrams.collect { received ->
                             seen.send(received.protocol)
                             val reply = nativeText("pong")
-                            mux.send(reply, to = received.peer)
+                            mux.send(received.peer, reply)
                             received.payload.freeIfNeeded()
                         }
                     }
@@ -547,7 +547,7 @@ abstract class QuicServerTestSuite {
         val sender = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
         try {
             try {
-                sender.send(probePayload(), UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))
+                sender.send(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)), probePayload())
             } catch (e: Exception) {
                 return PairProbe.NotCarried("the send to $dialled failed: $e")
             }
@@ -555,7 +555,7 @@ abstract class QuicServerTestSuite {
                 server.receiveWithin() ?: return PairProbe.NotCarried("a datagram sent to $dialled never arrived there")
             request.payload.freeIfNeeded()
             try {
-                server.send(probePayload(), request.peer)
+                server.send(request.peer, probePayload())
             } catch (e: Exception) {
                 return PairProbe.NotCarried("the reply to ${request.peer.ip} failed: $e")
             }
@@ -577,7 +577,7 @@ abstract class QuicServerTestSuite {
         }
 
     /** The next datagram, or `null` after two seconds — closing the socket to end the wait. */
-    private suspend fun AddressedDatagramChannel.receiveWithin(): CopiedDatagram? =
+    private suspend fun AnyPeerDatagramChannel.receiveWithin(): CopiedDatagram? =
         coroutineScope {
             val pending = async { receiveCopied() }
             val result = withTimeoutOrNull(2.seconds.scaled) { pending.await() }
@@ -592,8 +592,8 @@ abstract class QuicServerTestSuite {
 
     /** Passes everything through, remembering the source of each datagram received. */
     private class SourceRecordingChannel(
-        private val delegate: AddressedDatagramChannel,
-    ) : AddressedDatagramChannel by delegate {
+        private val delegate: AnyPeerDatagramChannel,
+    ) : AnyPeerDatagramChannel by delegate {
         private val hosts = AtomicReference<Set<String>>(emptySet())
 
         fun sources(): Set<String> = hosts.load()

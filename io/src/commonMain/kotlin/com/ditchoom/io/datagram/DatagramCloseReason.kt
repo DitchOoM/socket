@@ -1,4 +1,6 @@
-package com.ditchoom.transport
+package com.ditchoom.io.datagram
+
+import com.ditchoom.io.ExperimentalIoApi
 
 /**
  * Why a datagram source stopped producing — the typed, non-null `DatagramReadResult.Closed.reason`.
@@ -9,13 +11,13 @@ package com.ditchoom.transport
  * downcast. This module never needs to know the downstream taxonomy; it only ships the two generic
  * arms every raw-socket implementation needs.
  */
-@ExperimentalDatagramApi
+@ExperimentalIoApi
 interface DatagramCloseReason {
     /**
      * Orderly shutdown: the endpoint was closed by its owner or drained after a local close.
      * Carries no error. The default reason — a bare `Closed()` means exactly this.
      */
-    @ExperimentalDatagramApi
+    @ExperimentalIoApi
     object Normal : DatagramCloseReason {
         override fun toString(): String = "Normal"
     }
@@ -25,7 +27,7 @@ interface DatagramCloseReason {
      * from `recvfrom`, or an io_uring CQE `res` (-EBADF / -ECANCELED). Terminal path, once per
      * socket, so the allocation is irrelevant.
      */
-    @ExperimentalDatagramApi
+    @ExperimentalIoApi
     class OsError(
         val code: Int,
     ) : DatagramCloseReason {

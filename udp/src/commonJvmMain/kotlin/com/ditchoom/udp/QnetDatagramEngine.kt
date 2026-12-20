@@ -88,7 +88,7 @@ class QnetDatagramEngine(
         if (!pinnableByQnet(spec.binding)) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
         val peering = spec.peering
-        if (peering is Peering.Connected && peering.peer.family == PeerFamily.Unknown) {
+        if (peering is Peering.OnePeer && peering.peer.family == PeerFamily.Unknown) {
             return Opened.Refused(DatagramRefusal.Address.Unavailable)
         }
         val first =
@@ -211,7 +211,7 @@ private fun dualStackPortOnDarwin(
     spec: LinkSpec,
     wanted: PeerKey,
 ): PeerKey {
-    if (!isDarwinHost || wanted.port != 0 || spec.peering != Peering.Unconnected) return wanted
+    if (!isDarwinHost || wanted.port != 0 || spec.peering != Peering.AnyPeer) return wanted
     val probe = makeSocketOn(calls, factory, spec, PeerKey.v4(0, 0L), probing = true)
     if (probe !is MadeSocket.Ready) return wanted
     calls.close(probe.fd)
@@ -233,8 +233,8 @@ private fun makeSocketOn(
         block.putKey(QN_SPEC_BIND, bind)
         block.putLong(QN_SPEC_NET, networkHandleOf(spec.binding))
         when (val peering = spec.peering) {
-            Peering.Unconnected -> Unit
-            is Peering.Connected -> block.putKey(QN_SPEC_PEER, peering.peer)
+            Peering.AnyPeer -> Unit
+            is Peering.OnePeer -> block.putKey(QN_SPEC_PEER, peering.peer)
         }
         val sizes = spec.buffers
         if (sizes is SocketBufferSizes.Sized) {

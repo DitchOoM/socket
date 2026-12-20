@@ -683,7 +683,7 @@ public final class com/ditchoom/trace/TraceEvent$PathState : com/ditchoom/trace/
 	public synthetic fun <init> (JLjava/lang/String;Lcom/ditchoom/address/SocketAddress;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
-	public final fun getLocal-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
+	public final fun getLocal-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getPhase ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun isInput ()Z

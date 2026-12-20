@@ -104,7 +104,7 @@ fun KotlinNativeTarget.configureNwUdpCinterop() {
 //
 // Deliberately a SEPARATE published module, not folded into root :socket: a consumer (../webrtc,
 // or quiche's datapath in a later phase) can depend on UDP without dragging in TCP + TLS. It provides
-// the datagram trichotomy (DatagramChannel / DatagramSource / DatagramSink + SocketAddress) and opens it
+// the datagram trichotomy (Datagrams.OnePeer / Datagrams.AnyPeer + SocketAddress) and opens it
 // on real sockets.
 //
 // Phase 2 shipped JVM + Android (NIO DatagramChannel). Phase 3 adds Linux io_uring + Apple
@@ -153,6 +153,9 @@ kotlin {
                 filter.excludeTestsMatching("com.ditchoom.udp.NativeMemoryRequirementTests")
                 // The owner suite binds and connects real UDP channels.
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpOwnerTests")
+                // The datagram contract over real sockets.
+                filter.excludeTestsMatching("com.ditchoom.udp.UdpOnePeerDatagramsContractTests")
+                filter.excludeTestsMatching("com.ditchoom.udp.UdpAnyPeerDatagramsContractTests")
             }
         }
         browser {
@@ -217,6 +220,7 @@ kotlin {
         all {
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
+            languageSettings.optIn("com.ditchoom.io.InternalIoApi")
             languageSettings.optIn("com.ditchoom.udp.InternalDatagramLoopApi")
         }
         commonMain.dependencies {

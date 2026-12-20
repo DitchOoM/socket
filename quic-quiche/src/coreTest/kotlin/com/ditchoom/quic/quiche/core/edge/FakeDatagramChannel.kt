@@ -9,22 +9,24 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.testkit.net.FakeDatagramPort
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.BufferMemory
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 
@@ -33,14 +35,16 @@ internal class FakeDatagramChannel private constructor(
     private val net: FakeNetwork,
     private val port: FakeDatagramPort,
     override val localAddress: SocketAddress,
-) : AddressedDatagramChannel {
+) : AnyPeerDatagramChannel {
     private var open = true
 
     override val isOpen: Boolean get() = open
 
     override val capabilities: DatagramCapabilities = DatagramCapabilities { set(DatagramCapability.SendBuffers, BufferMemory.NativeOnly) }
 
-    override val maxWritableSize: ByteCount get() = MAX_DATAGRAM.bytes
+    override val maxPayload: ByteCount get() = MAX_DATAGRAM.bytes
+
+    override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     private val lender = DatagramLender()
 
@@ -57,15 +61,17 @@ internal class FakeDatagramChannel private constructor(
                 bytes.freeNativeMemory()
             }
         } catch (_: ClosedReceiveChannelException) {
-            UdpReceive.Closed()
+            DatagramReceiveResult.Closed()
         }
 
-    override suspend fun send(
-        payload: ReadBuffer,
+    override fun send(
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) {
+    ): DatagramSend {
+        if (!open) return DatagramSend.Dropped.Closed
         port.send(payload, to.ip.toString(), to.port.number)
+        return DatagramSend.Sent
     }
 
     override fun close() {

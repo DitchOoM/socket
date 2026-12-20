@@ -607,22 +607,6 @@ public final class com/ditchoom/transport/Counted$NotVisible : com/ditchoom/tran
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/transport/DatagramCloseReason {
-}
-
-public final class com/ditchoom/transport/DatagramCloseReason$Normal : com/ditchoom/transport/DatagramCloseReason {
-	public static final field INSTANCE Lcom/ditchoom/transport/DatagramCloseReason$Normal;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/DatagramCloseReason$OsError : com/ditchoom/transport/DatagramCloseReason {
-	public fun <init> (I)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCode ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/transport/Defect : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -1042,25 +1026,6 @@ public final class com/ditchoom/transport/Liveness$Result : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/Liveness$Result;
 	public static fun values ()[Lcom/ditchoom/transport/Liveness$Result;
-}
-
-public final class com/ditchoom/transport/LocalAddress {
-	public static final field Companion Lcom/ditchoom/transport/LocalAddress$Companion;
-	public static final synthetic fun box-impl (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/transport/LocalAddress;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Lcom/ditchoom/address/SocketAddress;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/SocketAddress;)Z
-	public static final fun fold-impl (Lcom/ditchoom/address/SocketAddress;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
-	public fun hashCode ()I
-	public static fun hashCode-impl (Lcom/ditchoom/address/SocketAddress;)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Lcom/ditchoom/address/SocketAddress;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Lcom/ditchoom/address/SocketAddress;
-}
-
-public final class com/ditchoom/transport/LocalAddress$Companion {
-	public final fun getUnknown-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
-	public final fun of-3mFwmwo (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/address/SocketAddress;
 }
 
 public final class com/ditchoom/transport/LoopLate : com/ditchoom/sansio/Fact, com/ditchoom/io/LateLoopFact, com/ditchoom/transport/SocketObserved {

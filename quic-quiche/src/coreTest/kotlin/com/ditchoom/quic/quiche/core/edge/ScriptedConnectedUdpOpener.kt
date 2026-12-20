@@ -9,20 +9,22 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.quiche.ConnectedUdpOpener
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MAX_UDP_DATAGRAM_SIZE
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.OnePeerDatagramChannel
 import kotlin.test.fail
 
 /** What [ScriptedConnectedUdpOpener] does with the route probe. The real socket is always served. */
@@ -68,7 +70,7 @@ internal class ScriptedConnectedUdpOpener(
         from: BindTo,
         receiveBufferSize: Int,
         bufferFactory: BufferFactory,
-    ): ConnectedDatagramChannel {
+    ): OnePeerDatagramChannel {
         val remotePort = to.port.number
         if (remotePort == peerPort) {
             primaryBinds += from
@@ -101,20 +103,21 @@ internal class ScriptedConnectedUdpOpener(
 internal class ScriptedProbeChannel(
     override val peer: SocketAddress,
     override val localAddress: LocalAddress,
-) : ConnectedDatagramChannel {
+) : OnePeerDatagramChannel {
     var closed = false
         private set
 
     override val isOpen: Boolean get() = !closed
     override val capabilities: DatagramCapabilities = DatagramCapabilities.None
-    override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
+    override val maxPayload: ByteCount = MAX_UDP_DATAGRAM_SIZE
+    override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = UdpReceive.Closed()
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceiveResult.Closed()
 
-    override suspend fun send(
+    override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = fail("the route probe must never send: a connected UDP socket fixes the 4-tuple and nothing else")
+    ): DatagramSend = fail("the route probe must never send: a connected UDP socket fixes the 4-tuple and nothing else")
 
     override fun close() {
         closed = true

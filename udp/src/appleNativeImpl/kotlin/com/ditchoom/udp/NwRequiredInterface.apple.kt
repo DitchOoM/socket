@@ -17,7 +17,7 @@ actual suspend fun UdpSocket.connect(
     receiveBufferSize: ByteCount,
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,
-): ConnectedDatagramChannel = connectRequiring(to, receiveBufferSize, bufferFactory, requiredInterface, NwConnectTrace())
+): OnePeerDatagramChannel = connectRequiring(to, receiveBufferSize, bufferFactory, requiredInterface, NwConnectTrace())
 
 /** The required-interface connect with the caller's [trace], so a test can read the timeline of a connect that succeeded slowly. */
 internal suspend fun UdpSocket.connectRequiring(
@@ -26,7 +26,7 @@ internal suspend fun UdpSocket.connectRequiring(
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,
     trace: NwConnectTrace,
-): ConnectedDatagramChannel =
+): OnePeerDatagramChannel =
     connectNw(to, receiveBufferSize, bufferFactory, trace) {
         nw_udp_create_requiring(to.host.nwText(), to.port.number.toString(), requiredInterface.nwInterfaceType)
     }

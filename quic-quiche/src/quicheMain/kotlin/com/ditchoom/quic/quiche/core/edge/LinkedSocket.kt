@@ -152,9 +152,9 @@ internal fun specOf(
             },
         peering =
             when (peer) {
-                is SocketPeer.Unconnected -> Peering.Unconnected
+                is SocketPeer.Unconnected -> Peering.AnyPeer
                 is SocketPeer.Connected ->
-                    if (clients == ClientSockets.UnconnectedNamingPeer) Peering.Unconnected else Peering.Connected(peer.peer.toPeerKey())
+                    if (clients == ClientSockets.UnconnectedNamingPeer) Peering.AnyPeer else Peering.OnePeer(peer.peer.toPeerKey())
             },
         binding = binding,
         share = PortShare.Alone,

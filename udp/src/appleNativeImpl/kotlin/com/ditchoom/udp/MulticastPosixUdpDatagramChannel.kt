@@ -24,7 +24,7 @@ import platform.posix.strerror
 /**
  * Apple/K-N [MulticastDatagramChannel]. Data plane (`receive`/`send`/`close`/`localAddress`) is delegated
  * to a plain [PosixUdpDatagramChannel] ([base]) — addressed, so sending to a group is an ordinary
- * `send(payload, to = groupAddress)`; this class adds the POSIX multicast control plane via the struct-free
+ * `send(groupAddress, payload)`; this class adds the POSIX multicast control plane via the struct-free
  * `socket_mc_*` cinterop shims (see `nw_udp_helpers.h`). Every control op maps a failing `setsockopt` to a
  * typed [MulticastException] carrying `errno`.
  *
@@ -57,7 +57,7 @@ internal class MulticastPosixUdpDatagramChannel(
     private val beforeAdmission: suspend () -> Unit = {},
     private val beforeSyscall: suspend () -> Unit = {},
 ) : MulticastDatagramChannel,
-    AddressedDatagramChannel by base {
+    AnyPeerDatagramChannel by base {
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
     /** The `ipv6` flag the `socket_mc_*` shims take: 1 selects the `IPPROTO_IPV6` option, 0 the `IPPROTO_IP` one. */
