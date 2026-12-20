@@ -2405,12 +2405,22 @@ public final class com/ditchoom/io/message/Boundary : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/message/Boundary;
 }
 
-public abstract interface class com/ditchoom/io/message/LossyChannel : com/ditchoom/io/datagram/DatagramReceiver {
+public abstract interface class com/ditchoom/io/message/LossyChannel {
 	public abstract fun close ()V
 	public abstract fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
 	public abstract fun getLabel ()Ljava/lang/String;
 	public abstract fun getMaxPayload-6dmygjs ()J
+	public abstract fun receiveStep (Lcom/ditchoom/io/message/LossyHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public abstract interface class com/ditchoom/io/message/LossyHandler {
+	public abstract fun handle (Lcom/ditchoom/io/message/ReceivedLossy;)V
+}
+
+public final class com/ditchoom/io/message/LossyLender {
+	public fun <init> ()V
+	public final fun lend (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/message/LossyHandler;)Lcom/ditchoom/io/datagram/ReceiveStep;
 }
 
 public final class com/ditchoom/io/message/MessageAlreadyEnded : java/lang/IllegalStateException {
@@ -2548,6 +2558,7 @@ public abstract interface class com/ditchoom/io/message/MessagePieces {
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public abstract fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
+	public abstract fun stop (Lcom/ditchoom/outcome/End$Overrun;)V
 }
 
 public final class com/ditchoom/io/message/MessagePieces$DefaultImpls {
@@ -2574,6 +2585,22 @@ public final class com/ditchoom/io/message/MessageSends$DefaultImpls {
 public final class com/ditchoom/io/message/PieceWriter {
 	public final fun end-ogkYw7w (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun more-ogkYw7w (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/message/ReceivedLossy {
+	public fun <init> ()V
+	public final fun copy (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static synthetic fun copy$default (Lcom/ditchoom/io/message/ReceivedLossy;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public final fun end ()V
+	public final fun getPayload-Qf91F-g ()J
+	public final fun lend (J)V
+	public final fun retain-ttxrByg ()J
+	public final fun unguarded ()Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public final class com/ditchoom/io/message/ReceivedLossyKt {
+	public static final fun receive (Lcom/ditchoom/io/message/LossyChannel;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun receiveEach (Lcom/ditchoom/io/message/LossyChannel;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/message/ReceivedMessage {

@@ -1014,6 +1014,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
     final fun aSendOverThePeersMaximumIsRefusedAndNothingIsSent() // com.ditchoom.io.testkit.contract/MessageLimitContract.aSendOverThePeersMaximumIsRefusedAndNothingIsSent|aSendOverThePeersMaximumIsRefusedAndNothingIsSent(){}[0]
 
     // Targets: [apple]
+    final fun afterAnOverrunThePeerSeesTheChannelEndWithATypedReason() // com.ditchoom.io.testkit.contract/MessageLimitContract.afterAnOverrunThePeerSeesTheChannelEndWithATypedReason|afterAnOverrunThePeerSeesTheChannelEndWithATypedReason(){}[0]
+
+    // Targets: [apple]
     final fun readAllAnswersOverrunForAMessageOverTheLimit() // com.ditchoom.io.testkit.contract/MessageLimitContract.readAllAnswersOverrunForAMessageOverTheLimit|readAllAnswersOverrunForAMessageOverTheLimit(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1027,6 +1030,9 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
 
     // Targets: [js, wasmJs]
     final fun aSendOverThePeersMaximumIsRefusedAndNothingIsSent(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageLimitContract.aSendOverThePeersMaximumIsRefusedAndNothingIsSent|aSendOverThePeersMaximumIsRefusedAndNothingIsSent(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun afterAnOverrunThePeerSeesTheChannelEndWithATypedReason(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageLimitContract.afterAnOverrunThePeerSeesTheChannelEndWithATypedReason|afterAnOverrunThePeerSeesTheChannelEndWithATypedReason(){}[0]
 
     // Targets: [js, wasmJs]
     final fun readAllAnswersOverrunForAMessageOverTheLimit(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageLimitContract.readAllAnswersOverrunForAMessageOverTheLimit|readAllAnswersOverrunForAMessageOverTheLimit(){}[0]
@@ -1811,7 +1817,7 @@ final class com.ditchoom.io.testkit.message/MemoryLossyChannel : com.ditchoom.io
     final fun close() // com.ditchoom.io.testkit.message/MemoryLossyChannel.close|close(){}[0]
     final fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.io.testkit.message/MemoryLossyChannel.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun sever() // com.ditchoom.io.testkit.message/MemoryLossyChannel.sever|sever(){}[0]
-    final suspend fun receiveStep(com.ditchoom.io.datagram/DatagramHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.io.testkit.message/MemoryLossyChannel.receiveStep|receiveStep(com.ditchoom.io.datagram.DatagramHandler){}[0]
+    final suspend fun receiveStep(com.ditchoom.io.message/LossyHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.io.testkit.message/MemoryLossyChannel.receiveStep|receiveStep(com.ditchoom.io.message.LossyHandler){}[0]
 }
 
 final class com.ditchoom.io.testkit.message/MemoryMessageChannel : com.ditchoom.io.message/MessageChannel<com.ditchoom.io.testkit.message/MemoryKind, com.ditchoom.io.testkit/MemoryStreamCode> { // com.ditchoom.io.testkit.message/MemoryMessageChannel|null[0]

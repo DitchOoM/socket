@@ -379,6 +379,7 @@ public abstract class com/ditchoom/io/testkit/contract/MessageLimitContract {
 	public final fun aMessageBuiltFromPiecesIsRefusedWhereItGrowsPastTheMaximum ()V
 	public final fun aPeerThatIgnoresTheMaximumHasItsMessageCutOverrunForGood ()V
 	public final fun aSendOverThePeersMaximumIsRefusedAndNothingIsSent ()V
+	public final fun afterAnOverrunThePeerSeesTheChannelEndWithATypedReason ()V
 	public final fun readAllAnswersOverrunForAMessageOverTheLimit ()V
 }
 
@@ -1309,7 +1310,7 @@ public final class com/ditchoom/io/testkit/message/MemoryLossyChannel : com/ditc
 	public fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
 	public fun getLabel ()Ljava/lang/String;
 	public fun getMaxPayload-6dmygjs ()J
-	public fun receiveStep (Lcom/ditchoom/io/datagram/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun receiveStep (Lcom/ditchoom/io/message/LossyHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
 	public final fun sever ()V
 }
