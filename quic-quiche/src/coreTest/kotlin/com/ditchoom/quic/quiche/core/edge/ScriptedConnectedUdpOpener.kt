@@ -9,6 +9,8 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.LocalAddress
@@ -107,14 +109,15 @@ internal class ScriptedProbeChannel(
 
     override val isOpen: Boolean get() = !closed
     override val capabilities: DatagramCapabilities = DatagramCapabilities.None
-    override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
+    override val maxPayload: ByteCount = MAX_UDP_DATAGRAM_SIZE
+    override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceiveResult.Closed()
 
-    override suspend fun send(
+    override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = fail("the route probe must never send: a connected UDP socket fixes the 4-tuple and nothing else")
+    ): DatagramSend = fail("the route probe must never send: a connected UDP socket fixes the 4-tuple and nothing else")
 
     override fun close() {
         closed = true

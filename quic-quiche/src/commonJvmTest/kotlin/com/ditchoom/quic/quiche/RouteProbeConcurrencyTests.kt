@@ -12,7 +12,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
@@ -97,14 +99,15 @@ class RouteProbeConcurrencyTests {
         override val isOpen: Boolean get() = !closed
         override val localAddress: LocalAddress = LocalAddress.of(SocketAddress(IpAddress("127.0.0.1"), Port(40000)))
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
-        override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
+        override val maxPayload: ByteCount = MAX_UDP_DATAGRAM_SIZE
+        override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceiveResult.Closed()
 
-        override suspend fun send(
+        override fun send(
             payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) = fail("the route probe must never send")
+        ): DatagramSend = fail("the route probe must never send")
 
         override fun close() {
             if (!closed) {

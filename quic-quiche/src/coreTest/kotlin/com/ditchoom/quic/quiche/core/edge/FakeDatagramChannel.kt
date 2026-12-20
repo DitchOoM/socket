@@ -9,6 +9,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceiveResult
@@ -40,7 +42,9 @@ internal class FakeDatagramChannel private constructor(
 
     override val capabilities: DatagramCapabilities = DatagramCapabilities { set(DatagramCapability.SendBuffers, BufferMemory.NativeOnly) }
 
-    override val maxWritableSize: ByteCount get() = MAX_DATAGRAM.bytes
+    override val maxPayload: ByteCount get() = MAX_DATAGRAM.bytes
+
+    override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     private val lender = DatagramLender()
 
@@ -60,12 +64,14 @@ internal class FakeDatagramChannel private constructor(
             DatagramReceiveResult.Closed()
         }
 
-    override suspend fun send(
-        payload: ReadBuffer,
+    override fun send(
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) {
+    ): DatagramSend {
+        if (!open) return DatagramSend.Dropped.Closed
         port.send(payload, to.ip.toString(), to.port.number)
+        return DatagramSend.Sent
     }
 
     override fun close() {
