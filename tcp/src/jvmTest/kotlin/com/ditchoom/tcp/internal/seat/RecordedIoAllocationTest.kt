@@ -22,9 +22,9 @@ import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
@@ -46,8 +46,6 @@ import kotlin.test.assertTrue
 class RecordedIoAllocationTest {
     /** The link's own end: what the peer sends is not "there" until the kernel has queued it here. */
     private lateinit var received: SocketChannel
-
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     private fun withLink(
         recorder: Recorder<FromStart>?,
@@ -86,12 +84,9 @@ class RecordedIoAllocationTest {
             between()
             round()
         }
-        val id = Thread.currentThread().threadId()
         return List(ROUNDS) {
             between()
-            val before = threads.getThreadAllocatedBytes(id)
-            round()
-            threads.getThreadAllocatedBytes(id) - before
+            AllocationWindows.bytesOf { round() }
         }
     }
 
@@ -152,10 +147,11 @@ class RecordedIoAllocationTest {
         val total = from.remaining()
         while (from.hasRemaining()) write(from)
         val queued = received.socket().getInputStream()
-        val giveUp = System.nanoTime() + ARRIVAL_NANOS
+        // Counted in yields, not time: the bytes of a loopback write are queued within a few of them.
+        var yields = 0
         while (queued.available() < total) {
-            check(System.nanoTime() < giveUp) { "only ${queued.available()} of $total bytes reached the link's end" }
-            Thread.sleep(1)
+            check(++yields < MAX_YIELDS) { "only ${queued.available()} of $total bytes reached the link's end" }
+            Thread.yield()
         }
     }
 
@@ -177,7 +173,7 @@ class RecordedIoAllocationTest {
         const val OPS = 500
         const val WARM_UP = 200
         const val ROUNDS = 8
-        const val ARRIVAL_NANOS = 10_000_000_000L
+        const val MAX_YIELDS = 20_000_000
         const val READ_BOUND = 20_000L
         const val SEND_BOUND = 1_000L
     }

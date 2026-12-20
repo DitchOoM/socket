@@ -138,8 +138,8 @@ internal class Link(
     init {
         client.wire.leg.store(up)
         server.wire.leg.store(down)
-        client.whole.store(this)
-        server.whole.store(this)
+        client.linked(this)
+        server.linked(this)
     }
 
     val isLive: Boolean get() = live.load()
@@ -182,7 +182,31 @@ internal class NetSocket private constructor(
     var remote: Int = 0
 
     /** The stream this socket is one end of, once it has one: what a test's peer ends with a reset or a loss. */
-    internal val whole = AtomicReference<Link?>(null)
+    private val whole = AtomicReference<Whole>(Whole.Unlinked)
+
+    private sealed interface Whole {
+        object Unlinked : Whole
+
+        class Of(
+            val link: Link,
+        ) : Whole
+    }
+
+    internal fun linked(link: Link) = whole.store(Whole.Of(link))
+
+    /** The stream is reset, as a path fault says (a test's peer ends a connection that way). */
+    internal fun resetWhole() =
+        when (val now = whole.load()) {
+            Whole.Unlinked -> Unit
+            is Whole.Of -> now.link.reset()
+        }
+
+    /** The stream is lost, as a path fault says. */
+    internal fun severWhole(kind: LossKind) =
+        when (val now = whole.load()) {
+            Whole.Unlinked -> Unit
+            is Whole.Of -> now.link.sever(kind)
+        }
 
     override suspend fun open(to: DialTo) {
         net.dial(this, currentHost(), to, config)

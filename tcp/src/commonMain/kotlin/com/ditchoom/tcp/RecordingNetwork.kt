@@ -107,13 +107,18 @@ public class RecordingNetwork private constructor(
             network: SocketNetwork,
             recorder: Recorder<out Replayable>,
         ): RecordingNetwork {
-            val clock: Clock =
-                when (val time = network.time()) {
-                    NetworkTime.Process -> MonotonicClock
-                    is NetworkTime.Simulated -> time.clocks.monotonic
-                }
-            return RecordingNetwork(network, Replaying.of(recorder, clock, BufferFactory.managed()) as Replaying.On, Book())
+            return RecordingNetwork(network, Replaying.of(recorder, clockOf(network.time()), BufferFactory.managed()) as Replaying.On, Book())
         }
+
+        /** The clock the recording's times are read from: the network's own when it is simulated, else the process's. */
+        private fun clockOf(
+            time: NetworkTime,
+            process: Clock = MonotonicClock,
+        ): Clock =
+            when (time) {
+                NetworkTime.Process -> process
+                is NetworkTime.Simulated -> time.clocks.monotonic
+            }
     }
 }
 
@@ -133,7 +138,10 @@ private class RecordedClient(
             throw e
         }
         lane.tell(TcpWire.CONNECT, ConnectAnswer.Connected.code)
-        (socket.scopedReads as? TcpReads)?.recordTo(lane)
+        when (val reads = socket.scopedReads) {
+            is TcpReads -> reads.recordTo(lane)
+            else -> Unit // an engine that builds no TcpReads has no tap to install; its connection is recorded without bytes
+        }
     }
 
     override suspend fun closeWrite(): Outcome<Unit> {

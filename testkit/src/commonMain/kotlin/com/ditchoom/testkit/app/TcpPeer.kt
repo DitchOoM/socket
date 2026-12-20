@@ -227,12 +227,12 @@ class TcpPeer private constructor(
                         ConnectionEnd.PeerReset -> {
                             if (!appSent(received, expected, run, address, number, "a reset")) return
                             wait(step.at, since)
-                            (connection as? NetSocket)?.whole?.load()?.reset()
+                            if (connection is NetSocket) connection.resetWhole()
                         }
                         is ConnectionEnd.Lost -> {
                             if (!appSent(received, expected, run, address, number, "a lost link")) return
                             wait(step.at, since)
-                            (connection as? NetSocket)?.whole?.load()?.sever(end.why)
+                            if (connection is NetSocket) connection.severWhole(end.why)
                         }
                         ConnectionEnd.WeClosed, ConnectionEnd.Other -> Unit
                     }
@@ -327,7 +327,10 @@ class TcpPeer private constructor(
         }
 
     private fun answerOf(steps: List<TcpStep>): ConnectAnswer =
-        (steps.firstOrNull() as? TcpStep.ConnectAnswered)?.answer ?: ConnectAnswer.OtherFailure
+        when (val first = steps.firstOrNull()) {
+            is TcpStep.ConnectAnswered -> first.answer
+            else -> ConnectAnswer.OtherFailure
+        }
 
     companion object {
         /** Recorded reads as recorded; waits up to 5 minutes of virtual time for the app's bytes. */
