@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
 package com.ditchoom.testkit.app
 
