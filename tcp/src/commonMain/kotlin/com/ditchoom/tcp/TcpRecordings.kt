@@ -168,7 +168,7 @@ public object TcpRecordings {
         val steps = ArrayList<TcpStep>()
         for (kept in recording.all) {
             val fact = kept.fact
-            if (fact !is LayerEvent || fact.at != session || fact.layer != TcpWire.LAYER) continue
+            if (fact !is LayerEvent || fact.at != session || fact.layerName != TcpWire.LAYER) continue
             val call = fact.call
             val at = kept.at
             when (fact.event) {
