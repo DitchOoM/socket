@@ -74,10 +74,10 @@ class UdpWitnessTests {
                         val reqBytes = req.payload.readByteArray(req.payload.remaining())
                         assertTrue(isBindingRequest(reqBytes), "expected a STUN Binding Request")
                         val peer = req.peer // per-packet source == the client's mapped address
-                        server.send(BufferFactory.Default.wrap(bindingSuccess(txId, peer.ip.toString(), peer.port.number)), to = peer)
+                        server.send(peer, BufferFactory.Default.wrap(bindingSuccess(txId, peer.ip.toString(), peer.port.number)))
                     }
 
-                client.send(BufferFactory.Default.wrap(bindingRequest(txId)), to = serverAddr)
+                client.send(serverAddr, BufferFactory.Default.wrap(bindingRequest(txId)))
                 val resp = assertIs<CopiedReceive.Received>(withTimeout(5_000) { client.receiveCopied() }).datagram
                 val respBytes = resp.payload.readByteArray(resp.payload.remaining())
                 val (mappedHost, mappedPort) = parseXorMappedAddress(respBytes, txId)

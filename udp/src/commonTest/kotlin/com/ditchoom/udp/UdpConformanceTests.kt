@@ -90,8 +90,8 @@ class UdpConformanceTests {
         udpTest {
             val a = bind()
             val b = bind()
-            b.send(payload("one"), to = a.addr())
-            b.send(payload("two"), to = a.addr())
+            b.send(a.addr(), payload("one"))
+            b.send(a.addr(), payload("two"))
             // Two sends → two whole datagrams, never "onetwo" or a fragment. Order is not part of the
             // contract: UDP does not promise it, and WSL2 mirrored networking routes 127.0.0.1 through a
             // multi-queue Hyper-V NIC that was measured delivering "two" first under load.
@@ -103,7 +103,7 @@ class UdpConformanceTests {
         udpTest {
             val a = bind()
             val b = bind()
-            b.send(payload("hi"), to = a.addr())
+            b.send(a.addr(), payload("hi"))
             val d = assertIs<CopiedReceive.Received>(a.recv()).datagram
             assertEquals(b.addr(), d.peer)
         }
@@ -114,8 +114,8 @@ class UdpConformanceTests {
             val a = bind()
             val b = bind()
             val c = bind()
-            a.send(payload("toB"), to = b.addr())
-            a.send(payload("toC"), to = c.addr())
+            a.send(b.addr(), payload("toB"))
+            a.send(c.addr(), payload("toC"))
             assertEquals("toB", b.recv().text())
             assertEquals("toC", c.recv().text())
         }
@@ -125,7 +125,7 @@ class UdpConformanceTests {
         udpTest {
             val a = bind()
             // Nothing bound at this loopback port — unreliable drop, must not throw.
-            a.send(payload("void"), to = UdpSocket.resolve(Host("127.0.0.1"), Port(1)))
+            a.send(UdpSocket.resolve(Host("127.0.0.1"), Port(1)), payload("void"))
         }
 
     @Test
@@ -143,7 +143,7 @@ class UdpConformanceTests {
             assertEquals(client.addr(), atServer.peer)
 
             // Server replies to the client's observed source; the connected client receives it.
-            server.send(payload("pong"), to = client.addr())
+            server.send(client.addr(), payload("pong"))
             val atClient = assertIs<CopiedReceive.Received>(client.recv()).datagram
             assertEquals(server.addr(), atClient.peer)
             assertEquals("pong", atClient.payload.readByteArray(atClient.payload.remaining()).decodeToString())
@@ -167,7 +167,7 @@ class UdpConformanceTests {
             val a = bind()
             val b = bind()
             a.close()
-            assertFailsWith<IllegalStateException> { a.send(payload("x"), to = b.addr()) }
+            assertFailsWith<IllegalStateException> { a.send(b.addr(), payload("x")) }
         }
 
     @Test
@@ -177,7 +177,7 @@ class UdpConformanceTests {
             val b = bind()
             val buf = payload("keep")
             val before = buf.remaining()
-            a.send(buf, to = b.addr())
+            a.send(b.addr(), buf)
             assertEquals(before, buf.remaining(), "send must not consume the caller's payload buffer")
             assertEquals("keep", b.recv().text())
         }
@@ -198,8 +198,8 @@ class UdpConformanceTests {
             // ECN + DSCP (IP_TOS) and DF (IP_DONTFRAGMENT) all set — the socket options are applied and
             // the datagram still delivers. (JVM can't read them back; delivery + no-throw is the check.)
             b.send(
+                a.addr(),
                 payload("opts"),
-                to = a.addr(),
                 options =
                     DatagramSendOptions(
                         ecn = EcnPreference.Ect0,
@@ -207,6 +207,7 @@ class UdpConformanceTests {
                         fragmentation = Fragmentation.DontFragment,
                         hopLimit = HopLimitPreference.Hops(10),
                     ),
+                ,
             )
             assertEquals("opts", a.recv().text())
         }

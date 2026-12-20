@@ -59,14 +59,15 @@ class UdpJvmConformanceTests {
             val b = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             // Send with a full control plane; NIO cannot report any of it on receive → sentinels.
             b.send(
+                a.localAddress,
                 BufferFactory.Default.wrap("cp".encodeToByteArray()),
-                to = a.localAddress,
                 options =
                     DatagramSendOptions(
                         ecn = EcnPreference.Ect0,
                         hopLimit = HopLimitPreference.Hops(55),
                         source = SourceAddress.From(b.localAddress),
                     ),
+                ,
             )
             val d = assertIs<CopiedReceive.Received>(withTimeout(5_000) { a.receiveCopied() }).datagram
             assertEquals(Ecn.Unknown, d.ecn)
@@ -88,7 +89,7 @@ class UdpJvmConformanceTests {
                     // All extractions hit the InternedJvmSocketAddress fast path (no exception, no DNS).
                     peers.forEach { assertIs<InternedJvmSocketAddress>(it) }
                     // And sending to each distinct (unbound) peer is a non-throwing drop.
-                    peers.forEach { a.send(BufferFactory.Default.wrap("x".encodeToByteArray()), to = it) }
+                    peers.forEach { a.send(it, BufferFactory.Default.wrap("x".encodeToByteArray())) }
                 } finally {
                     runCatching { a.close() }
                 }

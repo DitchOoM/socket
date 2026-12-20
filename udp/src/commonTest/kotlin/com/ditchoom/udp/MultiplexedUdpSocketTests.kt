@@ -275,7 +275,7 @@ class MultiplexedUdpSocketTests {
             val channel = FakeChannel(local)
             val mux = channel.demultiplex(backgroundScope)
 
-            mux.quic.send(buffer(0xC0.toByte()), to = peer)
+            mux.quic.send(peer, buffer(0xC0.toByte()))
             mux.send(buffer(0x00), to = relay)
 
             assertEquals(listOf<Byte>(0xC0.toByte(), 0x00), channel.sent.map { it.firstByte })

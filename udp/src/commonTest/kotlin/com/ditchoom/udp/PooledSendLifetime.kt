@@ -54,7 +54,7 @@ internal suspend fun assertSendReturnsPooledChunkToPool() {
         subject.resetForRead()
         val before = subject.remaining()
 
-        sender.send(subject, to = receiver.localAddress)
+        sender.send(receiver.localAddress, subject)
 
         // The fix must not be "stop slicing and let the send consume the payload": the window the send
         // transmits has to be a view, so the caller's cursor is where it was and the bytes are intact.

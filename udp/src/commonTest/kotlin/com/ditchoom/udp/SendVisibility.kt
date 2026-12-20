@@ -223,7 +223,7 @@ private suspend fun probeSend(
         when (mode) {
             SendMode.Addressed -> {
                 val s = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-                reported = runCatching { s.send(payload, to = receiver.localAddress) }.exceptionOrNull()
+                reported = runCatching { s.send(receiver.localAddress, payload) }.exceptionOrNull()
                 AutoCloseableChannel { s.close() }
             }
             SendMode.Connected -> {

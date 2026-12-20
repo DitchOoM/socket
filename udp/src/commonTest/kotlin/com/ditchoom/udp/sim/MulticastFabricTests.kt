@@ -69,7 +69,7 @@ class MulticastFabricTests {
         to: SocketAddress,
     ) {
         val p = payload(text)
-        send(p, to = to)
+        send(to, p)
         p.freeNativeMemory()
     }
 

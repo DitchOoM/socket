@@ -74,7 +74,7 @@ class UdpSendBufferKindsTests {
     ) {
         val before = buffer.position()
         val remaining = buffer.remaining()
-        from.send(buffer, to = to.localAddress)
+        from.send(to.localAddress, buffer)
         assertEquals(before, buffer.position(), "send must leave the caller's position where it was")
         assertEquals(remaining, buffer.remaining())
         assertEquals(expected, to.arrived())
