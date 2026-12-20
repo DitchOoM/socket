@@ -14,7 +14,10 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.write
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
