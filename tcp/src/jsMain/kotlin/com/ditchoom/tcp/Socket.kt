@@ -15,9 +15,3 @@ internal actual fun PlatformTcpListener.Companion.allocate(config: TcpConfig): P
         throw UnsupportedOperationException("Sockets are not supported in the browser")
     }
 }
-
-internal actual suspend fun TcpConnection.platformShutdownWrite(): WriteShutdown =
-    when (this) {
-        is NodeSocket -> shutdownWrite()
-        else -> WriteShutdown.Unsupported
-    }

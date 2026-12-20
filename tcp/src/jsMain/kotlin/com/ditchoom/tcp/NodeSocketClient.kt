@@ -343,14 +343,14 @@ internal open class NodeSocket(
     }
 
     /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
-    internal fun shutdownWrite(): WriteShutdown {
-        val socket = netSocket
-        if (socket == null || !isOpen) {
-            throw TransportException(nodeClosure(hadTransmissionError))
+    override suspend fun closeWrite(): Outcome<Unit> =
+        endingOurDirection {
+            val socket = netSocket
+            if (socket == null || !isOpen) {
+                throw TransportException(nodeClosure(hadTransmissionError))
+            }
+            socket.end {}
         }
-        socket.end {}
-        return WriteShutdown.Sent
-    }
 
     /**
      * How the socket's life ends, in one place: it is destroyed exactly once, whichever of a failure, a drain's end, its limit or an

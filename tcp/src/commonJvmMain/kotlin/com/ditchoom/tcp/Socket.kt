@@ -8,10 +8,3 @@ import com.ditchoom.tcp.nio.SelectorTcpListener
 internal actual fun TcpConnection.Companion.allocate(config: TcpConfig): TcpClientConnection = SeatTcpClientConnection(config)
 
 internal actual fun PlatformTcpListener.Companion.allocate(config: TcpConfig): PlatformTcpListener = SelectorTcpListener(config)
-
-internal actual suspend fun TcpConnection.platformShutdownWrite(): WriteShutdown =
-    when (this) {
-        // Every JVM socket this library makes, the loop-seated ones (SeatTcpConnection) included.
-        is ByteBufferTcpConnection<*> -> shutdownWrite()
-        else -> WriteShutdown.Unsupported
-    }

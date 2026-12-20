@@ -266,10 +266,11 @@ open class LinuxSocketWrapper(
     }
 
     /** Ends our direction with a FIN after every byte written; reads go on. */
-    internal suspend fun shutdownWrite(): WriteShutdown =
-        descriptor.withOpen { fd ->
-            if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
-            WriteShutdown.Sent
+    override suspend fun closeWrite(): Outcome<Unit> =
+        endingOurDirection {
+            descriptor.withOpen { fd ->
+                if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+            }
         }
 
     /** The end of this connection's memory: what its own read pool keeps goes back to the factory, and a buffer still out is freed when it comes back. */

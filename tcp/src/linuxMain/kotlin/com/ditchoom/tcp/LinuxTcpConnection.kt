@@ -995,11 +995,12 @@ class LinuxTcpConnection internal constructor(
     }
 
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
-    internal suspend fun shutdownWrite(): WriteShutdown =
-        descriptor.withOpen { fd ->
-            if (ssl != null) sslSendCloseNotify(fd)
-            if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
-            WriteShutdown.Sent
+    override suspend fun closeWrite(): Outcome<Unit> =
+        endingOurDirection {
+            descriptor.withOpen { fd ->
+                if (ssl != null) sslSendCloseNotify(fd)
+                if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+            }
         }
 
     /** Sends close_notify, waiting for the socket to take it; the peer's own is not awaited (reads see it). */
