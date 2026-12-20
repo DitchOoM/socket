@@ -1,0 +1,12 @@
+jvmRuntimeElements io-testkit
+jvmRuntimeElements org.jetbrains.kotlin:kotlin-test
+jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
+jvmRuntimeElements webtransport
+macosArm64ApiElements io-testkit
+macosArm64ApiElements org.jetbrains.kotlin:kotlin-test
+macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
+macosArm64ApiElements webtransport
+metadataApiElements io-testkit
+metadataApiElements org.jetbrains.kotlin:kotlin-test
+metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
+metadataApiElements webtransport

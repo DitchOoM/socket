@@ -652,6 +652,7 @@ public final class com/ditchoom/io/OurSide : java/lang/Enum {
 }
 
 public final class com/ditchoom/io/OutcomeWritesKt {
+	public static final fun ScopedSends (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/ChunkedSends;
 	public static final fun ScopedSends (Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/ChunkedSends;
 }
 
