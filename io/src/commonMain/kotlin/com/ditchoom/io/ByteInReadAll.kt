@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.io
 
@@ -12,76 +12,151 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * Every byte [readAll] collected, as the one view its block reads: the chunks the link delivered, each held with
- * [Lent.retain], never joined. Valid only while the block runs: the chunks are released when it returns, and a use after
- * that fails as a closed [ByteSegments] does. [copy] what must outlive the block.
+ * Every byte [retainAll] kept, as the pieces the link delivered, in order and never joined: each held with [Lent.retain], so a
+ * link that can let its buffers go (a socket, a file, an in-memory stream) lends the very buffers the bytes arrived in and nothing
+ * is copied. The caller owns them: [close] gives every piece back (once; a second close does nothing, and any thread may make it).
+ * A use after [close] throws [KeptBytesClosed].
+ *
+ * Read them in place with [forEachRun], or join them with [contiguous] when a library needs one buffer: that is one copy, and
+ * the only one.
  */
-class Gathered
+class KeptBytes
     @InternalIoApi
     constructor(
-        private val parts: List<ByteSegments>,
-    ) {
-        /** How many bytes there are, all the chunks together. */
+        parts: List<ByteSegments>,
+    ) : AutoCloseable {
+        private sealed interface Held {
+            class Open(
+                val parts: List<ByteSegments>,
+            ) : Held
+
+            data object Released : Held
+        }
+
+        private val held = AtomicReference<Held>(Held.Open(parts))
+
+        private fun open(): List<ByteSegments> =
+            when (val now = held.load()) {
+                is Held.Open -> now.parts
+                Held.Released -> throw KeptBytesClosed()
+            }
+
+        /** How many bytes there are, all the pieces together. */
         val size: ByteCount
             get() {
                 var total = 0L
-                for (part in parts) total += part.size.inWholeBytes
+                for (part in open()) total += part.size.inWholeBytes
                 return total.bytes
             }
 
-        /** Runs [block] on each chunk's bytes in the order they arrived, no byte copied. */
+        /** Runs [block] on each piece's bytes in the order they arrived, in place: no byte copied, each view valid only inside its call. */
         fun forEachRun(block: (ReadBuffer) -> Unit) {
-            for (part in parts) part.forEachRun(block)
+            for (part in open()) part.forEachRun(block)
         }
 
-        /** All the bytes in one buffer of the caller's own, ready to read, which the caller frees: the only way to keep them. */
-        fun copy(factory: BufferFactory = BufferFactory.Default): PlatformBuffer {
+        /**
+         * All the bytes in one buffer of the caller's own, ready to read, from [factory] (pass the transport's injected one),
+         * which the caller frees. It copies every byte once, even when there is a single piece: a piece's memory belongs to the
+         * link it came from and is not handed out, so reach for [forEachRun] when the bytes can be read where they are.
+         */
+        fun contiguous(factory: BufferFactory = BufferFactory.Default): PlatformBuffer {
             val own = factory.allocate(size.toIntOrThrow().bytes)
             forEachRun { own.write(it) }
             own.resetForRead()
             return own
         }
+
+        /** Gives every piece back. The first close does; every later one does nothing. */
+        override fun close() {
+            val was = held.exchange(Held.Released)
+            if (was is Held.Open) for (part in was.parts) part.close()
+        }
+
+        override fun toString(): String =
+            when (val now = held.load()) {
+                is Held.Open -> "KeptBytes(${now.parts.size} pieces)"
+                Held.Released -> "KeptBytes(closed)"
+            }
+    }
+
+/** [KeptBytes] were used after they were closed: [KeptBytes.contiguous] what must outlive them first. */
+class KeptBytesClosed
+    @InternalIoApi
+    constructor() : IllegalStateException() {
+        override val message: String get() = "kept bytes were used after they were closed: contiguous() what must outlive them"
     }
 
 /**
- * Reads this link to its end, holding every chunk it delivers with [Lent.retain], then runs [block] on all of them as one
- * [Gathered] view. The chunks are released when [block] returns or throws; [Gathered.copy] is the only way to keep the bytes.
+ * Reads this link to its end and keeps every piece it delivers, as [KeptBytes] the caller owns and closes (`use`). Each piece is
+ * held with [Lent.retain]: a link that can hand its own memory over (a socket, a file, an in-memory stream) lends the buffers the
+ * bytes arrived in, so nothing is copied; one that cannot (an HTTP/3 body's bytes are its QUIC stream's own, reused for the next
+ * piece) copies each piece once as it arrives. [KeptBytes.contiguous] joins them in one buffer when one is needed, one copy more.
  *
  * ```
- * val text = response.body.readAll(1.MiB) { all -> all.copy().readText() }.orReturn { why -> return why }
+ * response.body.retainAll(1.MiB).orReturn { why -> return why }.use { kept -> library.parse(kept.contiguous()) }
  * ```
  *
- * A link that can hand its own memory over holds it unmoved; one that cannot (an HTTP/3 body's bytes are its stream's own,
- * reused for the next piece) copies each chunk once as it arrives. Either way the chunks held are the only memory this takes, and
- * [limit] is its bound: the chunk that would take the total past [limit] fails the read with [End.Overrun] on [Limit.MessageBytes]
- * before it is held, [block] does not run, and what was held is released. The rest of the body stays unread, for the caller to
- * close or cancel. Holding the chunks never stalls the link: the peer is credited as each chunk is read, not when it is released.
+ * [limit] bounds what is held, and growth stops there: the piece that would take the total past it (or past [Int.MAX_VALUE], which
+ * the kept bytes' size cannot pass) fails the read with [End.Overrun] on [Limit.MessageBytes] before it is held, and what was held
+ * is released. The rest of the body stays unread, for the caller to close or cancel. Holding the pieces never stalls the link: the
+ * peer is credited as each piece is read, not when it is released.
  *
  * The failure is the [End] the link ended with when it did not end as [End.PeerFinished]; a body the peer got wrong throws as
- * its reads do.
+ * its reads do, with what was held released first.
  */
-suspend fun <R> ByteIn.readAll(
-    limit: ByteCount,
-    block: suspend (Gathered) -> R,
-): Outcome<R> {
+suspend fun ByteIn.retainAll(limit: ByteCount): Outcome<KeptBytes> {
     val parts = ArrayList<ByteSegments>()
-    val bound = limit.inWholeBytes
+    val bound = minOf(limit.inWholeBytes, Int.MAX_VALUE.toLong())
     var held = 0L
     try {
         val end =
             readEach {
                 val n = remaining
                 if (n > 0) {
-                    if (held + n > bound) return Outcome.failed(End.Overrun(Limit.MessageBytes, bound))
+                    if (held + n > bound) {
+                        releaseAll(parts)
+                        return Outcome.failed(End.Overrun(Limit.MessageBytes, bound))
+                    }
                     held += n
                     parts += retain()
                 }
             }
-        if (end != End.PeerFinished) return Outcome.failed(end)
-        return Outcome.ok(block(Gathered(parts)))
-    } finally {
-        for (part in parts) part.close()
+        if (end != End.PeerFinished) {
+            releaseAll(parts)
+            return Outcome.failed(end)
+        }
+        return Outcome.ok(KeptBytes(parts))
+    } catch (thrown: Throwable) {
+        releaseAll(parts)
+        throw thrown
     }
+}
+
+private fun releaseAll(parts: ArrayList<ByteSegments>) {
+    for (part in parts) part.close()
+    parts.clear()
+}
+
+/**
+ * [retainAll], then [block] on the [KeptBytes] for as long as it runs, and they are closed when it returns or throws: the bytes are
+ * read in place and kept by nobody. To keep them past [block], call [retainAll] and close them yourself; to hold one buffer,
+ * [KeptBytes.contiguous].
+ *
+ * ```
+ * val sum = response.body.readAll(1.MiB) { all -> var n = 0L; all.forEachRun { n += it.remaining() }; n }.orReturn { why -> return why }
+ * ```
+ *
+ * The limit and the failures are [retainAll]'s.
+ */
+suspend fun <R> ByteIn.readAll(
+    limit: ByteCount,
+    block: suspend (KeptBytes) -> R,
+): Outcome<R> {
+    val kept = retainAll(limit).orReturn { why -> return Outcome.failed(why) }
+    return kept.use { Outcome.ok(block(it)) }
 }

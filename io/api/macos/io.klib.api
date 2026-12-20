@@ -2360,14 +2360,23 @@ final class com.ditchoom.io/DescriptorLimits { // com.ditchoom.io/DescriptorLimi
     final fun toString(): kotlin/String // com.ditchoom.io/DescriptorLimits.toString|toString(){}[0]
 }
 
-final class com.ditchoom.io/Gathered { // com.ditchoom.io/Gathered|null[0]
-    constructor <init>(kotlin.collections/List<com.ditchoom.buffer.pool/ByteSegments>) // com.ditchoom.io/Gathered.<init>|<init>(kotlin.collections.List<com.ditchoom.buffer.pool.ByteSegments>){}[0]
+final class com.ditchoom.io/KeptBytes : kotlin/AutoCloseable { // com.ditchoom.io/KeptBytes|null[0]
+    constructor <init>(kotlin.collections/List<com.ditchoom.buffer.pool/ByteSegments>) // com.ditchoom.io/KeptBytes.<init>|<init>(kotlin.collections.List<com.ditchoom.buffer.pool.ByteSegments>){}[0]
 
-    final val size // com.ditchoom.io/Gathered.size|{}size[0]
-        final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io/Gathered.size.<get-size>|<get-size>(){}[0]
+    final val size // com.ditchoom.io/KeptBytes.size|{}size[0]
+        final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io/KeptBytes.size.<get-size>|<get-size>(){}[0]
 
-    final fun copy(com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io/Gathered.copy|copy(com.ditchoom.buffer.BufferFactory){}[0]
-    final fun forEachRun(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>) // com.ditchoom.io/Gathered.forEachRun|forEachRun(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
+    final fun close() // com.ditchoom.io/KeptBytes.close|close(){}[0]
+    final fun contiguous(com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io/KeptBytes.contiguous|contiguous(com.ditchoom.buffer.BufferFactory){}[0]
+    final fun forEachRun(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>) // com.ditchoom.io/KeptBytes.forEachRun|forEachRun(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io/KeptBytes.toString|toString(){}[0]
+}
+
+final class com.ditchoom.io/KeptBytesClosed : kotlin/IllegalStateException { // com.ditchoom.io/KeptBytesClosed|null[0]
+    constructor <init>() // com.ditchoom.io/KeptBytesClosed.<init>|<init>(){}[0]
+
+    final val message // com.ditchoom.io/KeptBytesClosed.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.io/KeptBytesClosed.message.<get-message>|<get-message>(){}[0]
 }
 
 final class com.ditchoom.io/LateLoop { // com.ditchoom.io/LateLoop|null[0]
@@ -2731,11 +2740,12 @@ final fun com.ditchoom.io/raiseDescriptorLimit(): com.ditchoom.io/DescriptorRais
 final fun com.ditchoom.io/readDescriptorCeiling(): com.ditchoom.io/DescriptorCeiling // com.ditchoom.io/readDescriptorCeiling|readDescriptorCeiling(){}[0]
 final fun com.ditchoom.io/readDescriptorLimit(): com.ditchoom.io/DescriptorLimit // com.ditchoom.io/readDescriptorLimit|readDescriptorLimit(){}[0]
 final inline fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.chunk/erased(): kotlin/Any // com.ditchoom.io.chunk/erased|erased@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
+final suspend fun (com.ditchoom.io/ByteIn).com.ditchoom.io/retainAll(com.ditchoom.buffer/ByteCount): com.ditchoom.outcome/Outcome<com.ditchoom.io/KeptBytes> // com.ditchoom.io/retainAll|retainAll@com.ditchoom.io.ByteIn(com.ditchoom.buffer.ByteCount){}[0]
 final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.io/writeFully(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.io/BytesWritten> // com.ditchoom.io/writeFully|writeFully@com.ditchoom.io.ByteSink(com.ditchoom.buffer.ReadBuffer){}[0]
 final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.io/writeFully(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.io/BytesWritten> // com.ditchoom.io/writeFully|writeFully@com.ditchoom.io.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.io.message/MessageOut<#A>).com.ditchoom.io.message/sendPieces(#A, com.ditchoom.io/Deadline = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.io.message/PieceWriter<#A>, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.message/sendPieces|sendPieces@com.ditchoom.io.message.MessageOut<0:0>(0:0;com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction1<com.ditchoom.io.message.PieceWriter<0:0>,kotlin.Unit>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.io.message/ReceivedMessage<#A>).com.ditchoom.io.message/readAll(com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/PlatformBuffer> // com.ditchoom.io.message/readAll|readAll@com.ditchoom.io.message.ReceivedMessage<0:0>(com.ditchoom.buffer.BufferFactory){0§<kotlin.Any?>}[0]
-final suspend fun <#A: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/readAll(com.ditchoom.buffer/ByteCount, kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Gathered, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.io/readAll|readAll@com.ditchoom.io.ByteIn(com.ditchoom.buffer.ByteCount;kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Gathered,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/readAll(com.ditchoom.buffer/ByteCount, kotlin.coroutines/SuspendFunction1<com.ditchoom.io/KeptBytes, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.io/readAll|readAll@com.ditchoom.io.ByteIn(com.ditchoom.buffer.ByteCount;kotlin.coroutines.SuspendFunction1<com.ditchoom.io.KeptBytes,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun com.ditchoom.io/copy(com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.io/Extent = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ByteCount> // com.ditchoom.io/copy|copy(com.ditchoom.io.ByteIn;com.ditchoom.io.ByteOut;com.ditchoom.io.Extent;com.ditchoom.io.Deadline){}[0]
 final suspend fun com.ditchoom.io/drive(com.ditchoom.io/ByteLink, com.ditchoom.sansio/Driven, com.ditchoom.sansio/Clock, com.ditchoom.sansio/Limits, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.outcome/End // com.ditchoom.io/drive|drive(com.ditchoom.io.ByteLink;com.ditchoom.sansio.Driven;com.ditchoom.sansio.Clock;com.ditchoom.sansio.Limits;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
 final suspend inline fun (com.ditchoom.io.datagram/DatagramReceiver).com.ditchoom.io.datagram/receiveEach(crossinline kotlin/Function1<com.ditchoom.io.datagram/ReceivedDatagram, kotlin/Unit>): com.ditchoom.io.datagram/DatagramReceipt.Closed // com.ditchoom.io.datagram/receiveEach|receiveEach@com.ditchoom.io.datagram.DatagramReceiver(kotlin.Function1<com.ditchoom.io.datagram.ReceivedDatagram,kotlin.Unit>){}[0]

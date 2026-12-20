@@ -355,7 +355,7 @@ class Http3Connection private constructor(
      * [peerSettings] — a plain request depends on no peer setting.
      *
      * The caller must [Http3Response.close] the response (or consume it via
-     * [Http3Response.body] `readAll` then close) to release stream-reader buffers.
+     * [Http3Response.body] `retainAll` or `readAll` then close) to release stream-reader buffers.
      */
     suspend fun request(request: Http3Request): Http3Response {
         val chain = config.interceptorChain

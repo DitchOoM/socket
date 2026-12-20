@@ -8,7 +8,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicIncomingStream
@@ -174,7 +174,11 @@ class Http3BlockedSectionTests {
                 client(response, listOf(peerEncoder(silence = 1.seconds, afterSilence = insert)), liveFor = 5.seconds) { c ->
                     val r = c.request(get)
                     assertEquals(200, r.status)
-                    val b = r.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
+                    val b =
+                        r.body
+                            .retainAll(64.MiB)
+                            .orReturn { throw AssertionError("body: $it") }
+                            .use { it.contiguous() }
                     b.readText(b.remaining()).also { r.close() }
                 }
             assertEquals("hello", body)

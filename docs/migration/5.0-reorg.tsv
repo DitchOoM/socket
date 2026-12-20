@@ -1969,8 +1969,8 @@ member	QuicConnectionStats.bytesAcknowledged	bytesAcked
 member	QuicCloseLinger.UntilAcknowledged	QuicCloseLinger.UntilAcked
 member	CloseWaits.PeerAcknowledgement	CloseWaits.PeerAcks
 type	com.ditchoom.http.client.Authority	com.ditchoom.http.Authority
-member	Http3Response.readFullBody	(deleted in alpha09: response.body.readAll(limit) { all -> ... }, every chunk held for the block; all.copy() keeps the bytes)
-member	Http3ServerRequest.readFullBody	(deleted in alpha09: request.body.readAll(limit) { all -> ... }, every chunk held for the block; all.copy() keeps the bytes)
+member	Http3Response.readFullBody	(deleted in alpha09: response.body.retainAll(limit), KeptBytes you close, kept.contiguous() for one buffer; or response.body.readAll(limit) { all -> ... } to read in place)
+member	Http3ServerRequest.readFullBody	(deleted in alpha09: request.body.retainAll(limit), KeptBytes you close, kept.contiguous() for one buffer; or request.body.readAll(limit) { all -> ... } to read in place)
 member	MulticastDatagramChannel.setTimeToLive(Int)	MulticastDatagramChannel.setTimeToLive(HopLimitPreference.Hops) (alpha10: HopLimitPreference.Hops(ttl))
 member	MulticastDatagramChannel.setLoopbackEnabled	MulticastDatagramChannel.setLoopback(MulticastLoopback) (alpha10: MulticastLoopback.Delivered or MulticastLoopback.Suppressed)
 member	DatagramSendOptions.dontFragment	DatagramSendOptions.fragmentation = Fragmentation.DontFragment (alpha10)
@@ -2162,3 +2162,5 @@ report	QuicOptions(	QuicOptions.Default, then the with functions of QuicOptions 
 report	QuicOptions.copy(	the with functions of QuicOptions (alpha10: no copy, no componentN)
 report	QuicTraceCapture(	QuicTraceCapture.sharing(sink), QuicTraceCapture.perConnection(sinkFor) or QuicTraceCapture.minting(captureFor, qlog) (alpha10 options growth: the constructor is private)
 builder	com.ditchoom.quic.trace.QuicTraceCapture(recordNetworkObservations = )	QuicTraceCapture.sharing(..).withNetworkObservations(NetworkObservations.Recorded | NetworkObservations.Omitted)
+type	com.ditchoom.io.Gathered	(deleted in alpha10: body.retainAll(limit) answers com.ditchoom.io.KeptBytes you close, the pieces as they arrived with no copy of ours; body.readAll(limit) { all -> } lends the same KeptBytes for the block)
+member	Gathered.copy	(deleted in alpha10: KeptBytes.contiguous(factory), exactly one copy; body.readAll(limit) { it.copy() } is body.retainAll(limit).orReturn { .. }.use { it.contiguous() })

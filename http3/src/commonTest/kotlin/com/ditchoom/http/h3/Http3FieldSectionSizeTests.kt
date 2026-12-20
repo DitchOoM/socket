@@ -9,7 +9,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.io.read
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicIncomingStream
@@ -190,10 +190,9 @@ class Http3FieldSectionSizeTests {
                 assertEquals(Http3Fault.FieldSectionTooLarge(limit.bytes), first.violation)
                 assertFailsWith<Http3StreamException> {
                     response.body
-                        .readAll(
-                            64.MiB,
-                        ) { it.copy() }
+                        .retainAll(64.MiB)
                         .orReturn { throw AssertionError("body: $it") }
+                        .use { it.contiguous() }
                 }
                 response.close()
             })

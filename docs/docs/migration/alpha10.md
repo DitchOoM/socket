@@ -265,6 +265,28 @@ the peer to stop sending, so there is no `reset(code)` and no `stop(code)`: the 
 On Apple, a TLS connection's `closeWrite()` answers a rejection (`Failure/Rejected/Tcp/HalfCloseNotOnTheWire`) and sends nothing:
 Network.framework puts neither close_notify nor a FIN on the wire for a final send under TLS. The direction ends with `close()` or `abort()`.
 
+## Keeping a whole body
+
+`body.readAll(limit) { it.copy() }` copied every byte twice: `readAll` gathered the pieces, then `copy()` copied them again into one buffer. `Gathered` and its `copy()` are gone. A body is now **kept** as the pieces it arrived in, and joined only if a library needs one buffer.
+
+| Want | Write |
+|---|---|
+| keep every piece, no copy of ours | `body.retainAll(limit)`, which answers `KeptBytes` you close (`use { }`) |
+| one buffer, from the injected factory | `kept.contiguous(factory)`, exactly one copy |
+| read in place, keep nothing | `body.readAll(limit) { all -> all.forEachRun { } }` |
+| the size | `kept.size` |
+
+```kotlin skip="alpha09 API: the code this page replaces"
+val whole = response.body.readAll(1.MiB) { it.copy() }.orReturn { return Outcome.failed(it) }
+```
+
+```kotlin given="body: ByteIn"
+val whole = body.retainAll(1.MiB).orReturn { return Outcome.failed(it) }.use { it.contiguous() }
+whole.freeIfNeeded()
+```
+
+`retainAll` holds each piece with `Lent.retain()`: a link that can let its buffers go (a socket, a file, an in-memory stream) lends the very buffers the bytes arrived in, so nothing is copied. An HTTP/3 body's bytes are its QUIC stream's own, reused for the next piece, so each piece is copied once as it arrives; `contiguous()` is then one more. `contiguous()` always copies, even for one piece: a piece's memory belongs to the link it came from. The limit still stops growth: the piece that would pass it fails the read with `End.Overrun` (`Limit.MessageBytes`) before it is held, and what was held is released. A use of `KeptBytes` after `close()` throws `KeptBytesClosed`.
+
 ## Behaviour changes
 
 - A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.

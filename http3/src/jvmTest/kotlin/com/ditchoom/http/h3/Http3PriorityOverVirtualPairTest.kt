@@ -9,7 +9,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -96,7 +96,11 @@ class Http3PriorityOverVirtualPairTest {
                                     headsArrived.await()
                                     bodyGate.await()
                                     try {
-                                        response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
+                                        response.body
+                                            .retainAll(
+                                                64.MiB,
+                                            ).orReturn { throw AssertionError("body: $it") }
+                                            .use { it.contiguous() }
                                         finished += path
                                     } finally {
                                         response.close()

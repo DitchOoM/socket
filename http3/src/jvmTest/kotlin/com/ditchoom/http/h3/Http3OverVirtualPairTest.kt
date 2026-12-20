@@ -10,7 +10,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -89,7 +89,11 @@ class Http3OverVirtualPairTest {
             client.overHttp3 {
                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/hello"))
                 try {
-                    val full = response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
+                    val full =
+                        response.body
+                            .retainAll(64.MiB)
+                            .orReturn { throw AssertionError("body: $it") }
+                            .use { it.contiguous() }
                     text = full.readText(full.remaining())
                     status = response.status
                 } finally {

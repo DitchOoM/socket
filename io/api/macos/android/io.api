@@ -51,6 +51,7 @@ public final class com/ditchoom/io/ByteIn$DefaultImpls {
 
 public final class com/ditchoom/io/ByteInReadAllKt {
 	public static final fun readAll-bf4m0lg (Lcom/ditchoom/io/ByteIn;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun retainAll-0iHfmTE (Lcom/ditchoom/io/ByteIn;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/ByteInVerbsKt {
@@ -421,14 +422,6 @@ public final class com/ditchoom/io/FlowLinesKt {
 	public static final fun lines (Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;
 }
 
-public final class com/ditchoom/io/Gathered {
-	public fun <init> (Ljava/util/List;)V
-	public final fun copy (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/Gathered;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
-	public final fun forEachRun (Lkotlin/jvm/functions/Function1;)V
-	public final fun getSize-6dmygjs ()J
-}
-
 public abstract interface class com/ditchoom/io/GaugeTicket {
 	public abstract fun stopped ()V
 }
@@ -465,6 +458,21 @@ public abstract interface annotation class com/ditchoom/io/InternalIoApi : java/
 }
 
 public abstract interface annotation class com/ditchoom/io/IoDsl : java/lang/annotation/Annotation {
+}
+
+public final class com/ditchoom/io/KeptBytes : java/lang/AutoCloseable {
+	public fun <init> (Ljava/util/List;)V
+	public fun close ()V
+	public final fun contiguous (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static synthetic fun contiguous$default (Lcom/ditchoom/io/KeptBytes;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public final fun forEachRun (Lkotlin/jvm/functions/Function1;)V
+	public final fun getSize-6dmygjs ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/KeptBytesClosed : java/lang/IllegalStateException {
+	public fun <init> ()V
+	public fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/LateLoop {

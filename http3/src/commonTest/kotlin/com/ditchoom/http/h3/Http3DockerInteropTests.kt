@@ -7,7 +7,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -115,8 +115,9 @@ class Http3DockerInteropTests {
                                     "request $i: x-recurring must survive table churn",
                                 )
                                 response.body
-                                    .readAll(64.MiB) { it.copy() }
+                                    .retainAll(64.MiB)
                                     .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                                     .freeIfNeeded()
                             } finally {
                                 response.close()
