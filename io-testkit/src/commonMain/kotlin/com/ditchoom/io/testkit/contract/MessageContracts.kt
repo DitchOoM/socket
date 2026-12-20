@@ -12,7 +12,6 @@ import com.ditchoom.io.StreamCode
 import com.ditchoom.io.datagram.DatagramDrop
 import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.message.Boundary
 import com.ditchoom.io.message.LossyChannel
 import com.ditchoom.io.message.MessageChannel
@@ -457,6 +456,17 @@ abstract class MessageLimitContract<K, C : StreamCode>(
             assertEquals(Limit.MessageBytes, overrun.which)
             assertEquals(pair.limit, overrun.bound)
             assertIs<End.Overrun>(pair.right.seeNext().failureOrFail())
+        }
+
+    @Test
+    @JupiterTest
+    fun afterAnOverrunThePeerSeesTheChannelEndWithATypedReason() =
+        runTest {
+            val pair = factory.create()
+            pair.sendPastLimit(text("u".repeat((pair.limit + 1).toInt())))
+            assertIs<MessageEnd.Cut>(pair.right.seeNext().mustSee().end)
+            assertIs<End.PeerReset>(pair.left.seeNext().failureOrFail())
+            assertIs<End.PeerReset>(pair.left.send(pair.kind, text("late")).failureOrFail())
         }
 
     @Test

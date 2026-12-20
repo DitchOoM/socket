@@ -67,6 +67,14 @@ interface MessagePieces<K> {
 
     /** A buffer [now] or [next] answered is done with. The default does nothing: pieces are the engine's. */
     fun giveBack(bytes: ReadBuffer) = Unit
+
+    /**
+     * The peer ignored the channel's [MessageLimit] and the library cut its message: [reason] is the [End.Overrun]. The engine must end the
+     * channel, for the peer too (a reset it can send, or the closest its carrier has), and must not take a piece after it. No default:
+     * an engine cannot compile without deciding what ending the channel means for its carrier. Called once, on the reader's thread,
+     * and the channel's own reads already answer [reason].
+     */
+    fun stop(reason: End.Overrun)
 }
 
 /** The one piece an engine answers [MessagePieces.next] with, reused: nothing is allocated per piece. */
@@ -337,6 +345,7 @@ class ReceivedMessage<out K>
                 val overrun = End.Overrun(Limit.MessageBytes, (limit as MessageLimit.Bytes).size.inWholeBytes)
                 over = overrun
                 phase = Phase.Between
+                pieces.stop(overrun)
                 return MessageEnd.Cut(overrun)
             }
             if (piece.boundary == Boundary.End) phase = Phase.Between

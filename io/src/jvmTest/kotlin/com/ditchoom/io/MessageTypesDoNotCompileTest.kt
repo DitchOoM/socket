@@ -30,6 +30,7 @@ class MessageTypesDoNotCompileTest {
         compiles("fun <K, C : StreamCode> f(c: MessageChannel<K, C>, k: K) = c.asStream(k)\n")
         compiles("fun <K> f(c: MessageIn<K>) = c.maxMessage\n")
         compiles("fun f(c: LossyChannel) = c.send(com.ditchoom.buffer.ReadBuffer.EMPTY_BUFFER)\n")
+        compiles("suspend fun f(c: LossyChannel) = c.receive { it.payload.remaining }\n")
         compiles(
             "fun <K, C : StreamCode> take(c: MessageChannel<K, C>) = c\nfun <K, C : StreamCode> f(c: MessageChannel<K, C>) = take(c)\n",
         )
@@ -53,6 +54,12 @@ class MessageTypesDoNotCompileTest {
     @Test
     fun aFunctionThatNeedsMessagesRefusesAByteLink() {
         refused("fun needsMessages(l: MessageLink) = l\nfun f(l: ByteLink) = needsMessages(l)\n")
+    }
+
+    @Test
+    fun aLossyReceiveHasNoPeerAndIsNotADatagramReceiver() {
+        refused("suspend fun f(c: LossyChannel) = c.receive { it.peer }\n")
+        refused("fun f(c: LossyChannel): DatagramReceiver = c\n")
     }
 
     @Test

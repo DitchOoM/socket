@@ -17,6 +17,8 @@ import com.ditchoom.io.message.asStream
 import com.ditchoom.io.message.readEach
 import com.ditchoom.io.message.receive
 import com.ditchoom.io.message.send
+import com.ditchoom.io.message.sendPieces
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
@@ -49,6 +51,8 @@ class MessageAllocationTest {
         }
 
         override suspend fun next(deadline: Duration): Any = error("a piece is always there")
+
+        override fun stop(reason: End.Overrun) = Unit
     }
 
     private class Sink : MessageSends<Unit> {
@@ -151,6 +155,29 @@ class MessageAllocationTest {
                     stream.write(payload).fold({ }, { error("$it") })
                 }
             assertEquals(0L, least, "a stream write over a message channel allocated $least B on the calling thread")
+        }
+
+    /**
+     * MEASURED, not gated: building a message from pieces allocates a piece writer and continuations per message. Reported so the number
+     * is visible; it is the known cost of `sendPieces` and is left as it is for now.
+     */
+    @Test
+    fun sendPiecesBytesPerMessageAreMeasuredAndReported() =
+        runBlocking {
+            val channel = channel(MessageLimit.Unbounded)
+            val payload = BufferFactory.Default.allocate(MESSAGE.bytes)
+            repeat(MESSAGE) { payload.writeByte(4) }
+            val least =
+                leastBytes {
+                    payload.position(0)
+                    channel
+                        .sendPieces(Unit) {
+                            more(payload).fold({ }, { error("$it") })
+                            payload.position(0)
+                            end(payload).fold({ }, { error("$it") })
+                        }.fold({ }, { error("$it") })
+                }
+            println("MEASURED sendPieces (2 pieces): $least B per message on the calling thread (not gated)")
         }
 
     private companion object {

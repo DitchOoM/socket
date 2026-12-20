@@ -2,9 +2,6 @@
 
 package com.ditchoom.io.testkit.message
 
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.Port
-import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
@@ -13,16 +10,13 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramDelivery
-import com.ditchoom.io.datagram.DatagramHandler
-import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.message.Boundary
 import com.ditchoom.io.message.LossyChannel
+import com.ditchoom.io.message.LossyHandler
+import com.ditchoom.io.message.LossyLender
 import com.ditchoom.io.message.MessageChannel
 import com.ditchoom.io.message.MessageLimit
 import com.ditchoom.io.message.MessagePiece
@@ -105,8 +99,7 @@ class MemoryMessageChannel internal constructor(
 
     private val pieces =
         object : MessagePieces<MemoryKind> {
-            override suspend fun next(deadline: Duration): Any {
-                val over = incoming.readEnd
+    XX = incoming.readEnd
                 if (over is Over.Ended) return over.end
                 val cutBefore = incoming.cutRead
                 if (cutBefore is Over.Ended) return cutBefore.end.also { incoming.readEnd = cutBefore }
@@ -121,6 +114,9 @@ class MemoryMessageChannel internal constructor(
                     is MessagePipe.Step.Ends -> step.how.also { incoming.readEnd = Over.Ended(it) }
                 }
             }
+
+            // The peer ignored our limit: the channel ends for both sides, as a reset with no code (the library already answers our reads the overrun).
+            override fun stop(reason: End.Overrun) = reset(MemoryStreamCode(0L), EndCode.None)
         }
 
     @InternalIoApi
@@ -231,7 +227,7 @@ class MemoryLossyChannel internal constructor(
 
     private var state: Over = Over.Open
 
-    private val lender = DatagramLender()
+    private val lender = LossyLender()
 
     override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
@@ -261,14 +257,10 @@ class MemoryLossyChannel internal constructor(
     }
 
     @InternalIoApi
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+    override suspend fun receiveStep(handler: LossyHandler): ReceiveStep {
         val got = incoming.receiveCatching()
         val bytes = got.getOrNull() ?: return DatagramReceiveResult.Closed()
-        return lender.lend(bytes, UNSET_PEER, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
-    }
-
-    private companion object {
-        val UNSET_PEER = SocketAddress(IpAddress.V4(0), Port(1))
+        return lender.lend(bytes, handler)
     }
 }
 

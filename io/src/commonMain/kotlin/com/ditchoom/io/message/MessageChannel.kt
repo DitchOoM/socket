@@ -19,7 +19,7 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.datagram.DatagramDelivery
-import com.ditchoom.io.datagram.DatagramReceiver
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -53,12 +53,13 @@ interface MessageChannel<K, in C : StreamCode> :
  *
  * Sends never wait and answer a [DatagramSend] at once, as every datagram endpoint does: [DatagramSend.Sent], or
  * [DatagramSend.Dropped] with a typed reason ([com.ditchoom.io.datagram.DatagramDrop.Full], `TooBig`, `PathGone`, `Closed`). A drop is a fact
- * the caller reads, not a failure. Receives are [DatagramReceiver]'s (`receive`, `receiveEach`), each datagram lent to the block.
+ * the caller reads, not a failure. Receives are [receive] and [receiveEach], each message lent to the block as a [ReceivedLossy]: it has no peer, because a data
+ * channel has no socket address.
  *
  * Write ownership: the caller's buffer is borrowed for the call; its position is where it was before.
  */
 @ExperimentalIoApi
-interface LossyChannel : DatagramReceiver {
+interface LossyChannel {
     /** The channel's label, as the peer opened it with. */
     val label: String
 
@@ -67,6 +68,14 @@ interface LossyChannel : DatagramReceiver {
 
     /** The largest message one send can carry (the peer's advertised maximum). */
     val maxPayload: ByteCount
+
+    /**
+     * The member behind the [receive] and [receiveEach] extensions: suspends until a message arrived, runs [handler] once on it (lent for
+     * the call) and answers [ReceiveStep.Delivered], or answers [com.ditchoom.io.datagram.DatagramReceiveResult.Closed] once the channel
+     * ends. Allocates nothing per message. One receive at a time.
+     */
+    @InternalIoApi
+    suspend fun receiveStep(handler: LossyHandler): ReceiveStep
 
     /** Sends [payload] as one message. Never waits. */
     fun send(payload: ReadBuffer): DatagramSend
