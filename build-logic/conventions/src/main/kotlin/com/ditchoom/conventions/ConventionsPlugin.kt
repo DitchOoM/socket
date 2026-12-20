@@ -38,8 +38,11 @@ class ConventionsRootPlugin : Plugin<Project> {
  * dependency, so nothing of Poko reaches a consumer. The annotation has SOURCE retention; only the generated members remain.
  */
 private fun applyPoko(project: Project) {
-    project.pluginManager.apply("dev.drewhamilton.poko")
-    project.extensions.configure(dev.drewhamilton.poko.gradle.PokoPluginExtension::class.java) {
-        pokoAnnotation.set("com/ditchoom/outcome/Value")
+    // Kotlin modules only (the plugin's own test builds are plain Java).
+    project.pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        project.pluginManager.apply("dev.drewhamilton.poko")
+        project.extensions.configure(dev.drewhamilton.poko.gradle.PokoPluginExtension::class.java) {
+            pokoAnnotation.set("com/ditchoom/outcome/Value")
+        }
     }
 }
