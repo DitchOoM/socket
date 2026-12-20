@@ -91,6 +91,32 @@ internal value class ReadWant private constructor(
     }
 }
 
+/** A receive's parked read: a [ReadHold.Waiting] that carries its [question], so only a receive's read is larger than a plain read's. */
+internal class FrameWaiting(
+    caller: Continuation<ReadNext>,
+    bound: Duration,
+    id: OpId,
+    want: ReadWant,
+    epoch: Int,
+    watch: DisposableHandle,
+    override val question: FrameQuestion,
+) : ReadHold.Waiting(caller, bound, id, want, epoch, watch)
+
+/** The parked read of [caller] for [want] that asks [question] of the loop. */
+internal fun waitingFor(
+    caller: Continuation<ReadNext>,
+    bound: Duration,
+    id: OpId,
+    want: ReadWant,
+    epoch: Int,
+    watch: DisposableHandle,
+    question: Question,
+): ReadHold.Waiting =
+    when (question) {
+        is FrameQuestion -> FrameWaiting(caller, bound, id, want, epoch, watch, question)
+        is NoQuestion -> ReadHold.Waiting(caller, bound, id, want, epoch, watch)
+    }
+
 /** Who has a [ReadInbox]'s buffer, and whether a read waits. */
 internal sealed interface ReadHold {
     /** The loop has it; no read waits. */
@@ -99,9 +125,11 @@ internal sealed interface ReadHold {
     /**
      * The loop has it; [caller] waits for what it [want]s, at most [bound], as the read [id], the [epoch]th of its stream.
      * [watch] is the watch of the caller's job, made before the read was published: the job's cancellation names this
-     * read's [epoch], and whichever of an answer and the cancellation moves it off the hold resumes [caller], once.
+     * read's [epoch], and whichever of an answer and the cancellation moves it off the hold resumes [caller], once. The
+     * [question] is what the read asks of the loop: all the loop does for this read it does from here, never from state the
+     * stream's next read may have changed.
      */
-    class Waiting(
+    open class Waiting(
         val caller: Continuation<ReadNext>,
         val bound: Duration,
         private val id: OpId,
@@ -109,6 +137,9 @@ internal sealed interface ReadHold {
         val epoch: Int,
         private val watch: DisposableHandle,
     ) : ReadHold {
+        /** What this read asks of the loop: nothing, but for a receive's ([FrameWaiting]). */
+        open val question: Question get() = NoQuestion
+
         /** The read's mark, made where a stage is written. */
         val mark: OpMark get() = id.of(OpKind.ScopedRead)
 
