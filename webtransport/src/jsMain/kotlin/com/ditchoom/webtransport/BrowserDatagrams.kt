@@ -7,6 +7,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
