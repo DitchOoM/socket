@@ -8,6 +8,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.pool.BufferPool
@@ -15,6 +16,8 @@ import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.LayerLane
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
@@ -100,6 +103,25 @@ open class TcpReads(
     ) {
         val link = linkWatch
         if (link is LinkWatch.Watched) link.watch.tell(Tcp, Level.Debug) { LoopHandoff(link.at, kind, PassNumber(loopPass), Shown(thread)) }
+    }
+
+    private val tap = AtomicReference<TcpTap>(TcpTap.Off)
+
+    /** From now on this link's bytes, sends and end are told to [lane] (a recording). Set once, before the link is handed out. */
+    internal fun recordTo(lane: LayerLane) {
+        tap.store(TcpTap.On(lane))
+    }
+
+    override fun counted(bytes: ReadBuffer) {
+        super.counted(bytes)
+        tap.load().arrived(bytes)
+    }
+
+    override fun wrote(count: Long) = tap.load().sent(count)
+
+    override fun closed(end: End) {
+        super.closed(end)
+        tap.load().ended(end)
     }
 
     private val holder = AtomicReference<TcpOwnership?>(null)

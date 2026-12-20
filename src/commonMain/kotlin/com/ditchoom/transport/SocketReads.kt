@@ -199,6 +199,9 @@ open class SocketReads(
         }
     }
 
+    /** [count] bytes were handed to the link by a send, once each however the write went: a transport that records its writes overrides it. */
+    open fun wrote(count: Long) {}
+
     /** Who watches this link, for a transport's own facts of it (TCP's unsent limit): [LinkWatch.Unwatched] unless an observer does. */
     val linkWatch: LinkWatch get() = (tally as? LinkTally.On)?.view ?: LinkWatch.Unwatched
 }

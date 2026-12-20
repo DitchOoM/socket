@@ -1,6 +1,7 @@
 package com.ditchoom.sansio
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
 
 /**
  * The one general fact of a recording file: something a layer did or saw that the closed list of session facts has no word
@@ -24,5 +25,48 @@ public class LayerEvent internal constructor(
     override fun write(out: FactWriter) {
         out.put("layer", Shown(call.kind))
         out.put("call", Shown(call.toString()))
+    }
+}
+
+/**
+ * Where a layer below the session (a socket, a datagram link, a network monitor) tells its events to a recording: [Replaying.On.lane]
+ * makes one for a connection of that layer. Each event is a [LayerEvent] with the layer's own name for it, numbers and one part
+ * of bytes; the peer of the layer reads them back from the file and plays them. Nothing is built when the recording cannot keep it:
+ * a spent budget cuts the recording there ([Recorder.refuse]) and the layer goes on. Any thread, never throws into the layer.
+ */
+@ExperimentalSansIoApi
+public class LayerLane internal constructor(
+    private val on: Replaying.On,
+    private val at: Where.Session,
+    /** The layer's name: the first word of each event's kind (`tcp` in `tcp/read`). */
+    public val layer: String,
+) {
+    /** Tells [event] of this layer, with [numbers] and no bytes. */
+    public fun tell(
+        event: String,
+        vararg numbers: Long,
+    ) {
+        if (!on.recorder.admits(0)) {
+            on.recorder.refuse(on.clock.now())
+            return
+        }
+        var builder = CallBuilder(on.memory, on).kind("$layer/$event")
+        for (n in numbers) builder = builder.number(n)
+        on.keep(LayerEvent(at, builder.build()))
+    }
+
+    /** Tells [event] of this layer, with the remaining bytes of [content] copied as its part (they do not move) and [numbers]. */
+    public fun tell(
+        event: String,
+        content: ReadBuffer,
+        vararg numbers: Long,
+    ) {
+        if (!on.recorder.admits(content.remaining())) {
+            on.recorder.refuse(on.clock.now())
+            return
+        }
+        var builder = CallBuilder(on.memory, on).kind("$layer/$event")
+        for (n in numbers) builder = builder.number(n)
+        on.keep(LayerEvent(at, builder.content(content).build()))
     }
 }
