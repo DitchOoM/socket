@@ -53,6 +53,17 @@ private sealed interface Crossing {
     class Close(
         override val sentAt: Duration,
     ) : Crossing
+
+    /** The path resets the stream once what was sent before has arrived. */
+    class Reset(
+        override val sentAt: Duration,
+    ) : Crossing
+
+    /** The path loses the stream for [kind] once what was sent before has arrived. */
+    class Lose(
+        val kind: LossKind,
+        override val sentAt: Duration,
+    ) : Crossing
 }
 
 /** Bytes written on a socket before it has a peer: nothing carries them. */
@@ -78,6 +89,16 @@ internal class Leg(
 
     fun close() {
         queue.trySend(Crossing.Close(net.now()))
+    }
+
+    /** The stream is lost for [kind] after every crossing sent before this one has arrived: what was written is read first. */
+    fun lose(kind: LossKind) {
+        queue.trySend(Crossing.Lose(kind, net.now()))
+    }
+
+    /** The stream is reset after every crossing sent before this one has arrived. */
+    fun reset() {
+        queue.trySend(Crossing.Reset(net.now()))
     }
 
     fun cancel() {
@@ -117,6 +138,14 @@ internal class Leg(
             when (crossing) {
                 is Crossing.Bytes -> to.enqueue(crossing.bytes)
                 is Crossing.Close -> to.finish()
+                is Crossing.Reset -> {
+                    whole.reset()
+                    return
+                }
+                is Crossing.Lose -> {
+                    whole.sever(crossing.kind)
+                    return
+                }
             }
         }
     }
@@ -207,6 +236,12 @@ internal class NetSocket private constructor(
             Whole.Unlinked -> Unit
             is Whole.Of -> now.link.sever(kind)
         }
+
+    /** The stream is lost, as a path fault says, once the bytes this end wrote have arrived at the other. */
+    internal fun loseAfterDelivery(kind: LossKind) = wire.leg.load()?.lose(kind)
+
+    /** The stream is reset, as a path fault says, once the bytes this end wrote have arrived at the other. */
+    internal fun resetAfterDelivery() = wire.leg.load()?.reset()
 
     override suspend fun open(to: DialTo) {
         net.dial(this, currentHost(), to, config)

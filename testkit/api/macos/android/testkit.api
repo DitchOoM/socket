@@ -88,6 +88,11 @@ public final class com/ditchoom/testkit/app/AppCalls {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/testkit/app/AppEndsKt {
+	public static final fun loseAfterDelivery-Kup2pPY (Lcom/ditchoom/testkit/app/AppReplay;Lcom/ditchoom/tcp/TcpConnection;I)V
+	public static final fun resetAfterDelivery (Lcom/ditchoom/testkit/app/AppReplay;Lcom/ditchoom/tcp/TcpConnection;)V
+}
+
 public final class com/ditchoom/testkit/app/AppFileRefused : java/lang/IllegalStateException {
 	public fun <init> (Lcom/ditchoom/testkit/app/FileProblem;)V
 	public final fun getProblem ()Lcom/ditchoom/testkit/app/FileProblem;
@@ -355,6 +360,20 @@ public final class com/ditchoom/testkit/app/HeldBack$Unwritable : com/ditchoom/t
 	public final fun getPath ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/NetworkPeer : com/ditchoom/testkit/app/AppPeer {
+	public static final field Companion Lcom/ditchoom/testkit/app/NetworkPeer$Companion;
+	public fun claim (Ljava/util/List;Ljava/util/List;)Ljava/util/List;
+	public fun describe (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;)Ljava/util/List;
+	public fun plays (Ljava/lang/String;)Z
+	public fun scrub (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun start (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/testkit/app/AppReplay;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/app/NetworkPeer$Companion {
+	public final fun getDefault ()Lcom/ditchoom/testkit/app/NetworkPeer;
 }
 
 public abstract interface class com/ditchoom/testkit/app/PeerScrub {
@@ -1167,7 +1186,9 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public final fun addressOf (Ljava/lang/String;)Ljava/lang/String;
 	public fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/TcpClientConnection;
 	public fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
+	public final fun announce (Lcom/ditchoom/network/NetworkState;)V
 	public final fun changeNetwork ()V
+	public final fun changeNetwork (Lcom/ditchoom/network/NetworkKind;)V
 	public final fun config (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TransportConfig;
 	public static synthetic fun config$default (Lcom/ditchoom/testkit/net/FakeNetwork;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun dials (Ljava/lang/String;)I

@@ -176,6 +176,7 @@ private class Decoded<S : ProtocolSession>(
             private var status = 0
             private val fields = ArrayList<HttpField>()
             private val pieces = ArrayList<PlatformBuffer>()
+            private val times = ArrayList<BodyPiece>()
 
             override fun head(response: ReceivedHead) {
                 if (response.status.code < 200) return
@@ -186,7 +187,9 @@ private class Decoded<S : ProtocolSession>(
             }
 
             override fun piece(content: ByteSegments) {
-                pieces += copyOf(content, memory)
+                val copy = copyOf(content, memory)
+                pieces += copy
+                times += BodyPiece(content.size.inWholeBytes.toInt(), (stamp.now.raw - started.raw).nanoseconds)
                 content.close()
             }
 
@@ -194,7 +197,8 @@ private class Decoded<S : ProtocolSession>(
                 end: End,
                 trailers: Fields,
             ) {
-                if (end is End.PeerFinished && status != 0) {
+                val how = if (status == 0) AnswerKind.NotServed else answerEnd(end)
+                if (how is AnswerKind.Served) {
                     sink.add(
                         Sink.Found(
                             started,
@@ -206,7 +210,7 @@ private class Decoded<S : ProtocolSession>(
                                 fieldsOf(head.fields),
                                 bodyOf(upload, memory),
                             ),
-                            RecordedHttpResponse(status, fields.toList(), bodyOf(pieces, memory)),
+                            RecordedHttpResponse(status, fields.toList(), bodyOf(pieces, memory), times.toList(), how.end),
                         ),
                     )
                 }
@@ -215,6 +219,25 @@ private class Decoded<S : ProtocolSession>(
         }
     }
 }
+
+/** Whether an answer that began can be served again, and how it ended. */
+private sealed interface AnswerKind {
+    /** The answer ended as [end] says: whole, or cut by a loss or a reset. */
+    class Served(
+        val end: AnswerEnd,
+    ) : AnswerKind
+
+    /** An exchange nobody can serve: the answer ended some other way (a protocol failure, a close with a code). */
+    data object NotServed : AnswerKind
+}
+
+private fun answerEnd(end: End): AnswerKind =
+    when (end) {
+        is End.PeerFinished -> AnswerKind.Served(AnswerEnd.Whole)
+        is End.Lost -> AnswerKind.Served(AnswerEnd.Lost(end.why))
+        is End.PeerReset -> AnswerKind.Served(AnswerEnd.Reset)
+        else -> AnswerKind.NotServed
+    }
 
 /** The latest reading of the clock any machine call was given: the time a response ended at. */
 private class Stamp {

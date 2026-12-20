@@ -56,6 +56,22 @@ public final class com/ditchoom/transport/network/NetworkChanged : com/ditchoom/
 public abstract interface class com/ditchoom/transport/network/NetworkObserved : com/ditchoom/sansio/Observed {
 }
 
+public final class com/ditchoom/transport/network/NetworkRecordings {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/NetworkRecordings;
+	public final fun eventsOf (Lcom/ditchoom/sansio/Recording;)Ljava/util/List;
+}
+
+public final class com/ditchoom/transport/network/NetworkRecordingsKt {
+	public static final fun connection (Lcom/ditchoom/transport/network/NetworkRecordings;)Lcom/ditchoom/sansio/RecordedConnection;
+	public static final fun recordedTo (Lcom/ditchoom/network/NetworkMonitor;Lcom/ditchoom/sansio/Replaying;Lkotlinx/coroutines/CoroutineScope;)Lcom/ditchoom/network/NetworkMonitor;
+}
+
+public final class com/ditchoom/transport/network/NetworkWire {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/NetworkWire;
+	public static final field LAYER Ljava/lang/String;
+	public static final field PROTOCOL Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/network/TracedNetworkConversionsKt {
 	public static final fun netCapabilityEvent-VtjQ1oo (JLcom/ditchoom/network/MonitorCapability;)Lcom/ditchoom/trace/TraceEvent$NetCapability;
 	public static final fun netEvent-VtjQ1oo (JLcom/ditchoom/network/NetworkState;)Lcom/ditchoom/trace/TraceEvent$Net;

@@ -31,6 +31,7 @@ import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -44,6 +45,11 @@ class Canned(
     val body: String = "",
     val wait: Duration = 0.milliseconds,
     val fields: List<Pair<String, String>> = emptyList(),
+    /** When not empty the body comes as these chunks (chunked), [gap] apart, as reads of their own. */
+    val chunks: List<String> = emptyList(),
+    val gap: Duration = 0.milliseconds,
+    /** False: the server goes quiet after the last chunk, so the test's network ends the answer. */
+    val finishes: Boolean = true,
 )
 
 /** The origin every recording of these tests went to. */
@@ -59,9 +65,9 @@ const val SHOP_ADDRESS = "api.shop.test:8080"
  */
 suspend fun TestScope.recordShop(
     canned: Map<String, Canned>,
+    net: FakeNetwork = cannedNetwork(canned),
     calls: suspend (Shop) -> Unit,
 ): PlatformBuffer {
-    val net = cannedNetwork(canned)
     val recorder = Recorder(4.MiB, WhenFull.Stop)
     val owner = ConnectionScope(backgroundScope, net.config())
     val http: Http =
@@ -115,13 +121,29 @@ private suspend fun com.ditchoom.tcp.TcpConnection.cannedServer(canned: Map<Stri
             val requestLine = head.substringBefore("\r\n").split(' ')
             val answer = canned["${requestLine[0]} ${requestLine[1]}"] ?: Canned(404)
             delay(answer.wait)
+            if (answer.chunks.isNotEmpty()) {
+                val first =
+                    "HTTP/1.1 ${answer.status} X\r\ntransfer-encoding: chunked\r\n" +
+                        answer.fields.joinToString("") { "${it.first}: ${it.second}\r\n" } + "\r\n"
+                writeText(first)
+                for (chunk in answer.chunks) {
+                    delay(answer.gap)
+                    writeText("${chunk.length.toString(16)}\r\n$chunk\r\n")
+                }
+                if (answer.finishes) writeText("0\r\n\r\n") else awaitCancellation()
+                continue
+            }
             val text =
                 "HTTP/1.1 ${answer.status} X\r\ncontent-length: ${answer.body.length}\r\n" +
                     answer.fields.joinToString("") { "${it.first}: ${it.second}\r\n" } + "\r\n" + answer.body
-            val out = BufferFactory.managed().allocate(maxOf(1, text.length).bytes)
-            out.writeText(text)
-            out.resetForRead()
-            write(out)
+            writeText(text)
         }
     }
+}
+
+private suspend fun com.ditchoom.tcp.TcpConnection.writeText(text: String) {
+    val out = BufferFactory.managed().allocate(maxOf(1, text.length).bytes)
+    out.writeText(text)
+    out.resetForRead()
+    write(out)
 }

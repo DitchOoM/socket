@@ -58,6 +58,14 @@ internal class ExchangePool(
         return Taken.Miss(missed(asked, equal, next))
     }
 
+    /** The app's call [number] was cut by the network before its answer arrived: it is the recorded call that answers the call again. */
+    fun giveBack(number: Int) {
+        while (true) {
+            val was = used.load()
+            if (number !in was || used.compareAndSet(was, was - number)) break
+        }
+    }
+
     private fun claim(number: Int) {
         while (true) {
             val was = used.load()
