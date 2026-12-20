@@ -47,3 +47,10 @@ actual fun isRunningInSimulator(): Boolean {
 internal actual fun isAndroidRuntime(): Boolean = false
 
 internal actual fun harnessHost(): String = HarnessConfig.host
+
+internal actual suspend fun awaitQueuedAtListener(
+    port: Int,
+    connections: Int,
+) {
+    // No accept-queue length is observable here.
+}

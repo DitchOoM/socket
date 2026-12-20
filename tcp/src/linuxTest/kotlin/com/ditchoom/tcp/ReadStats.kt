@@ -59,8 +59,18 @@ internal actual fun runTestNoTimeSkipping(
             // process while the process is still alive. Folded into the message — the job log shows
             // the exception, not stdout. The original stays as the cause.
             val filed = NativeFailureFile.write(site, t)
+            // A failed body skips its own cleanup's tail, so the sockets it still holds are this test's: told here, once, and
+            // taken as the baseline of the next test, which then fails for its own reasons only.
+            val left =
+                try {
+                    assertSocketCountReturnsTo(socketsBefore)
+                    ""
+                } catch (leak: AssertionError) {
+                    FirstLeak.record(site, leak)
+                    "\nand this failed test ${leak.message}"
+                }
             throw AssertionError(
-                "${t::class.simpleName}: ${t.message}\n${IoUringManager.diagnosticSnapshot()}\nnative snapshot file: $filed",
+                "${t::class.simpleName}: ${t.message}$left\n${IoUringManager.diagnosticSnapshot()}\nnative snapshot file: $filed",
                 t,
             )
         }
@@ -71,6 +81,9 @@ internal actual fun runTestNoTimeSkipping(
             throw leak
         }
     }
+
+/** What an earlier test of this run was already reported for leaving; the next test starts from it, not from none. */
+private val reportedOpen = kotlin.concurrent.AtomicInt(0)
 
 /**
  * The first test of this run that left a socket open, as that test's own report. Every later test fails at its start with "an
@@ -84,6 +97,7 @@ internal object FirstLeak {
         site: Throwable,
         leak: AssertionError,
     ) {
+        reportedOpen.value = IoUringManager.activeSockets
         val frames =
             site
                 .stackTraceToString()
@@ -122,10 +136,13 @@ internal suspend fun assertSocketCountReturnsTo(before: Int) {
  * could otherwise end while this one counts. One that never ends is a leak, told as the earlier test's.
  */
 internal suspend fun awaitSocketsOfEarlierTests() {
-    val none = withTimeoutOrNull(SOCKET_COUNT_SETTLE) { while (IoUringManager.activeSockets != 0) delay(10) }
+    val none = withTimeoutOrNull(SOCKET_COUNT_SETTLE) { while (IoUringManager.activeSockets > reportedOpen.value) delay(10) }
+    // One an earlier test was reported for may have closed since: the baseline follows it down.
+    reportedOpen.value = minOf(reportedOpen.value, IoUringManager.activeSockets)
     if (none == null) {
         throw AssertionError(
-            "an earlier test left ${IoUringManager.activeSockets} socket(s) counted open\n" +
+            "an earlier test left ${IoUringManager.activeSockets - reportedOpen.value} more socket(s) counted open " +
+                "than the ${reportedOpen.value} it was reported for\n" +
                 "${IoUringManager.diagnosticSnapshot()}\nThe first leak of this run was ${FirstLeak.told()}",
         )
     }
@@ -198,3 +215,30 @@ internal actual fun hostLacks(need: HostNeed): String? = null
 internal actual fun isAndroidRuntime(): Boolean = false
 
 internal actual fun harnessHost(): String = HarnessConfig.host
+
+/** A listening socket's `tcpi_unacked` is its accept queue's length (struct tcp_info: one byte of state, then 23 bytes before it). */
+@OptIn(ExperimentalForeignApi::class)
+internal actual suspend fun awaitQueuedAtListener(
+    port: Int,
+    connections: Int,
+) {
+    withTimeout(HANG_GUARD) { while (acceptQueueOf(port) != connections) delay(1) }
+}
+
+private val HANG_GUARD = 30.seconds
+private const val TCPI_UNACKED_OFFSET = 24
+private const val LISTEN_STATE = 10
+
+@OptIn(ExperimentalForeignApi::class)
+private fun acceptQueueOf(port: Int): Int =
+    memScoped {
+        val info = allocArray<ByteVar>(TCP_INFO_BYTES)
+        val size = alloc<socklen_tVar>()
+        for (fd in 0 until DESCRIPTORS_LISTED) {
+            size.value = TCP_INFO_BYTES.convert()
+            if (getsockopt(fd, IPPROTO_TCP, TCP_INFO, info, size.ptr) != 0) continue
+            if (info[0].toInt() != LISTEN_STATE || getLocalPort(fd) != port) continue
+            return@memScoped (0 until 4).sumOf { (info[TCPI_UNACKED_OFFSET + it].toInt() and 0xFF) shl (8 * it) }
+        }
+        error("no listening descriptor is bound to port $port")
+    }

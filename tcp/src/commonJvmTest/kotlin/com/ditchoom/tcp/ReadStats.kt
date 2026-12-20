@@ -47,3 +47,10 @@ internal actual fun hostLacks(need: HostNeed): String? = null
 internal actual fun isAndroidRuntime(): Boolean = onAndroidRuntime
 
 internal actual fun harnessHost(): String = HarnessConfig.host
+
+internal actual suspend fun awaitQueuedAtListener(
+    port: Int,
+    connections: Int,
+) {
+    // No accept-queue length is observable here.
+}
