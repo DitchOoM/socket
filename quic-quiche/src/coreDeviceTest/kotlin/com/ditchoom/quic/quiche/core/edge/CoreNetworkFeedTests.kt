@@ -147,7 +147,8 @@ class CoreNetworkFeedTests {
             bind: PathKey,
             ticket: SocketTicket,
             pin: SocketPin,
-        ): Beside = real.openBeside(bind, ticket, pin).also {
+        ): Beside =
+            real.openBeside(bind, ticket, pin).also {
                 opened++
                 secondOpened.complete(Unit)
             }

@@ -49,6 +49,7 @@ internal sealed interface NetworkSight {
         suspend fun awaitObserved(seen: (NetworkObservation) -> Boolean) {
             last.first { seen(it.observation) }
         }
+
         fun now(): NetworkAtClose {
             val now = last.value
             return NetworkAtClose.Observed(now.observation, (clock.now() - now.since).nanoseconds)
