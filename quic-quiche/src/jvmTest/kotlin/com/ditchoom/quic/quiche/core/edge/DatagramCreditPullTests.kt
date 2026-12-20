@@ -215,7 +215,7 @@ class DatagramCreditPullTests {
         val channel = pair.client.connection.coreDatagrams
         for (n in numbers) {
             val payload = payloadOf(n)
-            assertIs<DatagramSend.Queued>(channel.send(payload), "send $n")
+            assertIs<DatagramAnswer.Queued>(channel.offer(payload), "send $n")
             payload.freeIfNeeded()
         }
     }

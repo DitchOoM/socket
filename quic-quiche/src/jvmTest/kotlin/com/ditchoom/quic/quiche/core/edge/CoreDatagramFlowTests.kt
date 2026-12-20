@@ -6,9 +6,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.Gone
-import com.ditchoom.quic.NeverThis
-import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -126,10 +123,10 @@ class CoreDatagramFlowTests {
     ): Long {
         var queued = 0L
         while (queued < count) {
-            when (val sent = channel.send(payload)) {
-                is DatagramSend.Queued -> queued++
-                is NotNow.QueueFull -> sent.awaitRoom()
-                is NeverThis.TooLarge, is Gone -> error("unexpected: $sent")
+            when (val sent = channel.offer(payload)) {
+                is DatagramAnswer.Queued -> queued++
+                is DatagramAnswer.QueueFull -> sent.awaitRoom()
+                is DatagramAnswer.TooLarge, is Gone -> error("unexpected: $sent")
             }
         }
         return queued

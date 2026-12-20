@@ -110,6 +110,7 @@ internal class CoreDatagramChannel(
             is DatagramAnswer.TooLarge -> DatagramSend.Dropped.TooBig
             DatagramAnswer.NotNegotiated -> DatagramSend.Dropped.TooBig
             is DatagramAnswer.ConnectionEnded -> DatagramSend.Dropped.Closed
+            is DatagramAnswer.ClosePassed -> DatagramSend.Dropped.Closed
             DatagramAnswer.FlowClosed -> DatagramSend.Dropped.Closed
         }
 
@@ -123,7 +124,7 @@ internal class CoreDatagramChannel(
             }
         when (val life = conn.life()) {
             is Life.Running -> Unit
-            is Life.Closing -> return ended(endOf(life))
+            is Life.Closing -> return DatagramAnswer.ClosePassed(endOf(life))
             is Life.Over -> return ended(endOf(life))
         }
         val room = out.room()

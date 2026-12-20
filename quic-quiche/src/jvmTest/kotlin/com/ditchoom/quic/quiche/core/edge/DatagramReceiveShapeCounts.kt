@@ -8,7 +8,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
@@ -129,7 +128,7 @@ class DatagramReceiveShapeCounts {
 
                                     suspend fun once() {
                                         payload.position(0)
-                                        assertIs<DatagramSend.Queued>(channel.send(payload))
+                                        assertIs<DatagramAnswer.Queued>(channel.offer(payload))
                                         if (shape.receive() != 1) fail("the echo ended early")
                                         echoed.incrementAndGet()
                                     }
@@ -243,9 +242,9 @@ class DatagramReceiveShapeCounts {
         val until = System.nanoTime() + millis * 1_000_000
         while (System.nanoTime() < until) {
             payload.position(0)
-            when (channel.send(payload)) {
-                is DatagramSend.Queued -> Unit
-                is NotNow.QueueFull -> channel.awaitRoom()
+            when (channel.offer(payload)) {
+                is DatagramAnswer.Queued -> Unit
+                is DatagramAnswer.QueueFull -> channel.awaitRoom()
                 is DatagramSend.NotSent -> fail("the flood's send was refused")
             }
         }
@@ -342,7 +341,7 @@ class DatagramReceiveShapeCounts {
         while (true) {
             when (val received = channel.receiveDatagram()) {
                 is SingleDatagramReceive.Received -> {
-                    if (++number != losing) channel.send(received.buffer)
+                    if (++number != losing) channel.offer(received.buffer)
                     received.buffer.freeIfNeeded()
                 }
                 is SingleDatagramReceive.NotReceived -> return
@@ -369,7 +368,7 @@ class DatagramReceiveShapeCounts {
                     val now = echoed.get()
                     if (now == seen) {
                         spare.position(0)
-                        if (channel.send(spare) is DatagramSend.Queued) resent.incrementAndGet()
+                        if (channel.offer(spare) is DatagramAnswer.Queued) resent.incrementAndGet()
                     }
                     seen = now
                 }

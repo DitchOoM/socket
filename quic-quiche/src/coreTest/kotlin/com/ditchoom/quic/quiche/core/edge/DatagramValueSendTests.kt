@@ -4,7 +4,6 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -44,7 +43,7 @@ class DatagramValueSendTests {
                     withTimeout(ValueSendTests.WAIT) {
                         var arrived = got.tryReceive().getOrNull()
                         while (arrived == null) {
-                            assertSame<DatagramSend>(DatagramSend.Queued, datagrams.send("ping", Framed))
+                            assertSame<DatagramSend>(DatagramAnswer.Queued, datagrams.send("ping", Framed))
                             delay(RETRY)
                             arrived = got.tryReceive().getOrNull()
                         }
@@ -62,16 +61,16 @@ class DatagramValueSendTests {
                 val client = connectCore(server.port, loops = loops, options = on)
                 val datagrams = client.connection.public().datagrams
                 val max =
-                    client.connection.coreDatagrams.maxWritableSize
+                    client.connection.coreDatagrams.maxPayload
                         .toIntOrThrow()
-                assertEquals<DatagramSend>(NeverThis.TooLarge((max + 1).bytes, max.bytes), datagrams.send(Unit, Filler(max + 1)))
+                assertEquals<DatagramSend>(DatagramAnswer.TooLarge((max + 1).bytes, max.bytes), datagrams.send(Unit, Filler(max + 1)))
                 // A stated size over the room is answered before a slot is taken: the encoder is never run.
                 val stated =
                     Refusing(IllegalStateException("encoded although its stated size is over the room"), WireSize.exact((max + 1).bytes))
-                assertEquals<DatagramSend>(NeverThis.TooLarge((max + 1).bytes, max.bytes), datagrams.send(Unit, stated))
+                assertEquals<DatagramSend>(DatagramAnswer.TooLarge((max + 1).bytes, max.bytes), datagrams.send(Unit, stated))
                 val counted = Filler(max + EXTRA, WireSize.atLeast(ByteCount.ZERO))
-                assertEquals<DatagramSend>(NeverThis.TooLarge((max + EXTRA).bytes, max.bytes), datagrams.send(Unit, counted))
-                assertSame<DatagramSend>(DatagramSend.Queued, datagrams.send(Unit, Filler(max, WireSize.atLeast(ByteCount.ZERO))))
+                assertEquals<DatagramSend>(DatagramAnswer.TooLarge((max + EXTRA).bytes, max.bytes), datagrams.send(Unit, counted))
+                assertSame<DatagramSend>(DatagramAnswer.Queued, datagrams.send(Unit, Filler(max, WireSize.atLeast(ByteCount.ZERO))))
                 val own = IllegalArgumentException("the encoder's own")
                 assertSame(own, assertFailsWith<IllegalArgumentException> { datagrams.send(Unit, Refusing(own)) })
                 client.connection.close(QuicError.NoError)

@@ -15,7 +15,6 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
@@ -370,7 +369,7 @@ class CoreEntryTests {
         recordedBlocking {
             serving(serverOptions) { listener ->
                 val client = connect(listener.port.number, clientOptions).getOrElse { throw AssertionError("$it") }
-                assertIs<Gone.NotNegotiated>(client.datagrams.send(bytes(payload(16))))
+                assertIs<DatagramAnswer.NotNegotiated>(client.datagrams.send(bytes(payload(16))))
                 client.close(Shutdown.Immediate)
             }
             val withDatagrams = serverOptions.copy(datagrams = DatagramSupport.Enabled())
@@ -380,7 +379,7 @@ class CoreEntryTests {
                         listener.port.number,
                         clientOptions.copy(datagrams = DatagramSupport.Enabled()),
                     ).getOrElse { throw AssertionError("$it") }
-                assertIs<DatagramSend.Queued>(client.datagrams.send(bytes(payload(16))))
+                assertIs<DatagramAnswer.Queued>(client.datagrams.send(bytes(payload(16))))
                 client.close(Shutdown.Immediate)
                 // The server's connection holds the datagram nobody received until its application lets the connection go.
                 assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() }).connection.close(Shutdown.Immediate)

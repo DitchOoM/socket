@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.quiche.core.life.ConnEnd
 
 /**
  * What the core's datagram queue answered to one offer, in the detail the core's own tests read: the public answer
@@ -22,6 +24,7 @@ internal sealed interface DatagramAnswer {
     }
 
     /** The datagram needs [neededBytes], more than the [maxBytes] one carries now. */
+    @Value
     class TooLarge(
         val neededBytes: ByteCount,
         val maxBytes: ByteCount,
@@ -33,7 +36,13 @@ internal sealed interface DatagramAnswer {
     /** The datagram flow's owner closed it. */
     data object FlowClosed : NotQueued
 
-    /** The connection ended, or passed its close point, with [end]. */
+    /** The connection passed its close point with [end]: nothing more is sent, datagrams included. */
+    class ClosePassed(
+        val end: ConnEnd,
+    ) : NotQueued
+
+    /** The connection ended with [end]. */
+    @Value
     class ConnectionEnded(
         val end: QuicConnectionEnd,
     ) : NotQueued

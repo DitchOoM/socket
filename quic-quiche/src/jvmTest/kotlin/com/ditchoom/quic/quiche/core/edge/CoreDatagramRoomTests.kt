@@ -44,7 +44,7 @@ class CoreDatagramRoomTests {
                     val client = connectCore(relay.port, loops = loops, options = on)
                     try {
                         val channel = client.connection.datagramChannel()
-                        val max = channel.maxWritableSize.toIntOrThrow()
+                        val max = channel.maxPayload.toIntOrThrow()
                         val tooBig = BufferPool.io.allocate((max + 1).bytes)
                         repeat(max + 1) { tooBig.writeByte(0) }
                         tooBig.resetForRead()

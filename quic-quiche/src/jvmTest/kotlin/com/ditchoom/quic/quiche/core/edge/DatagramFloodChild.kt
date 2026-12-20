@@ -5,7 +5,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -70,9 +69,9 @@ internal object DatagramFloodChild {
         val until = System.nanoTime() + millis * 1_000_000
         while (System.nanoTime() < until) {
             payload.position(0)
-            when (channel.send(payload)) {
-                is DatagramSend.Queued -> Unit
-                is NotNow.QueueFull -> channel.awaitRoom()
+            when (channel.offer(payload)) {
+                is DatagramAnswer.Queued -> Unit
+                is DatagramAnswer.QueueFull -> channel.awaitRoom()
                 is DatagramSend.NotSent -> error("the flood's send was refused")
             }
         }

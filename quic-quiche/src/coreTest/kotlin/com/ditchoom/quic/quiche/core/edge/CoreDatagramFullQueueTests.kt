@@ -9,7 +9,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
@@ -29,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A datagram send over a full send queue is refused at once, typed, and never waits for the queue to drain: the
- * sender that wants room asks for it ([NotNow.QueueFull.awaitRoom]) and is woken once the queue has drained.
+ * sender that wants room asks for it ([DatagramAnswer.QueueFull.awaitRoom]) and is woken once the queue has drained.
  */
 class CoreDatagramFullQueueTests {
     private val options =
@@ -48,7 +47,7 @@ class CoreDatagramFullQueueTests {
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
             // The loop does not run while the test sends, so nothing drains the queue it fills.
-            repeat(DEPTH) { assertSame(DatagramSend.Queued, channel.send(payload), "send $it") }
+            repeat(DEPTH) { assertSame(DatagramAnswer.Queued, channel.offer(payload), "send $it") }
 
             val suspended =
                 async(start = CoroutineStart.UNDISPATCHED) { runCatching { channel.sendRaising(payload) } }
@@ -56,11 +55,11 @@ class CoreDatagramFullQueueTests {
             val refusal = assertIs<QuicDatagramRefused>(suspended.await().exceptionOrNull())
             assertEquals(DatagramRefusal.QueueFull, refusal.refusal)
 
-            val full = assertIs<NotNow.QueueFull>(channel.send(payload))
+            val full = assertIs<DatagramAnswer.QueueFull>(channel.offer(payload))
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { full.awaitRoom() }
             pair.runFor(100.milliseconds)
             assertTrue(waiting.isCompleted, "the drained queue woke the waiter")
-            assertSame(DatagramSend.Queued, channel.send(payload), "the room the waiter was woken for is there")
+            assertSame(DatagramAnswer.Queued, channel.offer(payload), "the room the waiter was woken for is there")
             payload.freeIfNeeded()
         }
 

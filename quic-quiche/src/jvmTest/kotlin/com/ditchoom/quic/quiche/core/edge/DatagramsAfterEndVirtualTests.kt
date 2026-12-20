@@ -234,7 +234,7 @@ class DatagramsAfterEndVirtualTests {
     private fun publicOf(got: SingleDatagramReceive): DatagramReceive<Nothing> =
         when (got) {
             is SingleDatagramReceive.Received -> error("a datagram after every held one was taken: ${got.buffer}")
-            is SingleDatagramReceive.NotReceived.ReceiverBusy -> DatagramReceive.NotReceived.ReceiverBusy
+            is SingleDatagramReceive.Overlapped -> DatagramReceive.NotReceived.ReceiverBusy
             is SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated -> DatagramReceive.NotReceived.Unavailable.NotNegotiated
             is SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded ->
                 DatagramReceive.NotReceived.Unavailable.ConnectionEnded(got.end)
@@ -256,7 +256,7 @@ class DatagramsAfterEndVirtualTests {
         val channel = pair.client.connection.coreDatagrams
         for (n in numbers) {
             val payload = payloadOf(n)
-            assertIs<DatagramSend.Queued>(channel.send(payload), "send $n")
+            assertIs<DatagramAnswer.Queued>(channel.offer(payload), "send $n")
             payload.freeIfNeeded()
         }
         pair.runFor(pair.oneWay * 3)

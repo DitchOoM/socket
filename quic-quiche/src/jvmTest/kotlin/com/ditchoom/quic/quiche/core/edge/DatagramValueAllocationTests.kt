@@ -35,7 +35,7 @@ class DatagramValueAllocationTests {
         pair.accept()
         val channel = pair.client.connection.coreDatagrams
         repeat(WARM_ROUNDS) {
-            while (channel.send(Unit, encoder) === DatagramSend.Queued) Unit
+            while (channel.offer(Unit, encoder) === DatagramAnswer.Queued) Unit
             pair.runFor(100.milliseconds)
         }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -44,7 +44,7 @@ class DatagramValueAllocationTests {
             LongArray(ROUNDS) {
                 var sent = 0
                 val before = threads.getThreadAllocatedBytes(self)
-                while (channel.send(Unit, encoder) === DatagramSend.Queued) sent++
+                while (channel.offer(Unit, encoder) === DatagramAnswer.Queued) sent++
                 val after = threads.getThreadAllocatedBytes(self)
                 assertEquals(DEPTH, sent, "the queue was empty when the measured sends began")
                 pair.runFor(100.milliseconds)
