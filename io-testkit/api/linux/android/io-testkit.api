@@ -158,6 +158,67 @@ public final class com/ditchoom/io/testkit/MemoryByteOut : com/ditchoom/io/ByteO
 	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
 }
 
+public final class com/ditchoom/io/testkit/MemoryConnection {
+	public fun <init> ()V
+	public final fun completeHandshake ()V
+	public final fun endsWith (Lcom/ditchoom/outcome/End;)V
+	public final fun getLocal ()Lcom/ditchoom/io/testkit/MemoryStreamHost;
+	public final fun getRemote ()Lcom/ditchoom/io/testkit/MemoryStreamHost;
+}
+
+public final class com/ditchoom/io/testkit/MemoryReceiveStream : com/ditchoom/io/StoppableReceiveStream {
+	public fun getMaxFrameBytes-6dmygjs ()J
+	public fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
+	public fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
+	public synthetic fun stop (Lcom/ditchoom/io/StreamCode;)V
+	public fun stop (Lcom/ditchoom/io/testkit/MemoryStreamCode;)V
+}
+
+public final class com/ditchoom/io/testkit/MemorySendStream : com/ditchoom/io/ResettableSendStream {
+	public fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
+	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+	public synthetic fun reset (Lcom/ditchoom/io/StreamCode;)V
+	public fun reset (Lcom/ditchoom/io/testkit/MemoryStreamCode;)V
+}
+
+public final class com/ditchoom/io/testkit/MemoryStream : com/ditchoom/io/BidiStream, com/ditchoom/io/ResettableSendStream, com/ditchoom/io/StoppableReceiveStream {
+	public fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getMaxFrameBytes-6dmygjs ()J
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
+	public final fun getReceive ()Lcom/ditchoom/io/testkit/MemoryReceiveStream;
+	public fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
+	public fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
+	public final fun getSend ()Lcom/ditchoom/io/testkit/MemorySendStream;
+	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+	public synthetic fun reset (Lcom/ditchoom/io/StreamCode;)V
+	public fun reset (Lcom/ditchoom/io/testkit/MemoryStreamCode;)V
+	public synthetic fun stop (Lcom/ditchoom/io/StreamCode;)V
+	public fun stop (Lcom/ditchoom/io/testkit/MemoryStreamCode;)V
+}
+
+public final class com/ditchoom/io/testkit/MemoryStreamCode : com/ditchoom/io/StreamCode {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getEnd ()Lcom/ditchoom/outcome/EndCode;
+	public final fun getWire ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/MemoryStreamHost : com/ditchoom/io/BidiStreams, com/ditchoom/io/UniStreams {
+	public fun acceptEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun acceptUniEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun open (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun openUni (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/MemoryStreamsKt {
+	public static final fun memoryStreamPair ()Lkotlin/Pair;
+}
+
 public abstract class com/ditchoom/io/testkit/PeerDrivenByteLinkContract : com/ditchoom/io/testkit/ByteLinkContract {
 	public fun <init> ()V
 	public final fun aPeerThatFinishesAfterSendingEndsReadsOnlyAfterTheBytes ()V
@@ -180,6 +241,92 @@ public final class com/ditchoom/io/testkit/ReadOutcomesKt {
 	public static final fun isPeerReset-jybwUwo (Ljava/lang/Object;)Z
 	public static final fun peerResetOrNull-jybwUwo (Ljava/lang/Object;)Lcom/ditchoom/outcome/End$PeerReset;
 	public static final fun wroteBytes (Lcom/ditchoom/io/WriteResult;)I
+}
+
+public final class com/ditchoom/io/testkit/contract/BidiConnection {
+	public fun <init> (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/BidiStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public final fun getCompleteHandshake ()Lkotlin/jvm/functions/Function0;
+	public final fun getEndConnection ()Lkotlin/jvm/functions/Function1;
+	public final fun getLocal ()Lcom/ditchoom/io/BidiStreams;
+	public final fun getRemote ()Lcom/ditchoom/io/BidiStreams;
+}
+
+public final class com/ditchoom/io/testkit/contract/BidiPair {
+	public fun <init> (Lcom/ditchoom/io/BidiStream;Lcom/ditchoom/io/BidiStream;)V
+	public final fun getLeft ()Lcom/ditchoom/io/BidiStream;
+	public final fun getRight ()Lcom/ditchoom/io/BidiStream;
+}
+
+public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun afterTheEndEveryReadSaysSoAgain ()V
+	public final fun closeWriteLetsThePeerReadEverythingThenFinish ()V
+	public final fun closeWriteTwiceIsHarmless ()V
+	public final fun theCallersBufferIsBorrowedNotFreed ()V
+	public final fun theSideThatClosedItsWriteKeepsReading ()V
+	public final fun theSideThatWasClosedOnKeepsWriting ()V
+	public final fun writesAfterCloseWriteFailWeFinished ()V
+}
+
+public abstract class com/ditchoom/io/testkit/contract/BidiStreamsContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed ()V
+	public final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads ()V
+	public final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes ()V
+	public final fun afterTheConnectionEndedAnOpenFailsWithItsEnd ()V
+	public final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes ()V
+	public final fun confirmedAndAcceptReplayAnswerTheSameStream ()V
+	public final fun streamsArriveInTheOrderThePeerOpenedThem ()V
+	public final fun theAcceptLoopEndsWithTheConnectionsEnd ()V
+}
+
+public abstract interface class com/ditchoom/io/testkit/contract/ContractFactory {
+	public abstract fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/contract/ResettablePair {
+	public fun <init> (Lcom/ditchoom/io/BidiStream;Lcom/ditchoom/io/BidiStream;Lkotlin/jvm/functions/Function1;)V
+	public final fun getCode ()Lkotlin/jvm/functions/Function1;
+	public final fun getLeft ()Lcom/ditchoom/io/BidiStream;
+	public final fun getRight ()Lcom/ditchoom/io/BidiStream;
+}
+
+public abstract class com/ditchoom/io/testkit/contract/ResettableSendStreamContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun afterTheResetOurWritesFailWeReset ()V
+	public final fun resettingTwiceKeepsTheFirstCode ()V
+	public final fun theOtherDirectionGoesOn ()V
+	public final fun theResetEndsThePeersReadAtOnceWithTheCode ()V
+}
+
+public final class com/ditchoom/io/testkit/contract/StoppablePair {
+	public fun <init> (Lcom/ditchoom/io/BidiStream;Lcom/ditchoom/io/BidiStream;Lkotlin/jvm/functions/Function1;)V
+	public final fun getCode ()Lkotlin/jvm/functions/Function1;
+	public final fun getLeft ()Lcom/ditchoom/io/BidiStream;
+	public final fun getRight ()Lcom/ditchoom/io/BidiStream;
+}
+
+public abstract class com/ditchoom/io/testkit/contract/StoppableReceiveStreamContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aStopAfterThePeerFinishedChangesNothing ()V
+	public final fun afterTheStopOurReadsEndByUs ()V
+	public final fun ourSendHalfGoesOn ()V
+	public final fun theStopFailsThePeersWriteWithTheCode ()V
+}
+
+public final class com/ditchoom/io/testkit/contract/UniConnection {
+	public fun <init> (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/UniStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public final fun getCompleteHandshake ()Lkotlin/jvm/functions/Function0;
+	public final fun getEndConnection ()Lkotlin/jvm/functions/Function1;
+	public final fun getLocal ()Lcom/ditchoom/io/UniStreams;
+	public final fun getRemote ()Lcom/ditchoom/io/UniStreams;
+}
+
+public abstract class com/ditchoom/io/testkit/contract/UniStreamsContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun afterTheConnectionEndedOpenUniFailsWithItsEnd ()V
+	public final fun anEarlyUniStreamIsGatedLikeABidiOne ()V
+	public final fun theOpenerOnlyWritesAndTheAccepterOnlyReads ()V
 }
 
 public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink : com/ditchoom/io/datagram/DatagramLink {
