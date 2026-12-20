@@ -174,7 +174,11 @@ class Http3BlockedSectionTests {
                 client(response, listOf(peerEncoder(silence = 1.seconds, afterSilence = insert)), liveFor = 5.seconds) { c ->
                     val r = c.request(get)
                     assertEquals(200, r.status)
-                    val b = r.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                    val b =
+                        r.body
+                            .retainAll(64.MiB)
+                            .orReturn { throw AssertionError("body: $it") }
+                            .use { it.contiguous() }
                     b.readText(b.remaining()).also { r.close() }
                 }
             assertEquals("hello", body)

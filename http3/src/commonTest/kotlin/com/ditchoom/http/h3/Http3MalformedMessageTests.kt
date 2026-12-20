@@ -504,7 +504,9 @@ class Http3MalformedMessageTests {
                         Outcome.Complete(
                             readContent(read, {
                                 response.body
-                                    .retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                    .retainAll(64.MiB)
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                             }, { response.body.read { copy() }.fold({ it }, { null }) }),
                         )
                     } finally {
@@ -627,7 +629,9 @@ class Http3MalformedMessageTests {
                         Outcome.Complete(
                             readContent(read, {
                                 request.body
-                                    .retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                    .retainAll(64.MiB)
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                             }, { request.body.read { copy() }.fold({ it }, { null }) }),
                         )
                     } catch (e: Http3StreamException) {

@@ -1129,7 +1129,11 @@ class Http3ConnectionTests {
                     // The connection's streams have run out: it has ended, and the push handler has woken.
                     testScheduler.advanceUntilIdle()
                     try {
-                        val text = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                        val text =
+                            response.body
+                                .retainAll(64.MiB)
+                                .orReturn { throw AssertionError("body: $it") }
+                                .use { it.contiguous() }
                         text.readText(text.remaining())
                     } finally {
                         response.close()
@@ -1480,7 +1484,11 @@ class Http3ConnectionTests {
 
                 assertEquals(200, response.status)
                 assertEquals(listOf(QpackHeaderField("content-type", "text/plain")), response.headers)
-                val body = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                val body =
+                    response.body
+                        .retainAll(64.MiB)
+                        .orReturn { throw AssertionError("body: $it") }
+                        .use { it.contiguous() }
                 assertEquals("hello", body.readText(body.remaining()))
                 response.close()
 
@@ -1576,7 +1584,11 @@ class Http3ConnectionTests {
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                 val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
                 assertEquals(200, response.status)
-                val body = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                val body =
+                    response.body
+                        .retainAll(64.MiB)
+                        .orReturn { throw AssertionError("body: $it") }
+                        .use { it.contiguous() }
                 assertEquals("hi", body.readText(body.remaining()))
                 assertEquals(listOf(QpackHeaderField("x-trailer", "done")), response.trailers)
                 response.close()

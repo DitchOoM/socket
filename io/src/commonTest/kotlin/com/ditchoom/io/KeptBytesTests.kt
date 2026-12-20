@@ -120,7 +120,10 @@ class KeptBytesTests {
     fun aLinkThatCannotLetItsBuffersGoCopiesEachPieceOnce() =
         runTest {
             val first = piece(4, 10)
-            val kept = link(Pieces(ArrayDeque(listOf(first, piece(2, 20))), hands = false)).retainAll(1024.bytes).fold({ it }, { error("$it") })
+            val kept =
+                link(
+                    Pieces(ArrayDeque(listOf(first, piece(2, 20))), hands = false),
+                ).retainAll(1024.bytes).fold({ it }, { error("$it") })
             first.set(0, 99.toByte())
             assertEquals(listOf(10, 11, 12, 13, 20, 21), kept.bytesRead(), "a copy: the source's later write is not seen")
             kept.close()
@@ -129,7 +132,10 @@ class KeptBytesTests {
     @Test
     fun contiguousIsExactlyOneCopyFromTheGivenFactory() =
         runTest {
-            val kept = link(Pieces(ArrayDeque(listOf(piece(4, 10), piece(3, 50), piece(5, 100))))).retainAll(1024.bytes).fold({ it }, { error("$it") })
+            val kept =
+                link(
+                    Pieces(ArrayDeque(listOf(piece(4, 10), piece(3, 50), piece(5, 100)))),
+                ).retainAll(1024.bytes).fold({ it }, { error("$it") })
             val factory = CountingFactory()
             val one = kept.contiguous(factory)
             assertEquals(1, factory.buffers, "one buffer")
@@ -157,7 +163,10 @@ class KeptBytesTests {
     fun aBodyOverTheLimitFailsBeforeTheOverflowingPieceIsHeldAndReleasesWhatWas() =
         runTest {
             val open = openSegmentCount()
-            val failure = link(Pieces(ArrayDeque(listOf(piece(4, 1), piece(4, 5), piece(4, 9))))).retainAll(10.bytes).fold({ error("kept") }, { it })
+            val failure =
+                link(
+                    Pieces(ArrayDeque(listOf(piece(4, 1), piece(4, 5), piece(4, 9)))),
+                ).retainAll(10.bytes).fold({ error("kept") }, { it })
             val overrun = assertIs<End.Overrun>(failure)
             assertEquals(Limit.MessageBytes, overrun.which)
             assertEquals(10L, overrun.bound)

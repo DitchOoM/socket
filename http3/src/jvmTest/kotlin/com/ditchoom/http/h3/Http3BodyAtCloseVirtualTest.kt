@@ -80,7 +80,11 @@ class Http3BodyAtCloseVirtualTest {
                     server.serveHttp3 {
                         handlerStarted = true
                         if (!parked) lateGate.await()
-                        val body = request.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                        val body =
+                            request.body
+                                .retainAll(64.MiB)
+                                .orReturn { throw AssertionError("body: $it") }
+                                .use { it.contiguous() }
                         got = body.readText(body.remaining())
                         body.freeIfNeeded()
                         runCatching { response.send(200) }
@@ -177,7 +181,12 @@ class Http3BodyAtCloseVirtualTest {
                                         .Http3Request("GET", "localhost", "/dl"),
                                 )
                             if (!parked) lateGate.await()
-                            val body = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                            val body =
+                                response.body
+                                    .retainAll(
+                                        64.MiB,
+                                    ).orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                             got = body.readText(body.remaining())
                             body.freeIfNeeded()
                         }

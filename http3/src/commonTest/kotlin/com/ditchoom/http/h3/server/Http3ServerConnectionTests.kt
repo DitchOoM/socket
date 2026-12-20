@@ -810,7 +810,12 @@ class Http3ServerConnectionTests {
         // reads the body. (Without hardening this was silently ignored as an unknown frame.)
         runServer(
             listOf(clientRequest(frameBytes(requestHeadersFrame()) + listOf(0x02, 0x00))),
-            onRequest = { request.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() } },
+            onRequest = {
+                request.body
+                    .retainAll(64.MiB)
+                    .orReturn { throw AssertionError("body: $it") }
+                    .use { it.contiguous() }
+            },
         ) { scope ->
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
         }

@@ -143,7 +143,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             ) {
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/hello"))
                                 try {
-                                    val body = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                    val body =
+                                        response.body
+                                            .retainAll(
+                                                64.MiB,
+                                            ).orReturn { throw AssertionError("body: $it") }
+                                            .use { it.contiguous() }
                                     val text = body.readText(body.remaining())
                                     body.freeIfNeeded()
                                     Triple(response.status, response.headers, text)
@@ -457,7 +462,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 assertNull(connectionError, "malformed message must reset the stream, not close the connection")
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/good"))
                                 try {
-                                    val body = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                    val body =
+                                        response.body
+                                            .retainAll(
+                                                64.MiB,
+                                            ).orReturn { throw AssertionError("body: $it") }
+                                            .use { it.contiguous() }
                                     val text = body.readText(body.remaining())
                                     body.freeIfNeeded()
                                     Triple(bad.errorCode, response.status, text)
@@ -518,7 +528,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                         ),
                                     )
                                 try {
-                                    val body = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                    val body =
+                                        response.body
+                                            .retainAll(
+                                                64.MiB,
+                                            ).orReturn { throw AssertionError("body: $it") }
+                                            .use { it.contiguous() }
                                     val text = body.readText(body.remaining())
                                     body.freeIfNeeded()
                                     assertEquals(200, response.status, "request $i status")
@@ -592,7 +607,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 // Collect the first push concurrently — the promise arrives during request().
                                 val pushDeferred = async { withTimeout(10.seconds.scaled) { pushes.first() } }
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/index.html"))
-                                val mainBody = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                val mainBody =
+                                    response.body
+                                        .retainAll(
+                                            64.MiB,
+                                        ).orReturn { throw AssertionError("body: $it") }
+                                        .use { it.contiguous() }
                                 val mainText = mainBody.readText(mainBody.remaining())
                                 mainBody.freeIfNeeded()
                                 response.close()
@@ -668,14 +688,23 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             settleClientControlStream()
                             val pushDeferred = async { withTimeout(10.seconds.scaled) { pushes.first() } }
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/index.html"))
-                            val htmlBody = r.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                            val htmlBody =
+                                r.body
+                                    .retainAll(64.MiB)
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                             val htmlText = htmlBody.readText(htmlBody.remaining())
                             htmlBody.freeIfNeeded()
                             r.close()
 
                             val push = pushDeferred.await()
                             val pushResponse = withTimeout(10.seconds.scaled) { push.response() }
-                            val pb = pushResponse.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                            val pb =
+                                pushResponse.body
+                                    .retainAll(
+                                        64.MiB,
+                                    ).orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                             val pText = pb.readText(pb.remaining())
                             pb.freeIfNeeded()
                             val ct = pushResponse.headers.firstOrNull { it.name == "content-type" }?.value
@@ -862,7 +891,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 }
                             }
                             "POST" -> {
-                                val reqBody = request.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                val reqBody =
+                                    request.body
+                                        .retainAll(
+                                            64.MiB,
+                                        ).orReturn { throw AssertionError("body: $it") }
+                                        .use { it.contiguous() }
                                 val echo = "echo:" + reqBody.readText(reqBody.remaining())
                                 reqBody.freeIfNeeded()
                                 val out = textBuffer(echo)
@@ -879,7 +913,11 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val result =
                         connectHttp3("localhost", port.number, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                             val g = request(Http3Request(method = "GET", authority = "localhost", path = "/hi"))
-                            val gBody = g.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                            val gBody =
+                                g.body
+                                    .retainAll(64.MiB)
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                             val gText = gBody.readText(gBody.remaining())
                             gBody.freeIfNeeded()
                             val gOut = Triple(g.status, gText, g.headers.firstOrNull { it.name == "content-type" }?.value)
@@ -892,7 +930,11 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 } finally {
                                     reqBuf.freeIfNeeded()
                                 }
-                            val pBody = p.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                            val pBody =
+                                p.body
+                                    .retainAll(64.MiB)
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                             val pText = pBody.readText(pBody.remaining())
                             pBody.freeIfNeeded()
                             val pStatus = p.status
@@ -954,7 +996,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 )
                             try {
                                 diagnostics.mark("request $i: reading body")
-                                val body = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                val body =
+                                    response.body
+                                        .retainAll(
+                                            64.MiB,
+                                        ).orReturn { throw AssertionError("body: $it") }
+                                        .use { it.contiguous() }
                                 val text = body.readText(body.remaining())
                                 body.freeIfNeeded()
                                 assertEquals(200, response.status, "request $i status")
@@ -1067,7 +1114,11 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                         headers = listOf(QpackHeaderField("x-token", "secret")),
                                     ),
                                 )
-                            val okBody = ok.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                            val okBody =
+                                ok.body
+                                    .retainAll(64.MiB)
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                             val okText = okBody.readText(okBody.remaining())
                             okBody.freeIfNeeded()
                             val okStatus = ok.status
@@ -1156,7 +1207,12 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
                                 try {
-                                    val body = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                    val body =
+                                        response.body
+                                            .retainAll(
+                                                64.MiB,
+                                            ).orReturn { throw AssertionError("body: $it") }
+                                            .use { it.contiguous() }
                                     val text = body.readText(body.remaining())
                                     body.freeIfNeeded()
                                     response.status to text

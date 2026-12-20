@@ -96,7 +96,11 @@ class Http3PriorityOverVirtualPairTest {
                                     headsArrived.await()
                                     bodyGate.await()
                                     try {
-                                        response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                        response.body
+                                            .retainAll(
+                                                64.MiB,
+                                            ).orReturn { throw AssertionError("body: $it") }
+                                            .use { it.contiguous() }
                                         finished += path
                                     } finally {
                                         response.close()

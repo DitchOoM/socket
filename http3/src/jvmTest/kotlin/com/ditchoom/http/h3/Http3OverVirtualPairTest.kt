@@ -89,7 +89,11 @@ class Http3OverVirtualPairTest {
             client.overHttp3 {
                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/hello"))
                 try {
-                    val full = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                    val full =
+                        response.body
+                            .retainAll(64.MiB)
+                            .orReturn { throw AssertionError("body: $it") }
+                            .use { it.contiguous() }
                     text = full.readText(full.remaining())
                     status = response.status
                 } finally {

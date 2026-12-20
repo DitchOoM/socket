@@ -139,7 +139,11 @@ class Http3OwnerVirtualTest {
                     drain.connection.complete(this)
                     try {
                         val response = request(Http3Request("GET", "localhost", "/slow"))
-                        val full = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                        val full =
+                            response.body
+                                .retainAll(64.MiB)
+                                .orReturn { throw AssertionError("body: $it") }
+                                .use { it.contiguous() }
                         drain.slowStatus = response.status
                         drain.slowBody = full.readText(full.remaining())
                         full.freeIfNeeded()

@@ -111,7 +111,12 @@ class Http3CutBodyVirtualTest {
                         headRead = true
                         end =
                             try {
-                                val full = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                val full =
+                                    response.body
+                                        .retainAll(
+                                            64.MiB,
+                                        ).orReturn { throw AssertionError("body: $it") }
+                                        .use { it.contiguous() }
                                 BodyEnd.Complete(full.readText(full.remaining()).also { full.freeIfNeeded() })
                             } catch (t: Throwable) {
                                 BodyEnd.Failed(t)
@@ -119,7 +124,11 @@ class Http3CutBodyVirtualTest {
                                 response.close()
                             }
                         val ok = request(Http3Request("GET", "localhost", "/ok"))
-                        val full = ok.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                        val full =
+                            ok.body
+                                .retainAll(64.MiB)
+                                .orReturn { throw AssertionError("body: $it") }
+                                .use { it.contiguous() }
                         second = full.readText(full.remaining())
                         full.freeIfNeeded()
                         ok.close()
@@ -173,7 +182,12 @@ class Http3CutBodyVirtualTest {
                         handlerStarted.complete(Unit)
                         val result =
                             try {
-                                val full = request.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                                val full =
+                                    request.body
+                                        .retainAll(
+                                            64.MiB,
+                                        ).orReturn { throw AssertionError("body: $it") }
+                                        .use { it.contiguous() }
                                 BodyEnd.Complete(full.readText(full.remaining()).also { full.freeIfNeeded() })
                             } catch (t: Throwable) {
                                 BodyEnd.Failed(t)
@@ -198,7 +212,11 @@ class Http3CutBodyVirtualTest {
                                 }
                             }.exceptionOrNull()
                         val ok = request(Http3Request("GET", "localhost", "/ok"))
-                        val full = ok.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
+                        val full =
+                            ok.body
+                                .retainAll(64.MiB)
+                                .orReturn { throw AssertionError("body: $it") }
+                                .use { it.contiguous() }
                         second = full.readText(full.remaining())
                         full.freeIfNeeded()
                         ok.close()
