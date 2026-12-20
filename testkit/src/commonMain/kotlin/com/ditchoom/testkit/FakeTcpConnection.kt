@@ -116,6 +116,13 @@ open class FakeTcpConnection internal constructor(
         link.close()
     }
 
+    /** A FIN: sends fail from now on, and reads go on. A closed socket has nothing left to end. */
+    override suspend fun closeWrite(): Outcome<Unit> {
+        if (!open) return Outcome.failed(End.WeClosed(EndCode.None))
+        link.finishSends()
+        return Outcome.ok(Unit)
+    }
+
     /** What a reset does to a real socket here: the socket is closed and what waits on it ends, as [close] ends it. */
     override fun abort() {
         open = false

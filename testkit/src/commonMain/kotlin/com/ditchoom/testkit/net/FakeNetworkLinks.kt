@@ -182,6 +182,9 @@ internal class NetSocket private constructor(
         net.dial(this, currentHost(), to, config)
     }
 
+    override suspend fun closeWrite(): Outcome<Unit> =
+        super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
+
     override suspend fun close() {
         super<FakeTcpConnection>.close()
         wire.leg.load()?.close()
