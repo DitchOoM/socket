@@ -16,7 +16,8 @@ import kotlin.test.AfterTest
 /**
  * The `Datagrams` contract on a WebTransport session's datagrams, over the real HTTP/3 engine on quiche: the client session sends
  * as a one-peer endpoint behind its Quarter Stream ID, the server session receives. The connection's send queue has a fixed bound
- * a sender can outrun, so the contract forces the full queue.
+ * a sender can outrun, so the contract forces the full queue. The queue is the QUIC connection's, whose own contract rig awaits the
+ * core's room event; a session cannot reach that event, so this rig asserts the full queue only.
  */
 class Http3WebTransportDatagramsContractTests : DatagramsContract() {
     private val rigs = ArrayList<Http3WebTransportRig>()
@@ -30,7 +31,7 @@ class Http3WebTransportDatagramsContractTests : DatagramsContract() {
             override val sender: Datagrams.OnePeer = client
             override val receiver: Datagrams.OnePeer = server
             override val senderAsSeenByReceiver: SocketAddress = server.peer
-            override val fullQueue: FullQueue = FullQueue.CanBeForced
+            override val fullQueue: FullQueue = FullQueue.CanBeForcedRoomIsAnotherRigs
 
             override fun send(payload: ReadBuffer): DatagramSend = client.send(payload)
 

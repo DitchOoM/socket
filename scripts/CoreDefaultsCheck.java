@@ -1159,7 +1159,6 @@ public class CoreDefaultsCheck {
         // What a stream half keeps of that work, shared by its send and receive halves and by the model checker that drives it.
         SEAMS.put("OpHolder", "edge");
         SEAMS.put("Waiter", "stream");
-        SEAMS.put("DatagramWaiter", "conn");
         SEAMS.put("BatchWaiter", "conn");
         SEAMS.put("ConnSink", "conn");
         // A client's network feed acts on its connection through this, so a test can drive the feed alone.

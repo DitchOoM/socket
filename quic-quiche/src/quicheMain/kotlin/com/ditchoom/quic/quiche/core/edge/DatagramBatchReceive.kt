@@ -78,7 +78,7 @@ internal class BatchReceives(
         if (batch.unread() == 0) return false
         if (!receiving.compareAndSet(RECEIVER_FREE, RECEIVER_TAKEN)) return false
         try {
-            if (flowClosed() || batch.unread() == 0 || !batch.resume()) return false
+            if (flowClosed() || batch.unread() == 0 || !batch.takeNext()) return false
             deliver(handler)
             return true
         } finally {
@@ -94,45 +94,46 @@ internal class BatchReceives(
         }
         if (!receiving.compareAndSet(RECEIVER_FREE, RECEIVER_TAKEN)) return ReceiveStep.Overlapped
         try {
-            if (flowClosed()) return closedNormally
-            if (batch.unread() > 0) {
-                if (batch.resume()) return deliver(handler) else Unit
-            }
-            when (val now = connection.edge.end()) {
-                is EdgeEnd.Ended -> return heldStep(now.held.datagrams, now.end, handler)
-                is EdgeEnd.Open -> Unit
-            }
-            val context = currentCoroutineContext()
-            val op = BatchOp(batch, conn)
-            parked.store(op)
-            if (flowClosed()) op.flowClosed()
-            val answer =
-                try {
-                    conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
-                    op.hand.await(context) { op.cancelled() }.also { conn.ops.took(op.mark, it) }
-                } finally {
-                    parked.store(ParkedReceive.None)
+            while (true) {
+                if (flowClosed()) return closedNormally
+                if (batch.unread() > 0 && batch.takeNext()) return deliver(handler)
+                when (val now = connection.edge.end()) {
+                    is EdgeEnd.Ended -> return heldStep(now.held.datagrams, now.end, handler)
+                    is EdgeEnd.Open -> Unit
                 }
-            return when (answer) {
-                is BatchAnswer.Taken -> {
-                    batch.show()
-                    deliver(handler)
+                val context = currentCoroutineContext()
+                val op = BatchOp(batch, conn)
+                parked.store(op)
+                if (flowClosed()) op.flowClosed()
+                val answer =
+                    try {
+                        conn.ops.submitted(op.mark, 0L) { conn.placed(op, connection.placeOf(context)) }
+                        op.hand.await(context) { op.cancelled() }.also { conn.ops.took(op.mark, it) }
+                    } finally {
+                        parked.store(ParkedReceive.None)
+                    }
+                when (answer) {
+                    is BatchAnswer.Taken -> {
+                        batch.show()
+                        // False: the connection ended since the lend and handed the datagrams on; the next round finds the end.
+                        if (batch.takeNext()) return deliver(handler)
+                    }
+                    is BatchAnswer.Ended -> return heldStep(heldAtEnd(), answer.end, handler)
+                    is BatchAnswer.Failed -> return raiseFailure(answer.failure, answer.during)
+                    is BatchAnswer.Cancelled -> return raiseCancelled(context)
+                    is BatchAnswer.FlowClosed -> return closedNormally
                 }
-                is BatchAnswer.Ended -> heldStep(heldAtEnd(), answer.end, handler)
-                is BatchAnswer.Failed -> raiseFailure(answer.failure, answer.during)
-                is BatchAnswer.Cancelled -> raiseCancelled(context)
-                is BatchAnswer.FlowClosed -> closedNormally
             }
         } finally {
             receiving.store(RECEIVER_FREE)
         }
     }
 
-    /** The next datagram of the batch to [handler]; what is left of the batch waits, or is let go if [handler] throws. */
+    /** The datagram [LentBatch.takeNext] took, to [handler]; what is left of the batch waits, or is let go if [handler] throws. */
     private fun deliver(handler: DatagramHandler): ReceiveStep {
         var returned = false
         try {
-            val step = lender.lend(batch.takeNext(), peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+            val step = lender.lend(batch.taken(), peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
             returned = true
             return step
         } finally {
@@ -151,10 +152,9 @@ internal class BatchReceives(
         if (count == 0) return DatagramReceipt.Closed(publicEndOf(end).quicError)
         batch.show()
         try {
-            return lender.lend(batch.takeNext(), peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
+            return lender.lend(batch[0], peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
         } finally {
-            batch.hide()
-            batch.freeTaken()
+            batch.freeHeld()
         }
     }
 

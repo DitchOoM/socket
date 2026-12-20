@@ -47,16 +47,21 @@ internal class ReceiveSlots(
     }
 
     /**
-     * At the end: the [waiting] datagrams quiche holds, read out oldest first into spare slots and then new memory,
+     * At the end: the [first] slots, already read out and in order, then the [waiting] datagrams quiche holds, read out oldest first into spare slots and then new memory,
      * each [judged] as it is read, until quiche or the memory runs out. A read that throws leaves every slot spare.
      */
     fun readOut(
         q: QuicheConnRef,
+        first: UnreadLent,
         waiting: Int,
         judged: () -> Expiry,
     ): HeldDatagrams {
-        val out = ArrayList<ReceiveSlot>(waiting)
-        val lengths = IntArray(waiting)
+        val out = ArrayList<ReceiveSlot>(first.slots.size + waiting)
+        val lengths = IntArray(first.slots.size + waiting)
+        first.slots.forEachIndexed { at, slot ->
+            lengths[at] = first.lengths[at]
+            out.add(slot)
+        }
         var read = ReadOut.Interrupted
         try {
             fill(q, out, lengths, judged)
@@ -127,20 +132,39 @@ internal sealed interface BatchReader {
     data object Told : BatchReader
 }
 
+/** The datagrams a batch was lent that its receiver had not taken when the connection ended: their slots, oldest first, and their lengths. */
+internal class UnreadLent(
+    val slots: List<ReceiveSlot>,
+    val lengths: IntArray,
+) {
+    companion object {
+        val None = UnreadLent(emptyList(), IntArray(0))
+    }
+}
+
 /** Who frees what a batch receive was last lent once the connection ended: its receiver, still reading it, or the connection. */
 internal enum class LentAtEnd { ReceiverFrees, ConnectionFrees }
 
+/** A batch's lease as the connection's end found it: how many of the datagrams lent the receiver had [taken], and who frees those. */
+internal class LeaseAtEnd(
+    val taken: Int,
+    val holder: LentAtEnd,
+)
+
 /**
  * A batch receiver's hold on the datagram memory it was lent, from the lend's answer until its block returns, as one
- * word: whether the receiver holds lent memory, and whether the connection ended. The connection lends inside; whichever
- * of the block's return and the connection's end comes second frees memory lent when the connection ended.
+ * word: whether the receiver holds lent memory, whether the connection ended, and how many of the datagrams lent it has
+ * taken. The receiver publishes each datagram it takes ([take]) before it reads it; the connection's end ([ended]) stops
+ * any later take and reads the count, so every datagram lent is either taken by the receiver, which frees it, or left
+ * for the connection to hand on to the receives after the end: none is both and none is neither. Whichever of the
+ * block's return and the connection's end comes second frees the memory the receiver took.
  */
 @Queue
 internal class BatchLease {
     private val word = AtomicInt(FREE)
 
-    /** Inside, before the lend is answered: the receiver holds what it was lent until its block returns. */
-    fun lent() = set(LENT)
+    /** Inside, before the lend is answered: the receiver holds what it was lent until its block returns, with none taken. */
+    fun lent() = word.store(LENT)
 
     /** Inside: the lend's answer did not land, so nothing is in the receiver's hands. */
     fun unlent() {
@@ -150,8 +174,11 @@ internal class BatchLease {
         }
     }
 
-    /** Inside, at the end: whether the receiver still holds what it was lent and frees it, or the connection does. */
-    fun ended(): LentAtEnd = if (set(ENDED) and LENT != 0) LentAtEnd.ReceiverFrees else LentAtEnd.ConnectionFrees
+    /** Inside, at the end: how many the receiver took, and whether it still holds them and frees them, or the connection does. */
+    fun ended(): LeaseAtEnd {
+        val before = set(ENDED)
+        return LeaseAtEnd(before ushr TAKEN_SHIFT, if (before and LENT != 0) LentAtEnd.ReceiverFrees else LentAtEnd.ConnectionFrees)
+    }
 
     /** The receiver, as its block returns: whether the connection ended while it held its memory, which it then frees. */
     fun returned(): LentAtEnd {
@@ -165,14 +192,23 @@ internal class BatchLease {
     }
 
     /**
-     * The receiver, between two datagrams of one batch: takes its hold again unless the connection ended while it held none,
-     * in which case the connection freed what the batch was lent and the receiver must not read it.
+     * The receiver takes the datagram at [index] of the batch and holds its memory again: false when the connection ended
+     * first, which then owns that datagram and every one after it, and the receiver must not read it.
      */
-    fun reacquire(): Boolean {
+    fun take(index: Int): Boolean {
         while (true) {
             val now = word.load()
             if (now and ENDED != 0) return false
-            if (word.compareAndSet(now, now or LENT)) return true
+            if (word.compareAndSet(now, LENT or ((index + 1) shl TAKEN_SHIFT))) return true
+        }
+    }
+
+    /** The receiver lets go of the datagrams after the first [count], which it will not take: they are not handed on at the end. */
+    fun letGo(count: Int) {
+        while (true) {
+            val now = word.load()
+            if (now and ENDED != 0) return
+            if (word.compareAndSet(now, (now and FLAGS) or (count shl TAKEN_SHIFT))) return
         }
     }
 
@@ -188,5 +224,7 @@ internal class BatchLease {
         const val FREE = 0
         const val LENT = 1
         const val ENDED = 2
+        const val FLAGS = 3
+        const val TAKEN_SHIFT = 2
     }
 }

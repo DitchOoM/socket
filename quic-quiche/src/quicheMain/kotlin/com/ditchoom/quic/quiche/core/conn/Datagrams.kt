@@ -15,34 +15,8 @@ internal const val DATAGRAM_ROOM = 1500
 /** Whether a connection's received datagrams reach its receivers: at once, or, a server's, once its handshake completed. */
 internal enum class DatagramGate { Open, UntilHandshake }
 
-/** Whether a parked receive still wants a datagram. */
-internal enum class Interest { Wanted, Withdrawn }
-
-/** Where a receive stands after [DatagramBox.receive]: answered, or parked until a datagram arrives. */
+/** Where a batch receive stands after [DatagramBox.lend]: lent datagrams, or parked until one arrives. */
 internal enum class Receipt { Delivered, Parked }
-
-/** A receive parked in the box. Runs inside the connection. */
-internal interface DatagramWaiter {
-    /** Where the next datagram is written. */
-    val address: Long
-
-    /** The room at [address]. */
-    val capacity: Int
-
-    fun interest(): Interest
-
-    /** A datagram of [length] bytes is at [address]. */
-    fun arrived(length: Int)
-
-    /** quiche refused the receive with [code]. */
-    fun refused(code: Int)
-
-    /** The receive was withdrawn: its memory is let go. */
-    fun discard()
-
-    /** The connection ended with the receive still parked. */
-    fun connectionEnded(end: ConnEnd)
-}
 
 /** A batch receive parked in the box: told once datagrams are held for it to take. Runs inside the connection. */
 internal interface BatchWaiter {

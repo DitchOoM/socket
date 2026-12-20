@@ -32,6 +32,9 @@ class QuicDatagramsContractTests : DatagramsContract() {
 
             override fun send(payload: ReadBuffer): DatagramSend = client.datagrams.send(payload)
 
+            // The core's own room event: the send queue's low-water wake.
+            override suspend fun awaitRoom() = (client.datagrams as CoreDatagramChannel).awaitRoom()
+
             override fun close() {
                 client.datagrams.close()
                 server.datagrams.close()
