@@ -3,7 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LinkLoss
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -26,6 +28,9 @@ internal suspend inline fun TcpConnection.endingOurDirection(block: () -> Unit):
     try {
         val owed = scopedSends.flushed(Deadline.UntilClosed)
         if (owed is Failure) return Outcome.failed(owed)
+        // Some platforms accept a FIN on a connection the peer reset: the answer is what ended it, whatever the platform says.
+        val lost = lossSeenByReads()
+        if (lost is LinkLoss.Seen) return Outcome.failed(lost.end)
         block()
     } catch (e: CancellationException) {
         throw e
@@ -35,8 +40,26 @@ internal suspend inline fun TcpConnection.endingOurDirection(block: () -> Unit):
     return Outcome.ok(Unit)
 }
 
-internal fun closeWriteEnd(e: Throwable): End =
-    if (e is TransportException && e.failure is ClosedFault) End.WeClosed(EndCode.None) else linkEnd(e)
+/**
+ * What a throw from the half-close came to. A closed connection is ours ([End.WeClosed]) only when this side closed it: one the
+ * reads already saw lost (platforms close it themselves then) ended with the peer's reset, which is what is answered.
+ */
+@OptIn(InternalIoApi::class)
+internal fun TcpConnection.closeWriteEnd(e: Throwable): End =
+    if (e is TransportException && e.failure is ClosedFault) {
+        when (val lost = lossSeenByReads()) {
+            is LinkLoss.Seen -> lost.end
+            LinkLoss.NotSeen -> End.WeClosed(EndCode.None)
+        }
+    } else {
+        linkEnd(e)
+    }
+
+@OptIn(InternalIoApi::class)
+private fun TcpConnection.lossSeenByReads(): LinkLoss {
+    val reads = scopedReads
+    return if (reads is ChunkedReads) reads.lossSeen() else LinkLoss.NotSeen
+}
 
 /**
  * `closeWrite()` on a connection whose platform cannot put a FIN on the wire while reads stay open: Network.framework under
