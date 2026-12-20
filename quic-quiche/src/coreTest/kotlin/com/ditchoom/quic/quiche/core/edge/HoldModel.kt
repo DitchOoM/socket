@@ -286,6 +286,36 @@ internal class HoldModel(
         return landed
     }
 
+    /**
+     * The loop's pass over the read that waits, as [ReadInbox]'s drain makes it, after the stream's end: it looks at the
+     * read, lends it what is kept when that is all it needs, and otherwise answers it that the stream ends short of it.
+     * [between] runs after the look and before the answer, where another thread may cancel the read and park the next.
+     * [looksAgain] is the control: the answer goes to whichever read waits when it is given, as it did before the answer
+     * named its read, so a read parked since is answered for the need of the one cancelled.
+     */
+    fun drains(
+        looksAgain: Boolean = false,
+        between: () -> Unit = {},
+    ): Landed {
+        val waiting =
+            when (val now = now()) {
+                is ReadHold.Waiting -> now
+                else -> return Landed.Late
+            }
+        if (keptCount() >= waiting.want.need) {
+            between()
+            val landed = woken(waiting, ReadHold.Lent, LENT)
+            if (landed == Landed.First) blockHas.store(1)
+            return landed
+        }
+        between()
+        if (!looksAgain) return answer(waiting, UNMET)
+        return when (val again = now()) {
+            is ReadHold.Waiting -> answer(again, UNMET)
+            else -> Landed.Late
+        }
+    }
+
     /** A parked read's caller: it counts how often it was resumed, and how often its watch was let go. */
     class CountingCaller :
         Continuation<ReadNext>,
@@ -293,12 +323,14 @@ internal class HoldModel(
         val resumed = AtomicInt(0)
         val let = AtomicInt(0)
         val cancelled = AtomicInt(0)
+        val short = AtomicInt(0)
 
         override val context: CoroutineContext = EmptyCoroutineContext
 
         override fun resumeWith(result: Result<ReadNext>) {
             resumed.incrementAndFetch()
             if (result.getOrNull() === ReadNext.Cancelled) cancelled.incrementAndFetch()
+            if (result.getOrNull() is ReadNext.Unmet) short.incrementAndFetch()
         }
 
         override fun dispose() {
