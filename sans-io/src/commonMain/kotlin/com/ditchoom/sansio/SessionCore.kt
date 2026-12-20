@@ -123,7 +123,7 @@ public class Session internal constructor(
      */
     public constructor(session: ProtocolSession, replaying: Replaying) :
         this(session, session.limits, session.reconnect, Watch.Off, SessionStateSink.None, Interleave.None) {
-        if (replaying is Replaying.On) replay.store(Keeping(replaying, Where.Session("session#$serial")))
+        if (replaying is Replaying.On) replay.store(Keeping(replaying, named(replaying)))
     }
 
     /**
@@ -134,7 +134,7 @@ public class Session internal constructor(
     @ReplaysRandomness
     public constructor(session: ProtocolSession, replaying: Replaying, random: RandomSource) :
         this(session, session.limits, session.reconnect, Watch.Off, SessionStateSink.None, Interleave.None, random) {
-        if (replaying is Replaying.On) replay.store(Keeping(replaying, Where.Session("session#$serial")))
+        if (replaying is Replaying.On) replay.store(Keeping(replaying, named(replaying)))
     }
 
     /** Where this session's facts go; made as the transport it runs on says ([Transport.disclosure]). */
@@ -151,6 +151,24 @@ public class Session internal constructor(
 
     /** The number this session's events name it by. */
     internal val serial = SessionNumbers.fetchAndIncrement()
+
+    /**
+     * What this session's facts name it by. Until it keeps its inputs in a recording it is `session#` and the process-wide [serial]; once
+     * it does, it is the number that recording gave it (`session#1` for the first), so the same app run records the same file whatever
+     * sessions ran before it.
+     */
+    private val naming = AtomicReference<Naming>(Naming.ByProcess(Where.Session("session#$serial")))
+
+    internal val at: Where.Session get() = naming.load().at
+
+    /** The name of this session in [kept]'s recorder: given once for each recorder, and the same one when asked again. */
+    private fun named(kept: Replaying.On): Where.Session {
+        val now = naming.load()
+        if (now is Naming.InRecorder && now.recorder === kept.recorder) return now.at
+        val next = Naming.InRecorder(kept.recorder, Where.Session("session#${kept.recorder.nextSession()}"))
+        naming.store(next)
+        return next.at
+    }
 
     internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause)
 
@@ -260,8 +278,8 @@ public class Session internal constructor(
     /** Tells the state sink, then the observer when one watches, that the session is now [state]. Lane only. */
     private fun changed(state: SessionState) {
         states.entered(state)
-        watching.load().tell(Sessions, Level.Warning, passes) { SessionChanged(state, Where.Session("session#$serial")) }
-        observing.load().tell(Sessions, Level.Warning, passes) { SessionChanged(state, Where.Session("session#$serial")) }
+        watching.load().tell(Sessions, Level.Warning, passes) { SessionChanged(state, at) }
+        observing.load().tell(Sessions, Level.Warning, passes) { SessionChanged(state, at) }
     }
 
     // ── callers, any thread ─────────────────────────────────────────────────────────────────────────────────────────
@@ -425,7 +443,7 @@ public class Session internal constructor(
         replay.store(
             when (val kept = transport.replay()) {
                 is Replaying.Off -> replay.load()
-                is Replaying.On -> Keeping(kept, Where.Session("session#$serial"))
+                is Replaying.On -> Keeping(kept, named(kept))
             },
         )
         try {
@@ -624,7 +642,7 @@ public class Session internal constructor(
             Sessions,
             Level.Debug,
             passes,
-        ) { BytesIn(Where.Session("session#$serial"), input.bytes.remaining().bytes, mark) }
+        ) { BytesIn(at, input.bytes.remaining().bytes, mark) }
         return machine(now).onBytes(input, mark, now)
     }
 
@@ -646,7 +664,7 @@ public class Session internal constructor(
             if (now.raw >= closeAt) return Next.abort(l.code)
         }
         val next = m.onFlush(out, now)
-        observing.load().tell(Sessions, Level.Debug, passes) { Flushed(Where.Session("session#$serial"), next) }
+        observing.load().tell(Sessions, Level.Debug, passes) { Flushed(at, next) }
         if (closeAt == Long.MAX_VALUE) return next
         // A re-offer is always followed by another flush, which comes back here for the deadline.
         return next.fold({ Next.wakeAt(Nanos(closeAt)) }, { Next.wakeAt(Nanos(minOf(it.raw, closeAt))) }, { next }, { next })
@@ -753,7 +771,7 @@ private class Stack(
         session.linkOpened(link, wake, layers)
     }
 
-    override val at: Where.Session get() = Where.Session("session#${session.serial}")
+    override val at: Where.Session get() = session.at
 
     override fun passBegan() = session.passes.began()
 
@@ -790,6 +808,20 @@ private class Stack(
         if (lane !== ReplayLane.Off) lane.ended(end, now)
         bottom.onEnd(end, now)
     }
+}
+
+/** How a session is named: by the process-wide number, or by the number of the recording that keeps it. */
+private sealed interface Naming {
+    val at: Where.Session
+
+    class ByProcess(
+        override val at: Where.Session,
+    ) : Naming
+
+    class InRecorder(
+        val recorder: Recorder<*>,
+        override val at: Where.Session,
+    ) : Naming
 }
 
 /** Numbers sessions for their events, process-wide. */

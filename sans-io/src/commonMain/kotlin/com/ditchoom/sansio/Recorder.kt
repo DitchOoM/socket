@@ -2,7 +2,9 @@ package com.ditchoom.sansio
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.fetchAndIncrement
 
 /** A fact a [Recorder] kept, with [at], the config clock's reading when it was recorded, and its order [seq]. */
 @ExperimentalSansIoApi
@@ -45,6 +47,12 @@ public class Recorder<K : Kept> private constructor(
     private val budgetBytes: Long = capacity.toLong() * ENTRY_BYTES
 
     private val worker = AtomicReference(RecorderWorker.None)
+
+    /** The sessions named in this recording so far: the next is `session#1`, then 2, so the same run writes the same names whatever ran before it. */
+    private val sessions = AtomicInt(0)
+
+    /** The number of a session that keeps its inputs here: 1 for the first in this recorder, and so on. */
+    internal fun nextSession(): Int = sessions.fetchAndIncrement() + 1
 
     private val slots: Slots =
         when (whenFull) {

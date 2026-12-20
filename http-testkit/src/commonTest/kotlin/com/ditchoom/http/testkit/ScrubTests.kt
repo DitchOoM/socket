@@ -185,6 +185,25 @@ class ScrubTests {
         }
 
     @Test
+    fun theSameAppRecordedTwiceWritesByteIdenticalFiles() =
+        runTest {
+            val secrets = Secrets.of(*all.toTypedArray())
+            val first = MemoryFiles()
+            val _ = recordAppOn(cannedNetwork(canned()), "orders.rec", HttpPeer.Default, secrets = secrets, files = first) { shop() }
+            // Something else ran in between: the sessions of this process are numbered on, and the file must not show it.
+            val between = MemoryFiles()
+            val _ = recordAppOn(cannedNetwork(canned()), "other.rec", HttpPeer.Default, secrets = secrets, files = between) { shop() }
+            val second = MemoryFiles()
+            val _ = recordAppOn(cannedNetwork(canned()), "orders.rec", HttpPeer.Default, secrets = secrets, files = second) { shop() }
+            val a = first.written.getValue("orders.rec")
+            val b = second.written.getValue("orders.rec")
+            assertEquals(a.limit(), b.limit(), "the two files have one size")
+            for (i in 0 until a.limit()) assertEquals(a[i], b[i], "the files differ at byte $i")
+            assertTrue(contains(a, "session#1"), "the first session of a recording is session#1")
+            assertFalse(contains(a, "session#2"), "this app opens one connection")
+        }
+
+    @Test
     fun beganIsTheWallClockOfTheRecording() =
         runTest {
             delay(5_000)
