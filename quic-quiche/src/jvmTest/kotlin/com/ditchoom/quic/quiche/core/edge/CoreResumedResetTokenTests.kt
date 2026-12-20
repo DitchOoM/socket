@@ -87,17 +87,14 @@ class CoreResumedResetTokenTests {
                 val sink = Recording()
                 val store = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System))
                 val first =
-                    coreTestOptions.copy(
-                        sessionStore = store,
-                        earlyData = if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused,
-                        trace =
-                            Tracing.Captured(
-                                QuicTraceCapture(captureFor = { QuicConnectionCapture(sink) }, qlog = QlogDeclaration.NotBudgeted),
-                            ),
-                    )
+                    coreTestOptions.withSessionStore(store)
+                    .withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
+                    .withTrace(Tracing.Captured(
+                                QuicTraceCapture.minting({ QuicConnectionCapture(sink) }, QlogDeclaration.NotBudgeted),
+                            ))
                 var port = 0
                 var ticket: QuicSessionTicket? = null
-                val served = coreTestOptions.copy(earlyData = if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
+                val served = coreTestOptions.withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
                 withCoreEchoServer(config = ServerConfig(statelessReset = key), options = served) { server ->
                     port = server.port
                     val client = connectCore(server.port, options = first)
@@ -138,13 +135,11 @@ class CoreResumedResetTokenTests {
                     // 0-RTT is offered by naming the ticket; a store alone resumes without it.
                     val second =
                         if (zeroRtt) {
-                            coreTestOptions.copy(
-                                earlyData = ServerEarlyData.Accepted,
-                                sessionStore = QuicSessionStore.NotKept,
-                                resumption = QuicResumption.ResumeWithEarlyData(checkNotNull(ticket)) {},
-                            )
+                            coreTestOptions.withEarlyData(ServerEarlyData.Accepted)
+                            .withSessionStore(QuicSessionStore.NotKept)
+                            .withResumption(QuicResumption.ResumeWithEarlyData(checkNotNull(ticket)) {})
                         } else {
-                            coreTestOptions.copy(sessionStore = store)
+                            coreTestOptions.withSessionStore(store)
                         }
                     val failure = runCatching { connectCore(port, options = second, timeout = HANDSHAKE_BOUND) }.exceptionOrNull()
                     answering.join(WAIT.inWholeMilliseconds)

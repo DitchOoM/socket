@@ -54,15 +54,14 @@ class EarlyDataReplayVirtualTests {
     private fun options(
         early: Boolean = true,
         uni: Long = 100,
-    ) = QuicOptions(
-        applicationProtocols = listOf(ApplicationProtocol("test")),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(30.seconds),
-        pmtuDiscovery = PmtuDiscovery.Off,
-        earlyData = if (early) ServerEarlyData.Accepted else ServerEarlyData.Refused,
-        sessionStore = QuicSessionStore.NotKept,
-        incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
-    )
+    ) = QuicOptions.Default
+        .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+        .withPeerVerification(PeerVerification.Skipped)
+        .withIdleTimeout(IdleTimeout.After(30.seconds))
+        .withPmtuDiscovery(PmtuDiscovery.Off)
+        .withEarlyData(if (early) ServerEarlyData.Accepted else ServerEarlyData.Refused)
+        .withSessionStore(QuicSessionStore.NotKept)
+        .withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())))
 
     private val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
 
@@ -81,7 +80,7 @@ class EarlyDataReplayVirtualTests {
                     stream.send.sendAndFinish(text(REQUEST), 1.hours)
                     early = stream
                 }
-            val client = pair.reconnect(options().copy(resumption = resumption))
+            val client = pair.reconnect(options().withResumption(resumption))
             var reply = ""
             launch {
                 client.connection.runEarlyData(resumption, client.offer) { client.connection.established() }
@@ -113,7 +112,7 @@ class EarlyDataReplayVirtualTests {
             pair.accept()
             val serving = serve(pair, uni = true)
             val resumption = uniStreams(ticket, count = 1)
-            val client = pair.reconnect(options(uni = 1).copy(resumption = resumption))
+            val client = pair.reconnect(options(uni = 1).withResumption(resumption))
             launch { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } }
             pair.runUntil { serving.read.isNotEmpty() }
             pair.runFor(pair.oneWay * 6)
@@ -132,7 +131,7 @@ class EarlyDataReplayVirtualTests {
             val serving = serve(pair, uni = true)
             var runs = 0
             val resumption = uniStreams(ticket, count = 2) { runs++ }
-            val client = pair.reconnect(options(uni = 1).copy(resumption = resumption))
+            val client = pair.reconnect(options(uni = 1).withResumption(resumption))
             var failed: Throwable? = null
             launch {
                 failed =

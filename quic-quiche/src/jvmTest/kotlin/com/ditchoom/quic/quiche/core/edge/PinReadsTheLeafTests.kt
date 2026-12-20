@@ -34,12 +34,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class PinReadsTheLeafTests {
     private val pinned =
-        QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), serverCertificateHashes = listOf(zeroHash()))
+        QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withServerCertificateHashes(listOf(zeroHash()))
 
     @Test
     fun aMatchingPinPassesAChainTooLongThatNoCheckReads() {
         val leaf = pinnedLeaf()
-        val options = pinned.copy(serverCertificateHashes = listOf(CertificateHash(certificate(sha256(leaf)))))
+        val options = pinned.withServerCertificateHashes(listOf(CertificateHash(certificate(sha256(leaf)))))
         val chain = kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Copied(certificate(leaf))))
         recordedBlocking {
             check(

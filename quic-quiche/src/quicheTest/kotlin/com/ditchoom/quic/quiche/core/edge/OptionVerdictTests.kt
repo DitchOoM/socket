@@ -23,7 +23,7 @@ import kotlin.test.assertEquals
  * so a value added to one fails to compile here until its test names the verdict.
  */
 class OptionVerdictTests {
-    private val base = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
+    private val base = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
 
     private fun refusalOf(verdict: OptionVerdict): QuicRefusal =
         when (verdict) {
@@ -38,19 +38,19 @@ class OptionVerdictTests {
 
     @Test
     fun aPayloadBelowWhatEveryPathCarriesIsRefusedAndTheSmallestIsHonoured() {
-        assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MIN_UDP_PAYLOAD.bytes), StandbySource.None))
+        assertHonoured(verdictOn(base.withMaxUdpPayloadSize(MIN_UDP_PAYLOAD.bytes), StandbySource.None))
         assertEquals<QuicRefusal>(
             QuicRefusal.Option.MaxUdpPayload.TooSmall((MIN_UDP_PAYLOAD - 1).bytes, MIN_UDP_PAYLOAD.bytes),
-            refusalOf(verdictOn(base.copy(maxUdpPayloadSize = (MIN_UDP_PAYLOAD - 1).bytes), StandbySource.None)),
+            refusalOf(verdictOn(base.withMaxUdpPayloadSize((MIN_UDP_PAYLOAD - 1).bytes), StandbySource.None)),
         )
     }
 
     @Test
     fun aPayloadAboveWhatTheCoreReceivesIsRefusedAndTheLargestIsHonoured() {
-        assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MAX_DATAGRAM.bytes), StandbySource.None))
+        assertHonoured(verdictOn(base.withMaxUdpPayloadSize(MAX_DATAGRAM.bytes), StandbySource.None))
         assertEquals<QuicRefusal>(
             QuicRefusal.Option.MaxUdpPayload.TooLarge((MAX_DATAGRAM + 1).bytes, MAX_DATAGRAM.bytes),
-            refusalOf(verdictOn(base.copy(maxUdpPayloadSize = (MAX_DATAGRAM + 1).bytes), StandbySource.None)),
+            refusalOf(verdictOn(base.withMaxUdpPayloadSize((MAX_DATAGRAM + 1).bytes), StandbySource.None)),
         )
     }
 
@@ -62,8 +62,8 @@ class OptionVerdictTests {
             MigrationPolicy.Automatic,
             MigrationPolicy.Pinned(NetworkKind.Cellular),
         )) {
-            val unpinnable = verdictOn(base.copy(migration = policy), StandbySource.None, RadioSource.None)
-            val pinnable = verdictOn(base.copy(migration = policy), StandbySource.None, PINS_EVERY_RADIO)
+            val unpinnable = verdictOn(base.withMigration(policy), StandbySource.None, RadioSource.None)
+            val pinnable = verdictOn(base.withMigration(policy), StandbySource.None, PINS_EVERY_RADIO)
             when (policy) {
                 MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic -> {
                     assertHonoured(unpinnable)
@@ -90,15 +90,13 @@ class OptionVerdictTests {
         for (resumption in listOf(QuicResumption.None, QuicResumption.Resume(ticket), QuicResumption.ResumeWithEarlyData(ticket) { })) {
             val listed =
                 verdictOn(
-                    base.copy(
-                        applicationProtocols = listOf(ApplicationProtocol("other"), ApplicationProtocol("session")),
-                        resumption = resumption,
-                    ),
+                    base.withApplicationProtocols(listOf(ApplicationProtocol("other"), ApplicationProtocol("session")))
+                    .withResumption(resumption),
                     StandbySource.None,
                 )
             val unlisted =
                 verdictOn(
-                    base.copy(applicationProtocols = listOf(ApplicationProtocol("other")), resumption = resumption),
+                    base.withApplicationProtocols(listOf(ApplicationProtocol("other"))).withResumption(resumption),
                     StandbySource.None,
                 )
             when (resumption) {
@@ -133,7 +131,7 @@ class OptionVerdictTests {
             ) { throw AssertionError("no hold") }
         for (migration in listOf(MigrationPolicy.Automatic, MigrationPolicy.Manual, MigrationPolicy.Forbidden)) {
             for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepCellularReady)) {
-                val options = base.copy(standbyLink = link, migration = migration)
+                val options = base.withStandbyLink(link).withMigration(migration)
                 for (source in listOf(StandbySource.None, holdable, refusedHere)) {
                     val verdict = verdictOn(options, source)
                     val honoured = link == StandbyLink.OnDemand || (migration == MigrationPolicy.Automatic && source === holdable)
@@ -151,8 +149,8 @@ class OptionVerdictTests {
     fun everyQlogDeclarationIsDecidedWithoutAskingTheFactory() {
         for (declaration in listOf(QlogDeclaration.NotBudgeted, QlogDeclaration.Budgeted)) {
             val trace =
-                QuicTraceCapture(captureFor = { throw AssertionError("a declaration is judged without the factory") }, qlog = declaration)
-            assertHonoured(verdictOn(base.copy(trace = Tracing.Captured(trace)), StandbySource.None))
+                QuicTraceCapture.minting({ throw AssertionError("a declaration is judged without the factory") }, declaration)
+            assertHonoured(verdictOn(base.withTrace(Tracing.Captured(trace)), StandbySource.None))
         }
     }
 

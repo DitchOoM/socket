@@ -331,7 +331,7 @@ class CoreRecordingReplayTests {
                 bind = InetSocketAddress("127.0.0.1", 0).toPathKey(),
                 // The replay's modelled server serves the RSA certificate: the recorded flight must have its shape.
                 tls = coreTlsConfig(TestCertificate.Rsa2048),
-                options = coreTestOptions.copy(trace = Tracing.Captured(QuicTraceCapture(TraceSink { serverRecording += it }))),
+                options = coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { serverRecording += it }))),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 readPolicy = Deadline.Within(10.seconds),
@@ -361,7 +361,7 @@ class CoreRecordingReplayTests {
                     host = "127.0.0.1",
                     port = server.port,
                     identity = Host("localhost"),
-                    options = coreTestOptions.copy(trace = Tracing.Captured(QuicTraceCapture(TraceSink { clientRecording += it }))),
+                    options = coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { clientRecording += it }))),
                     factory = BufferFactory.Default,
                     api =
                         when (host) {

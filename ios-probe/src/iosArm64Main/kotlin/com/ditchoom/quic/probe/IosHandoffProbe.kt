@@ -579,8 +579,7 @@ object IosHandoffProbe {
         val emit = probe.emit
         val options =
             QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withTrace(Tracing.Captured(
-                        QuicTraceCapture(
-                            captureFor = {
+                        QuicTraceCapture.minting({
                                 val connection = traceFiles.next(lane)
                                 // The network the phone is already on, so a fixture cut from this connection
                                 // starts from it rather than from whatever changed later.
@@ -599,12 +598,7 @@ object IosHandoffProbe {
                                             if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
                                         },
                                 )
-                            },
-                            qlog = QlogDeclaration.NotBudgeted,
-                            // The connectivity stream is half of every migration question — which trigger
-                            // fired, and whether the platform had even noticed the link yet.
-                            recordNetworkObservations = true,
-                        ),
+                            }, QlogDeclaration.NotBudgeted),
                     ))
 // Keepalive keeps an idle connection honest.
 .withIdleTimeout(IdleTimeout.After(IDLE_TIMEOUT)).withKeepAlive(KeepAlivePolicy.Every(5.seconds)).withMigration(lane.radio.migration)

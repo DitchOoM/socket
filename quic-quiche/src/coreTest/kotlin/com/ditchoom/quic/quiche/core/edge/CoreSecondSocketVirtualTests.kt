@@ -47,12 +47,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreSecondSocketVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
 
     /**
      * The new address routes nothing: its path never validates, the connection keeps echoing on the old socket through
@@ -129,7 +128,7 @@ class CoreSecondSocketVirtualTests {
      */
     @Test
     fun aMoveThePeerForbidsStaysOnTheOldSocket() =
-        VirtualPair.with(options.copy(migration = MigrationPolicy.Forbidden)) { pair ->
+        VirtualPair.with(options.withMigration(MigrationPolicy.Forbidden)) { pair ->
             val serverSide = pair.accept()
             launch { runCatching { while (true) echoOne(serverSide) } }
             val first = pair.clientPort()

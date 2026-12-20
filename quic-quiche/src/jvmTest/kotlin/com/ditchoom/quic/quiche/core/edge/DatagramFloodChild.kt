@@ -31,7 +31,7 @@ internal object DatagramFloodChild {
     const val READY = "flood-child: ready"
     const val FLOODED = "flood-child: flooded"
     const val FLOOD_BYTES = 1000
-    val OPTIONS = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+    val OPTIONS = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
 
     @JvmStatic
     fun main(args: Array<String>) {

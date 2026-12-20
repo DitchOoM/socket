@@ -25,13 +25,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreStrandedVirtualTests {
     private val limitTwo =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            activeConnectionIdLimit = 2,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withActiveConnectionIdLimit(2)
 
     @Test
     fun aMoveWithNoSpareIdOnADeadLinkEndsAtOnceAsNoUsablePathWithoutSendingOnTheNewPath() =
@@ -125,7 +124,7 @@ class CoreStrandedVirtualTests {
 
     @Test
     fun theServerIssuesSparesUpToThePeersLimit() =
-        VirtualPair.with(limitTwo.copy(activeConnectionIdLimit = 8)) { pair ->
+        VirtualPair.with(limitTwo.withActiveConnectionIdLimit(8)) { pair ->
             pair.runFor(1.seconds)
             assertEquals(7L, pair.clientSpareIds())
         }

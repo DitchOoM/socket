@@ -46,7 +46,8 @@ public final class OptionsGrowthCheck {
         new String[] {"http-core/api/macos/jvm/http-core.api", "com/ditchoom/http/HeadLimits"},
         new String[] {"quic/api/macos/jvm/quic.api", "com/ditchoom/quic/DatagramOptions", "com/ditchoom/quic/QuicTlsConfig",
             "com/ditchoom/quic/StreamPriority", "com/ditchoom/quic/QuicAbortCodes", "com/ditchoom/quic/trace/QlogBudget",
-            "com/ditchoom/quic/tuning/FlowControl"},
+            "com/ditchoom/quic/tuning/FlowControl",
+            "com/ditchoom/quic/QuicOptions", "com/ditchoom/quic/trace/QuicTraceCapture"},
         new String[] {"http3/api/macos/jvm/http3.api", "com/ditchoom/http/h3/DatagramQueueBound",
             "com/ditchoom/http/h3/webtransport/WebTransportLimits"},
         new String[] {"webtransport/api/macos/jvm/webtransport.api", "com/ditchoom/webtransport/WebTransportOptions"},
@@ -59,7 +60,7 @@ public final class OptionsGrowthCheck {
         "http3/api/macos/jvm/http3.api", "webtransport/api/macos/jvm/webtransport.api", "http2/api/macos/jvm/http2.api", "http/api/macos/jvm/http.api");
 
     /** Named like an options type, left alone on purpose (see the class comment): the scan skips it. */
-    static final Set<String> EXEMPT = Set.of("com/ditchoom/quic/QuicOptions");
+    static final Set<String> EXEMPT = Set.of();
 
     static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$|/(H1|H2|Http)(Server)?Settings$|/(WebTransport|Pool|Share|Head)Limits$");
     static final Pattern CLASS = Pattern.compile("^public (?:final |abstract )?(?:synthetic )?(class|interface|annotation|enum class)? ?(?:class )?(\\S+)(?: .*)?\\{$");

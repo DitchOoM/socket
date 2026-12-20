@@ -25,13 +25,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class WakeSweepVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            keepAlive = KeepAlivePolicy.Every(2.seconds),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withKeepAlive(KeepAlivePolicy.Every(2.seconds))
 
     private suspend fun VirtualPair.dark() {
         defaultDark = true

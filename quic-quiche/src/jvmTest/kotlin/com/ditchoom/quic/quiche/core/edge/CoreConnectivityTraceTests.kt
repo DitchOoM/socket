@@ -13,6 +13,7 @@ import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.trace.NetworkObservations
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -48,16 +49,13 @@ class CoreConnectivityTraceTests {
                     val monitor = SettableMonitor()
                     val migratedTo = NetworkId.Link(NetworkKind.Wifi, 9L)
                     val options =
-                        coreTestOptions.copy(
-                            networkMonitor = NetworkMonitorSource.Supplied(monitor),
-                            migration = MigrationPolicy.Manual,
-                            trace =
-                                Tracing.Captured(
-                                    QuicTraceCapture(sink = { e ->
+                        coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
+                        .withMigration(MigrationPolicy.Manual)
+                        .withTrace(Tracing.Captured(
+                                    QuicTraceCapture.sharing({ e ->
                                         lines += e.toString()
-                                    }, recordNetworkObservations = true),
-                                ),
-                        )
+                                    }).withNetworkObservations(NetworkObservations.Recorded),
+                                ))
                     val client = connectCore(server.port, options = options, factory = BufferFactory.Default)
                     echoOver(client.connection.openStream(), ByteArray(PAYLOAD) { it.toByte() })
 

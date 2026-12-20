@@ -95,10 +95,9 @@ class FakeNetworkQuicTests {
     private companion object {
         const val SERVER_PORT = 4433
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(10.seconds),
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.seconds))
     }
 }

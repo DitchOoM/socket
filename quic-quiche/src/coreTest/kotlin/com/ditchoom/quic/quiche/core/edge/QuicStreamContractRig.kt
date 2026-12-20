@@ -84,18 +84,16 @@ internal class QuicStreamContractRig {
     private val clientClosing = ArrayList<suspend () -> Unit>()
 
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            sessionStore = QuicSessionStore.NotKept,
-            incomingStreams =
-                com.ditchoom.quic.IncomingStreams
-                    .Accept(),
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withSessionStore(QuicSessionStore.NotKept)
+            .withIncomingStreams(com.ditchoom.quic.IncomingStreams
+                    .Accept())
             // The suites run on a test scheduler's virtual clock, which fires a bounded read's timeout at once while the real
             // network is still answering: a read here waits for its data.
-            streamReadPolicy = Deadline.UntilClosed,
-        )
+            .withStreamReadPolicy(Deadline.UntilClosed)
 
     /** Closes every fixture this rig made. */
     suspend fun close() {
@@ -229,11 +227,8 @@ internal class QuicStreamContractRig {
         withContext(Dispatchers.Default) {
             val both =
                 connected(
-                    options.copy(
-                        datagrams =
-                            com.ditchoom.quic.DatagramSupport
-                                .Enabled(),
-                    ),
+                    options.withDatagrams(com.ditchoom.quic.DatagramSupport
+                                .Enabled()),
                 )
             closing += { both.server.close(Shutdown.Graceful()) }
             both.client to both.server
@@ -250,10 +245,10 @@ internal class QuicStreamContractRig {
 
     private suspend fun earlyOnTheClock(): Early {
         val hold = HandshakeHoldApi(platformQuicheApi())
-        val serverOptions = options.copy(earlyData = ServerEarlyData.Accepted)
+        val serverOptions = options.withEarlyData(ServerEarlyData.Accepted)
         val listener = listener(hold, serverOptions)
         val cache = FirstTicket()
-        val first = dial(listener.port.number, options.copy(sessionStore = QuicSessionStore.Supplied(cache)))
+        val first = dial(listener.port.number, options.withSessionStore(QuicSessionStore.Supplied(cache)))
         val firstServer = withTimeout(WAIT) { (listener.accept() as com.ditchoom.quic.QuicAccept.Accepted).connection }
         val ticket = withTimeout(WAIT) { cache.issued.await() }
         first.close(Shutdown.Immediate)
@@ -266,13 +261,10 @@ internal class QuicStreamContractRig {
             scope.async {
                 val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port.number))), "localhost")
                 val resumed =
-                    options.copy(
-                        resumption =
-                            QuicResumption.ResumeWithEarlyData(ticket) {
+                    options.withResumption(QuicResumption.ResumeWithEarlyData(ticket) {
                                 scopes.complete(this)
                                 flight.await()
-                            },
-                    )
+                            })
                 val transport = TransportConfig.Default.leaked()
                 val connect = connectQuicOnCore(peer, resumed, transport, WAIT)
                 ((connect as? QuicConnect.Connected)?.value ?: error("the resumed client did not connect: $connect")).also {

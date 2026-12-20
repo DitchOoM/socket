@@ -82,18 +82,16 @@ fun main(args: Array<String>) {
     val label = args.getOrElse(3) { "loopback" }
     val scale = (System.getenv("QUIC_BENCH_SCALE")?.toDoubleOrNull() ?: 1.0).coerceIn(0.01, 10.0)
     val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("bench")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(60.seconds),
-            migration = MigrationPolicy.Forbidden,
-            flowControl =
-                FlowControl.Default
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(60.seconds))
+            .withMigration(MigrationPolicy.Forbidden)
+            .withFlowControl(FlowControl.Default
                     .withInitialMaxData((64L * 1024 * 1024).bytes)
                     .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
-                    .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
-            incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(10_000u)),
-        )
+                    .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes))
+            .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(10_000u)))
     val results =
         recordedBlocking(Dispatchers.IO) {
             serveQuic(tls, options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) { listener ->

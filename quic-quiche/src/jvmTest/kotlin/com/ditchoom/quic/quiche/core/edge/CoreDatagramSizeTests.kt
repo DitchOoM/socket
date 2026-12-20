@@ -65,7 +65,7 @@ class CoreDatagramSizeTests {
 
     @Test
     fun theOptionsAreProbedWhereTheCoreSizesItsDatagrams() {
-        val plain = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
+        val plain = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
         assertEquals(PmtuDiscovery.Off, plain.pmtuDiscovery)
         assertEquals(PmtuDiscovery.Probing, plain.sizedBy(DatagramSize.Probed).pmtuDiscovery)
         assertEquals(plain, plain.sizedBy(DatagramSize.Configured))
@@ -73,14 +73,14 @@ class CoreDatagramSizeTests {
 
     @Test
     fun aProbedEndpointsFirstWindowIsTwelveDatagramsUnlessTheOptionsNameOne() {
-        val plain = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
+        val plain = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
         assertEquals<InitialCongestionWindow>(
             InitialCongestionWindow.Packets(12L),
             plain.sizedBy(DatagramSize.Probed).initialCongestionWindow,
         )
         assertEquals<InitialCongestionWindow>(
             InitialCongestionWindow.Packets(40L),
-            plain.copy(initialCongestionWindow = InitialCongestionWindow.Packets(40L)).sizedBy(DatagramSize.Probed).initialCongestionWindow,
+            plain.withInitialCongestionWindow(InitialCongestionWindow.Packets(40L)).sizedBy(DatagramSize.Probed).initialCongestionWindow,
         )
     }
 
@@ -98,7 +98,7 @@ class CoreDatagramSizeTests {
                     echoesOverTheSmallLink(
                         DatagramSize.Configured,
                         NEGATIVE,
-                        coreTestOptions.copy(idleTimeout = IdleTimeout.After(NEGATIVE_SERVER_IDLE)),
+                        coreTestOptions.withIdleTimeout(IdleTimeout.After(NEGATIVE_SERVER_IDLE)),
                     ),
                     "the 1350-byte datagrams never cross it",
                 )

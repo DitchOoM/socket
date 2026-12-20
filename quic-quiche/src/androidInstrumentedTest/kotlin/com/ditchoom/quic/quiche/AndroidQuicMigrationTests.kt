@@ -62,11 +62,10 @@ class AndroidQuicMigrationTests {
     private lateinit var server: HarnessEndpoint
 
     private val testQuicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
 
     private var networkControl: NetworkControl? = null
 
@@ -209,7 +208,7 @@ class AndroidQuicMigrationTests {
     fun connectionSurvivesTemporaryNetworkLoss() =
         recordedBlocking(Dispatchers.IO) {
             // Keep-alive PINGs are what the block drops here; the connection must outlive them.
-            withServerConnection(testQuicOptions.copy(keepAlive = KeepAlivePolicy.Every(500.milliseconds))) { connection ->
+            withServerConnection(testQuicOptions.withKeepAlive(KeepAlivePolicy.Every(500.milliseconds))) { connection ->
                 withStream(connection) { stream ->
                     stream.assertEchoes("before")
                     control.blockUdp()
@@ -228,11 +227,9 @@ class AndroidQuicMigrationTests {
             // connection that moves on its own would answer the silent path with a fresh port first; the idle timeout is
             // what this test holds, so it does not move.
             val options =
-                testQuicOptions.copy(
-                    idleTimeout = IdleTimeout.After(3.seconds),
-                    keepAlive = KeepAlivePolicy.Every(500.milliseconds),
-                    migration = MigrationPolicy.Forbidden,
-                )
+                testQuicOptions.withIdleTimeout(IdleTimeout.After(3.seconds))
+                .withMigration(MigrationPolicy.Forbidden)
+                .withKeepAlive(KeepAlivePolicy.Every(500.milliseconds))
             val ended =
                 withServerConnection(options) { connection ->
                     withStream(connection) { stream ->

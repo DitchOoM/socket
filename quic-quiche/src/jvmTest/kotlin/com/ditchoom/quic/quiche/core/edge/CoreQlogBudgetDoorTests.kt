@@ -54,10 +54,7 @@ class CoreQlogBudgetDoorTests {
         directory: QlogDirectory,
         name: String,
     ): QuicTraceCapture =
-        QuicTraceCapture(
-            captureFor = { QuicConnectionCapture(TraceSink { }, QlogTarget.Budgeted(directory, name)) },
-            qlog = QlogDeclaration.Budgeted,
-        )
+        QuicTraceCapture.minting({ QuicConnectionCapture(TraceSink { }, QlogTarget.Budgeted(directory, name)) }, QlogDeclaration.Budgeted)
 
     /** One client connection that echoes [echoes] times to a core server, closed and freed when this returns. */
     private suspend fun echoingConnection(
@@ -65,7 +62,7 @@ class CoreQlogBudgetDoorTests {
         echoes: Int,
     ) {
         withCoreEchoServer { server ->
-            val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(capture)))
+            val client = connectCore(server.port, options = coreTestOptions.withTrace(Tracing.Captured(capture)))
             val stream = client.connection.openStream()
             repeat(echoes) { n -> echoOver(stream, "echo-$n".encodeToByteArray()) }
             client.connection.close(QuicError.NoError)
@@ -101,7 +98,7 @@ class CoreQlogBudgetDoorTests {
                         try {
                             connectCore(
                                 port,
-                                options = coreTestOptions.copy(trace = Tracing.Captured(captureInto(directory, name))),
+                                options = coreTestOptions.withTrace(Tracing.Captured(captureInto(directory, name))),
                                 timeout = 1.seconds,
                             )
                         } catch (timedOut: QuicCloseException) {

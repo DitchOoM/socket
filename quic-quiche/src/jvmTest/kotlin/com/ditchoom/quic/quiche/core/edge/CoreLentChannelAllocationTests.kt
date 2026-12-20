@@ -60,7 +60,7 @@ class CoreLentChannelAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreLentChannelAllocationTests::class) {
-                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
+                    val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled()).withSessionStore(QuicSessionStore.NotKept)
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         coroutineScope {
                             // The demultiplexer reads on the default dispatcher: this test's own thread blocks while it measures.

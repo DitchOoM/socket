@@ -45,7 +45,7 @@ internal suspend fun lentClient(
         host = host,
         port = port,
         identity = Host("localhost"),
-        options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
+        options = coreTestOptions.withSessionStore(QuicSessionStore.NotKept),
         factory = leakedMemory(),
         api = platformQuicheApi(),
         deadline = ConnectDeadline.after(LENT_WAIT),

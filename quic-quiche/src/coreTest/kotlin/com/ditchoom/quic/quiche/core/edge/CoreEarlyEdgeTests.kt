@@ -83,15 +83,14 @@ class CoreEarlyEdgeTests {
     fun closeLoops() = loops.close()
 
     private val clientOptions =
-        QuicOptions(
-            applicationProtocols = listOf(PROTOCOL),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.seconds),
-            migration = MigrationPolicy.Manual,
-            datagrams = DatagramSupport.Enabled(),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(PROTOCOL))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withMigration(MigrationPolicy.Manual)
+            .withDatagrams(DatagramSupport.Enabled())
 
-    private val serverOptions = clientOptions.copy(earlyData = ServerEarlyData.Accepted)
+    private val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted)
 
     /** What a handler saw of one datagram: its bytes, and whether the client's Finished was held as it arrived. */
     private data class SeenDatagram(
@@ -154,7 +153,7 @@ class CoreEarlyEdgeTests {
                 mint().use { certificate ->
                     certificate.withPemFiles { clientTls ->
                         val trusting = { api: QuicheApi -> TrustingApi(api, clientTls.certChainPath) }
-                        withHeldServer(serverOptions.copy(peerVerification = PeerVerification.Required), trusting) { server, hold ->
+                        withHeldServer(serverOptions.withPeerVerification(PeerVerification.Required), trusting) { server, hold ->
                             val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
                             val serving =
                                 serve(server) {
@@ -199,7 +198,7 @@ class CoreEarlyEdgeTests {
     fun aServerWithDefaultOptionsHandsAConnectionOverAt0RttWhenItsClientPresentsNoCertificate() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                val defaults = QuicOptions(applicationProtocols = listOf(PROTOCOL), earlyData = ServerEarlyData.Accepted)
+                val defaults = QuicOptions.Default.withApplicationProtocols(listOf(PROTOCOL)).withEarlyData(ServerEarlyData.Accepted)
                 withHeldServer(defaults) { server, hold ->
                     val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
                     val serving =
@@ -232,7 +231,7 @@ class CoreEarlyEdgeTests {
     fun anEarlyStreamOfAHandshakeThatNeverCompletedTakesNoReceiver() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions.copy(idleTimeout = IdleTimeout.After(SHORT_IDLE))) { server, hold ->
+                withHeldServer(serverOptions.withIdleTimeout(IdleTimeout.After(SHORT_IDLE))) { server, hold ->
                     // Each stream with the end of its own connection.
                     val streams = Channel<Pair<QuicIncomingStream, CompletableDeferred<Unit>>>(Channel.UNLIMITED)
                     val serving =
@@ -366,7 +365,7 @@ class CoreEarlyEdgeTests {
             port,
             loops = loops,
             api = api,
-            options = clientOptions.copy(resumption = QuicResumption.ResumeWithEarlyData(ticket, early)),
+            options = clientOptions.withResumption(QuicResumption.ResumeWithEarlyData(ticket, early)),
         )
 
     private suspend fun com.ditchoom.quic.session.QuicEarlyDataScope.openEarlyStream() {

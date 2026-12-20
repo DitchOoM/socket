@@ -50,7 +50,7 @@ class CoreServerClosesAfterHandshakeTests {
         recordedBlocking {
             mint().use { served ->
                 closingAtOnce(served) { listener ->
-                    val pinned = options.copy(serverCertificateHashes = listOf(served.hash))
+                    val pinned = options.withServerCertificateHashes(listOf(served.hash))
                     val client = connected(connect(listener.port.number, pinned))
                     val end = withTimeout(WAIT) { client.awaitEnd() }
                     assertEquals<QuicConnectionEnd>(
@@ -83,7 +83,7 @@ class CoreServerClosesAfterHandshakeTests {
                             ServerCertVerdict.Trusted
                         }
                     val client =
-                        connected(connect(listener.port.number, options.copy(serverCertVerifiers = listOf(checking), trace = seen.tracing)))
+                        connected(connect(listener.port.number, options.withServerCertVerifiers(listOf(checking)).withTrace(seen.tracing)))
                     assertIs<QuicConnectionLife.Ended>(client.life(), "the server's close landed while it was being checked")
                     assertContentEquals(bytesOf(served.der()), read, "the leaf the check read after the close")
                     assertEquals(1, chainLength, "a minted certificate is its own chain")
@@ -131,10 +131,9 @@ class CoreServerClosesAfterHandshakeTests {
         const val LOOPBACK = "127.0.0.1"
         val WAIT = 10.seconds
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(10.seconds),
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.seconds))
     }
 }

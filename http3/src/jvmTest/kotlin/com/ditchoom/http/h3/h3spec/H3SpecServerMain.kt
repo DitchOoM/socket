@@ -72,7 +72,7 @@ fun main() {
 private fun tracedTo(directory: File): QuicOptions {
     val sequence = AtomicInteger()
     val capture =
-        QuicTraceCapture({
+        QuicTraceCapture.minting({
             val out = directory.resolve("server-${sequence.incrementAndGet().toString().padStart(4, '0')}.trace").bufferedWriter()
             // One event at a time, in recording order (QuicTraceCapture.captureFor). Flushed per line: the file must be whole
             // when the lane stops this process, and a connection's few hundred lines cost nothing.

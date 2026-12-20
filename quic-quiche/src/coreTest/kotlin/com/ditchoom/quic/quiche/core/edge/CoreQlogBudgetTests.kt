@@ -55,13 +55,10 @@ class CoreQlogBudgetTests {
                     }
                 }
             val capture =
-                QuicTraceCapture(
-                    captureFor = { QuicConnectionCapture(TraceSink { }, QlogTarget.Budgeted(directory, "conn-0001")) },
-                    qlog = QlogDeclaration.Budgeted,
-                )
+                QuicTraceCapture.minting({ QuicConnectionCapture(TraceSink { }, QlogTarget.Budgeted(directory, "conn-0001")) }, QlogDeclaration.Budgeted)
 
             withCoreEchoServer { server ->
-                val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(capture)))
+                val client = connectCore(server.port, options = coreTestOptions.withTrace(Tracing.Captured(capture)))
                 val stream = client.connection.openStream()
                 repeat(ECHOES) { n -> echoOver(stream, "echo-$n".encodeToByteArray()) }
                 client.connection.close(QuicError.NoError)

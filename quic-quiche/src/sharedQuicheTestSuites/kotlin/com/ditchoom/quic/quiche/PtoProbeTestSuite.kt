@@ -121,7 +121,7 @@ abstract class PtoProbeTestSuite {
 
     @Test
     fun lostDatagramFramesDoNotTakeTheStreamsProbes() =
-        eachRecovery(migrationSimOptions().copy(datagrams = DatagramSupport.Enabled())) { pair ->
+        eachRecovery(migrationSimOptions().withDatagrams(DatagramSupport.Enabled())) { pair ->
             pair.connected()
             repeat(4) {
                 assertEquals(DATAGRAM, pair.datagramSend(pair.client, DATAGRAM))
@@ -173,7 +173,7 @@ abstract class PtoProbeTestSuite {
 
     @Test
     fun theTwoProbesCarryAClientHelloOfTwoDatagrams() =
-        eachRecovery(migrationSimOptions().copy(applicationProtocols = longAlpns)) { pair ->
+        eachRecovery(migrationSimOptions().withApplicationProtocols(longAlpns)) { pair ->
             assertEquals(2, pair.sends(pair.client).size, "the ClientHello takes two datagrams, both lost")
             pair.deliver(pair.clientPto(), pair.server)
             pair.deliver(pair.sends(pair.server), pair.client)
@@ -251,7 +251,7 @@ abstract class PtoProbeTestSuite {
     @Test
     fun anInitialProbeReSendsNoEarlyData() {
         val enableEarlyData: (QuicheConfig) -> Unit = { simEnv().api.configEnableEarlyData(it) }
-        val server = migrationSimOptions().copy(earlyData = ServerEarlyData.Accepted)
+        val server = migrationSimOptions().withEarlyData(ServerEarlyData.Accepted)
         var session = ByteArray(0)
         eachRecovery(serverOptions = server, configureClient = enableEarlyData) { pair ->
             pair.connected()
@@ -406,9 +406,9 @@ abstract class PtoProbeTestSuite {
                 val pair =
                     QuichePairByHand.open(
                         simEnv(),
-                        options.copy(congestionControl = congestion),
+                        options.withCongestionControl(congestion),
                         configureClient,
-                        serverOptions.copy(congestionControl = congestion),
+                        serverOptions.withCongestionControl(congestion),
                     )
                 try {
                     run(pair)

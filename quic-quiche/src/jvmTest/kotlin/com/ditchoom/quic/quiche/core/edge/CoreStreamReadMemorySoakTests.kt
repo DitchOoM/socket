@@ -48,12 +48,11 @@ class CoreStreamReadMemorySoakTests {
     private val loops = LoopSet(1, stack = testNetStack)
 
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
             // Longer than the whole soak, so a slow runner cannot idle the connection out mid-measurement.
-            idleTimeout = IdleTimeout.After(5.minutes),
-        )
+            .withIdleTimeout(IdleTimeout.After(5.minutes))
 
     @AfterTest
     fun closeLoops() = loops.close()

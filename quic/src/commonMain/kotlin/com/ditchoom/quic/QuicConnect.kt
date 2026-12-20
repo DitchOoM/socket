@@ -408,7 +408,7 @@ private class ObservedListener(
 val DEFAULT_CONNECT_TIMEOUT: Duration = 15.seconds
 
 @InternalQuicApi
-fun QuicOptions.offering(alpn: Alpn): QuicOptions = copy(applicationProtocols = alpn.protocols)
+fun QuicOptions.offering(alpn: Alpn): QuicOptions = withApplicationProtocols(alpn.protocols)
 
 @InternalQuicApi
 @OptIn(InternalSocketApi::class)

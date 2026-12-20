@@ -282,7 +282,7 @@ internal object OpenEndings {
                 s.receive.stop(CODE)
                 meeting(s.id.id).complete(Unit)
             },
-            options = { it.copy(flowControl = it.flowControl.withInitialMaxStreamDataBidiRemote(SMALL_WINDOW.bytes)) },
+            options = { it.withFlowControl(it.flowControl.withInitialMaxStreamDataBidiRemote(SMALL_WINDOW.bytes)) },
             allowance = allowance,
         )
 

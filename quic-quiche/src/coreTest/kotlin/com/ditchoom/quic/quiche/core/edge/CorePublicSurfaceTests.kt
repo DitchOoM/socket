@@ -147,7 +147,7 @@ class CorePublicSurfaceTests {
     fun aHandlerThatThrowsResetsItsStreamWithTheApplicationsCodeAndTheConnectionGoesOn() =
         recordedBlocking {
             val codes = QuicAbortCodes.Default.withHandlerFailed(QuicAppErrorCode(HANDLER_CODE))
-            withCoreServer(options = coreTestOptions.copy(abortCodes = codes), onConnection = { core ->
+            withCoreServer(options = coreTestOptions.withAbortCodes(codes), onConnection = { core ->
                 core.public().handleStreams {
                     when (id.id) {
                         0L -> throw IllegalStateException("the first stream's handler fails")
@@ -290,7 +290,7 @@ class CorePublicSurfaceTests {
     @Test
     fun anOpenWhoseBoundPassesAtThePeersStreamLimitIsAValueAndTheConnectionGoesOn() =
         recordedBlocking {
-            val oneStream = coreTestOptions.copy(incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1u)))
+            val oneStream = coreTestOptions.withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1u)))
             withCoreServer(options = oneStream, onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = coreTestOptions).connection.public()
                 val (send, receive) = client.open().orFail()

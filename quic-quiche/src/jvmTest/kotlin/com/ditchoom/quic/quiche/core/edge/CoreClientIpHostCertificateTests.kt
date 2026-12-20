@@ -92,10 +92,8 @@ class CoreClientIpHostCertificateTests {
         val chain = resource("$identity.crt")
         val tls = QuicTlsConfig.of(chain.absolutePath, resource("$identity.key").absolutePath)
         val options =
-            coreTestOptions.copy(
-                peerVerification = PeerVerification.Required,
-                trustedCaCertificatesPem = listOf(chain.readText()),
-            )
+            coreTestOptions.withPeerVerification(PeerVerification.Required)
+            .withTrustedCaCertificatesPem(listOf(chain.readText()))
         withCoreServer(tls = tls, bind = if (bindIpv6) wildcardV4() else loopbackV4(), onConnection = { awaitCancellation() }) { server ->
             body(server.port, options)
         }

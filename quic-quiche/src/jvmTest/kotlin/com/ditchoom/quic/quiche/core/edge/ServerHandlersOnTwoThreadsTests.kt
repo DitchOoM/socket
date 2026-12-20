@@ -40,7 +40,7 @@ class ServerHandlersOnTwoThreadsTests {
             val arrivals = AtomicInteger()
             coroutineScope {
                 connectionScope {
-                    val options = coreTestOptions.copy(peerVerification = PeerVerification.Skipped)
+                    val options = coreTestOptions.withPeerVerification(PeerVerification.Skipped)
                     val listener =
                         bindQuic(
                             Quiche,

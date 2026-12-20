@@ -45,17 +45,14 @@ class CoreQlogUnavailableTests {
                 val qlog = File(dir, "client.sqlog")
                 val events = CopyOnWriteArrayList<TraceEvent>()
                 val capture =
-                    QuicTraceCapture(
-                        captureFor = {
+                    QuicTraceCapture.minting({
                             QuicConnectionCapture(
                                 sink = TraceSink { events += it },
                                 qlog = QlogTarget.File(qlog.absolutePath),
                             )
-                        },
-                        qlog = QlogDeclaration.NotBudgeted,
-                    )
+                        }, QlogDeclaration.NotBudgeted)
                 withCoreEchoServer { server ->
-                    val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(capture)))
+                    val client = connectCore(server.port, options = coreTestOptions.withTrace(Tracing.Captured(capture)))
                     val stream = client.connection.openStream()
                     val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                     payload.resetForRead()

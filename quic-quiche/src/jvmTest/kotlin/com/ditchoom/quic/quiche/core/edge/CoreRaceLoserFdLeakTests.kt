@@ -67,7 +67,7 @@ class CoreRaceLoserFdLeakTests {
     fun aPinnedPeerLosingARaceAlsoGivesItsSocketBack() =
         recordedBlocking {
             twoServersOneCertificate { certificate, ports ->
-                val pinned = quiet.copy(serverCertificateHashes = listOf(certificate.hash))
+                val pinned = quiet.withServerCertificateHashes(listOf(certificate.hash))
                 measuringRaces(ports, pinned) { outcome ->
                     assertNothingLeft(outcome, "a losing candidate cancelled while verifying the peer's certificate")
                 }
@@ -185,7 +185,7 @@ class CoreRaceLoserFdLeakTests {
         const val WARMUP_RACES = 4
 
         /** An idle timeout far past the measurement, so a connection nobody closed holds its socket the whole window. */
-        val quiet = coreTestOptions.copy(idleTimeout = IdleTimeout.After(60.seconds))
+        val quiet = coreTestOptions.withIdleTimeout(IdleTimeout.After(60.seconds))
 
         /** Enough that a one-socket-per-race leak is clear of the tolerance. */
         const val RACES = 8

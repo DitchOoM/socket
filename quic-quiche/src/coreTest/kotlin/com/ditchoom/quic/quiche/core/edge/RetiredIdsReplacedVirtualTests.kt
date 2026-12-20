@@ -112,12 +112,11 @@ class RetiredIdsReplacedVirtualTests {
     private companion object {
         val MOVE_GIVEN_UP = 30.seconds
         val OPTIONS =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(60.seconds),
-                pmtuDiscovery = PmtuDiscovery.Off,
-                standbyLink = StandbyLink.OnDemand,
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(60.seconds))
+                .withPmtuDiscovery(PmtuDiscovery.Off)
+                .withStandbyLink(StandbyLink.OnDemand)
     }
 }

@@ -26,16 +26,15 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ResumedStreamLimitsVirtualTests {
     private fun options(uni: Long) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())))
             // The process's own memory, which the default store keeps tickets in: the pair keeps tickets of its own
             // only for the default store itself.
-            sessionStore = QuicSessionStore.InMemory(QuicSessionMemory.Process),
-        )
+            .withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory.Process))
 
     @Test
     fun aClientResumedFromTheDefaultStoreWaitsAtTheLimitTheServerItReachedGrants() =

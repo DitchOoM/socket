@@ -54,7 +54,7 @@ class CoreLoopWritesTests {
      * leaves the peer unanswered, and a real-time idle limit would then fail a test for the speed of the machine it ran on.
      * Each test is bounded by its own 60 s instead.
      */
-    private val options = coreTestOptions.copy(idleTimeout = IdleTimeout.Never)
+    private val options = coreTestOptions.withIdleTimeout(IdleTimeout.Never)
 
     @AfterTest
     fun closeLoops() {

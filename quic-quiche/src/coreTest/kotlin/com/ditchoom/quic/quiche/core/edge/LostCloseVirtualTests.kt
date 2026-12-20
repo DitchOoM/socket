@@ -34,12 +34,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LostCloseVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(IDLE),
-            pmtuDiscovery = PmtuDiscovery.Off,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(IDLE))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
 
     @Test
     fun aPeerWithNothingInFlightLearnsOfALostCloseFromItsRepeatNotItsIdleTimeout() =

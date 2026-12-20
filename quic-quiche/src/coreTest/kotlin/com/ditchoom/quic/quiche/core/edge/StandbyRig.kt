@@ -262,12 +262,11 @@ internal val STANDBY_ETHERNET = NetworkId.Link(NetworkKind.Ethernet, 3L)
 internal const val LOCALHOST_ADDRESS = "127.0.0.1"
 
 internal val STANDBY_OPTIONS =
-    QuicOptions(
-        applicationProtocols = listOf(ApplicationProtocol("test")),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(30.seconds),
-        pmtuDiscovery = PmtuDiscovery.Off,
-        standbyLink = com.ditchoom.quic.StandbyLink.KeepCellularReady,
-    )
+    QuicOptions.Default
+        .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+        .withPeerVerification(PeerVerification.Skipped)
+        .withIdleTimeout(IdleTimeout.After(30.seconds))
+        .withPmtuDiscovery(PmtuDiscovery.Off)
+        .withStandbyLink(com.ditchoom.quic.StandbyLink.KeepCellularReady)
 
 internal val ANY_V4 = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)

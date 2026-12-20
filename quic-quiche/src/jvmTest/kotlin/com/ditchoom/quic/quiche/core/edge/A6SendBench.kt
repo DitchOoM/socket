@@ -325,14 +325,11 @@ class A6SendBench {
         val RECEIVE_WAIT = 120.seconds
 
         val options =
-            coreTestOptions.copy(
-                idleTimeout = IdleTimeout.After(60.seconds),
-                flowControl =
-                    FlowControl.Default
+            coreTestOptions.withIdleTimeout(IdleTimeout.After(60.seconds))
+            .withFlowControl(FlowControl.Default
                         .withInitialMaxData((64L * MIB_INT).bytes)
                         .withInitialMaxStreamDataBidiLocal((16L * MIB_INT).bytes)
-                        .withInitialMaxStreamDataBidiRemote((16L * MIB_INT).bytes),
-            )
+                        .withInitialMaxStreamDataBidiRemote((16L * MIB_INT).bytes))
 
         /** [size] bytes, each its index's low byte. */
         fun payload(size: Int): ByteArray = ByteArray(size) { (it * 7 + 3).toByte() }

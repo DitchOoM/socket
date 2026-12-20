@@ -82,7 +82,7 @@ class CoreClientServerTests {
     fun aSecondConnectToTheSameServerResumesWithNoTicketFromTheCaller() =
         recordedBlocking {
             withCoreEchoServer { server ->
-                val options = coreTestOptions.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
+                val options = coreTestOptions.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
                 val first = connectCore(server.port, loops = loops, options = options)
                 assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), first.connection.resumption)
                 withTimeout(10.seconds) { first.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }

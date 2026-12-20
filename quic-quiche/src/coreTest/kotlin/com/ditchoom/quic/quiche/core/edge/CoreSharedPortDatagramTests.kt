@@ -34,7 +34,7 @@ class CoreSharedPortDatagramTests {
     @Test
     fun datagramsEchoOverALentChannel() =
         recordedBlocking {
-            val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
+            val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled()).withSessionStore(QuicSessionStore.NotKept)
             withCoreServer(options = on, onConnection = { echoAll(it.datagramChannel()) }) { server ->
                 val shared =
                     UdpSocket

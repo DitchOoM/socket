@@ -51,15 +51,14 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class CoreResumptionVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            earlyData = ServerEarlyData.Accepted,
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withEarlyData(ServerEarlyData.Accepted)
             // Each test offers the tickets it means to: a fresh connection here is one that offers none.
-            sessionStore = QuicSessionStore.NotKept,
-        )
+            .withSessionStore(QuicSessionStore.NotKept)
 
     @Test
     fun aRequestWrittenAsZeroRttIsAnsweredOneRoundTripSoonerThanOnAFreshConnection() =
@@ -110,7 +109,7 @@ class CoreResumptionVirtualTests {
         VirtualPair.with(options, tls = tls) { pair -> issued = ticketOf(pair) }
         val ticket = assertNotNull(issued)
         // The same key, so the ticket still resumes; early data off, so its 0-RTT is declined.
-        VirtualPair.with(options.copy(earlyData = ServerEarlyData.Refused), tls = tls) { pair ->
+        VirtualPair.with(options.withEarlyData(ServerEarlyData.Refused), tls = tls) { pair ->
             val serving = serve(pair, ReplaySafety.MarkedSafe)
             val sentFrom = pair.now()
             val resumed = timedRequest(pair, early(ticket))
@@ -212,7 +211,7 @@ class CoreResumptionVirtualTests {
                 stream.send.sendAndFinish(text(REQUEST), REPLAY_DEADLINE)
                 written.complete(stream)
             }
-        return Request.Early(options.copy(resumption = resumption), written)
+        return Request.Early(options.withResumption(resumption), written)
     }
 
     private class Timed(

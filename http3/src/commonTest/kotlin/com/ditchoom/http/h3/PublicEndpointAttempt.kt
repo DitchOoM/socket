@@ -74,7 +74,7 @@ internal class PublicEndpointAttempt private constructor(
      * `handshake` phase into the waits it is made of.
      */
     fun observing(base: QuicOptions): QuicOptions =
-        base.withTrace(Tracing.Captured(QuicTraceCapture(TraceSink { event -> observe(event) }))).withServerCertVerifiers(
+        base.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { event -> observe(event) }))).withServerCertVerifiers(
             base.serverCertVerifiers +
                 ServerCertVerifier {
                     advance(ConnectProgress.ChainAccepted)

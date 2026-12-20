@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreDatagramRoomTests {
     private val loops = LoopSet(1, stack = testNetStack)
-    private val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+    private val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
 
     @AfterTest
     fun closeLoops() = loops.close()

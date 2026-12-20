@@ -67,7 +67,7 @@ internal class Arrivals {
     suspend fun of(id: QuicStreamId): QuicStream = slot(id).await()
 }
 
-private val MANY_STREAMS = coreTestOptions.copy(incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
+private val MANY_STREAMS = coreTestOptions.withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
 
 /** Connects and runs [body] on both ends; a server's stream stays open until [body] returns. */
 internal fun bothEnds(

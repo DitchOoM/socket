@@ -72,7 +72,7 @@ class CorePeerVerificationTests {
                                     connectCore(
                                         port,
                                         loops = loops,
-                                        options = coreTestOptions.copy(serverCertificateHashes = listOf(pinned.hash)),
+                                        options = coreTestOptions.withServerCertificateHashes(listOf(pinned.hash)),
                                     )
                                 },
                             )
@@ -95,7 +95,7 @@ class CorePeerVerificationTests {
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
                     val client =
-                        connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertificateHashes = listOf(served.hash)))
+                        connectCore(port, loops = loops, options = coreTestOptions.withServerCertificateHashes(listOf(served.hash)))
                     assertIs<EdgeEnd.Open>(client.connection.end(), "a matching pin hands over an open connection")
                     client.connection.close(QuicError.NoError)
                 }
@@ -118,7 +118,7 @@ class CorePeerVerificationTests {
                     val failure =
                         assertIs<TrustFailure.Chain>(
                             refusedBy {
-                                connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(rejecting)))
+                                connectCore(port, loops = loops, options = coreTestOptions.withServerCertVerifiers(listOf(rejecting)))
                             },
                         )
                     assertEquals<PeerCertificateRejection>(
@@ -144,7 +144,7 @@ class CorePeerVerificationTests {
                         ServerCertVerdict.Trusted
                     }
                 withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
-                    val client = connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(trusting)))
+                    val client = connectCore(port, loops = loops, options = coreTestOptions.withServerCertVerifiers(listOf(trusting)))
                     assertEquals(1, consulted, "the verifier is consulted once, before the connect returns")
                     client.connection.close(QuicError.NoError)
                 }
@@ -157,10 +157,8 @@ class CorePeerVerificationTests {
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
                     val requireBoth =
-                        coreTestOptions.copy(
-                            serverCertificateHashes = listOf(served.hash),
-                            certificateHashVerification = CertificateHashVerification.RequireBoth,
-                        )
+                        coreTestOptions.withServerCertificateHashes(listOf(served.hash))
+                        .withCertificateHashVerification(CertificateHashVerification.RequireBoth)
                     val outcome = runCatching { connectCore(port, loops = loops, options = requireBoth) }
                     outcome.onSuccess {
                         it.connection.close(QuicError.NoError)

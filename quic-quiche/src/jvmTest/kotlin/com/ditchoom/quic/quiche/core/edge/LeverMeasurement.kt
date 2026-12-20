@@ -250,7 +250,7 @@ class LeverMeasurement {
             }.distinct()
             .sortedWith(compareBy({ it.shard }, { it.payload }))
 
-    private fun optionsOf(payload: Int) = options.copy(maxUdpPayloadSize = payload.bytes)
+    private fun optionsOf(payload: Int) = options.withMaxUdpPayloadSize(payload.bytes)
 
     @Test
     fun levers() {
@@ -566,7 +566,7 @@ class LeverMeasurement {
                         port,
                         host = host,
                         loops = clientLoops,
-                        options = options.copy(resumption = resumption),
+                        options = options.withResumption(resumption),
                         timeout = 30.seconds,
                     )
                 val connection = client.connection
@@ -776,18 +776,16 @@ class LeverMeasurement {
         val TICKET_WAIT = 2.seconds
 
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("bench")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(10.minutes),
-                earlyData = ServerEarlyData.Accepted,
-                flowControl =
-                    FlowControl.Default
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withEarlyData(ServerEarlyData.Accepted)
+                .withFlowControl(FlowControl.Default
                         .withInitialMaxData((64L * MIB).bytes)
                         .withInitialMaxStreamDataBidiLocal((16L * MIB).bytes)
-                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes),
-                incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
-            )
+                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes))
+                .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
 
         fun long(
             of: ByteArray,

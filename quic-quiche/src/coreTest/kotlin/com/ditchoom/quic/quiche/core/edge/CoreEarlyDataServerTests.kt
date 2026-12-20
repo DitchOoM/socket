@@ -78,14 +78,13 @@ class CoreEarlyDataServerTests {
     fun closeLoops() = loops.close()
 
     private val clientOptions =
-        QuicOptions(
-            applicationProtocols = listOf(PROTOCOL),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.seconds),
-            migration = MigrationPolicy.Manual,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(PROTOCOL))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withMigration(MigrationPolicy.Manual)
 
-    private val serverOptions = clientOptions.copy(earlyData = ServerEarlyData.Accepted)
+    private val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted)
 
     /** What the server handler saw on one connection. */
     private data class Seen(
@@ -244,7 +243,7 @@ class CoreEarlyDataServerTests {
     fun aHandshakeThatFailsAfterTheHandlerStartedClosesItTypedAndTheServerServesTheNext() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                withHeldServer(serverOptions.copy(idleTimeout = IdleTimeout.After(SHORT_IDLE))) { server, hold ->
+                withHeldServer(serverOptions.withIdleTimeout(IdleTimeout.After(SHORT_IDLE))) { server, hold ->
                     val outcomes = Channel<HandlerOutcome>(Channel.UNLIMITED)
                     val serving =
                         serve(server) {
@@ -398,14 +397,11 @@ class CoreEarlyDataServerTests {
     ): R {
         val early = CompletableDeferred<QuicReceiveStream>()
         val options =
-            clientOptions.copy(
-                resumption =
-                    QuicResumption.ResumeWithEarlyData(ticket) {
+            clientOptions.withResumption(QuicResumption.ResumeWithEarlyData(ticket) {
                         val (send, receive) = open().orFail()
                         send.sendAndFinish(text(EARLY_PAYLOAD), STREAM_DEADLINE)
                         early.complete(receive)
-                    },
-            )
+                    })
         val client = connectCore(port, loops = loops, options = options)
         try {
             assertEquals(

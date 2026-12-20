@@ -61,7 +61,7 @@ class CorePeerClosesAtOnceTests {
         recordedBlocking {
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
-                    val pinned = coreTestOptions.copy(serverCertificateHashes = listOf(served.hash))
+                    val pinned = coreTestOptions.withServerCertificateHashes(listOf(served.hash))
                     val connection = connectCore(port, loops = loops, options = pinned).connection
                     withTimeout(10.seconds) { connection.state.first { it is ConnectionPhase.Closed } }
                     val opened = assertFailsWith<QuicCloseException> { connection.openStream() }
@@ -82,7 +82,7 @@ class CorePeerClosesAtOnceTests {
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                     assertIs<TrustFailure.Chain>(
                         refusedBy {
-                            connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(refusing)))
+                            connectCore(port, loops = loops, options = coreTestOptions.withServerCertVerifiers(listOf(refusing)))
                         },
                     )
                 }
@@ -100,7 +100,7 @@ class CorePeerClosesAtOnceTests {
                                 connectCore(
                                     port,
                                     loops = loops,
-                                    options = coreTestOptions.copy(serverCertificateHashes = listOf(pinned.hash)),
+                                    options = coreTestOptions.withServerCertificateHashes(listOf(pinned.hash)),
                                 )
                             },
                         )
@@ -121,7 +121,7 @@ class CorePeerClosesAtOnceTests {
                             seen.ended.await()
                             verdict
                         }
-                    val options = coreTestOptions.copy(serverCertVerifiers = listOf(waiting), trace = seen.tracing)
+                    val options = coreTestOptions.withServerCertVerifiers(listOf(waiting)).withTrace(seen.tracing)
                     withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                         when (verdict) {
                             is ServerCertVerdict.Trusted -> {
@@ -155,17 +155,14 @@ class CorePeerClosesAtOnceTests {
                         ApplicationProtocol("test"),
                     )
                 val options =
-                    coreTestOptions.copy(
-                        serverCertVerifiers = listOf(refusing),
-                        resumption =
-                            QuicResumption.ResumeWithEarlyData(unusable) {
+                    coreTestOptions.withServerCertVerifiers(listOf(refusing))
+                    .withResumption(QuicResumption.ResumeWithEarlyData(unusable) {
                                 ran = true
                                 open()
                                     .orFail()
                                     .send.seam
                                     .write(BufferPool.io.allocate(4.bytes).also { it.resetForRead() })
-                            },
-                    )
+                            })
                 withMintedCoreServer(served, onConnection = {
                     it.acceptStream()
                     streams.incrementAndFetch()
@@ -181,7 +178,7 @@ class CorePeerClosesAtOnceTests {
     @Test
     fun aServerThePlatformStoreRefusesAfterTheHandshakeFailsTheConnectWhenItClosedAtOnce() =
         recordedBlocking {
-            val storeChecks = coreTestOptions.copy(peerVerification = PeerVerification.Required)
+            val storeChecks = coreTestOptions.withPeerVerification(PeerVerification.Required)
             val store =
                 when (val trust = platformChainTrust(storeChecks)) {
                     // Only where the platform's store checks after the handshake (Apple's SecTrust on iOS, tvOS, watchOS).

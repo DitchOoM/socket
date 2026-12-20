@@ -46,7 +46,7 @@ class QuichePatchOrphanPathLossTests {
      * so the ACKs for the new path's packets are the only thing that can declare the chunks lost.
      */
     private suspend fun stage(cc: CongestionControl) {
-        val pair = QuichePairByHand.open(env, migrationSimOptions().copy(congestionControl = cc))
+        val pair = QuichePairByHand.open(env, migrationSimOptions().withCongestionControl(cc))
         try {
             val oldPath = 0
             val newPath = 1

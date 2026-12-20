@@ -68,13 +68,12 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(InternalSocketApi::class)
 class QuicFactsVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept())
 
     private val seen = Channel<Observed>(Channel.UNLIMITED)
 
@@ -177,7 +176,7 @@ class QuicFactsVirtualTests {
     private fun unconfirmedServerClosing(tls: QuicTlsConfig = platformTlsConfig()): CloseRun {
         var wireTotal = 0
         VirtualPair.with(
-            options.copy(keepAlive = KeepAlivePolicy.Every(2.seconds)),
+            options.withKeepAlive(KeepAlivePolicy.Every(2.seconds)),
             tls = tls,
             serverConfig = ServerConfig(observe = watch()),
             start = PairStart.Started,

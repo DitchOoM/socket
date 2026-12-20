@@ -47,7 +47,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreDatagramTests {
     private val loops = LoopSet(1, stack = testNetStack)
     private val inPlace = LoopSet(1, sends = SendRule.InPlace, stack = testNetStack)
-    private val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+    private val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
 
     @AfterTest
     fun closeLoops() {
@@ -150,7 +150,7 @@ class CoreDatagramTests {
     @Test
     fun aReceiverThatStopsReadingKeepsTheNewestDatagramsAndCountsTheRest() =
         recordedBlocking {
-            val small = on.copy(datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(QUEUE).withSendQueueLen(SENT)))
+            val small = on.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(QUEUE).withSendQueueLen(SENT)))
             withCoreServer(options = small, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 send(channel, payloadOf(SERVER_FIRST, 0))
@@ -189,7 +189,7 @@ class CoreDatagramTests {
     @Test
     fun aServerHandlerSendingWhileItsLoopIsBusyHasTheWholeSendQueue() =
         recordedBlocking {
-            val small = on.copy(datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(SENT)))
+            val small = on.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(SENT)))
             val stall = AtomicReference<Stall>(Stall.Off)
             val go = CompletableDeferred<Unit>()
             val refused = CompletableDeferred<List<Int>>()

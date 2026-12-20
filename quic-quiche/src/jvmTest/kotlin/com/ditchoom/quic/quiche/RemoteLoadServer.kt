@@ -48,18 +48,16 @@ import kotlin.time.Duration.Companion.seconds
 fun main(args: Array<String>) {
     val tls = QuicTlsConfig.of(args[0], args[1])
     val base =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("bench")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.minutes),
-            flowControl =
-                FlowControl.Default
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.minutes))
+            .withFlowControl(FlowControl.Default
                     .withInitialMaxData((64L * 1024 * 1024).bytes)
                     .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
-                    .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
-            incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
-        )
-    val options = if (args.size > 3) base.copy(trace = Tracing.Captured(perConnectionCapture(File(args[3])))) else base
+                    .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes))
+            .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
+    val options = if (args.size > 3) base.withTrace(Tracing.Captured(perConnectionCapture(File(args[3])))) else base
     recordedBlocking(Dispatchers.IO) {
         serveQuic(tls, options, BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(args[2].toInt())))) { listener ->
             println("READY port=${listener.port.number}")
@@ -72,8 +70,7 @@ fun main(args: Array<String>) {
 private fun perConnectionCapture(dir: File): QuicTraceCapture {
     dir.mkdirs()
     val next = AtomicInteger()
-    return QuicTraceCapture(
-        captureFor = {
+    return QuicTraceCapture.minting({
             val name = "conn-%05d".format(next.getAndIncrement())
             val trace = File(dir, "$name.trace")
             QuicConnectionCapture(
@@ -82,9 +79,7 @@ private fun perConnectionCapture(dir: File): QuicTraceCapture {
                 qlog = QlogTarget.File(File(dir, "$name.sqlog").absolutePath),
                 trafficSecrets = TrafficSecretsLog.File(File(dir, "$name.keys").absolutePath),
             )
-        },
-        qlog = QlogDeclaration.NotBudgeted,
-    )
+        }, QlogDeclaration.NotBudgeted)
 }
 
 private suspend fun serve(incoming: QuicIncomingStream) {

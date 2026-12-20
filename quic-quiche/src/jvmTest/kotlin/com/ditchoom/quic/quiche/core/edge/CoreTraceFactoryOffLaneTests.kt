@@ -28,16 +28,13 @@ class CoreTraceFactoryOffLaneTests {
                     val entered = CountDownLatch(1)
                     val release = CountDownLatch(1)
                     val blocking =
-                        coreTestOptions.copy(
-                            trace =
-                                Tracing.Captured(
-                                    QuicTraceCapture(sinkFor = {
+                        coreTestOptions.withTrace(Tracing.Captured(
+                                    QuicTraceCapture.perConnection({
                                         entered.countDown()
                                         release.await()
                                         TraceSink { }
                                     }),
-                                ),
-                        )
+                                ))
                     val stuck = async(Dispatchers.IO) { runCatching { connectCore(server.port, options = blocking, timeout = 30.seconds) } }
                     try {
                         assertTrue(entered.await(10, TimeUnit.SECONDS), "the blocking factory was asked")

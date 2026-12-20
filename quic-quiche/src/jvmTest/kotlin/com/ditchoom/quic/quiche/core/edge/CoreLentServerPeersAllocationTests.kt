@@ -46,7 +46,7 @@ class CoreLentServerPeersAllocationTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreLentServerPeersAllocationTests::class) {
                 coroutineScope {
-                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
+                    val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled()).withSessionStore(QuicSessionStore.NotKept)
                     val demux = CoroutineScope(coroutineContext + Dispatchers.Default)
                     val shared =
                         UdpSocket

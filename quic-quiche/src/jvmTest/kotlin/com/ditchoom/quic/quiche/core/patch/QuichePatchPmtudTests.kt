@@ -130,7 +130,7 @@ class QuichePatchPmtudTests {
     fun aProbedEndpointsFirstWindowIsTwelveDatagramsOf1200() =
         recordedTest {
             for (recovery in recoveries) {
-                staged(migrationSimOptions().copy(congestionControl = recovery).sizedBy(DatagramSize.Probed)) { pair, _ ->
+                staged(migrationSimOptions().withCongestionControl(recovery).sizedBy(DatagramSize.Probed)) { pair, _ ->
                     val hello = pair.sends(pair.client)
                     assertEquals(12L * SMALLEST, pair.firstPath(pair.client).cwnd, "$recovery: the client's window")
                     pair.deliver(hello, pair.server)
@@ -149,7 +149,7 @@ class QuichePatchPmtudTests {
     fun aDatagramFrameOfTheWritableLengthIsCarriedWhileProbingWaits() =
         recordedTest {
             for (recovery in recoveries) {
-                staged(probed(recovery).copy(datagrams = DatagramSupport.Enabled())) { pair, wire ->
+                staged(probed(recovery).withDatagrams(DatagramSupport.Enabled())) { pair, wire ->
                     wire.untilIdle()
                     val room = pair.datagramRoom(pair.client)
                     assertTrue(room in 1..SMALLEST, "$recovery: the writable length is $room")
@@ -161,7 +161,7 @@ class QuichePatchPmtudTests {
         }
 
     private fun probed(recovery: CongestionControl): QuicOptions =
-        migrationSimOptions().copy(congestionControl = recovery, pmtuDiscovery = PmtuDiscovery.Probing)
+        migrationSimOptions().withCongestionControl(recovery).withPmtuDiscovery(PmtuDiscovery.Probing)
 
     private suspend fun staged(
         options: QuicOptions,

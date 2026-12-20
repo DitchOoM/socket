@@ -61,12 +61,11 @@ class CoreListenerEarlyOfferTests {
     fun closeLoops() = loops.close()
 
     private val clientOptions =
-        QuicOptions(
-            applicationProtocols = listOf(PROTOCOL),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.seconds),
-            migration = MigrationPolicy.Manual,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(PROTOCOL))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withMigration(MigrationPolicy.Manual)
 
     @Test
     fun serveHandsOverAnEarlyConnectionBeforeItsHandshakeCompletes() =
@@ -118,7 +117,7 @@ class CoreListenerEarlyOfferTests {
             mismatch = MismatchResponse.Fail,
             bind = loopbackV4(),
             tls = platformTlsConfig(),
-            options = clientOptions.copy(earlyData = ServerEarlyData.Accepted),
+            options = clientOptions.withEarlyData(ServerEarlyData.Accepted),
             factory = leakedMemory(),
             api = hold,
             stack = testNetStack,
@@ -144,14 +143,11 @@ class CoreListenerEarlyOfferTests {
     ): R {
         val early = CompletableDeferred<QuicReceiveStream>()
         val options =
-            clientOptions.copy(
-                resumption =
-                    QuicResumption.ResumeWithEarlyData(ticket) {
+            clientOptions.withResumption(QuicResumption.ResumeWithEarlyData(ticket) {
                         val (send, receive) = open().orFail()
                         send.sendAndFinish(text(EARLY_PAYLOAD), STEP)
                         early.complete(receive)
-                    },
-            )
+                    })
         val client = connectCore(port, loops = loops, options = options)
         try {
             return onStream(withTimeout(STEP) { early.await() })

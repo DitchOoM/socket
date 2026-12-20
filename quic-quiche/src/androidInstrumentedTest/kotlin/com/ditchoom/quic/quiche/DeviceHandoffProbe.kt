@@ -381,13 +381,11 @@ class DeviceHandoffProbe {
             val target = lane.target
             val laneEmit = probe.emit
             val options =
-                QuicOptions(
-                    applicationProtocols = listOf(ApplicationProtocol("test")),
-                    peerVerification = PeerVerification.Skipped,
-                    trace =
-                        Tracing.Captured(
-                            QuicTraceCapture(
-                                captureFor = {
+                QuicOptions.Default
+                    .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                    .withPeerVerification(PeerVerification.Skipped)
+                    .withTrace(Tracing.Captured(
+                            QuicTraceCapture.minting({
                                     val connection = traceFiles.next(lane)
                                     // The network the device is already on, so a fixture cut from this
                                     // connection starts from it rather than from whatever changed later.
@@ -412,19 +410,13 @@ class DeviceHandoffProbe {
                                                 if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
                                             },
                                     )
-                                },
-                                qlog = QlogDeclaration.NotBudgeted,
-                                // The connectivity stream is half of every migration question — which
-                                // trigger fired, and whether the platform had even noticed the link yet.
-                                recordNetworkObservations = true,
-                            ),
-                        ),
+                                }, QlogDeclaration.NotBudgeted),
+                        ))
                     // Keepalive keeps an idle connection honest.
-                    idleTimeout = IdleTimeout.After(IDLE_TIMEOUT),
-                    keepAlive = KeepAlivePolicy.Every(5.seconds),
-                    migration = lane.radio.migration,
-                    standbyLink = standbyLink,
-                )
+                    .withIdleTimeout(IdleTimeout.After(IDLE_TIMEOUT))
+                    .withMigration(lane.radio.migration)
+                    .withStandbyLink(standbyLink)
+                    .withKeepAlive(KeepAlivePolicy.Every(5.seconds))
             val reconnect = ReconnectBackoff(signals, ::now)
             while (System.currentTimeMillis() < deadline) {
                 val attempt = probe.watch.nextAttempt()

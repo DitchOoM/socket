@@ -49,13 +49,12 @@ class QuicIdleTimeoutVirtualTests {
     private fun options(
         idle: Duration,
         configure: QuicOptions.() -> QuicOptions = { this },
-    ) = QuicOptions(
-        applicationProtocols = listOf(ApplicationProtocol("test")),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(idle),
-        pmtuDiscovery = PmtuDiscovery.Off,
-        incomingStreams = IncomingStreams.Accept(),
-    ).configure()
+    ) = QuicOptions.Default
+        .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+        .withPeerVerification(PeerVerification.Skipped)
+        .withIdleTimeout(IdleTimeout.After(idle))
+        .withPmtuDiscovery(PmtuDiscovery.Off)
+        .withIncomingStreams(IncomingStreams.Accept()).configure()
 
     // ---- idle timeout ------------------------------------------------------------------------------
 

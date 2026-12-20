@@ -90,7 +90,7 @@ class CorePinnedRadioTests {
                     assertFailsWith<PinnedRadioUnavailableException> {
                         connect(
                             UNUSED_PORT,
-                            coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)),
+                            coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi)),
                             handles.source,
                             nativeLoops,
                         )
@@ -108,7 +108,7 @@ class CorePinnedRadioTests {
             for (radio in listOf(NetworkKind.Wifi, NetworkKind.Cellular)) {
                 withCoreEchoServer { server ->
                     val radios = FakeRadios()
-                    val client = connect(server.port, coreTestOptions.copy(migration = MigrationPolicy.Pinned(radio)), radios.source)
+                    val client = connect(server.port, coreTestOptions.withMigration(MigrationPolicy.Pinned(radio)), radios.source)
                     assertEquals(listOf<NetworkKind.Radio>(radio), radios.asked, "the connect asks for its radio once")
                     assertEquals(NetworkBinding.Handle(RIG_HANDLE), rig.bindings.first(), "the first socket asks for the radio's network")
                     val carried = client.parts.carried.read()
@@ -127,7 +127,7 @@ class CorePinnedRadioTests {
             for (policy in listOf(MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic)) {
                 withCoreEchoServer { server ->
                     val radios = FakeRadios()
-                    val client = connect(server.port, coreTestOptions.copy(migration = policy), radios.source)
+                    val client = connect(server.port, coreTestOptions.withMigration(policy), radios.source)
                     assertEquals(emptyList(), radios.asked, "$policy asked for a radio")
                     assertIs<SocketPin.Default>(
                         client.parts.carried
@@ -145,7 +145,7 @@ class CorePinnedRadioTests {
         quiche {
             withCoreEchoServer { server ->
                 val client =
-                    connect(server.port, coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)), FakeRadios().source)
+                    connect(server.port, coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi)), FakeRadios().source)
                 val asked = client.parts.migrate(PathKey(4, 0, 0L, 0L), RttPrior.CONFIGURED, NetworkId.Unidentified)
                 assertSame(MoveRefusal.Pinned, assertIs<MoveAsk.Refused>(asked).why)
                 client.connection.close(QuicError.NoError)
@@ -159,7 +159,7 @@ class CorePinnedRadioTests {
             val unattached = FakeRadios(answer = { _, _, _ -> RadioAnswer.Unavailable(PinnedRadioUnavailable.NotAttached(WAIT)) })
             val absent =
                 assertFailsWith<PinnedRadioUnavailableException> {
-                    connect(UNUSED_PORT, coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Cellular)), unattached.source)
+                    connect(UNUSED_PORT, coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Cellular)), unattached.source)
                 }
             assertEquals(NetworkKind.Cellular, absent.radio)
             assertEquals(PinnedRadioUnavailable.NotAttached(WAIT), absent.reason)
@@ -173,7 +173,7 @@ class CorePinnedRadioTests {
                     assertFailsWith<PinnedRadioUnavailableException> {
                         connect(
                             UNUSED_PORT,
-                            coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)),
+                            coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi)),
                             refused.source,
                             refusing,
                         )
@@ -200,7 +200,7 @@ class CorePinnedRadioTests {
             for (radio in listOf(NetworkKind.Wifi, NetworkKind.Cellular)) {
                 val connect =
                     connectQuicOnCoreForTest(
-                        QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), migration = MigrationPolicy.Pinned(radio)),
+                        QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withMigration(MigrationPolicy.Pinned(radio)),
                     )
                 assertEquals<QuicRefusal>(
                     QuicRefusal.Platform.RadioNotPinnable(radio, PinnedRadioRefusal.EngineCannotPin),
@@ -214,7 +214,7 @@ class CorePinnedRadioTests {
     fun theVerdictRefusesARadioTheRuntimeCannotPinAndALentChannel() {
         val wifiOnly = RadioSource.Pinnable(setOf(NetworkKind.Wifi)) { throw AssertionError("a verdict asks no radio") }
         val pinned = { radio: NetworkKind.Radio ->
-            QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), migration = MigrationPolicy.Pinned(radio))
+            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withMigration(MigrationPolicy.Pinned(radio))
         }
         assertSame(OptionVerdict.Honoured, verdictOn(pinned(NetworkKind.Wifi), radios = wifiOnly))
         assertEquals(
@@ -241,7 +241,7 @@ class CorePinnedRadioTests {
                 }
             }
         applyQuicOptions(
-            QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), migration = policy),
+            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withMigration(policy),
             calls,
             QuicRole.Client,
         )

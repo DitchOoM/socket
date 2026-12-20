@@ -99,7 +99,7 @@ class BatchedSendLanMeasurement {
                         val served =
                             serveQuic(
                                 platformTlsConfig(),
-                                options.copy(udpBatching = mode),
+                                options.withUdpBatching(mode),
                                 BindTo.at(
                                     IpAddress(bind),
                                     LocalPort.At(
@@ -185,7 +185,7 @@ class BatchedSendLanMeasurement {
                 serverPort: Int,
             ): QuicConnection =
                 connections.getOrPut(clientMode to serverPort) {
-                    when (val connect = connectQuic(Dial(host, serverPort), options.copy(udpBatching = clientMode), timeout = 30.seconds)) {
+                    when (val connect = connectQuic(Dial(host, serverPort), options.withUdpBatching(clientMode), timeout = 30.seconds)) {
                         is QuicConnect.Connected -> connect.value
                         is QuicConnect.NotConnected -> fail("no connection to $host:$serverPort: $connect")
                     }
@@ -356,18 +356,16 @@ class BatchedSendLanMeasurement {
         val batched = UdpBatching.valueOf(System.getenv("MEASURE_LAN_BATCHED") ?: UdpBatching.Newest.name)
 
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("bench")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(10.minutes),
-                migration = MigrationPolicy.Forbidden,
-                flowControl =
-                    FlowControl.Default
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withMigration(MigrationPolicy.Forbidden)
+                .withFlowControl(FlowControl.Default
                         .withInitialMaxData((64L * MIB).bytes)
                         .withInitialMaxStreamDataBidiLocal((16L * MIB).bytes)
-                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes),
-                incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
-            )
+                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes))
+                .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
 
         fun bytes(
             of: ByteArray,
