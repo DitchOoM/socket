@@ -12,7 +12,7 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
@@ -120,7 +120,7 @@ internal class NwUdpDatagramChannel(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
-    private val closedResult = DatagramReceiveResult.Closed()
+    private val closedResult = DatagramReceipt.Closed()
 
     private suspend fun receiveInto(
         payload: PlatformBuffer,

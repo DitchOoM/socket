@@ -1397,10 +1397,10 @@ public final class com/ditchoom/io/datagram/DatagramOutlet$DefaultImpls {
 	public static synthetic fun put-R5K-oAQ$default (Lcom/ditchoom/io/datagram/DatagramOutlet;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/Ecn;ILjava/lang/Object;)I
 }
 
-public abstract interface class com/ditchoom/io/datagram/DatagramReceiveResult {
+public abstract interface class com/ditchoom/io/datagram/DatagramReceipt {
 }
 
-public final class com/ditchoom/io/datagram/DatagramReceiveResult$Closed : com/ditchoom/io/datagram/DatagramReceiveResult, com/ditchoom/io/datagram/ReceiveStep {
+public final class com/ditchoom/io/datagram/DatagramReceipt$Closed : com/ditchoom/io/datagram/DatagramReceipt, com/ditchoom/io/datagram/ReceiveStep {
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1410,7 +1410,7 @@ public final class com/ditchoom/io/datagram/DatagramReceiveResult$Closed : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/io/datagram/DatagramReceiveResult$Received : com/ditchoom/io/datagram/DatagramReceiveResult {
+public final class com/ditchoom/io/datagram/DatagramReceipt$Received : com/ditchoom/io/datagram/DatagramReceipt {
 	public fun <init> (Ljava/lang/Object;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/Object;

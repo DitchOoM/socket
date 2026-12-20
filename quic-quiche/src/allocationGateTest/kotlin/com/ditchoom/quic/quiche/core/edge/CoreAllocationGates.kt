@@ -21,7 +21,7 @@ import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.bufferOrNull
@@ -266,7 +266,7 @@ class CoreAllocationGates {
                         echo.write(datagram.unguarded())
                         echo.resetForRead()
                     }
-                if (step is DatagramReceiveResult.Closed) return
+                if (step is DatagramReceipt.Closed) return
                 channel.send(echo)
             }
         } finally {
@@ -385,8 +385,8 @@ private suspend fun datagramRoundTrip(
     payload.position(0)
     channel.send(payload)
     when (val result = channel.receive { datagram -> datagram.unguarded().remaining() }) {
-        is DatagramReceiveResult.Received -> Unit
-        is DatagramReceiveResult.Closed -> fail("the echo ended early: ${result.reason}")
+        is DatagramReceipt.Received -> Unit
+        is DatagramReceipt.Closed -> fail("the echo ended early: ${result.reason}")
     }
 }
 

@@ -37,7 +37,7 @@ import com.ditchoom.outcome.Value
  */
 @ExperimentalIoApi
 sealed interface Datagrams : DatagramReceiver {
-    /** Whether the endpoint is open. Once it is not, [receive] answers [DatagramReceiveResult.Closed] and a send answers [DatagramDrop.Closed]. */
+    /** Whether the endpoint is open. Once it is not, [receive] answers [DatagramReceipt.Closed] and a send answers [DatagramDrop.Closed]. */
     val isOpen: Boolean
 
     /** What the path may do to a datagram of this endpoint. */
@@ -46,7 +46,7 @@ sealed interface Datagrams : DatagramReceiver {
     /** The most payload one send can carry: the link's limit for UDP, the negotiated maximum for QUIC and WebTransport datagrams. */
     val maxPayload: ByteCount
 
-    /** Closes the endpoint. Idempotent. A receive under way answers [DatagramReceiveResult.Closed]. */
+    /** Closes the endpoint. Idempotent. A receive under way answers [DatagramReceipt.Closed]. */
     fun close()
 
     /**
@@ -87,7 +87,7 @@ sealed interface Datagrams : DatagramReceiver {
 interface DatagramReceiver {
     /**
      * The member behind the [receive] and [receiveEach] extensions: suspends until a datagram arrived, runs [handler] once on it
-     * (lent for the call: see [ReceivedDatagram]) and answers [ReceiveStep.Delivered], or answers [DatagramReceiveResult.Closed] once the
+     * (lent for the call: see [ReceivedDatagram]) and answers [ReceiveStep.Delivered], or answers [DatagramReceipt.Closed] once the
      * endpoint ends. Allocates nothing per datagram. One receive at a time. A receive cancelled before the datagram is taken
      * takes nothing.
      */

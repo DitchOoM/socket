@@ -28,8 +28,8 @@ when (val r = channel.receive()) {
 ```kotlin skip="needs :udp, which the docs samples do not build against"
 // alpha10: one datagram
 when (val r = channel.receive { datagram -> datagram.payload.readInt() }) {
-    is DatagramReceiveResult.Received -> println(r.value)
-    is DatagramReceiveResult.Closed -> println("closed: ${r.reason}")
+    is DatagramReceipt.Received -> println(r.value)
+    is DatagramReceipt.Closed -> println("closed: ${r.reason}")
 }
 
 // alpha10: a loop until the close, nothing allocated per datagram

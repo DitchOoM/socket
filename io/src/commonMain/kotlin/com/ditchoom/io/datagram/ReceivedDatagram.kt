@@ -108,12 +108,12 @@ class ReceivedDatagram
  * [Closed] says the endpoint will deliver no more, with a typed [Closed.reason].
  */
 @ExperimentalIoApi
-sealed interface DatagramReceiveResult<out R> {
+sealed interface DatagramReceipt<out R> {
     /** A datagram was received and the block ran on it: [value] is what it made. */
     @Value
     class Received<out R>(
         val value: R,
-    ) : DatagramReceiveResult<R> {
+    ) : DatagramReceipt<R> {
         override fun toString(): String = "Received($value)"
     }
 
@@ -125,7 +125,7 @@ sealed interface DatagramReceiveResult<out R> {
     @Value
     class Closed(
         val reason: DatagramCloseReason = DatagramCloseReason.Normal,
-    ) : DatagramReceiveResult<Nothing>,
+    ) : DatagramReceipt<Nothing>,
         ReceiveStep {
         override fun toString(): String = "Closed($reason)"
     }
@@ -185,24 +185,24 @@ class DatagramLender {
 }
 
 /**
- * Suspends until a datagram arrived, runs [block] once on it, and answers what it made, or [DatagramReceiveResult.Closed] once the endpoint
+ * Suspends until a datagram arrived, runs [block] once on it, and answers what it made, or [DatagramReceipt.Closed] once the endpoint
  * ends. The datagram is valid only inside [block]; [ReceivedDatagram.copy] or [ReceivedDatagram.retain] what must outlive it.
  * Confine receives to one coroutine. A receive cancelled before the datagram is taken takes nothing.
  *
  * ```
  * when (val r = channel.receive { it.payload.readInt() }) {
- *     is DatagramReceiveResult.Received -> use(r.value)
- *     is DatagramReceiveResult.Closed -> stop(r.reason)
+ *     is DatagramReceipt.Received -> use(r.value)
+ *     is DatagramReceipt.Closed -> stop(r.reason)
  * }
  * ```
  */
 @OptIn(InternalIoApi::class)
-suspend inline fun <R : Any> DatagramReceiver.receive(crossinline block: (ReceivedDatagram) -> R): DatagramReceiveResult<R> {
+suspend inline fun <R : Any> DatagramReceiver.receive(crossinline block: (ReceivedDatagram) -> R): DatagramReceipt<R> {
     val once = ReceiveOnce<R>()
     val handler = DatagramHandler { datagram -> once.put(block(datagram)) }
     return when (val step = receiveStep(handler)) {
-        ReceiveStep.Delivered -> DatagramReceiveResult.Received(once.take())
-        is DatagramReceiveResult.Closed -> step
+        ReceiveStep.Delivered -> DatagramReceipt.Received(once.take())
+        is DatagramReceipt.Closed -> step
         ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
     }
 }
@@ -217,12 +217,12 @@ suspend inline fun <R : Any> DatagramReceiver.receive(crossinline block: (Receiv
  * ```
  */
 @OptIn(InternalIoApi::class)
-suspend inline fun DatagramReceiver.receiveEach(crossinline each: (ReceivedDatagram) -> Unit): DatagramReceiveResult.Closed {
+suspend inline fun DatagramReceiver.receiveEach(crossinline each: (ReceivedDatagram) -> Unit): DatagramReceipt.Closed {
     val handler = DatagramHandler { datagram -> each(datagram) }
     while (true) {
         when (val step = receiveStep(handler)) {
             ReceiveStep.Delivered -> Unit
-            is DatagramReceiveResult.Closed -> return step
+            is DatagramReceipt.Closed -> return step
             ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
         }
     }
