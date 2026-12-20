@@ -5,6 +5,7 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -139,6 +140,25 @@ class RecordedIoAllocationTest {
             assertTrue(perSend in 1..SEND_BOUND, "bytes per recorded send: $perSend")
         }
         recorder.release()
+    }
+
+    @Test
+    fun probeLane() {
+        val recorder = Recorder<FromStart>(512.MiB, WhenFull.Stop)
+        val on = Replaying.of(recorder, com.ditchoom.io.MonotonicClock, BufferFactory.managed()) as Replaying.On
+        val lane = on.lane(Where.Session("tcp-1"), "tcp")
+        val buf = BufferFactory.managed().allocate(64.bytes)
+        repeat(64) { buf.writeByte(1) }
+        val id = Thread.currentThread().threadId()
+        fun probe(name: String, op: () -> Unit) {
+            repeat(2000) { op() }
+            val before = threads.getThreadAllocatedBytes(id)
+            repeat(500) { op() }
+            println("PROBE $name: ${(threads.getThreadAllocatedBytes(id) - before) / 500} B")
+        }
+        probe("tell0") { lane.tell("fin") }
+        probe("tell1") { lane.tell("write", 5L) }
+        probe("tellBytes") { buf.position(0); buf.setLimit(64); lane.tell("read", buf, 64L) }
     }
 
     private fun SocketChannel.fill(from: ByteBuffer) {
