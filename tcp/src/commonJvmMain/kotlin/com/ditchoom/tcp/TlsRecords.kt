@@ -114,9 +114,10 @@ internal class TlsRecords(
                 if (record.ciphertextSent.count == 0) break
             }
             // Nothing sealed and plaintext left: the engine will not seal any more (its outbound is done). Returning the empty
-            // count would have a caller that writes until the buffer is empty spin on it for ever; this is a closed write side.
+            // count would have a caller that writes until the buffer is empty spin on it for ever; this is a closed write side: our
+            // close_notify went out (closeWrite or a goodbye), so our direction is over.
             if (plaintextConsumed == 0 && plainText.hasRemaining() && engine.isOutboundDone) {
-                throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Write))
+                throw TransportException(ClosedFault.WriteFinished)
             }
             return BytesWritten(plaintextConsumed)
         } catch (e: Throwable) {
