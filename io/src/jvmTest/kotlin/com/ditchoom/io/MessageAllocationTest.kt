@@ -1,0 +1,158 @@
+@file:OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
+package com.ditchoom.io
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.message.Boundary
+import com.ditchoom.io.message.MessageChannel
+import com.ditchoom.io.message.MessageLimit
+import com.ditchoom.io.message.MessagePiece
+import com.ditchoom.io.message.MessagePieces
+import com.ditchoom.io.message.MessageSends
+import com.ditchoom.io.message.ReceivedMessage
+import com.ditchoom.io.message.asStream
+import com.ditchoom.io.message.readEach
+import com.ditchoom.io.message.receive
+import com.ditchoom.io.message.send
+import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.runBlocking
+import java.lang.management.ManagementFactory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration
+
+/**
+ * A piece of a message costs nothing: reading a message whose pieces are there (lending the message, each piece and ending both leases),
+ * sending a message, and reading and writing a channel as a stream allocate 0 B per piece on the calling thread. Runs in
+ * `jvmAllocationTest` and, with C2 off where nothing is scalar-replaced, in `jvmAllocationC1Test`.
+ */
+class MessageAllocationTest {
+    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+    private inline fun leastBytes(round: () -> Unit): Long {
+        repeat(WARM_UP) { round() }
+        val id = Thread.currentThread().threadId()
+        return List(ROUNDS) {
+            val before = threads.getThreadAllocatedBytes(id)
+            round()
+            threads.getThreadAllocatedBytes(id) - before
+        }.min()
+    }
+
+    /** Endless pieces: the same buffer, rewound, in four-piece messages (More, More, More, End). */
+    private class Endless(
+        private val bytes: ReadBuffer,
+    ) : MessagePieces<Unit> {
+        private val piece = MessagePiece(Unit)
+        private var index = 0
+
+        override suspend fun next(deadline: Duration): Any {
+            bytes.position(0)
+            index = (index + 1) and 3
+            return piece.set(Unit, bytes, if (index == 0) Boundary.End else Boundary.More)
+        }
+    }
+
+    private class Sink : MessageSends<Unit> {
+        override suspend fun piece(
+            kind: Unit,
+            bytes: ReadBuffer,
+            boundary: Boundary,
+            deadline: Duration,
+        ): Outcome<Unit> {
+            bytes.position(bytes.limit())
+            return Outcome.Ok
+        }
+
+        override fun abandon() = Unit
+    }
+
+    private class Channel(
+        private val view: ReceivedMessage<Unit>,
+        override val peerMax: MessageLimit,
+    ) : MessageChannel<Unit, NoCode> {
+        override val readPolicy: Deadline = Deadline.UntilClosed
+        override val writePolicy: Deadline = Deadline.UntilClosed
+        override val maxMessage: MessageLimit = MessageLimit.Unbounded
+
+        @InternalIoApi
+        override val scopedMessages: ReceivedMessage<Unit> = view
+
+        @InternalIoApi
+        override val scopedMessageSends: MessageSends<Unit> = Sink()
+
+        override suspend fun closeWrite(): Outcome<Unit> = Outcome.Ok
+
+        override fun reset(code: NoCode) = Unit
+    }
+
+    private fun channel(max: MessageLimit = MessageLimit.Unbounded): Channel {
+        val bytes = BufferFactory.Default.allocate(MESSAGE.bytes)
+        repeat(MESSAGE) { bytes.writeByte(1) }
+        bytes.resetForRead()
+        return Channel(ReceivedMessage(Endless(bytes), MessageLimit.Unbounded), max)
+    }
+
+    @Test
+    fun readingAMessageAPieceAtATimeAllocatesNothing() =
+        runBlocking {
+            val channel = channel()
+            var sum = 0
+            val least =
+                leastBytes {
+                    runBlocking {
+                        channel.receive { readEach { sum += remaining } }
+                    }
+                }
+            assertEquals(0L, least, "a 4-piece message read allocated $least B on the calling thread")
+        }
+
+    @Test
+    fun sendingAMessageAllocatesNothing() =
+        runBlocking {
+            val channel = channel(MessageLimit.Unbounded)
+            val payload = BufferFactory.Default.allocate(MESSAGE.bytes)
+            repeat(MESSAGE) { payload.writeByte(2) }
+            val least =
+                leastBytes {
+                    payload.position(0)
+                    runBlocking { channel.send(Unit, payload) }
+                }
+            assertEquals(0L, least, "a send allocated $least B on the calling thread")
+        }
+
+    @Test
+    fun readingAChannelAsAStreamAllocatesNothingPerPiece() =
+        runBlocking {
+            val stream = channel().asStream(Unit)
+            var sum = 0
+            val least =
+                leastBytes {
+                    runBlocking { stream.read { sum += remaining; skip() } }
+                }
+            assertEquals(0L, least, "a stream read over a message channel allocated $least B on the calling thread")
+        }
+
+    @Test
+    fun writingToAChannelAsAStreamAllocatesNothingPerPiece() =
+        runBlocking {
+            val stream = channel(MessageLimit.Default).asStream(Unit)
+            val payload = BufferFactory.Default.allocate(MESSAGE.bytes)
+            repeat(MESSAGE) { payload.writeByte(3) }
+            val least =
+                leastBytes {
+                    payload.position(0)
+                    runBlocking { stream.write(payload) }
+                }
+            assertEquals(0L, least, "a stream write over a message channel allocated $least B on the calling thread")
+        }
+
+    private companion object {
+        const val WARM_UP = 20_000
+        const val ROUNDS = 50
+        const val MESSAGE = 512
+    }
+}

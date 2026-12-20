@@ -5,6 +5,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.datagram.DatagramDrop
@@ -93,7 +95,7 @@ internal fun <K> Outcome<SeenMessage<K>>.mustSee(): SeenMessage<K> = fold({ it }
 
 internal fun text(of: String): ReadBuffer {
     val buffer = BufferFactory.Default.allocate(of.length.bytes)
-    buffer.writeString(of)
+    buffer.writeText(of)
     buffer.resetForRead()
     return buffer
 }
@@ -194,7 +196,7 @@ abstract class MessageChannelContract<K, C : StreamCode>(
                 }.mustSucceed()
             val kept = pair.right.receive { readAll() }.fold({ it }, { throw AssertionError("receive answered $it") })
             val whole = kept.fold({ it }, { throw AssertionError("readAll answered $it") })
-            assertEquals("keep me", whole.readString(whole.remaining()))
+            assertEquals("keep me", whole.readText(whole.remaining()))
         }
 
     @Test
@@ -418,7 +420,7 @@ abstract class LossyChannelContract(
         runTest {
             val pair = factory.create()
             assertSame(DatagramSend.Sent, pair.left.send(text("lossy")))
-            val got = pair.right.receive { payload.readString() }
+            val got = pair.right.receive { it.payload.readString() }
             assertEquals("lossy", assertIs<DatagramReceiveResult.Received<String>>(got).value)
         }
 

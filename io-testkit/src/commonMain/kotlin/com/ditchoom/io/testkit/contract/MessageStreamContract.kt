@@ -3,10 +3,12 @@ package com.ditchoom.io.testkit.contract
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.StreamCode
 import com.ditchoom.io.message.MessageChannel
 import com.ditchoom.io.message.asStream
+import com.ditchoom.io.message.send
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -54,7 +56,7 @@ abstract class MessageStreamContract<K, C : StreamCode>(
             val pair = factory.create()
             val total = pair.limit * 2 + pair.limit / 2
             val body = "0123456789".repeat((total / 10 + 1).toInt()).substring(0, total.toInt())
-            pair.left.asStream(pair.kind).write { writeString(body) }.mustSucceed()
+            pair.left.asStream(pair.kind).write { writeText(body) }.mustSucceed()
             pair.left.closeWrite().mustSucceed()
             val sizes = ArrayList<Int>()
             val all = StringBuilder()
@@ -75,7 +77,7 @@ abstract class MessageStreamContract<K, C : StreamCode>(
         runTest {
             val pair = factory.create()
             val stream = pair.left.asStream(pair.kind)
-            stream.write { writeString("bye") }.mustSucceed()
+            stream.write { writeText("bye") }.mustSucceed()
             stream.closeWrite().mustSucceed()
             val read = pair.right.asStream(pair.kind).readToEnd()
             assertEquals("bye", read.text)
