@@ -60,6 +60,27 @@ internal class BatchReceives(
         parked.load().flowClosed()
     }
 
+    /**
+     * The next datagram of the batch the connection already lent, to [handler], without suspending: false when the batch holds
+     * none (or the receiver, the flow or the datagrams are not in the plain state), and [step] then decides. A step answered here
+     * makes no continuation, no operation and no answer word.
+     */
+    fun deliverHeld(handler: DatagramHandler): Boolean {
+        when (conn.datagrams()) {
+            is Datagrams.Off -> return false
+            is Datagrams.On -> Unit
+        }
+        if (batch.unread() == 0) return false
+        if (!receiving.compareAndSet(RECEIVER_FREE, RECEIVER_TAKEN)) return false
+        try {
+            if (flowClosed() || batch.unread() == 0 || !batch.resume()) return false
+            deliver(handler)
+            return true
+        } finally {
+            receiving.store(RECEIVER_FREE)
+        }
+    }
+
     /** One datagram, [handler] run on it, or why none comes. */
     suspend fun step(handler: DatagramHandler): ReceiveStep {
         when (conn.datagrams()) {

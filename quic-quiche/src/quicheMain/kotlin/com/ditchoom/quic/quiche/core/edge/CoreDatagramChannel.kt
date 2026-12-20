@@ -181,7 +181,12 @@ internal class CoreDatagramChannel(
     }
 
     @InternalIoApi
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = receives.step(handler)
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+        // A datagram the connection already lent is answered without suspending: the step then makes no continuation. The one
+        // suspension left is the last thing this function does, so it makes none either.
+        if (receives.deliverHeld(handler)) return ReceiveStep.Delivered
+        return receives.step(handler)
+    }
 
     /** Ends the datagram flow only: later sends answer `Dropped.Closed`, and a receive under way and every later one answers `Closed`. The connection goes on. */
     override fun close() = receives.close()

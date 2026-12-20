@@ -22,7 +22,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The sender of [DatagramBatchReceiveCountsTests]' flood, in a JVM of its own, so the reader under test is not also
+ * The sender of the datagram flood tests' flood, in a JVM of its own, so the reader under test is not also
  * paying for the sender's CPU and allocations. It connects to the port it is given and prints [READY]; each `flood <ms>`
  * line on its stdin floods 1000-byte datagrams as fast as the send queue takes them for that long, then prints
  * [FLOODED]. End of stdin (the test closing it, or the test JVM dying) closes the connection and exits.
