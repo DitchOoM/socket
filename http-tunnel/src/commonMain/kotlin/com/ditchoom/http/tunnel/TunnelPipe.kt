@@ -170,7 +170,7 @@ internal class TunnelPipe(
 
     private fun claim(): Boolean = turn.compareAndSet(Turn.Free, Turn.Held)
 
-    private fun release() {
+    private fun giveTurn() {
         turn.store(Turn.Free)
         turnOver.raise()
     }
@@ -188,7 +188,7 @@ internal class TunnelPipe(
         if (!bytes.hasRemaining()) return Unit
         if (!claim()) return NotNow
         val answer = lendWhileLetGo(bytes)
-        if (answer !== Lent) release()
+        if (answer !== Lent) giveTurn()
         return answer
     }
 
@@ -205,7 +205,7 @@ internal class TunnelPipe(
             if (!takeBack()) cut()
             throw cancelled
         } finally {
-            release()
+            giveTurn()
         }
         return answer
     }
@@ -286,7 +286,7 @@ internal class TunnelPipe(
             }
             return Outcome.Ok
         } finally {
-            release()
+            giveTurn()
         }
     }
 

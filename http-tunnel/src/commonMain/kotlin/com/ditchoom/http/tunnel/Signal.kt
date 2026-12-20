@@ -16,29 +16,28 @@ import kotlin.coroutines.resume
  * that was cancelled (it is raised again).
  */
 internal class Signal {
-    private sealed interface State {
-        data object Idle : State
+    // Idle, Raised, or the one waiting continuation itself: a wait that suspends allocates nothing of its own beyond the continuation.
+    private val state = AtomicReference<Any>(Idle)
 
-        data object Raised : State
-
-        class Waiting(
-            val waiter: CancellableContinuation<Unit>,
-        ) : State
-    }
-
-    private val state = AtomicReference<State>(State.Idle)
-
-    // Made once: a raise that met a cancelled waiter raises again.
+    // Made once: a raise that met a cancelled waiter raises again; a waiter that was cancelled leaves the state.
     private val again: (Throwable) -> Unit = { raise() }
+    private val left: (Throwable?) -> Unit = { dropCancelled() }
+
+    private fun dropCancelled() {
+        val now = state.load()
+        if (now is CancellableContinuation<*> && now.isCancelled) state.compareAndSet(now, Idle)
+    }
 
     fun raise() {
         while (true) {
-            when (val now = state.load()) {
-                State.Idle -> if (state.compareAndSet(now, State.Raised)) return
-                State.Raised -> return
-                is State.Waiting ->
-                    if (state.compareAndSet(now, State.Idle)) {
-                        now.waiter.resume(Unit, again)
+            val now = state.load()
+            when {
+                now === Idle -> if (state.compareAndSet(now, Raised)) return
+                now === Raised -> return
+                else ->
+                    if (state.compareAndSet(now, Idle)) {
+                        @Suppress("UNCHECKED_CAST")
+                        (now as CancellableContinuation<Unit>).resume(Unit, again)
                         return
                     }
             }
@@ -48,10 +47,9 @@ internal class Signal {
     /** Takes a raise that is there, without waiting: whether there was one. */
     fun take(): Boolean {
         while (true) {
-            when (val now = state.load()) {
-                State.Raised -> if (state.compareAndSet(now, State.Idle)) return true
-                else -> return false
-            }
+            val now = state.load()
+            if (now !== Raised) return false
+            if (state.compareAndSet(now, Idle)) return true
         }
     }
 
@@ -59,28 +57,34 @@ internal class Signal {
     suspend fun await() {
         if (take()) return
         suspendCancellableCoroutine { waiter ->
-            val waiting = State.Waiting(waiter)
             while (true) {
-                when (val now = state.load()) {
-                    State.Raised ->
-                        if (state.compareAndSet(now, State.Idle)) {
+                val now = state.load()
+                when {
+                    now === Raised ->
+                        if (state.compareAndSet(now, Idle)) {
                             waiter.resume(Unit)
                             return@suspendCancellableCoroutine
                         }
-                    State.Idle ->
-                        if (state.compareAndSet(now, waiting)) {
-                            waiter.invokeOnCancellation { state.compareAndSet(waiting, State.Idle) }
+                    now === Idle ->
+                        if (state.compareAndSet(now, waiter)) {
+                            waiter.invokeOnCancellation(left)
                             return@suspendCancellableCoroutine
                         }
                     // Another waiter (not by the tunnel's one-at-a-time turns): it is woken to look again, and this one waits.
-                    is State.Waiting ->
-                        if (state.compareAndSet(now, waiting)) {
-                            now.waiter.resume(Unit)
-                            waiter.invokeOnCancellation { state.compareAndSet(waiting, State.Idle) }
+                    else ->
+                        if (state.compareAndSet(now, waiter)) {
+                            @Suppress("UNCHECKED_CAST")
+                            (now as CancellableContinuation<Unit>).resume(Unit)
+                            waiter.invokeOnCancellation(left)
                             return@suspendCancellableCoroutine
                         }
                 }
             }
         }
+    }
+
+    private companion object {
+        val Idle = Any()
+        val Raised = Any()
     }
 }
