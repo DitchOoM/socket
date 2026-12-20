@@ -38,7 +38,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             connection.completeHandshake()
             val accepting =
@@ -56,7 +56,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun afterTheConnectionEndedAnOpenFailsWithItsEnd() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             connection.completeHandshake()
             val accepting = acceptingEach<S, Unit>({ connection.remote.acceptEach(it) }) { }
@@ -72,7 +72,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun theAcceptLoopEndsWithTheConnectionsEnd() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             connection.completeHandshake()
             val accepting =
@@ -90,7 +90,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun streamsArriveInTheOrderThePeerOpenedThem() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             connection.completeHandshake()
             var arrivals = 0

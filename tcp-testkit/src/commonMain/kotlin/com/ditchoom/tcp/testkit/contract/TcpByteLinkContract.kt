@@ -41,6 +41,8 @@ abstract class TcpByteLinkContract(
     private val pairs: ContractFactory<TcpPair>,
     private val links: TcpLinks,
 ) : ByteLinkContract() {
+    override suspend fun disposed() = pairs.dispose()
+
     override suspend fun rig(inbound: List<String>): ByteLinkRig {
         // Off the test dispatcher: runTest skips its delays, and a connect's own deadline would pass at once.
         val pair = withContext(Dispatchers.Default) { pairs.create() }

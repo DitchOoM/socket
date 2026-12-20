@@ -2,6 +2,9 @@ package com.ditchoom.tcp.testkit.contract
 
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.TestStartMarker
+import com.ditchoom.io.testkit.awaitTeardown
+import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -18,8 +21,28 @@ import kotlinx.coroutines.withContext
  * platform's own event is still on its way. `runTest` still gives the body its overall limit and failure reporting.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun runTcpContract(body: suspend CoroutineScope.() -> Unit): TestResult =
-    runTest { withContext(Dispatchers.Default.limitedParallelism(1)) { body() } }
+internal fun runTcpContract(
+    factory: ContractFactory<*>,
+    body: suspend CoroutineScope.() -> Unit,
+): TestResult = runTcpContract(factory::dispose, body)
+
+/** As above, ending with [teardown]: awaited, and not cancellable, however the test ended, so the next one starts from nothing left open. */
+internal fun runTcpContract(
+    teardown: suspend () -> Unit,
+    body: suspend CoroutineScope.() -> Unit,
+): TestResult {
+    // Made before the coroutine starts: inside it, the frames name the machinery and not the test that called.
+    TestStartMarker.record(Throwable())
+    return runTest {
+        withContext(Dispatchers.Default.limitedParallelism(1)) {
+            try {
+                body()
+            } finally {
+                awaitTeardown(teardown)
+            }
+        }
+    }
+}
 
 /** Everything a read loop took as UTF-8 text, and the [End] it came to. */
 internal class ReadToEnd(

@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.test.fail
@@ -26,7 +27,7 @@ import kotlin.test.fail
  * Connected [TcpPair]s over IPv4 loopback, made by this platform's default TCP engine through the library's own public verbs: the
  * factory a suite is run with when the engine under test is the default one (and the reference a third-party engine's own factory
  * is compared with). Each call binds a fresh listener on a system-picked port, dials it and takes the accepted connection.
- * Call [dispose] when the test is over: it resets what the factory made and stops its listeners; the factory is then reusable.
+ * [dispose] is awaited when the test is over (the suites do it): it resets what the factory made, stops its listeners, and returns once all of it is closed; the factory is then reusable.
  */
 class LoopbackTcpPairs :
     ContractFactory<TcpPair>,
@@ -61,15 +62,21 @@ class LoopbackTcpPairs :
         return TcpPair(client, arrivals.receive())
     }
 
-    /** Resets every connection this factory dialled and stops its servers: the test is over. */
-    override fun dispose() {
-        for (c in made) c.abort()
-        made.clear()
-        for (j in serving) j.cancel()
-        serving.clear()
-        // stopAccepting suspends; a cancelled serving loop has nothing left to wait for it.
-        for (l in listeners) scope.launch { l.stopAccepting() }
-        listeners.clear()
+    /**
+     * Resets every connection this factory dialled and stops its servers, and returns once all of it has CLOSED: the serving loops
+     * ended (and with them the connections they accepted), the dialled connections closed, the listeners stopped.
+     */
+    override suspend fun dispose() {
+        withContext(Dispatchers.Default) {
+            for (c in made) c.abort()
+            for (j in serving) j.cancel()
+            serving.joinAll()
+            serving.clear()
+            for (c in made) c.close()
+            made.clear()
+            for (l in listeners) l.stopAccepting()
+            listeners.clear()
+        }
     }
 
     private companion object {

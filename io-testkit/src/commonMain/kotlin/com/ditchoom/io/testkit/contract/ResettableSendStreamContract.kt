@@ -30,7 +30,7 @@ abstract class ResettableSendStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun theResetEndsThePeersReadWithTheCodeAfterAtMostTheBytesSentBefore() =
-        runContractTest {
+        runContractTest(factory) {
             val pair = factory.create()
             pair.left.write { writeText(SENT_BEFORE) }.mustSucceed()
             pair.left.reset(pair.code(7))
@@ -44,7 +44,7 @@ abstract class ResettableSendStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun afterTheResetOurWritesFailWeReset() =
-        runContractTest {
+        runContractTest(factory) {
             val pair = factory.create()
             pair.left.reset(pair.code(9))
             val failure = pair.left.write { writeText("late") }.failureOrFail()
@@ -54,7 +54,7 @@ abstract class ResettableSendStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun theOtherDirectionGoesOn() =
-        runContractTest {
+        runContractTest(factory) {
             val pair = factory.create()
             pair.left.reset(pair.code(3))
             pair.right.write { writeText("pong") }.mustSucceed()
@@ -67,7 +67,7 @@ abstract class ResettableSendStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun resettingTwiceKeepsTheFirstCode() =
-        runContractTest {
+        runContractTest(factory) {
             val pair = factory.create()
             pair.left.reset(pair.code(1))
             pair.left.reset(pair.code(2))

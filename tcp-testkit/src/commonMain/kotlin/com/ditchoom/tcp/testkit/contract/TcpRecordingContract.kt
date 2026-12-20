@@ -41,8 +41,11 @@ fun interface RecordedTcpPairs {
     /** A pair whose [TcpPair.client] was opened through [network]. */
     suspend fun create(network: RecordingNetwork): TcpPair
 
-    /** The test is over: what the factory made is let go. A factory whose pairs close themselves keeps this one. */
-    fun dispose() {}
+    /**
+     * The test is over: returns only once everything the factory made (connections and listeners) has CLOSED. A factory whose pairs
+     * close themselves keeps this one.
+     */
+    suspend fun dispose() {}
 }
 
 /**
@@ -168,13 +171,6 @@ abstract class TcpRecordingContract(
         val SIZES = listOf(1, 17, 4_000, 65_536, 100_000)
     }
 
-    /** One test of the suite: its pairs are let go when it ends, however it ends (the kit takes no after-test hook of the framework). */
-    private fun runRecorded(body: suspend CoroutineScope.() -> Unit) =
-        runTcpContract {
-            try {
-                body()
-            } finally {
-                pairs.dispose()
-            }
-        }
+    /** One test of the suite: its pairs are closed, and awaited, when it ends, however it ends (the kit takes no after-test hook of the framework). */
+    private fun runRecorded(body: suspend CoroutineScope.() -> Unit) = runTcpContract(pairs::dispose, body)
 }

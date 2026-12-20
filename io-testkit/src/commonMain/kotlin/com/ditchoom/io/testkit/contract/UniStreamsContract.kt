@@ -39,7 +39,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     @Test
     @JupiterTest
     fun theOpenerOnlyWritesAndTheAccepterOnlyReads() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             connection.completeHandshake()
             val accepting =
@@ -64,7 +64,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     @Test
     @JupiterTest
     fun afterTheConnectionEndedOpenUniFailsWithItsEnd() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             connection.completeHandshake()
             val accepting = acceptingEach<In, Unit>({ connection.remote.acceptUniEach(it) }) { }

@@ -47,7 +47,7 @@ abstract class TcpTlsHalfCloseContract(
 ) {
     @Test
     fun aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd() =
-        runTcpContract {
+        runTcpContract(rigs) {
             when (val rig = rigs.create()) {
                 is TlsHalfCloseRig.Unavailable -> Unit
                 is TlsHalfCloseRig.Ready -> {
