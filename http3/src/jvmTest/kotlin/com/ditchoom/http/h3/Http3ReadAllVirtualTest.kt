@@ -87,7 +87,7 @@ class Http3ReadAllVirtualTest {
                                 var seenBytes = 0
                                 all.forEachRun { run -> seenBytes += run.remaining() }
                                 assertEquals(seenBytes.toLong(), all.size.inWholeBytes)
-                                val copy = all.copy()
+                                val copy = all.contiguous()
                                 assertTrue((0 until copy.remaining()).all { copy[it] == (it and 0x7F).toByte() })
                                 seenBytes
                             }

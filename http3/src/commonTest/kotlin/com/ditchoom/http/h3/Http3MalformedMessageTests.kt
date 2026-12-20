@@ -10,7 +10,7 @@ import com.ditchoom.http.h3.client.Http3Response
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerRequest
 import com.ditchoom.io.read
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.flight.recordedTest
@@ -504,9 +504,7 @@ class Http3MalformedMessageTests {
                         Outcome.Complete(
                             readContent(read, {
                                 response.body
-                                    .readAll(64.MiB) {
-                                        it.copy()
-                                    }.orReturn { throw AssertionError("body: $it") }
+                                    .retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
                             }, { response.body.read { copy() }.fold({ it }, { null }) }),
                         )
                     } finally {
@@ -629,9 +627,7 @@ class Http3MalformedMessageTests {
                         Outcome.Complete(
                             readContent(read, {
                                 request.body
-                                    .readAll(64.MiB) {
-                                        it.copy()
-                                    }.orReturn { throw AssertionError("body: $it") }
+                                    .retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
                             }, { request.body.read { copy() }.fold({ it }, { null }) }),
                         )
                     } catch (e: Http3StreamException) {

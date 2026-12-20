@@ -21,7 +21,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -139,7 +139,7 @@ class Http3OwnerVirtualTest {
                     drain.connection.complete(this)
                     try {
                         val response = request(Http3Request("GET", "localhost", "/slow"))
-                        val full = response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
+                        val full = response.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }
                         drain.slowStatus = response.status
                         drain.slowBody = full.readText(full.remaining())
                         full.freeIfNeeded()
@@ -312,8 +312,9 @@ class Http3OwnerVirtualTest {
                         serverSaw.complete(
                             runCatching {
                                 request.body
-                                    .readAll(64.MiB) { it.copy() }
+                                    .retainAll(64.MiB)
                                     .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
                                     .freeIfNeeded()
                             }.exceptionOrNull(),
                         )

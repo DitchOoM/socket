@@ -44,7 +44,7 @@ import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.resetCode
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.io.testkit.buffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
@@ -810,7 +810,7 @@ class Http3ServerConnectionTests {
         // reads the body. (Without hardening this was silently ignored as an unknown frame.)
         runServer(
             listOf(clientRequest(frameBytes(requestHeadersFrame()) + listOf(0x02, 0x00))),
-            onRequest = { request.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") } },
+            onRequest = { request.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() } },
         ) { scope ->
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
         }

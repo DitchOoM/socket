@@ -11,7 +11,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -87,8 +87,9 @@ class Http3BufferReturnTests {
                     val response = request(Http3Request(method = "GET", authority = "h.test", path = "/"))
                     try {
                         response.body
-                            .readAll(64.MiB) { it.copy() }
+                            .retainAll(64.MiB)
                             .orReturn { throw AssertionError("body: $it") }
+                            .use { it.contiguous() }
                             .freeIfNeeded()
                     } finally {
                         response.close()
@@ -119,8 +120,9 @@ class Http3BufferReturnTests {
             serveHttp3(QuicLink(connection, config), config, 0.bytes, Http3ReplaySafety.SafeMethods) {
                 try {
                     request.body
-                        .readAll(64.MiB) { it.copy() }
+                        .retainAll(64.MiB)
                         .orReturn { throw AssertionError("body: $it") }
+                        .use { it.contiguous() }
                         .freeIfNeeded()
                     response.send(200)
                 } catch (_: Http3StreamException) {

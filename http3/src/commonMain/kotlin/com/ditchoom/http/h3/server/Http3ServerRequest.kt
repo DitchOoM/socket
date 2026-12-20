@@ -22,8 +22,8 @@ import kotlin.time.Duration
 /**
  * An HTTP/3 request as seen by the **server** (RFC 9114 §4.1): the request-line pseudo-headers
  * ([method], [scheme], [authority], [path]) and regular [headers], decoded from the request's first
- * HEADERS frame, plus the body, a [ByteIn] read as a socket is (or collected whole with
- * `body.readAll(limit) { all -> ... }`). A trailing field section is decoded into [trailers] and ends the body.
+ * HEADERS frame, plus the body, a [ByteIn] read as a socket is (or kept whole with
+ * `body.retainAll(limit)`, or read whole in place with `body.readAll(limit) { all -> ... }`). A trailing field section is decoded into [trailers] and ends the body.
  *
  * Backed by the request stream's [Http3StreamReader]: the bytes a [body] read lends are the
  * reader's and valid only while its block runs. The server framework releases the

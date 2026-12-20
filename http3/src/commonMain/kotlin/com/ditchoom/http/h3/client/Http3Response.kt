@@ -30,12 +30,12 @@ import kotlin.time.Duration
  *
  * [status] and [headers] are decoded from the response's first HEADERS frame (the `:status`
  * pseudo-header and the regular fields, respectively). The body is [body], a [ByteIn] read as a socket is
- * (`body.readEach { readInto(out) }`), or collected whole with `body.readAll(limit) { all -> ... }`, which holds every chunk for the block and releases them after. A trailing field section
+ * (`body.readEach { readInto(out) }`), or kept whole with `body.retainAll(limit)` (the pieces, closed by you, `contiguous()` for one buffer), or read whole in place with `body.readAll(limit) { all -> ... }`, which holds every chunk for the block and releases them after. A trailing field section
  * (RFC 9114 §4.1) is decoded into [trailers] and ends the body.
  *
  * Backed by the request stream's [Http3StreamReader]: the bytes a [body] read lends are the reader's own
  * and valid only while its block runs. [close] releases the reader's
- * buffers — always call it (directly or after `body.readAll(limit) { ... }`) once done.
+ * buffers — always call it (directly or after `body.retainAll(limit)` or `body.readAll(limit) { ... }`) once done.
  */
 @IoDsl
 @OptIn(InternalIoApi::class)

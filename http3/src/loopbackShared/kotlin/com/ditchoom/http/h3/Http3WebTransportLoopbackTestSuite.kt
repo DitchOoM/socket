@@ -44,7 +44,7 @@ import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -748,10 +748,9 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                     try {
                                         val body =
                                             response.body
-                                                .readAll(
-                                                    64.MiB,
-                                                ) { it.copy() }
+                                                .retainAll(64.MiB)
                                                 .orReturn { throw AssertionError("body: $it") }
+                                                .use { it.contiguous() }
                                         val text = body.readText(body.remaining())
                                         body.freeIfNeeded()
                                         response.status to text

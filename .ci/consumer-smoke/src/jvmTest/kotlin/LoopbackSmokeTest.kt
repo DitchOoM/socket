@@ -10,7 +10,7 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.io.readAll
+import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
@@ -72,7 +72,7 @@ class LoopbackSmokeTest {
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                             phase("response headers read")
                             try {
-                                r.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
+                                r.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }.freeIfNeeded()
                                 phase("response body read")
                                 r.status
                             } finally {
