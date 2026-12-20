@@ -58,11 +58,4 @@ class WebTransportDeliveryShapeTests {
         assertEquals(listOf("pending", "pending", "undelivered"), all.map { coarse(it) })
         assertEquals(listOf("queued", "sent", "notSent"), all.map { fine(it) })
     }
-
-    @Test
-    fun sendResultsAreQueuedOrNotSent() {
-        assertTrue(WebTransportSend.Queued is WebTransportSend)
-        assertTrue(WebTransportDatagramSend.Queued is WebTransportDatagramSend)
-        assertTrue((WebTransportGone.NotNegotiated as WebTransportDatagramSend) is WebTransportDatagramSend.NotSent)
-    }
 }

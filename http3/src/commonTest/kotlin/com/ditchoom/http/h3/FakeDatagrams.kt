@@ -26,6 +26,8 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.quicError
 import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.channels.Channel
 import kotlin.concurrent.atomics.AtomicInt
@@ -36,7 +38,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * block the very buffers [arrive] was given, so a test can tell a copy from a lend. [nextSend] is what every send answers.
  */
 @OptIn(ExperimentalAtomicApi::class)
-internal class FakeDatagrams(
+internal open class FakeDatagrams(
     /** What every send answers; [DatagramSend.Sent] queues the datagram into [sent]. */
     var nextSend: DatagramSend = DatagramSend.Sent,
     /** The most one datagram carries. */
@@ -45,7 +47,7 @@ internal class FakeDatagrams(
     EncodedDatagrams {
     private val inbox = Channel<ReadBuffer>(Channel.UNLIMITED)
     private val receiving = AtomicInt(0)
-    private val lender = DatagramLender()
+    protected val lender = DatagramLender()
     private var ending: DatagramCloseReason? = null
     private val queued = mutableListOf<List<Byte>>()
 
@@ -66,6 +68,9 @@ internal class FakeDatagrams(
         ending = reason
         inbox.close()
     }
+
+    /** The connection ends with [end]: a receive answers its [quicError] once the datagrams that arrived are taken. */
+    fun endWith(end: QuicConnectionEnd) = endWith(end.quicError)
 
     override fun send(payload: ReadBuffer): DatagramSend {
         val answer = nextSend

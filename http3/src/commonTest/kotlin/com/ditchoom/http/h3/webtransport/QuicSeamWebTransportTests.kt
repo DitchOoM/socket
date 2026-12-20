@@ -14,9 +14,11 @@ import com.ditchoom.http.h3.h3StreamOf
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.Bytes
-import com.ditchoom.quic.DatagramReceive
-import com.ditchoom.quic.DatagramSend
-import com.ditchoom.quic.NeverThis
+import com.ditchoom.io.datagram.ConcurrentReceiveException
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.quic.quicError
+import kotlin.test.assertFailsWith
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
@@ -122,15 +124,15 @@ class QuicSeamWebTransportTests {
     fun aDatagramGoesOutAsItsPrefixThenItsPayloadInOneSend() {
         val datagrams = FakeDatagrams()
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
-        assertEquals(DatagramSend.Queued, link.sendDatagram(chunk(7, 8), SessionPrefixed(1, Bytes)))
+        assertEquals(DatagramSend.Sent, link.sendDatagram(chunk(7, 8), SessionPrefixed(1, Bytes)))
         assertEquals(listOf(listOf<Byte>(1, 7, 8)), datagrams.sent)
     }
 
     @Test
     fun aDatagramTheCoreRefusesAnswersTheCoresOwnReason() {
-        val datagrams = FakeDatagrams(nextSend = NeverThis.TooLarge(1200.bytes, 1100.bytes))
+        val datagrams = FakeDatagrams(nextSend = DatagramSend.Dropped.TooBig)
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
-        assertEquals(NeverThis.TooLarge(1200.bytes, 1100.bytes), link.sendDatagram(chunk(2), SessionPrefixed(1, Bytes)))
+        assertSame(DatagramSend.Dropped.TooBig, link.sendDatagram(chunk(2), SessionPrefixed(1, Bytes)))
         assertEquals(emptyList(), datagrams.sent)
     }
 
@@ -151,7 +153,7 @@ class QuicSeamWebTransportTests {
             assertEquals(2, lent.size)
             assertSame(first, lent[0], "the zero-copy receiver is shown the core's buffer before any copy")
             assertSame(second, lent[1])
-            assertEquals(DatagramReceive.NotReceived.Unavailable.ConnectionEnded(end), ended)
+            assertEquals(DatagramReceipt.Closed(end.quicError), ended)
         }
 
     @Test
@@ -159,10 +161,10 @@ class QuicSeamWebTransportTests {
         recordedTest {
             val datagrams = FakeDatagrams()
             val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
-            val first = CompletableDeferred<DatagramReceive.NotReceived>()
+            val first = CompletableDeferred<DatagramReceipt.Closed>()
             val running = launch { first.complete(link.receiveDatagrams { }) }
             kotlinx.coroutines.yield()
-            assertEquals(DatagramReceive.NotReceived.ReceiverBusy, link.receiveDatagrams { })
+            assertFailsWith<ConcurrentReceiveException> { link.receiveDatagrams { } }
             datagrams.endWith(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
             running.join()
         }

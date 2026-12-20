@@ -1,5 +1,8 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.io.datagram.receive
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.freeIfNeeded
@@ -17,7 +20,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportCloseOutcome
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportConnectFailure
 import com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery
-import com.ditchoom.http.h3.webtransport.WebTransportDatagramSend
 import com.ditchoom.http.h3.webtransport.WebTransportDrain
 import com.ditchoom.http.h3.webtransport.WebTransportDrainAsk
 import com.ditchoom.http.h3.webtransport.WebTransportGone
@@ -460,13 +462,13 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                             offer.accept {
                                 val queued = datagrams as SessionDatagrams.Queued
                                 val text =
-                                    queued
-                                        .receive {
-                                            readString()
-                                        }.fold({ it }, { fail("no datagram: $it") })
+                                    when (val got = queued.receive { it.payload.readString() }) {
+                                        is DatagramReceipt.Received -> got.value
+                                        is DatagramReceipt.Closed -> fail("no datagram: $got")
+                                    }
                                 val pong = textBuffer("pong:$text")
                                 try {
-                                    assertEquals(WebTransportDatagramSend.Queued, datagrams.send(pong))
+                                    assertEquals(DatagramSend.Sent, datagrams.send(pong))
                                 } finally {
                                     pong.freeIfNeeded()
                                 }
@@ -477,13 +479,16 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         connectWebTransport(request) {
                             val ping = textBuffer("ping")
                             try {
-                                assertEquals(WebTransportDatagramSend.Queued, datagrams.send(ping))
+                                assertEquals(DatagramSend.Sent, datagrams.send(ping))
                             } finally {
                                 ping.freeIfNeeded()
                             }
                             val queued = datagrams as SessionDatagrams.Queued
                             withTimeout(5.seconds.scaled) {
-                                queued.receive { readString() }.fold({ it }, { fail("no datagram: $it") })
+                                when (val got = queued.receive { it.payload.readString() }) {
+                                    is DatagramReceipt.Received -> got.value
+                                    is DatagramReceipt.Closed -> fail("no datagram: $got")
+                                }
                             }
                         }.session()
                     }
@@ -507,7 +512,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                             while (!lent.isCompleted) {
                                 val ping = textBuffer("lent")
                                 try {
-                                    assertEquals(WebTransportDatagramSend.Queued, datagrams.send(ping))
+                                    assertEquals(DatagramSend.Sent, datagrams.send(ping))
                                 } finally {
                                     ping.freeIfNeeded()
                                 }

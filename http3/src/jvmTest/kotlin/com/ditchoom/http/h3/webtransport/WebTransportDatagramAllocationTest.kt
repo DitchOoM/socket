@@ -1,5 +1,18 @@
+@file:OptIn(ExperimentalIoApi::class, InternalIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.FakeDatagrams
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.ReceiveStep
+import kotlin.test.assertSame
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
@@ -16,15 +29,9 @@ import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.DatagramReceive
-import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicDatagramBatch
-import com.ditchoom.quic.QuicDatagrams
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTlsConfig
@@ -106,16 +113,16 @@ class WebTransportDatagramAllocationTest {
 
         val perRound =
             recordedBlocking {
-                suspend fun round() {
+                // One handler for the whole run, as a receive loop holds one: a datagram is a step, and a step allocates nothing.
+                val handler = DatagramHandler { seen += it.payload.remaining }
+                repeat(WARM_UP) {
                     demux.run()
-                    repeat(PER_ROUND) {
-                        queued.receive { seen += remaining }.fold({ }, { fail("not received: $it") })
-                    }
+                    repeat(PER_ROUND) { assertSame(ReceiveStep.Delivered, queued.receiveStep(handler)) }
                 }
-                repeat(WARM_UP) { round() }
                 (1..ROUNDS).map {
                     val before = threads.getThreadAllocatedBytes(id)
-                    round()
+                    demux.run()
+                    repeat(PER_ROUND) { queued.receiveStep(handler) }
                     threads.getThreadAllocatedBytes(id) - before
                 }
             }
@@ -123,7 +130,7 @@ class WebTransportDatagramAllocationTest {
         println("[webtransport queued receive allocation] $PER_ROUND datagrams per round: ${perRound.joinToString()} B")
         assertEquals(PER_ROUND.toLong() * (ROUNDS + WARM_UP) * QUEUED_PAYLOAD, seen)
         assertEquals(0L, queued.dropped)
-        assertTrue(smallest < PER_ROUND, "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than one byte each")
+        assertEquals(0L, smallest, "queue and receive allocated $smallest bytes over $PER_ROUND datagrams, rounds ${perRound.joinToString()} B")
     }
 
     /** A full ring overwrites its oldest: routing into it allocates nothing either. */
@@ -194,7 +201,7 @@ class WebTransportDatagramAllocationTest {
                                     (1..WARM_UP + SEND_ROUNDS).map {
                                         val before = threads.getThreadAllocatedBytes(id)
                                         repeat(SENDS) {
-                                            if (session.send(payload) === WebTransportDatagramSend.Queued) sent++
+                                            if (session.send(payload) === DatagramSend.Sent) sent++
                                         }
                                         val after = threads.getThreadAllocatedBytes(id)
                                         delay(20.milliseconds)
@@ -230,36 +237,20 @@ class WebTransportDatagramAllocationTest {
         return QuicTlsConfig.of(path("cert.crt"), path("cert.key"))
     }
 
-    /** Lends [datagram] [PER_ROUND] times in one batch per receive, rewound each time, then ends: the core's one buffer. */
+    /** Lends [datagram] [PER_ROUND] times, rewound each time, then answers closed and starts over: the core's one buffer. */
     private class RepeatingDatagrams(
         private val datagram: PlatformBuffer,
-    ) : QuicDatagrams {
-        private val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
-        private var received = false
-        private val batch =
-            object : QuicDatagramBatch {
-                override val size: Int = PER_ROUND
+    ) : FakeDatagrams() {
+        private var lentThisRound = 0
 
-                override fun get(index: Int): ReadBuffer {
-                    datagram.position(0)
-                    return datagram
-                }
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+            if (lentThisRound == PER_ROUND) {
+                lentThisRound = 0
+                return DatagramReceipt.Closed()
             }
-
-        override fun send(payload: ReadBuffer): DatagramSend = DatagramSend.Queued
-
-        override fun <T> send(
-            value: T,
-            encoder: Encoder<T>,
-        ): DatagramSend = DatagramSend.Queued
-
-        override suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {
-            if (received) {
-                received = false
-                return DatagramReceive.NotReceived.Unavailable.ConnectionEnded(end)
-            }
-            received = true
-            return DatagramReceive.Batch(block(batch), PER_ROUND)
+            lentThisRound++
+            datagram.position(0)
+            return lender.lend(datagram, peer, Ecn.Unknown, LocalAddress.Unknown, HopLimit.Unknown, handler)
         }
     }
 
