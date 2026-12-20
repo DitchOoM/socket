@@ -522,6 +522,10 @@ internal class FakeQuicConnection(
     /** Completed once [incoming] has run out: the connection's end, while its handlers may still be running. */
     private val ended = CompletableDeferred<QuicConnectionEnd>()
 
+    init {
+        if (opens is Opens.Ended) ended.complete(opens.end)
+    }
+
     override suspend fun awaitEnd(): QuicConnectionEnd = ended.await()
 
     override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
