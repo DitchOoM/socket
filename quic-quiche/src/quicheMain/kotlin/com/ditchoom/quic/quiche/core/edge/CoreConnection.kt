@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.SocketAddress
@@ -55,6 +57,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
@@ -94,10 +98,52 @@ internal class CoreConnection(
         return identity.session.hex
     }
 
-    // One memory for every stream's builder writes, made by the first: a stream holds none of its own.
-    private val builds by lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(bufferFactory) }
+    /**
+     * The connection's staging, one memory for every stream's builder writes: made by the first, and ended with the connection. A
+     * staging over a plain factory keeps the runs given back to it in a pool of its own, which gives them to the factory when it
+     * ends, so a connection that ended without ending it would hold them for good. One made after the end is made ended.
+     */
+    private sealed interface Builds {
+        data object NotMade : Builds
 
-    override fun chain(): ChainedWriteBuffer = builds.chain()
+        class Made(
+            val staging: Staging,
+        ) : Builds
+
+        data object Ended : Builds
+    }
+
+    private val builds = AtomicReference<Builds>(Builds.NotMade)
+
+    init {
+        edge.closed.invokeOnCompletion { endBuilds() }
+    }
+
+    private fun staging(): Staging {
+        while (true) {
+            when (val now = builds.load()) {
+                is Builds.Made -> return now.staging
+                Builds.NotMade -> Builds.Made(Staging(bufferFactory)).let { if (builds.compareAndSet(now, it)) return it.staging }
+                Builds.Ended -> Builds.Made(Staging.ended(bufferFactory)).let { if (builds.compareAndSet(now, it)) return it.staging }
+            }
+        }
+    }
+
+    /** The connection ended: what its staging keeps idle goes back to the factory, and a run still out is freed when it is given back. */
+    private fun endBuilds() {
+        while (true) {
+            when (val now = builds.load()) {
+                is Builds.Made -> {
+                    now.staging.close()
+                    return
+                }
+                Builds.NotMade -> if (builds.compareAndSet(now, Builds.Ended)) return
+                Builds.Ended -> return
+            }
+        }
+    }
+
+    override fun chain(): ChainedWriteBuffer = staging().chain()
 
     override val chunkFactory: BufferFactory
         get() {
