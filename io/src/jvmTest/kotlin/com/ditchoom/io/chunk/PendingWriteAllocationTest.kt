@@ -28,8 +28,8 @@ class PendingWriteAllocationTest {
         repeat(WARM_UP) { for (i in 0 until COUNT) kept[i] = Plain(buffer) }
         val perWrite =
             List(AllocationWindows.WINDOWS) {
-                AllocationWindows.bytesOf { for (i in 0 until COUNT) kept[i] = Plain(buffer) } /
-                    COUNT
+                val bytes = AllocationWindows.bytesOf { for (i in 0 until COUNT) kept[i] = Plain(buffer) }
+                bytes / COUNT
             }
         println("[pending write allocation] ${perWrite.joinToString()} B per write")
         assertTrue(
