@@ -37,6 +37,20 @@ class ReadEndsTruthfullyTests {
             assertEquals(End.PeerReset::class, end::class, "a RST from the peer must read as Reset")
         }
 
+    /**
+     * The order that made the TLS cut relay flaky, forced: the peer's RST is already read when our half-close comes. The relay's
+     * FIN to that side must not fail the test, whatever the platform answers for a dead connection (JVM accepts the FIN,
+     * Apple, Node and Linux answer that this side is closed).
+     */
+    @Test
+    fun aHalfCloseAfterThePeersResetIsNotATestFailure() =
+        withAcceptedRawPeer { accepted, peer ->
+            peer.reset()
+            val (_, end) = readUntilEnd(accepted)
+            assertEquals(End.PeerReset::class, end::class, "a RST from the peer must read as Reset")
+            accepted.finishRelayed()
+        }
+
     @Test
     fun aPeerResetAfterDataReadsWhatArrivedThenReset() =
         withAcceptedRawPeer { accepted, peer ->

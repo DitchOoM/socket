@@ -11,6 +11,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +98,7 @@ internal class TlsCutProxy(
                             send(back, it)
                         }
                         note("client ended after $sent bytes up")
-                        back.closeWriteIfPossible()
+                        finish(back, "upstream")
                     }
                 down(front, back)
                 up.join()
@@ -109,6 +111,13 @@ internal class TlsCutProxy(
             front.close()
             back.close()
         }
+    }
+
+    private suspend fun finish(
+        side: TcpConnection,
+        name: String,
+    ) {
+        side.finishRelayed()?.let { note("$name had already ended: $it") }
     }
 
     private suspend fun down(
@@ -125,7 +134,7 @@ internal class TlsCutProxy(
                     record = HEADER + body
                     note("the record, ${HEADER + body} bytes")
                     left = cutAfter
-                    if (left == 0) front.closeWriteIfPossible()
+                    if (left == 0) finish(front, "client")
                 } else if (held.size >= HEADER + body) {
                     send(front, held.copyOf(HEADER + body))
                     held = held.copyOfRange(HEADER + body, held.size)
@@ -140,11 +149,11 @@ internal class TlsCutProxy(
                 held = ByteArray(0)
                 val was = left
                 left -= some
-                if (was > 0 && left == 0) front.closeWriteIfPossible()
+                if (was > 0 && left == 0) finish(front, "client")
             }
         }
         note("upstream ended; $seen bytes of the record on, ${held.size} held, left=$left")
-        if (left != 0) front.closeWriteIfPossible()
+        if (left != 0) finish(front, "client")
     }
 
     private suspend fun eachChunk(
@@ -174,5 +183,17 @@ internal class TlsCutProxy(
 
         /** A TLS 1.3 record's content type and AEAD tag, and the 16 bytes of padding JSSE adds. */
         val TLS13_OVERHEADS = listOf(17, 33)
+    }
+}
+
+/**
+ * The relay's FIN to one side: null when it went out. A side that already ended (the peer reset it, or it was closed) has no
+ * direction left to end, so its typed answer is returned, for the trail. Any other answer fails the test.
+ */
+internal suspend fun TcpConnection.finishRelayed(): Failure? {
+    val answer = closeWrite().fold({ return null }, { it })
+    return when {
+        answer === HalfCloseNotOnTheWire || answer is End.ByPeer || answer is End.ByUs -> answer
+        else -> throw AssertionError("closeWrite failed: $answer")
     }
 }
