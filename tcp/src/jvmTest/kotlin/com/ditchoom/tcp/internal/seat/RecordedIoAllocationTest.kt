@@ -158,6 +158,9 @@ class RecordedIoAllocationTest {
         }
         probe("tell0") { lane.tell("fin") }
         probe("tell1") { lane.tell("write", 5L) }
+        val direct = BufferFactory.Default.allocate(64.bytes)
+        repeat(64) { direct.writeByte(1) }
+        probe("tellDirect") { direct.position(0); direct.setLimit(64); lane.tell("read", direct, 64L) }
         probe("tellBytes") { buf.position(0); buf.setLimit(64); lane.tell("read", buf, 64L) }
     }
 
