@@ -20,13 +20,10 @@ import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
-import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.DatagramNegotiation
-import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.EncodedDatagramNegotiation
-import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.InternalQuicApi

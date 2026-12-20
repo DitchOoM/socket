@@ -14,9 +14,9 @@ import com.ditchoom.quic.quiche.HandlerStart
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.core.conn.HandshakeFacts
-import com.ditchoom.quic.quiche.core.conn.Negotiation
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.HeldReads
+import com.ditchoom.quic.quiche.core.conn.Negotiation
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.trace.TraceCapture

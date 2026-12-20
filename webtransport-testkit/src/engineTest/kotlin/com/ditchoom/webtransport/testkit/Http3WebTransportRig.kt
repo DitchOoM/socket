@@ -153,7 +153,9 @@ internal class Http3WebTransportRig : WebTransportContractRig {
         val session =
             owner
                 .connectWebTransport(Quiche, Url.Https("https://$loopbackText:$bound/wt"), quicOptions = options)
-                .getOrElse { failure -> return (failure as? WebTransportRejected)?.failure ?: fail("the dial failed another way: $failure") }
+                .getOrElse { failure ->
+                    return (failure as? WebTransportRejected)?.failure ?: fail("the dial failed another way: $failure")
+                }
         clientClosing += { session.close(0u, "") }
         fail("a plain HTTP/3 server was dialed for a session")
     }

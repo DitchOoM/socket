@@ -3,7 +3,6 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes

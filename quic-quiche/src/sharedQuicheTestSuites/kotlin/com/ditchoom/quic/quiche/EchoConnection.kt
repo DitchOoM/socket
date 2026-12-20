@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -31,7 +31,12 @@ import kotlinx.coroutines.launch
  */
 suspend fun echoConnection(connection: QuicConnection) {
     coroutineScope {
-        val datagrams = launch { connection.datagrams.negotiated().let { datagrams -> datagrams.receiveEach { datagrams.send(it.unguarded()) } } }
+        val datagrams =
+            launch {
+                connection.datagrams.negotiated().let { datagrams ->
+                    datagrams.receiveEach { datagrams.send(it.unguarded()) }
+                }
+            }
         // A server-initiated stream toward the client with a fixed greeting, for clients that handle the peer's streams
         // (an HTTP/3 client's control and QPACK streams arrive this way). At a client's stream limit of zero it waits
         // until the connection ends.

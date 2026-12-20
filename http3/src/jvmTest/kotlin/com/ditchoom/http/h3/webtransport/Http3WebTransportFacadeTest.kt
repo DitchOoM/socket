@@ -257,7 +257,13 @@ class Http3WebTransportFacadeTest {
                             "dgram",
                             withTimeout(
                                 10.seconds,
-                            ) { (assertIs<DatagramNegotiation.Negotiated>(session.datagrams).datagrams.receive { it.payload.readString() } as DatagramReceipt.Received).value },
+                            ) {
+                                (
+                                    assertIs<DatagramNegotiation.Negotiated>(session.datagrams).datagrams.receive {
+                                        it.payload.readString()
+                                    } as DatagramReceipt.Received
+                                ).value
+                            },
                         )
                     } finally {
                         session.close()

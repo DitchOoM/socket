@@ -15,11 +15,10 @@ import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
+import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
 import com.ditchoom.http.h3.webtransport.SessionAdmit
-import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
-import com.ditchoom.http.h3.webtransport.WebTransportRequirement
 import com.ditchoom.http.h3.webtransport.SessionNotSent
 import com.ditchoom.http.h3.webtransport.SessionOpened
 import com.ditchoom.http.h3.webtransport.SessionRejected
@@ -34,6 +33,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportFacts
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
 import com.ditchoom.http.h3.webtransport.WebTransportRefusal
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
+import com.ditchoom.http.h3.webtransport.WebTransportRequirement
 import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportSessionControl
 import com.ditchoom.http.h3.webtransport.WebTransportSessionCore
@@ -179,7 +179,9 @@ internal sealed interface WebTransportClient {
             val carried =
                 when (val datagrams = seen.datagrams) {
                     is LinkDatagrams.Negotiated -> datagrams
-                    LinkDatagrams.NotNegotiated -> return refuse(WebTransportRefusal.PeerLacks(setOf(WebTransportRequirement.TransportDatagrams)))
+                    LinkDatagrams.NotNegotiated -> return refuse(
+                        WebTransportRefusal.PeerLacks(setOf(WebTransportRequirement.TransportDatagrams)),
+                    )
                 }
             val open = endpoint.sessions.size.toUInt()
             if (open >= sessionLimit(settings)) return refuse(WebTransportRefusal.SessionLimit(open))

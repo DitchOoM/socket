@@ -170,25 +170,40 @@ buffer is one datagram; there is no retransmission, and a datagram larger than t
 refused.
 
 ```kotlin given="ping: ReadBuffer"
+import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receiveEach
 
 val opts = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())
 
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), opts) {
-    // Send: never suspends and never throws; the answer says what became of the datagram.
-    val sent: DatagramSend = datagrams.send(ping)
+    // The handshake settled whether the peer carries datagrams: only a negotiated answer holds an endpoint.
+    when (val negotiation = datagrams) {
+        is DatagramNegotiation.Negotiated -> {
+            val datagrams = negotiation.datagrams
+            // Send: never suspends and never throws; the answer says what became of the datagram.
+            val sent: DatagramSend = datagrams.send(ping)
 
-    // Receive: your block sees each datagram in place, valid only during the call.
-    datagrams.receiveEach { println(it.payload.readString()) }
+            // Receive: your block sees each datagram in place, valid only during the call.
+            datagrams.receiveEach { println(it.payload.readString()) }
+        }
+        DatagramNegotiation.NotNegotiated -> println("the peer does not carry datagrams")
+    }
 }
 ```
 
-`connection.datagrams` is the same `Datagrams.OnePeer` every datagram transport gives (a connected UDP socket, WebTransport, the
+`connection.datagrams` answers whether datagrams were negotiated, and is known as soon as you hold the connection: it is
+`DatagramNegotiation.Negotiated` when both ends enabled datagrams (this end set `DatagramSupport.Enabled`, and the peer's transport
+parameters carry a `max_datagram_frame_size` above zero, RFC 9221 section 3) and `DatagramNegotiation.NotNegotiated` otherwise. A
+`NotNegotiated` connection has no datagram endpoint, so there is no send that answers `TooBig` forever and no receive that waits for
+nothing. 0-RTT does not change this: the early-data block of a resumed connect opens streams only, and the connection a connect or an
+accept hands you is handed once the handshake has settled datagrams.
+
+`Negotiated.datagrams` is the same `Datagrams.OnePeer` every datagram transport gives (a connected UDP socket, WebTransport, the
 lossy data channel's shape): `send(payload)` never suspends and answers `DatagramSend.Sent` when the datagram entered the send
 queue (it can still be dropped by `DatagramOverflow.EvictOldest` or `DatagramMaxAge` before it leaves), or `DatagramSend.Dropped`
-with the reason: `Full` (the send queue has no room: send again later or drop it), `TooBig` (past `datagrams.maxPayload`, which is
-zero when the connection did not negotiate datagrams) or `Closed` (the connection ended, or `datagrams.close()` ended the datagram
+with the reason: `Full` (the send queue has no room: send again later or drop it), `TooBig` (past `datagrams.maxPayload`: a
+smaller datagram can succeed) or `Closed` (the connection ended, or `datagrams.close()` ended the datagram
 flow). A drop is a fact to read, never an exception. A datagram never has an acknowledgement the sender sees, so there is no
 `Acked`: a stream (`QuicStreamDelivery`) can also be `Acked` or `SentNoAck`, a datagram cannot.
 
@@ -196,17 +211,22 @@ To send a buffer you own, free it yourself, and allocate it from the connection'
 caller's position is where it was and the same buffer can go again:
 
 ```kotlin given="connection: QuicConnection"
+import com.ditchoom.io.datagram.DatagramNegotiation
+
 val datagram = connection.bufferFactory.allocate(4.bytes)
 try {
     datagram.writeInt(1)
     datagram.resetForRead()
-    connection.datagrams.send(datagram)
+    when (val negotiation = connection.datagrams) {
+        is DatagramNegotiation.Negotiated -> negotiation.datagrams.send(datagram)
+        DatagramNegotiation.NotNegotiated -> Unit
+    }
 } finally {
     datagram.freeNativeMemory()
 }
 ```
 
-`datagrams.receive { it.payload.readString() }` receives one datagram and answers `DatagramReceipt.Received(value)`, or
+`negotiated.receive { it.payload.readString() }` (on the `Negotiated.datagrams` endpoint) receives one datagram and answers `DatagramReceipt.Received(value)`, or
 `DatagramReceipt.Closed(reason)` once the datagram flow or the connection ended (the reason is the connection's `QuicError`).
 The datagram is lent to the block: it is valid only inside it, and a use after throws `LentAfterScope`. `it.copy()` keeps the bytes.
 A second receive at the same time is a `ConcurrentReceiveException`.

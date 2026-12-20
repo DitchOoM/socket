@@ -14,8 +14,8 @@ import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.DatagramQueueBoundOf
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
-import com.ditchoom.http.h3.carried
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.carried
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHandler

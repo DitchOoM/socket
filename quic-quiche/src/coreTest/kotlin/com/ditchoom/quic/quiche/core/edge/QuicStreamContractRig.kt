@@ -250,7 +250,11 @@ internal class QuicStreamContractRig {
      */
     suspend fun datagramNegotiations(): Pair<QuicConnection, QuicConnection> =
         withContext(Dispatchers.Default) {
-            val carrying = options.withDatagrams(com.ditchoom.quic.DatagramSupport.Enabled())
+            val carrying =
+                options.withDatagrams(
+                    com.ditchoom.quic.DatagramSupport
+                        .Enabled(),
+                )
             val plain = options.withDatagrams(com.ditchoom.quic.DatagramSupport.Disabled)
             val carryingServer = connected(carrying, carrying)
             val plainServer = connected(carrying, plain)

@@ -11,10 +11,10 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
-import com.ditchoom.http.h3.carried
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.carried
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.leakkit.leaked

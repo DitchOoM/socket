@@ -12,8 +12,8 @@ import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.webTransport
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
-import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.AvailableProtocols
+import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
 import com.ditchoom.http.h3.webtransport.ServedConnect
 import com.ditchoom.http.h3.webtransport.SessionAdmit

@@ -93,7 +93,11 @@ class HandshakeTests {
         confirmed = true
         assertEquals(HandshakeStep.Established, handshake.step(Nanos(80 * ms)))
         assertEquals(listOf(rule), ceilings(), "never set again")
-        assertEquals(4, handshake.report(Nanos(90 * ms), path.read(), FULL, Datagrams.Off).probes, "the expiries are counted for the report")
+        assertEquals(
+            4,
+            handshake.report(Nanos(90 * ms), path.read(), FULL, Datagrams.Off).probes,
+            "the expiries are counted for the report",
+        )
         assertEquals(Confirmation.Confirmed, handshake.confirmation())
         assertEquals(HandshakeStep.Established, handshake.step(Nanos(20_000 * ms)), "no deadline after confirmation")
         val sink = WakeSink()

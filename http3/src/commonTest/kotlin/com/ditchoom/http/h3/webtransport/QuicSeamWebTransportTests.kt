@@ -6,11 +6,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
-import com.ditchoom.http.h3.carried
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.StalledStream
+import com.ditchoom.http.h3.carried
 import com.ditchoom.http.h3.h3StreamOf
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.io.datagram.ConcurrentReceiveException

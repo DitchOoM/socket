@@ -11,7 +11,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.http.h3.DatagramQueueBound
-import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi

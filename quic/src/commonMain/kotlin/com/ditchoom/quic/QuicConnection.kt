@@ -11,8 +11,8 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.UniStreams
-import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.DatagramNegotiation
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.trust.CertificateHash
