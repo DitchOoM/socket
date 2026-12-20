@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -296,7 +296,7 @@ class HandedWorkTakebackVirtualTests {
     }
 
     private fun oneByte(): PlatformBuffer =
-        BufferFactory.Default.allocate(1.bytes).apply {
+        BufferFactory.deterministic().allocate(1.bytes).apply {
             writeByte(1)
             resetForRead()
         }

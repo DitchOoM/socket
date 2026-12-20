@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicAppErrorCode
@@ -39,7 +39,7 @@ class EdgeEndOrderTests {
         recordedBlocking {
             val edge =
                 EdgeState(
-                    BufferFactory.Default.allocate(ALPN.bytes),
+                    BufferFactory.deterministic().allocate(ALPN.bytes),
                     TraceCapture.Off,
                     TicketHome.NotKept,
                     ChainHome.NotKept,
@@ -65,7 +65,7 @@ class EdgeEndOrderTests {
     fun anEndThatCarriesACompletedHandshakeStartsItsHandlerAndKeepsWhatTheHandshakeSettled() {
         val edge =
             EdgeState(
-                BufferFactory.Default.allocate(ALPN.bytes),
+                BufferFactory.deterministic().allocate(ALPN.bytes),
                 TraceCapture.Off,
                 TicketHome.NotKept,
                 ChainHome.NotKept,
@@ -82,7 +82,7 @@ class EdgeEndOrderTests {
     fun anEndThatCarriesNoCompletedHandshakeStartsNoHandler() {
         val edge =
             EdgeState(
-                BufferFactory.Default.allocate(ALPN.bytes),
+                BufferFactory.deterministic().allocate(ALPN.bytes),
                 TraceCapture.Off,
                 TicketHome.NotKept,
                 ChainHome.NotKept,

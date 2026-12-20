@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -147,7 +147,7 @@ class CoreStopAfterLookingVirtualTests {
                 val send = sender.await()
                 launch {
                     assertIs<StreamWrite.Written>(
-                        send.seam.write(BufferFactory.Default.allocate(0.bytes).apply { resetForRead() }, SendEnd.Finish),
+                        send.seam.write(BufferFactory.deterministic().allocate(0.bytes).apply { resetForRead() }, SendEnd.Finish),
                     )
                 }
             }
@@ -227,7 +227,7 @@ class CoreStopAfterLookingVirtualTests {
         }
 
     private fun bytes() =
-        BufferFactory.Default.allocate(PAYLOAD.bytes).apply {
+        BufferFactory.deterministic().allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

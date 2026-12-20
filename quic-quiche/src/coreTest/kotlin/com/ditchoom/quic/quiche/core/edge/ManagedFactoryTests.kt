@@ -7,7 +7,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -137,7 +137,7 @@ class ManagedFactoryTests {
             failed = assertFailsWith<ManagedCopyException> { stream.send.write(managedBuffer(SENT / 2), SendEnd.More) }
             // Not a failed test of the connection: it is still usable for what copies nothing.
             stream.send.write(
-                BufferFactory.Default
+                BufferFactory.deterministic()
                     .allocate((SENT / 2).bytes)
                     .apply {
                         repeat(SENT / 2) { writeByte(1) }
@@ -153,7 +153,7 @@ class ManagedFactoryTests {
         val (copied, _) =
             withDrainingListener(BufferPool.io.strictNoManagedCopies()) {
                 val stream = openStream().orFail()
-                val native = BufferFactory.Default.allocate(SENT.bytes).apply { repeat(SENT) { writeByte(1) } }
+                val native = BufferFactory.deterministic().allocate(SENT.bytes).apply { repeat(SENT) { writeByte(1) } }
                 native.resetForRead()
                 stream.send.write(native, SendEnd.More).orReturn { fail("not sent: $it") }
                 (bufferFactory as? StagedMemory)?.copiedBytes ?: 0L

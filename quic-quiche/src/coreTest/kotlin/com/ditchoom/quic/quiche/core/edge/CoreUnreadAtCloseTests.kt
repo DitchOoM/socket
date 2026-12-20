@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
@@ -68,7 +68,7 @@ class CoreUnreadAtCloseTests {
             withCoreServer(onConnection = { connection ->
                 val stream = connection.openStream()
                 stream.writeFully(
-                    BufferFactory.Default
+                    BufferFactory.deterministic()
                         .allocate(1.bytes)
                         .apply { writeByte(REPLY) }
                         .also { it.resetForRead() },

@@ -9,7 +9,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -109,7 +109,7 @@ class CoreLentClaimTests {
         }
 
     private fun quicShaped() =
-        BufferFactory.Default.allocate(QUIC_SHAPED.bytes).apply {
+        BufferFactory.deterministic().allocate(QUIC_SHAPED.bytes).apply {
             // A short header's first byte: QUIC in RFC 9443's table.
             writeByte(0x40)
             repeat(QUIC_SHAPED - 1) { writeByte(it.toByte()) }
