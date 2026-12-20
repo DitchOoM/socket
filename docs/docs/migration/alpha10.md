@@ -5,7 +5,7 @@ title: Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
 
 # Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
 
-alpha10 changes seven things you can hit: whether a QUIC connection or a WebTransport session carries datagrams is an answer you read before you send, and how a UDP datagram is received and sent, how the send options and the capabilities are written, the
+alpha10 changes seven things you can hit: whether a QUIC connection carries datagrams is an answer you read before you send, and how a UDP datagram is received and sent, how the send options and the capabilities are written, the
 multicast setters, that sealed result cases and options have no `copy` or `componentN`, and the failures a socket, QUIC or WebTransport call throws. Each section shows the alpha09 code and the alpha10 code.
 The compiler finds every site.
 
