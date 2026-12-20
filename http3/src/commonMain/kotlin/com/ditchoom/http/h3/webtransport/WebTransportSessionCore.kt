@@ -120,7 +120,9 @@ internal class WebTransportSessionCore internal constructor(
      * (a GOAWAY) shows at once.
      */
     internal fun opened() {
-        state.compareAndSet(SessionState.Pending, SessionState.Open)
+        // A stream held for this session (it arrived while the state was Pending) looks again at every change: the session being
+        // Open is one, so a handler registered before the CONNECT was answered is not left waiting for a change that came before.
+        if (state.compareAndSet(SessionState.Pending, SessionState.Open)) table.signal()
         // A drain may have been asked after the CAS above read Pending: firstDrain is set before drainOpen reads it, so
         // one of the two calls moves Open to Draining.
         drainOpen()
