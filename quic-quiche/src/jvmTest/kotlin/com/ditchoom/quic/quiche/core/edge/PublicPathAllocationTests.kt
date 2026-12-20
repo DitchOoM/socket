@@ -129,7 +129,7 @@ class PublicPathAllocationTests {
             repeat(ECHOES) { one() }
             val row = from.per(ECHOES.toLong())
             report("echo 64 B on one stream, write then suspend reads of the reply, per echo$observed", row)
-            send.finish()
+            send.closeWrite()
             row.gate(ECHO_CALLER_GATE, ECHO_LOOP_GATE)
         }
 
@@ -182,7 +182,7 @@ class PublicPathAllocationTests {
             if (take.bytes - before != ECHOES.toLong() * ECHO) fail("the keeping reads took ${take.bytes - before} B")
             val row = from.per(ECHOES.toLong())
             report("echo 64 B on one stream, write then two keeping reads of half the reply each, per echo", row)
-            send.finish()
+            send.closeWrite()
             row.gate(KEEPING_ECHO_CALLER_GATE, ECHO_LOOP_GATE)
         }
 
@@ -405,7 +405,7 @@ class PublicPathAllocationTests {
         override suspend fun echo(payload: PlatformBuffer) {
             val stream = connection.open().getOrElse { fail("not opened: $it") }
             publicRoundTrip(stream, payload)
-            stream.send.finish().orReturn { fail("the finish was not written") }
+            stream.send.closeWrite().orReturn { fail("the finish was not written") }
             stream.receive.read { Unit }.fold({ fail("the server sent more than the echo") }, { end ->
                 if (end !== End.PeerFinished) fail("the server must finish its side once ours is finished: $end")
             })

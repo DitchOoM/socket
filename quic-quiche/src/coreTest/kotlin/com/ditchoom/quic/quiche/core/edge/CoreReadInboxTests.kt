@@ -80,7 +80,7 @@ class CoreReadInboxTests {
                 )
                 cue.send(Unit)
                 assertContentEquals(message(0), readExactly(receive, MESSAGE))
-                send.finish()
+                send.closeWrite()
                 assertSame<ScopedRead.NoData>(ScopedRead.End.PeerFinished, receive.seam.readEach { })
                 client.close()
             }
@@ -103,7 +103,7 @@ class CoreReadInboxTests {
                     cue.send(Unit)
                     assertContentEquals(message(round), readExactly(receive, MESSAGE), "round $round")
                 }
-                send.finish()
+                send.closeWrite()
                 assertSame<ScopedRead.NoData>(ScopedRead.End.PeerFinished, receive.seam.readEach { })
                 client.close()
             }
@@ -145,7 +145,7 @@ class CoreReadInboxTests {
                 val rest = Collect()
                 assertSame(StreamReceive.Receiving, receive.receive(rest))
                 repeat(ROUNDS) { assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(it + 1)))) }
-                send.finish()
+                send.closeWrite()
                 assertSame<End>(End.PeerFinished, withTimeout(WAIT) { rest.end.await() })
                 val expected = (1..ROUNDS).flatMap { message(it).asList() }.toByteArray()
                 assertContentEquals(expected, rest.bytes())

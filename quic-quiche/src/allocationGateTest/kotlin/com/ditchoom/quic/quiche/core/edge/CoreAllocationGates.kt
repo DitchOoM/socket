@@ -113,7 +113,7 @@ class CoreAllocationGates {
                         override suspend fun op() = publicRoundTrip(send, receive, payload)
                     },
                 )
-                send.finish()
+                send.closeWrite()
                 client.connection.close(QuicError.NoError)
             }
         }
@@ -168,7 +168,7 @@ class CoreAllocationGates {
                     override suspend fun op() = frameEcho(send, receive, batch)
                 },
             )
-            send.finish()
+            send.closeWrite()
             client.connection.close(QuicError.NoError)
         }
     }

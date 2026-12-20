@@ -115,7 +115,7 @@ class ConnectionsReturnTheirMemoryTests {
                                     }
                                 }
                             }
-                            if (!abort) s.send.finish()
+                            if (!abort) s.send.closeWrite()
                         }
                         c.close(if (abort) Shutdown.Immediate else Shutdown.Graceful())
                     }

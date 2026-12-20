@@ -280,7 +280,7 @@ class CoreReceiverTests {
                 assertSame(StreamReceive.Receiving, receive.receive(collected))
                 assertSame(StreamReceive.NotReceiving.AlreadyReading, receive.receive(Collected()))
                 assertFailsWith<QuicStreamClosedException> { receive.seam.readEach { } }
-                send.finish()
+                send.closeWrite()
                 withTimeout(WAIT) { collected.end.await() }
                 client.close()
             }

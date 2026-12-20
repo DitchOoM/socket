@@ -935,7 +935,7 @@ class EndingsGiveRunsBackTests {
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     val s = open().opened()
                     s.say(PAYLOAD)
-                    s.finish().let { }
+                    s.closeWrite().let { }
                 }
             val c = env.dial(listener.port.number, env.options { it.copy(resumption = resume) })
             env.unread(c)

@@ -123,7 +123,7 @@ class ReceiverBackpressureTests {
                         if (fastStream.send.seam.write(chunk) !== StreamWrite.Written) fail("the neighbour's write failed")
                         sent += CHUNK
                     }
-                    fastStream.send.finish()
+                    fastStream.send.closeWrite()
                     withTimeout(WAIT) { while (fastDelivered.get() < FAST_TOTAL) kotlinx.coroutines.delay(5) }
                     val queued = slowQueued.get()
                     val given = slowDelivered.get()

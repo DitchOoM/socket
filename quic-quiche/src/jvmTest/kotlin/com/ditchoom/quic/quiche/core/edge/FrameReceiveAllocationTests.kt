@@ -194,7 +194,7 @@ class FrameReceiveAllocationTests {
         val callerBytes = (threads.getThreadAllocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
         val loopBytes = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
         recording.stop()
-        send.finish()
+        send.closeWrite()
         return Report(loopBytes, callerBytes, codecBytes, where(recording, from))
     }
 

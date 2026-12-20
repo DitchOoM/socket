@@ -163,7 +163,7 @@ class BatchedSendMeasurement {
                                             run = {
                                                 val (send, _) = connection.open().getOrElse { fail("no stream: $it") }
                                                 sendAll(send, values)
-                                                send.finish()
+                                                send.closeWrite()
                                                 val got = withTimeout(120.seconds) { uploaded.receive() }
                                                 if (got !=
                                                     values.toLong() * VALUE
@@ -182,7 +182,7 @@ class BatchedSendMeasurement {
                                             run = {
                                                 val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
                                                 send.seam.tryWriteValue(REQUEST, Bytes)
-                                                send.finish()
+                                                send.closeWrite()
                                                 var got = 0L
                                                 withTimeout(120.seconds) {
                                                     receive.seam.readEach { buffer ->

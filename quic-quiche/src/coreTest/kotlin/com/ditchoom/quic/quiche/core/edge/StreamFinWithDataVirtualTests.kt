@@ -100,7 +100,7 @@ class StreamFinWithDataVirtualTests {
             pair.runFor(300.milliseconds)
             assertEquals(REQUEST, got, "the echo of the bytes came before any end")
             assertEquals(null, ended)
-            launch { send.finish() }
+            launch { send.closeWrite() }
             pair.runUntil { ended != null }
             assertIs<StreamEnd.PeerFinished>(ended)
             assertEquals(REQUEST, got)

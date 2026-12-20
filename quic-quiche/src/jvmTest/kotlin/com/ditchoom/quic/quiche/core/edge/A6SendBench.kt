@@ -141,7 +141,7 @@ class A6SendBench {
                         case.sender.sendAll(send, case.sends)
                         val sent = System.nanoTime()
                         val callerAfter = threads.getThreadAllocatedBytes(self)
-                        send.finish()
+                        send.closeWrite()
                         val received = withTimeout(RECEIVE_WAIT) { got.receive() }
                         val done = System.nanoTime()
                         val loopAfter = loopAllocated()

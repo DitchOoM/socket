@@ -647,7 +647,7 @@ class LeverMeasurement {
     ) {
         val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
         push(send, bytes)
-        send.finish()
+        send.closeWrite()
         val got = read(receive, 1)[0]
         if (got != bytes) fail("server read $got B of $bytes; connection ${connection.life()}")
     }

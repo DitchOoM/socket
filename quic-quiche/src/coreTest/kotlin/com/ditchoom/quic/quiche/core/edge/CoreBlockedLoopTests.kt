@@ -83,7 +83,7 @@ class CoreBlockedLoopTests {
                 try {
                     val c = connectCore(server.port, loops = loops).connection.public()
                     val s = c.open().getOrElse { fail("$it") }
-                    launch { s.send.finish() }
+                    launch { s.send.closeWrite() }
                     val id = stream.await()
                     assertTrue(
                         eventually(10.seconds) { seen().any { it.code == "the handler of stream $id" && it.held >= BOUND } },

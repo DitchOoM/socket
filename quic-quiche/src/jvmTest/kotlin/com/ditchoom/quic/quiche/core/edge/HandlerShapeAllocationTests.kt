@@ -209,7 +209,7 @@ class HandlerShapeAllocationTests {
             val from = snapshot()
             repeat(ECHOES) { echo(stream) }
             rows += from.row(label, before, stats(), ECHOES.toLong())
-            stream.send.finish()
+            stream.send.closeWrite()
             reader.awaitEnd()
         }
 
@@ -601,7 +601,7 @@ class HandlerShapeAllocationTests {
             var from = snapshot()
             repeat(ECHOES) { echo() }
             rows += from.row("$row | echo 64 B", before, stats(), ECHOES.toLong())
-            stream.send.finish()
+            stream.send.closeWrite()
 
             val upload = connection.open().getOrElse { fail("not opened: $it") }
             upload.send.seam.write(byteOf(UPLOAD))
@@ -616,7 +616,7 @@ class HandlerShapeAllocationTests {
                 chunk.position(0)
                 upload.send.seam.write(chunk)
             }
-            upload.send.finish()
+            upload.send.closeWrite()
             upload.receive.seam.read { Unit }
             rows += from.row("$row | 16 MiB one way", before, stats(), reads.get() - readsFrom)
 
