@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
@@ -84,12 +85,17 @@ abstract class DatagramsContract {
     /** A fresh pair of endpoints for every test. */
     protected abstract suspend fun rig(): DatagramsRig
 
+    /** The payloads a test made, freed when it ends: memory that is not garbage collected (wasm) must go back. */
+    private val made = mutableListOf<ReadBuffer>()
+
     private suspend fun withRig(body: suspend (DatagramsRig) -> Unit) {
         val rig = rig()
         try {
             body(rig)
         } finally {
             rig.close()
+            made.forEach { it.freeIfNeeded() }
+            made.clear()
         }
     }
 
@@ -100,6 +106,7 @@ abstract class DatagramsContract {
         val buffer = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { buffer.writeByte(fill) }
         buffer.resetForRead()
+        made += buffer
         return buffer
     }
 
@@ -114,8 +121,9 @@ abstract class DatagramsContract {
     fun aSendNeverSuspendsAndAlwaysAnswers() =
         runTest {
             withRig { rig ->
+                val payload = payloadOf(32, 1)
                 repeat(1_000) {
-                    val answer = sendWithoutSuspending(rig, payloadOf(32, 1))
+                    val answer = sendWithoutSuspending(rig, payload)
                     assertTrue(answer === DatagramSend.Sent || answer === DatagramSend.Dropped.Full, "a send answered $answer")
                 }
             }
@@ -145,9 +153,10 @@ abstract class DatagramsContract {
             withRig { rig ->
                 var sawFull = false
                 var sends = 0
+                val payload = payloadOf(64, 2) // borrowed by every send: one buffer serves the whole flood
                 // A bound, not a race: every answer is read, and the loop ends at the first Full or after the bound.
                 while (sends < FLOOD && !sawFull) {
-                    when (val answer = sendWithoutSuspending(rig, payloadOf(64, 2))) {
+                    when (val answer = sendWithoutSuspending(rig, payload)) {
                         DatagramSend.Sent -> Unit
                         DatagramSend.Dropped.Full -> sawFull = true
                         else -> error("a flood answered $answer: only Sent and Full are the room running out")
@@ -210,6 +219,7 @@ abstract class DatagramsContract {
                         datagram.copy()
                     }
                 assertEquals(4, kept.remaining(), "copy() keeps the bytes past the block")
+                kept.freeIfNeeded()
                 val leaked = escaped ?: error("the block never ran")
                 assertFailsWith<LentAfterScope> { leaked.payload.remaining }
                 assertFailsWith<LentAfterScope> { leaked.peer }
