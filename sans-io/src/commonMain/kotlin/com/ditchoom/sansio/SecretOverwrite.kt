@@ -7,7 +7,6 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.Value
 
 /**
@@ -30,7 +29,7 @@ public class Overwritten internal constructor(
 @ExperimentalSansIoApi
 public fun Secrets.overwriteIn(
     content: ReadBuffer,
-    memory: BufferFactory = BufferFactory.managed(),
+    memory: BufferFactory,
 ): Overwritten {
     val size = content.remaining()
     val copy = memory.allocate(maxOf(1, size).bytes)

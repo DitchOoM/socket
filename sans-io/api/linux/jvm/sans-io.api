@@ -1696,7 +1696,6 @@ public final class com/ditchoom/sansio/SecretInvalid : java/lang/IllegalArgument
 
 public final class com/ditchoom/sansio/SecretOverwriteKt {
 	public static final fun overwriteIn (Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/sansio/Overwritten;
-	public static synthetic fun overwriteIn$default (Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/sansio/Overwritten;
 }
 
 public final class com/ditchoom/sansio/Secrets {
