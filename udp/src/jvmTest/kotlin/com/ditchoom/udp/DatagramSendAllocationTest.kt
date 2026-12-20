@@ -40,7 +40,16 @@ class DatagramSendAllocationTest {
                     for (i in 0 until n) if (anyPeer.send(to, payload) === DatagramSend.Sent) sent++
                     for (i in 0 until n) if (onePeer.send(payload) === DatagramSend.Sent) sent++
                 }
-                val anyBytes = AllocationWindows.smallestOf { for (i in 0 until n) if (anyPeer.send(to, payload) === DatagramSend.Sent) sent++ }
+                val anyBytes =
+                    AllocationWindows.smallestOf {
+                        for (i in 0 until n) {
+                            if (anyPeer.send(to, payload) ===
+                                DatagramSend.Sent
+                            ) {
+                                sent++
+                            }
+                        }
+                    }
                 val oneBytes = AllocationWindows.smallestOf { for (i in 0 until n) if (onePeer.send(payload) === DatagramSend.Sent) sent++ }
                 println("[send allocation] any-peer=$anyBytes B over $n sends, one-peer=$oneBytes B over $n sends, sent=$sent")
                 assertTrue(sent > 0, "no send was taken at all")

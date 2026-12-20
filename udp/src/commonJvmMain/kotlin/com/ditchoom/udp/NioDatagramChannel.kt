@@ -321,7 +321,5 @@ internal class AnyPeerNioDatagramChannel(
         to: SocketAddress,
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ): DatagramSend {
-        return transmitTo(payload, options, to.toInetSocketAddress())
-    }
+    ): DatagramSend = transmitTo(payload, options, to.toInetSocketAddress())
 }
