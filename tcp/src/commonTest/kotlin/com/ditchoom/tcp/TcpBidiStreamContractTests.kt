@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BidiStreamContract
@@ -37,7 +38,14 @@ internal class LoopbackPairs(
     override suspend fun create(): BidiPair = withContext(Dispatchers.Default) { open() }
 
     private suspend fun open(): BidiPair {
-        val transport = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
+        // No read or write bound: the contract runs under `runTest`, whose virtual clock would end a bounded wait the moment the
+        // platform's own event is still on its way, and no timeout is what the contract is about.
+        val transport =
+            TransportConfig.Default
+                .leaked()
+                .withConnectTimeout(10.seconds)
+                .withReadPolicy(Deadline.UntilClosed)
+                .withWritePolicy(Deadline.UntilClosed)
         val server =
             PlatformTcpListener.allocate(
                 if (tls) TcpConfig.server(transport, testServerTls()) else TcpConfig.server(transport),
