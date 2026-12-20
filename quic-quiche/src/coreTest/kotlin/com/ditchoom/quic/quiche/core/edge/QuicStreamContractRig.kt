@@ -90,7 +90,7 @@ internal class QuicStreamContractRig {
 
     /** Closes every fixture this rig made. */
     suspend fun close() {
-        for (close in closing.asReversed()) runCatching { close() }
+        for (close in closing.asReversed()) runCatching { close() }.onFailure { System.err.println("RIGCLOSE " + it) }
         scope.cancel()
         loops.close()
     }
