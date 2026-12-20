@@ -139,7 +139,15 @@ class NodeInteropTests {
             val scope = CoroutineScope(Job() + Dispatchers.Default)
             withTimeout(30.seconds) {
                 val tunnels = Http2Tunnels(transport(port), scope)
-                val open = tunnels.open(TunnelRequest.Upgrade(Authority("localhost:$port"), RequestTarget("/chat"), ProtocolName.WebSocket, com.ditchoom.http.Scheme.Http))
+                val open =
+                    tunnels.open(
+                        TunnelRequest.Upgrade(
+                            Authority("localhost:$port"),
+                            RequestTarget("/chat"),
+                            ProtocolName.WebSocket,
+                            com.ditchoom.http.Scheme.Http,
+                        ),
+                    )
                 val stream = assertIs<TunnelOpen.Opened>(open).stream
                 stream.write { writeText("hello over h2") }.fold({ }, { throw AssertionError("write failed: $it") })
                 val echoed = stream.read(atLeast = "hello over h2".length) { readString() }.fold({ it }, { throw AssertionError("$it") })
@@ -160,7 +168,13 @@ class NodeInteropTests {
             val scope = CoroutineScope(Job() + Dispatchers.Default)
             withTimeout(30.seconds) {
                 val tunnels = Http2Tunnels(transport(port), scope)
-                val request = TunnelRequest.Upgrade(Authority("localhost:$port"), RequestTarget("/chat"), ProtocolName.WebSocket, com.ditchoom.http.Scheme.Http)
+                val request =
+                    TunnelRequest.Upgrade(
+                        Authority("localhost:$port"),
+                        RequestTarget("/chat"),
+                        ProtocolName.WebSocket,
+                        com.ditchoom.http.Scheme.Http,
+                    )
                 val first = assertIs<TunnelOpen.Opened>(tunnels.open(request)).stream
                 val second = assertIs<TunnelOpen.Opened>(tunnels.open(request)).stream
                 first.write { writeText("one") }.fold({ }, { throw AssertionError("$it") })

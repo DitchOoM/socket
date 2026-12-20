@@ -191,7 +191,13 @@ internal class TunnelPipe(
         }
 
     private fun copyOut(piece: ByteSegments): ReadBuffer {
-        val copy = memory.allocate(piece.size.inWholeBytes.toInt().coerceAtLeast(1).bytes)
+        val copy =
+            memory.allocate(
+                piece.size.inWholeBytes
+                    .toInt()
+                    .coerceAtLeast(1)
+                    .bytes,
+            )
         piece.forEachRun { copy.write(it) }
         piece.close()
         copy.resetForRead()
@@ -254,7 +260,7 @@ internal open class PipeStream(
 
 /** What a carrier does when its tunnel's stream is closed or aborted. */
 internal interface StreamEnder {
-    /** [TunnelStream.close] wrote our finish: the carrier ends the tunnel once the peer's end is read, or after a goodbye. */
+    /** [TunnelStream.close] wrote our finish: the carrier ends the tunnel once the peer's end is read. */
     fun closed()
 
     /** [TunnelStream.abort]: both directions end at once. */

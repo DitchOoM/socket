@@ -14,12 +14,10 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
-import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
-import com.ditchoom.http.Status
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.H1Client
 import com.ditchoom.http.h1.H1Settings

@@ -3,8 +3,8 @@
 package com.ditchoom.http.tunnel.testkit
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.drive
 import com.ditchoom.outcome.Failure

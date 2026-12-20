@@ -3,10 +3,10 @@
 package com.ditchoom.http.tunnel.testkit
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
-import com.ditchoom.buffer.bytes
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.MemoryStream

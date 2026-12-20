@@ -27,7 +27,11 @@ class ExtendedConnectTest {
             fieldsOf(*fields),
         )
 
-    private fun opened(rig: Rig, content: RequestContent = RequestContent.None, name: String = "t"): Pair<H2Stream, Recorded> {
+    private fun opened(
+        rig: Rig,
+        content: RequestContent = RequestContent.None,
+        name: String = "t",
+    ): Pair<H2Stream, Recorded> {
         val events = Recorded(rig.log, name)
         val open = rig.client.tunnel(connect("sec-websocket-version" to "13"), content, events)
         return assertIs<H2TunnelOpen.Opened>(open).stream to events

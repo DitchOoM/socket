@@ -41,7 +41,15 @@ public class Http2Peer(
 
     init {
         // The server's preface: SETTINGS, with the extended CONNECT parameter when it enables the method.
-        link.peerSends(if (connect === ConnectSetting.Advertised) frame(SETTINGS, 0, 0, setting(SETTINGS_ENABLE_CONNECT_PROTOCOL, 1)) else frame(SETTINGS, 0, 0))
+        link.peerSends(
+            if (connect ===
+                ConnectSetting.Advertised
+            ) {
+                frame(SETTINGS, 0, 0, setting(SETTINGS_ENABLE_CONNECT_PROTOCOL, 1))
+            } else {
+                frame(SETTINGS, 0, 0)
+            },
+        )
     }
 
     // Reads client frames until its first request stream's HEADERS, acknowledging SETTINGS on the way.
@@ -98,7 +106,10 @@ public class Http2Peer(
                     if (f.flags and END_STREAM != 0) ours.closeWrite()
                 }
                 // RFC 9113 section 6.4: the client's RST_STREAM is its abrupt end of both directions.
-                f.type == RST_STREAM && f.stream == streamId -> ours.reset(MemoryStreamCode(f.payload.getInt(f.payload.position()).toLong()))
+                f.type == RST_STREAM && f.stream == streamId ->
+                    ours.reset(
+                        MemoryStreamCode(f.payload.getInt(f.payload.position()).toLong()),
+                    )
             }
         }
     }
@@ -132,7 +143,11 @@ public class Http2Peer(
         const val SETTINGS_ENABLE_CONNECT_PROTOCOL = 0x8
         const val CANCEL = 0x8L
         val CANCEL_CODE: ReadBuffer
-            get() = BufferFactory.managed().allocate(4.bytes).also { it.writeInt(CANCEL.toInt()); it.resetForRead() }
+            get() =
+                BufferFactory.managed().allocate(4.bytes).also {
+                    it.writeInt(CANCEL.toInt())
+                    it.resetForRead()
+                }
     }
 }
 
@@ -189,7 +204,9 @@ internal class Frames {
             }
             val from = held.position()
             if (used - from < HEADER) return Next.Short.also { held.position(from) }
-            val length = (held.get(from).toInt() and 0xFF shl 16) or (held.get(from + 1).toInt() and 0xFF shl 8) or (held.get(from + 2).toInt() and 0xFF)
+            val length =
+                (held.get(from).toInt() and 0xFF shl 16) or (held.get(from + 1).toInt() and 0xFF shl 8) or
+                    (held.get(from + 2).toInt() and 0xFF)
             if (used - from < HEADER + length) return Next.Short.also { held.position(from) }
             val type = held.get(from + 3).toInt() and 0xFF
             val flags = held.get(from + 4).toInt() and 0xFF
@@ -282,7 +299,11 @@ private fun setting(
 }
 
 private val status200: ReadBuffer
-    get() = BufferFactory.managed().allocate(1.bytes).also { it.writeByte(0x88.toByte()); it.resetForRead() }
+    get() =
+        BufferFactory.managed().allocate(1.bytes).also {
+            it.writeByte(0x88.toByte())
+            it.resetForRead()
+        }
 
 private fun statusLiteral(status: Int): ReadBuffer {
     val text = status.toString()

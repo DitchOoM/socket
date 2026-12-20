@@ -146,7 +146,7 @@ public sealed interface TunnelRefusal {
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public interface TunnelStream : BidiStream {
-    /** Ends the tunnel in order: [closeWrite], then the connection (HTTP/1.1) or the stream (HTTP/2) goes once the peer ends too, or after a short goodbye. */
+    /** Ends the tunnel in order: [closeWrite], then the connection (HTTP/1.1) or the stream (HTTP/2) goes once the peer ends too. *
     public suspend fun close()
 
     /** Ends the tunnel at once, both directions: the connection is reset (HTTP/1.1) or RST_STREAM(CANCEL) goes (HTTP/2). Never suspends; idempotent. */

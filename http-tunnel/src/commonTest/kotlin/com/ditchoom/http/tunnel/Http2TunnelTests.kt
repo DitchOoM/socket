@@ -47,7 +47,8 @@ class Http2TunnelTests {
         runBlocking {
             val rigs = Http2TunnelRigs()
             val rig = rigs.create()
-            val opening = async { rig.opener.open(TunnelRequest.Upgrade(Authority("example.com"), RequestTarget("/chat"), ProtocolName.WebSocket)) }
+            val opening =
+                async { rig.opener.open(TunnelRequest.Upgrade(Authority("example.com"), RequestTarget("/chat"), ProtocolName.WebSocket)) }
             rig.peer.accept()
             assertIs<TunnelOpen.Opened>(opening.await())
             // RFC 8441 section 4: the tunnel's stream is open in both directions: the HEADERS carry no END_STREAM.

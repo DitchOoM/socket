@@ -7,9 +7,9 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.tunnel.testkit.Http1TunnelRigs
-import com.ditchoom.io.read
 import com.ditchoom.http.tunnel.testkit.ScriptedLink
 import com.ditchoom.http.tunnel.testkit.ScriptedTransport
+import com.ditchoom.io.read
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -85,7 +85,8 @@ class Http1TunnelTests {
             val link = ScriptedLink()
             val scope = CoroutineScope(Job() + Dispatchers.Default)
             val tunnels = Http1Tunnels(ScriptedTransport(link), scope)
-            val opening = async { tunnels.open(TunnelRequest.Upgrade(Authority("example.com"), RequestTarget("/"), ProtocolName.WebSocket)) }
+            val opening =
+                async { tunnels.open(TunnelRequest.Upgrade(Authority("example.com"), RequestTarget("/"), ProtocolName.WebSocket)) }
             head(link)
             // Head and first tunnel bytes in one segment (RFC 9110 section 7.8: the server may send at once).
             link.peerSends("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nhello")

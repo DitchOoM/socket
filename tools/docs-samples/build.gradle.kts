@@ -53,6 +53,8 @@ kotlin {
         suppressWarnings.set(true)
         // The HTTP family (`Origin`, `Url`, the request types) is experimental until its 1.0: a user of it opts in once in their build.
         optIn.add("com.ditchoom.http.ExperimentalHttpApi")
+        // A transport and a session are the sans-io family's, experimental until its 1.0: a user of them opts in once in their build.
+        optIn.add("com.ditchoom.sansio.ExperimentalSansIoApi")
     }
 }
 
@@ -82,6 +84,7 @@ dependencies {
     implementation(project(":testsuite"))
     implementation(project(":sans-io-testkit"))
     implementation(project(":http-testkit"))
+    implementation(project(":http-tunnel"))
     implementation(project(":quic-trace-tools"))
     implementation(libs.buffer)
     implementation(libs.buffer.text)
