@@ -464,9 +464,11 @@ abstract class MessageLimitContract<K, C : StreamCode>(
         runTest {
             val pair = factory.create()
             pair.sendPastLimit(text("u".repeat((pair.limit + 1).toInt())))
-            assertIs<MessageEnd.Cut>(pair.right.seeNext().mustSee().end)
+            val seen = pair.right.seeNext().mustSee()
+            assertIs<MessageEnd.Cut>(seen.end)
             assertIs<End.PeerReset>(pair.left.seeNext().failureOrFail())
-            assertIs<End.PeerReset>(pair.left.send(pair.kind, text("late")).failureOrFail())
+            val late = pair.left.send(pair.kind, text("late")).failureOrFail()
+            assertIs<End.PeerReset>(late)
         }
 
     @Test
