@@ -153,7 +153,7 @@ class CoreSharedPortTests {
         from: SharedPort,
         to: SharedPort,
     ) {
-        from.socket.send(stunRequest(), to.socket.localAddress)
+        from.socket.send(to.socket.localAddress, stunRequest())
         val got = withTimeout(WAIT) { to.stun.receive() }
         assertEquals<MultiplexedProtocol>(MultiplexedProtocol.Stun, got.protocol)
         assertEquals(STUN_REQUEST.size, got.payload.remaining())

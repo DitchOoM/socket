@@ -218,7 +218,7 @@ class MultiplexedUdpSocketTests {
             runCurrent()
             assertEquals(1, mux.dropped.value.quicOverflow, "post-detach QUIC datagrams are counted, not leaked")
 
-            mux.send(buffer(0x01), to = peer)
+            mux.send(peer, buffer(0x01))
             assertEquals(1, channel.sent.size, "media can still reply from the shared port")
         }
 
@@ -280,7 +280,7 @@ class MultiplexedUdpSocketTests {
             val mux = channel.demultiplex(backgroundScope)
 
             mux.quic.send(peer, buffer(0xC0.toByte()))
-            mux.send(buffer(0x00), to = relay)
+            mux.send(relay, buffer(0x00))
 
             assertEquals(listOf<Byte>(0xC0.toByte(), 0x00), channel.sent.map { it.firstByte })
             assertEquals(listOf(peer, relay), channel.sent.map { it.to })
