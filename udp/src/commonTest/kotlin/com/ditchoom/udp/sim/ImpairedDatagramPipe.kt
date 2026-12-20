@@ -25,7 +25,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions

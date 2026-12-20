@@ -67,7 +67,6 @@ class UdpJvmConformanceTests {
                         hopLimit = HopLimitPreference.Hops(55),
                         source = SourceAddress.From(b.localAddress),
                     ),
-                ,
             )
             val d = assertIs<CopiedReceive.Received>(withTimeout(5_000) { a.receiveCopied() }).datagram
             assertEquals(Ecn.Unknown, d.ecn)

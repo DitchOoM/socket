@@ -186,7 +186,7 @@ class UdpConformanceTests {
     @Test
     fun maxWritableSizeIsPositive() =
         udpTest {
-            assertTrue(bind().maxWritableSize > ByteCount.ZERO)
+            assertTrue(bind().maxPayload > ByteCount.ZERO)
         }
 
     // ---- control plane (capability-gated §7.2; JVM NIO row of the §7.1 matrix) ----
@@ -208,7 +208,6 @@ class UdpConformanceTests {
                         fragmentation = Fragmentation.DontFragment,
                         hopLimit = HopLimitPreference.Hops(10),
                     ),
-                ,
             )
             assertEquals("opts", a.recv().text())
         }

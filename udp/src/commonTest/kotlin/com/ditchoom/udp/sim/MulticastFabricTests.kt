@@ -24,7 +24,6 @@ import com.ditchoom.udp.MulticastException
 import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
-import com.ditchoom.udp.OutboundDatagram
 import com.ditchoom.udp.Support
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle

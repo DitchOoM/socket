@@ -170,14 +170,14 @@ private suspend fun ceilingFor(mode: SendMode): Int =
     when (mode) {
         SendMode.Addressed ->
             UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).let {
-                it.maxWritableSize.toIntOrThrow().also { _ ->
+                it.maxPayload.toIntOrThrow().also { _ ->
                     it.close()
                 }
             }
         SendMode.Connected -> {
             val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val sender = UdpSocket.connect(Dial("127.0.0.1", receiver.localAddress.port.number))
-            sender.maxWritableSize.toIntOrThrow().also {
+            sender.maxPayload.toIntOrThrow().also {
                 sender.close()
                 receiver.close()
             }

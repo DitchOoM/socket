@@ -182,7 +182,7 @@ class UdpNativeConformanceTests {
     @Test
     fun maxWritableSizeIsPositive() =
         udpTest {
-            assertTrue(bind().maxWritableSize > ByteCount.ZERO)
+            assertTrue(bind().maxPayload > ByteCount.ZERO)
         }
 
     // ---- control plane (capability-gated §7.2) ----
