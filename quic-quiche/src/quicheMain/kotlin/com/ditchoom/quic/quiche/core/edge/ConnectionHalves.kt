@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicStreamId
+import kotlin.time.Duration
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.core.stream.kindOf
 
@@ -17,9 +18,9 @@ internal class ConnectionHalves(
     private val readPolicy: Deadline,
     private val maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ) {
-    suspend fun openBidirectional(): BidiStream = both(connection.open(StreamKind.Bidirectional))
+    suspend fun openBidirectional(wait: Duration = Duration.INFINITE): BidiStream = both(connection.open(StreamKind.Bidirectional, wait))
 
-    suspend fun openSendOnly(): SendHalf = SendHalf(connection, connection.open(StreamKind.Unidirectional))
+    suspend fun openSendOnly(wait: Duration = Duration.INFINITE): SendHalf = SendHalf(connection, connection.open(StreamKind.Unidirectional, wait))
 
     /** The sending half of the bidirectional stream [id], which this side opened. */
     fun openedSend(id: QuicStreamId): SendHalf = SendHalf(connection, id)

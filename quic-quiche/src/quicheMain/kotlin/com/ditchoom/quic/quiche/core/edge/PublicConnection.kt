@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ManagedMemoryStaged
@@ -28,6 +27,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicReceiveStream
+import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.QuicStreamUnfinished
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StandbyLink

@@ -19,7 +19,6 @@ import com.ditchoom.quic.QuicLoss
 import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ScopedRead

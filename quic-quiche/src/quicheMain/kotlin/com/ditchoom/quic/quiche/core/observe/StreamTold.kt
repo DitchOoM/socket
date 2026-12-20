@@ -10,7 +10,9 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamDirection
 import com.ditchoom.quic.StopSkipped
 import com.ditchoom.quic.StopSkippedWhy
+import com.ditchoom.quic.AbortCode
 import com.ditchoom.quic.StreamAborted
+import com.ditchoom.quic.StreamEnd
 import com.ditchoom.quic.StreamDelivered
 import com.ditchoom.quic.StreamDiscarded
 import com.ditchoom.quic.StreamOpenWaitEnd
@@ -42,14 +44,14 @@ internal fun ConnFacts.received(
     stream: Long,
     bytes: Int,
     fin: Boolean,
-) = debug { StreamReceived(at(stream), bytes.bytes, fin) }
+) = debug { StreamReceived(at(stream), bytes.bytes, streamEnd(fin)) }
 
 /** [bytes] of the stream went to the app, with the peer's FIN when [fin]. */
 internal fun ConnFacts.delivered(
     stream: Long,
     bytes: Int,
     fin: Boolean,
-) = debug { StreamDelivered(at(stream), bytes.bytes, fin) }
+) = debug { StreamDelivered(at(stream), bytes.bytes, streamEnd(fin)) }
 
 /** A read of the stream gave back the [had] bytes it was shown, which are fewer than the [needed] it asks again for. */
 internal fun ConnFacts.readGivenBack(
@@ -64,7 +66,7 @@ internal fun ConnFacts.written(
     offered: Int,
     taken: Int,
     fin: Boolean,
-) = debug { StreamWritten(at(stream), offered.bytes, taken.bytes, fin) }
+) = debug { StreamWritten(at(stream), offered.bytes, taken.bytes, streamEnd(fin)) }
 
 /** [by] cut the stream with a [kind] and [code], because of [why]. */
 internal fun ConnFacts.aborted(
@@ -73,7 +75,7 @@ internal fun ConnFacts.aborted(
     by: Doer,
     code: QuicAppErrorCode,
     why: AbortWhy,
-) = leveled(why.level) { StreamAborted(at(stream), kind, by, code, why) }
+) = leveled(why.level) { StreamAborted(at(stream), kind, by, AbortCode.Reported(code), why) }
 
 /** [by] cut the stream with a [kind], and quiche no longer says with which code. */
 internal fun ConnFacts.abortedWithoutCode(
@@ -81,7 +83,7 @@ internal fun ConnFacts.abortedWithoutCode(
     kind: AbortKind,
     by: Doer,
     why: AbortWhy,
-) = leveled(why.level) { StreamAborted(at(stream), kind, by, null, why) }
+) = leveled(why.level) { StreamAborted(at(stream), kind, by, AbortCode.Unreported, why) }
 
 /** A stop asked for was not sent. */
 internal fun ConnFacts.stopSkipped(
@@ -95,7 +97,7 @@ internal fun ConnFacts.discarded(
     bytes: Int,
     fin: Boolean,
     why: DiscardWhy,
-) = info { StreamDiscarded(at(stream), bytes.bytes, fin, why) }
+) = info { StreamDiscarded(at(stream), bytes.bytes, streamEnd(fin), why) }
 
 /** An open of [stream]'s kind waits for the peer's limit. */
 internal fun ConnFacts.openWaits(direction: QuicStreamDirection) = info { StreamOpenWaiting(it, direction) }
@@ -112,5 +114,8 @@ internal fun ConnFacts.deliveredOnLane(
     bytes: Int,
     fin: Boolean,
 ) {
-    if (debug) tellElsewhere(com.ditchoom.sansio.Level.Debug) { StreamDelivered(at(stream), bytes.bytes, fin) }
+    if (debug) tellElsewhere(com.ditchoom.sansio.Level.Debug) { StreamDelivered(at(stream), bytes.bytes, streamEnd(fin)) }
 }
+
+/** The FIN flag quiche reports, as the fact tells it. */
+private fun streamEnd(fin: Boolean): StreamEnd = if (fin) StreamEnd.Fin else StreamEnd.More
