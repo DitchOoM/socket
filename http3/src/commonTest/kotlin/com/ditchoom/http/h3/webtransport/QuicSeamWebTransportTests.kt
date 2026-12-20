@@ -12,13 +12,11 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.h3StreamOf
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.leakkit.leaked
-import com.ditchoom.quic.Bytes
 import com.ditchoom.io.datagram.ConcurrentReceiveException
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.quic.quicError
-import kotlin.test.assertFailsWith
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
@@ -26,6 +24,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quicError
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -35,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds

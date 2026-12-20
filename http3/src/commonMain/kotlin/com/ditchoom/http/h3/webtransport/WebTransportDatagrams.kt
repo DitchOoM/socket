@@ -15,7 +15,8 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.io.Lent
+import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -26,12 +27,10 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.quic.InternalQuicApi
-import kotlin.concurrent.atomics.AtomicInt
-import com.ditchoom.io.Lent
-import com.ditchoom.io.chunk.Leases
 import com.ditchoom.quic.Bytes
+import com.ditchoom.quic.InternalQuicApi
 import kotlinx.coroutines.CancellationException
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

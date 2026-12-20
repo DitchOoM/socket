@@ -2,15 +2,15 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.io.Arrival
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -24,7 +24,6 @@ import com.ditchoom.outcome.TooLarge
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportCloseInfo
 import com.ditchoom.webtransport.WebTransportException

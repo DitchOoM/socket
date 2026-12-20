@@ -227,7 +227,14 @@ internal class QuicStreamContractRig {
     /** A connected client and the server's end of its connection, both carrying RFC 9221 datagrams, handshake complete. */
     suspend fun datagramPair(): Pair<QuicConnection, QuicConnection> =
         withContext(Dispatchers.Default) {
-            val both = connected(options.copy(datagrams = com.ditchoom.quic.DatagramSupport.Enabled()))
+            val both =
+                connected(
+                    options.copy(
+                        datagrams =
+                            com.ditchoom.quic.DatagramSupport
+                                .Enabled(),
+                    ),
+                )
             closing += { both.server.close(Shutdown.Graceful()) }
             both.client to both.server
         }

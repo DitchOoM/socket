@@ -2,7 +2,19 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.h3.DatagramQueueBound
+import com.ditchoom.http.h3.DatagramQueueBoundOf
 import com.ditchoom.http.h3.FakeDatagrams
+import com.ditchoom.http.h3.FakeQuicConnection
+import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHandler
@@ -12,21 +24,6 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
-import kotlin.test.assertSame
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.http.h3.DatagramQueueBound
-import com.ditchoom.http.h3.DatagramQueueBoundOf
-import com.ditchoom.http.h3.FakeQuicConnection
-import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramSupport
@@ -49,6 +46,7 @@ import kotlinx.coroutines.withTimeout
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
@@ -130,7 +128,10 @@ class WebTransportDatagramAllocationTest {
         println("[webtransport queued receive allocation] $PER_ROUND datagrams per round: ${perRound.joinToString()} B")
         assertEquals(PER_ROUND.toLong() * (ROUNDS + WARM_UP) * QUEUED_PAYLOAD, seen)
         assertEquals(0L, queued.dropped)
-        assertTrue(smallest <= RUN_BYTES, "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than the $RUN_BYTES a run itself costs, rounds ${perRound.joinToString()} B")
+        assertTrue(
+            smallest <= RUN_BYTES,
+            "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than the $RUN_BYTES a run itself costs, rounds ${perRound.joinToString()} B",
+        )
     }
 
     /** A full ring overwrites its oldest: routing into it allocates nothing either. */

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.ConnectStreamPeer
+import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeSend
 import com.ditchoom.http.h3.FakeStream
@@ -23,7 +24,6 @@ import com.ditchoom.http.h3.varint
 import com.ditchoom.io.Lent
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream

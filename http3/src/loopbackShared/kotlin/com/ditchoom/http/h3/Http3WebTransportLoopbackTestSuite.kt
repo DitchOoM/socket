@@ -1,8 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.io.datagram.receive
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.freeIfNeeded
@@ -44,6 +41,9 @@ import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.WebTransportVersion
 import com.ditchoom.http.h3.webtransport.WebTransportWrite
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.readAll
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn

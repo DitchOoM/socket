@@ -2,7 +2,6 @@ package com.ditchoom.quic
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * A QUIC stream reports five words: no `Completed`, no `Refused`.

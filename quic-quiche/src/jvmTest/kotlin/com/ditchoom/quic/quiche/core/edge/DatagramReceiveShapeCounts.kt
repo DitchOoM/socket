@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnectionStats
@@ -30,7 +31,6 @@ import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.scaled
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.io.ExperimentalIoApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

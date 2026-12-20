@@ -152,7 +152,11 @@ abstract class QuicDatagramTestSuite {
                                 heap.freeIfNeeded()
                             }
                             val echoed = connection.datagrams.receive { it.payload.readString(it.payload.remaining) }
-                            assertEquals("heap", assertIs<DatagramReceipt.Received<String>>(echoed).value, "the heap payload arrived intact")
+                            assertEquals(
+                                "heap",
+                                assertIs<DatagramReceipt.Received<String>>(echoed).value,
+                                "the heap payload arrived intact",
+                            )
                         }
                     } finally {
                         serving.cancel()
@@ -173,7 +177,11 @@ abstract class QuicDatagramTestSuite {
                             try {
                                 buf.writeInt(1)
                                 buf.resetForRead()
-                                assertEquals(ByteCount.ZERO, connection.datagrams.maxPayload, "datagrams are not enabled on this connection")
+                                assertEquals(
+                                    ByteCount.ZERO,
+                                    connection.datagrams.maxPayload,
+                                    "datagrams are not enabled on this connection",
+                                )
                                 assertEquals<DatagramSend>(
                                     DatagramSend.Dropped.TooBig,
                                     connection.datagrams.send(buf),

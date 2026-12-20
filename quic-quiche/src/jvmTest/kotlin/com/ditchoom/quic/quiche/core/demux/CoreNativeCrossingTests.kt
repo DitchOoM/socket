@@ -1,12 +1,10 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.quic.quiche.core.edge.DatagramAnswer
-import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
@@ -23,6 +21,7 @@ import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.DatagramRule
 import com.ditchoom.quic.quiche.core.conn.quicheHandOff
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
+import com.ditchoom.quic.quiche.core.edge.DatagramAnswer
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.datagramRuleOf

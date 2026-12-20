@@ -3,7 +3,6 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.webtransport.WebTransportStreamDelivery
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /** WebTransport streams report five words. No `when` has an `else`. */
 class WebTransportDeliveryShapeTests {

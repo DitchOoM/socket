@@ -1,16 +1,13 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.address.Port
+import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.io.Arrival
-import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.Lent
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.transport.PlatformDetail
@@ -23,7 +20,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import org.khronos.webgl.Uint8Array
 
 /**
  * The browser WebTransport session (js): the platform's own `WebTransport` object, which does HTTP/3 itself, so this source set pulls

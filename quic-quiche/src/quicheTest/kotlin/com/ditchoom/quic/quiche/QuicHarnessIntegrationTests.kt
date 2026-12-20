@@ -1,8 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.io.datagram.receive
-import com.ditchoom.io.datagram.DatagramReceipt
-import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -11,6 +8,9 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout

@@ -51,7 +51,6 @@ sealed interface WebTransportGone {
         val bytesTaken: Long,
     ) : WebTransportGone,
         WebTransportWrite.NotWritten
-
 }
 
 /** Wait or retry: nothing was taken, and the direction goes on. */

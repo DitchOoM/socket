@@ -2,11 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener

@@ -24,10 +24,10 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
-import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.js.ExperimentalWasmJsInterop
 
 /** The browser session's datagrams: the WHATWG datagram streams as the one datagram endpoint every transport shares. */
 internal class BrowserDatagrams(

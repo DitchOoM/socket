@@ -2,11 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quicError
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -21,11 +19,9 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
-import com.ditchoom.quic.quiche.core.conn.CallerPlace
-import com.ditchoom.quic.quiche.core.conn.Conn
-import com.ditchoom.quic.quiche.core.conn.EndWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
@@ -91,7 +87,14 @@ class DatagramsAfterEndVirtualTests {
             val ended = answered(pair) { datagrams.receiveEach { each += it.payload.readShort().toInt() } }
             assertEquals((2..COUNT).toList(), each, "a receive of each takes the rest, in order")
             assertEndOf(receiver, ended)
-            assertEndOf(receiver, assertIs<SingleDatagramReceive.Closed>(answered(pair) { datagrams.receiveDatagram() }).let { DatagramReceipt.Closed(it.reason) })
+            assertEndOf(
+                receiver,
+                assertIs<SingleDatagramReceive.Closed>(
+                    answered(pair) {
+                        datagrams.receiveDatagram()
+                    },
+                ).let { DatagramReceipt.Closed(it.reason) },
+            )
         }
 
     @Test
@@ -130,7 +133,13 @@ class DatagramsAfterEndVirtualTests {
             val receiver = pair.accept()
             send(pair, 1..2)
             val first = ArrayList<Int>()
-            val firstTwo = async(start = CoroutineStart.UNDISPATCHED) { receiver.coreDatagrams.receiveEach { first += it.payload.readShort().toInt() } }
+            val firstTwo =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    receiver.coreDatagrams.receiveEach {
+                        first +=
+                            it.payload.readShort().toInt()
+                    }
+                }
             pair.runFor(pair.oneWay * 2)
             assertEquals(listOf(1, 2), first)
             firstTwo.cancel()

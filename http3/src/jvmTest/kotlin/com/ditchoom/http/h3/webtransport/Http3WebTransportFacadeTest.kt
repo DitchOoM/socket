@@ -2,8 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.io.datagram.DatagramReceipt
-import com.ditchoom.io.datagram.receive
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -15,6 +13,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.Arrival
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -252,7 +252,12 @@ class Http3WebTransportFacadeTest {
                 ) { port ->
                     val session = sessions.connect("https://localhost:$port/wt", client)
                     try {
-                        assertEquals("dgram", withTimeout(10.seconds) { (session.datagrams.receive { it.payload.readString() } as DatagramReceipt.Received).value })
+                        assertEquals(
+                            "dgram",
+                            withTimeout(
+                                10.seconds,
+                            ) { (session.datagrams.receive { it.payload.readString() } as DatagramReceipt.Received).value },
+                        )
                     } finally {
                         session.close()
                     }

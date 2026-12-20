@@ -66,6 +66,7 @@ class CoreDatagramReceiveStepTests {
         VirtualPair.with(options) { pair ->
             val receiver = pair.accept().coreDatagrams
             send(pair, 1..1)
+
             class Escaped(
                 val datagram: ReceivedDatagram,
                 val bytes: Lent,
@@ -125,7 +126,10 @@ class CoreDatagramReceiveStepTests {
             assertSame(DatagramSend.Dropped.Closed, receiver.send(late))
             late.freeIfNeeded()
             assertIs<EdgeEnd.Open>(serverSide.end(), "the connection goes on")
-            assertTrue(assertIs<DatagramReceipt.Closed>(receiver.receive { }).reason === DatagramCloseReason.Normal, "every later receive is closed")
+            assertTrue(
+                assertIs<DatagramReceipt.Closed>(receiver.receive { }).reason === DatagramCloseReason.Normal,
+                "every later receive is closed",
+            )
         }
 
     private suspend fun send(

@@ -24,8 +24,15 @@ internal fun CoreDatagramChannel.sendRaising(payload: ReadBuffer) {
         DatagramAnswer.Queued -> Unit
         is DatagramAnswer.QueueFull -> raise(Raised.Thrown(QuicDatagramRefused(DatagramRefusal.QueueFull)), QuicCloseCircumstance.Ended)
         is DatagramAnswer.TooLarge ->
-            raise(Raised.Thrown(QuicDatagramTooLarge(payload.remaining(), answer.maxBytes.inWholeBytes.toInt())), QuicCloseCircumstance.Ended)
-        DatagramAnswer.NotNegotiated -> raise(Raised.Thrown(QuicDatagramRefused(DatagramRefusal.NotNegotiated)), QuicCloseCircumstance.Ended)
+            raise(
+                Raised.Thrown(QuicDatagramTooLarge(payload.remaining(), answer.maxBytes.inWholeBytes.toInt())),
+                QuicCloseCircumstance.Ended,
+            )
+        DatagramAnswer.NotNegotiated ->
+            raise(
+                Raised.Thrown(QuicDatagramRefused(DatagramRefusal.NotNegotiated)),
+                QuicCloseCircumstance.Ended,
+            )
         DatagramAnswer.FlowClosed -> raise(Raised.Thrown(QuicDatagramRefused(DatagramRefusal.NotNegotiated)), QuicCloseCircumstance.Ended)
         is DatagramAnswer.ClosePassed -> raise(Raised.PastClose(answer.end), QuicCloseCircumstance.Ended)
         is DatagramAnswer.ConnectionEnded -> raiseEnded(answer.end, QuicCloseCircumstance.Ended)

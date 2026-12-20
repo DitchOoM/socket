@@ -39,7 +39,10 @@ internal class BrowserDatagrams(
 
     override val delivery: DatagramDelivery get() = DatagramDelivery.Deduplicated
 
-    override val maxPayload: ByteCount get() = wt.datagrams.maxDatagramSize.toInt().bytes
+    override val maxPayload: ByteCount get() =
+        wt.datagrams.maxDatagramSize
+            .toInt()
+            .bytes
 
     private val flow = AtomicReference<Flow>(Flow.Open)
     private val receiving = AtomicInt(FREE)

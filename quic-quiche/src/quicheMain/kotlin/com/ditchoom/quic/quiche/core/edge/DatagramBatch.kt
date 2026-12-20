@@ -62,7 +62,6 @@ internal class LentBatch {
     /** The next datagram to deliver, of those shown. */
     private var next = 0
 
-
     operator fun get(index: Int): ReadBuffer {
         if (index !in 0 until shown) outsideTheBatch()
         return buffers[index].apply {

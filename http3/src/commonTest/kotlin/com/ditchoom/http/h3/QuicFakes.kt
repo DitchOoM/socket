@@ -1,9 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.Datagrams
-import com.ditchoom.quic.EncodedDatagrams
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -22,10 +18,14 @@ import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.Gone
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
