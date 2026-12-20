@@ -22,8 +22,8 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * An HTTP/3 body's pieces are the QUIC stream's own memory and are not handed over, so [retainAll] copies each piece once. That
  * copy is transport memory, so it comes from the connection's injected factory and goes back to it on close: one allocation a
- * piece from that factory, none from any other. Each piece here has a size no other buffer of the connection has, so its
- * allocations are told apart from the connection's own.
+ * piece from that factory, none from any other. Each piece here has a size no other buffer of the connection has (the peer's
+ * wire chunks come from the fixtures' own memory), so its allocations are told apart from the connection's own.
  */
 class Http3RetainAllFactoryTests {
     private val sizes = listOf(1001, 1002, 1003, 1004, 1005)
@@ -53,7 +53,7 @@ class Http3RetainAllFactoryTests {
                     incoming = emptyList(),
                     bidi =
                         ArrayDeque(
-                            listOf(FakeStream(0, ScriptedPeer(listOf(H3Wire.headers(":status" to "200")) + sizes.map(::data), chunks = connectionMemory))),
+                            listOf(FakeStream(0, ScriptedPeer(listOf(H3Wire.headers(":status" to "200")) + sizes.map(::data)))),
                         ),
                     bufferFactory = connectionMemory,
                 )
@@ -85,7 +85,7 @@ class Http3RetainAllFactoryTests {
                     uniSinks(*serverUniIds),
                     incoming =
                         flow {
-                            listOf(control, peerStream(0, ScriptedPeer(requestWire.map { listOf(it) }.let { listOf(requestWire) }, chunks = connectionMemory)))
+                            listOf(control, peerStream(0, ScriptedPeer(listOf(requestWire))))
                                 .forEach { emit(it) }
                         },
                     bufferFactory = connectionMemory,
