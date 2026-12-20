@@ -1192,8 +1192,8 @@ public final class com/ditchoom/udp/UdpSocket {
 	public static final field INSTANCE Lcom/ditchoom/udp/UdpSocket;
 	public final fun bind-bf4m0lg (Lcom/ditchoom/address/BindTo;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun bind-bf4m0lg$default (Lcom/ditchoom/udp/UdpSocket;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun bindMulticast-NzovAmk (ILcom/ditchoom/address/IpFamily;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun bindMulticast-NzovAmk$default (Lcom/ditchoom/udp/UdpSocket;ILcom/ditchoom/address/IpFamily;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun bindMulticast-0iRKGT8 (Lcom/ditchoom/address/LocalPort;Lcom/ditchoom/address/IpFamily;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun bindMulticast-0iRKGT8$default (Lcom/ditchoom/udp/UdpSocket;Lcom/ditchoom/address/LocalPort;Lcom/ditchoom/address/IpFamily;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun connect-0iRKGT8 (Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun connect-0iRKGT8$default (Lcom/ditchoom/udp/UdpSocket;Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun connect-Busm098 (Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/udp/DatagramSocketPin;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

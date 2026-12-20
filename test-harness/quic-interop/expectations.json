@@ -541,17 +541,33 @@
       "multiplexing": "pass",
       "rebind-addr": {
         "known-failure": {
-          "why": "peer: nginx accepts the first move (it takes the one spare connection id we may give it, its active_connection_id_limit is 2), sends its PATH_CHALLENGE to the OLD address and answers the new one only up to 3.0 times the bytes it received there, the size of the anti-amplification limit, never retires the id it left, so at the second move its log says 'quic no available client ids for new path', it goes silent and answers our probe 2 s later with a stateless reset bearing the token of our id 0; our client exits 1 (ConnectionEnded) at 8 s. Our active moves are not involved: the interop client forbids migration (run of 2026-12-15, commit a6e46bc22). A client-side mitigation exists (RFC 9000 section 5.1.1: a NEW_CONNECTION_ID whose Retire Prior To retires the id the peer left) and is not implemented",
+          "why": "peer: nginx accepts the first move (it takes the one spare connection id we may give it, its active_connection_id_limit is 2), sends its PATH_CHALLENGE to the OLD address and answers the new one only up to 3.0 times the bytes it received there, the size of the anti-amplification limit, never retires the id it left, so at the second move its log says 'quic no available client ids for new path', it goes silent and answers our probe 2 s later with a stateless reset bearing the token of our id 0; our client exits 1 (ConnectionEnded) at 8 s. Our active moves are not involved: the interop client forbids migration (run of 2026-12-15, commit a6e46bc22). A client-side mitigation exists (RFC 9000 section 5.1.1: a NEW_CONNECTION_ID whose Retire Prior To retires the id the peer left) and is not implemented. Or nginx's own timer wins the race: it gave up on the first moved address 7.0 s after its first datagram there (ngx_quic_expire_path_validation, tries after 1, 2 and 4 s) and our probe from the second moved address, 5 s after the first move plus a 2 s backoff, arrived at 7.001 s, after the close, so nothing is logged and the same stateless reset answers (run 50588646218, rebind-port: 7.001 s; the passing runs 50578108077 and 50585515983 had the probe 11 ms before the expiry and the log line)",
           "signature": {
-            "kind": "peer-no-spare-client-id-for-new-path"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-no-spare-client-id-for-new-path"
+              },
+              {
+                "kind": "peer-path-validation-expired-before-our-next-move"
+              }
+            ]
           }
         }
       },
       "rebind-port": {
         "known-failure": {
-          "why": "peer: nginx accepts the first move (it takes the one spare connection id we may give it, its active_connection_id_limit is 2), sends its PATH_CHALLENGE to the OLD address and answers the new one only up to 3.0 times the bytes it received there, the size of the anti-amplification limit, never retires the id it left, so at the second move its log says 'quic no available client ids for new path', it goes silent and answers our probe 2 s later with a stateless reset bearing the token of our id 0; our client exits 1 (ConnectionEnded) at 8 s. Our active moves are not involved: the interop client forbids migration (run of 2026-12-15, commit a6e46bc22). A client-side mitigation exists (RFC 9000 section 5.1.1: a NEW_CONNECTION_ID whose Retire Prior To retires the id the peer left) and is not implemented",
+          "why": "peer: nginx accepts the first move (it takes the one spare connection id we may give it, its active_connection_id_limit is 2), sends its PATH_CHALLENGE to the OLD address and answers the new one only up to 3.0 times the bytes it received there, the size of the anti-amplification limit, never retires the id it left, so at the second move its log says 'quic no available client ids for new path', it goes silent and answers our probe 2 s later with a stateless reset bearing the token of our id 0; our client exits 1 (ConnectionEnded) at 8 s. Our active moves are not involved: the interop client forbids migration (run of 2026-12-15, commit a6e46bc22). A client-side mitigation exists (RFC 9000 section 5.1.1: a NEW_CONNECTION_ID whose Retire Prior To retires the id the peer left) and is not implemented. Or nginx's own timer wins the race: it gave up on the first moved address 7.0 s after its first datagram there (ngx_quic_expire_path_validation, tries after 1, 2 and 4 s) and our probe from the second moved address, 5 s after the first move plus a 2 s backoff, arrived at 7.001 s, after the close, so nothing is logged and the same stateless reset answers (run 50588646218, rebind-port: 7.001 s; the passing runs 50578108077 and 50585515983 had the probe 11 ms before the expiry and the log line)",
           "signature": {
-            "kind": "peer-no-spare-client-id-for-new-path"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-no-spare-client-id-for-new-path"
+              },
+              {
+                "kind": "peer-path-validation-expired-before-our-next-move"
+              }
+            ]
           }
         }
       },

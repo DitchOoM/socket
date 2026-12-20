@@ -73,6 +73,17 @@ internal expect fun runTestNoTimeSkipping(
     block: suspend CoroutineScope.() -> Unit,
 ): TestRunResult
 
+/**
+ * Returns once the kernel holds [connections] completed handshakes for the listener on [port] that nothing has accepted. A
+ * connect that returned is not that: the server side of the handshake finishes when its last ACK is processed, which a loaded
+ * host can defer, so two clients that connected in order can queue in the other order. A test whose order is the queue's waits
+ * here between the dials. Where the platform exposes no such count (JVM, Apple, Node) it returns at once.
+ */
+internal expect suspend fun awaitQueuedAtListener(
+    port: Int,
+    connections: Int,
+)
+
 /** What a test needs of the host that a platform's simulator or sandbox can lack, and that a probe can tell. */
 internal enum class HostNeed(
     val capability: String,

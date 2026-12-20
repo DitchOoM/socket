@@ -4,6 +4,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -34,7 +35,7 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun bindMulticast(
-        port: Port,
+        port: LocalPort,
         family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,

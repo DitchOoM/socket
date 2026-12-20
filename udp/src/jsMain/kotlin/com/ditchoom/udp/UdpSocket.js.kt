@@ -73,7 +73,7 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun bindMulticast(
-        port: Port,
+        port: LocalPort,
         family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
@@ -83,7 +83,7 @@ actual object UdpSocket {
         // reuseAddr:true is the multicast-listener arrangement (several receivers share the group port).
         // Bind the wildcard of the family so joined groups on any interface are received.
         return createDgramMulticastSocket(if (v6) UDP6 else UDP4).closedIfSetupFails {
-            awaitBind(this, port.number, null) {
+            awaitBind(this, port.number(), null) {
                 UdpBindException(BindTo.at(IpAddress(if (v6) WILDCARD_V6 else WILDCARD_V4), port), nodeBindError(it))
             }
             val base = AnyPeerNodeDatagramChannel(this)

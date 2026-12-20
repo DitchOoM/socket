@@ -2,7 +2,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
@@ -63,15 +62,18 @@ class MulticastNativeConformanceTests {
     private suspend fun bindMc(
         port: Int,
         family: IpFamily = IpFamily.V4,
-    ): MulticastDatagramChannel = UdpSocket.bindMulticast(if (port == 0) freePort(family) else Port(port), family).also { opened.add(it) }
-
-    /** A port nothing holds now: a datagram socket bound to the system's choice, read back, released. */
-    private suspend fun freePort(family: IpFamily): Port {
-        val probe = UdpSocket.bind(if (family == IpFamily.V6) BindTo.loopback(LocalPort.Ephemeral, IpFamily.V6) else BindTo.Ephemeral)
-        val port = probe.localAddress.port
-        probe.close()
-        return port
-    }
+    ): MulticastDatagramChannel =
+        UdpSocket
+            .bindMulticast(
+                if (port ==
+                    0
+                ) {
+                    LocalPort.Ephemeral
+                } else {
+                    LocalPort.At(Port(port))
+                },
+                family,
+            ).also { opened.add(it) }
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()

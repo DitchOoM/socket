@@ -1282,15 +1282,16 @@ def peer_new_destinations(captures, side, tokens):
     """[{"to", "first_delivered", "datagrams", "last_to", "peer_bytes", "our_bytes"}] of each address the peer server
     sent to after its first, in the order it first did, read from the server-side capture: whether that first datagram
     (at a rebinding or our move, the peer's PATH_CHALLENGE) reached us unchanged, how many datagrams the peer sent
-    there, whether the peer's last datagram went there, and the bytes it sent there and received from there before its
-    first stateless reset bearing one of [tokens]. [] for a peer client."""
+    there, whether the peer's last datagram went there, the bytes it sent there and received from there before its
+    first stateless reset bearing one of [tokens], and "reset_after_s" (seconds from the first datagram to that address
+    until the reset, present only when the peer reset). [] for a peer client."""
     if side != "client":
         return []
     theirs = PEER_ADDRESS[side]
     reached = collections.Counter(d[5] for d in captures["client"] if d[1] == theirs)
     sent = [d for d in captures["server"] if d[1] == theirs]
     reset_at = next((d[0] for d in sent if reset_token_of(d[5], tokens) is not None), float("inf"))
-    order, first, count = [], {}, collections.Counter()
+    order, first, count, first_at = [], {}, collections.Counter(), {}
     peer_bytes, our_bytes = collections.Counter(), collections.Counter()
     for d in captures["server"]:
         if d[0] >= reset_at:
@@ -1304,6 +1305,7 @@ def peer_new_destinations(captures, side, tokens):
         if to not in first:
             order.append(to)
             first[to] = d[5]
+            first_at[to] = d[0]
         count[to] += 1
     last_to = f"{sent[-1][3]}:{sent[-1][4]}" if sent else ""
     return [
@@ -1314,6 +1316,8 @@ def peer_new_destinations(captures, side, tokens):
             "last_to": to == last_to,
             "peer_bytes": peer_bytes[to],
             "our_bytes": our_bytes[to],
+            # Seconds from the peer's first datagram to this address until its first stateless reset; absent without a reset.
+            **({"reset_after_s": round((reset_at - first_at[to]) / 1000, 3)} if reset_at != float("inf") else {}),
         }
         for to in order[1:]
     ]

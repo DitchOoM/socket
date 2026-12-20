@@ -249,13 +249,13 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun bindMulticast(
-        port: Port,
+        port: LocalPort,
         family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         val v6 = family == IpFamily.V6
-        val local = AppleEndpoint(if (v6) IpAddress.V6(0L, 0L) else IpAddress.V4(0), port.number)
+        val local = AppleEndpoint(if (v6) IpAddress.V6(0L, 0L) else IpAddress.V4(0), port.number())
         val fd = openSocket(local)
         // SO_REUSEADDR + SO_REUSEPORT: the normal arrangement so several multicast listeners can share the
         // group's well-known port on one host. A v6 multicast socket is kept v6-only for a clean join family.
