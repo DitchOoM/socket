@@ -139,7 +139,7 @@ internal class QuicLoopback(
 }
 
 /** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
-internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
+internal suspend fun QuicConnection.openBenchStream(): QuicStream = open().getOrElse { error("no stream was opened: $it") }
 
 internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = write(buffer, Deadline.Within(IO_TIMEOUT))
 

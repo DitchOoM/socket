@@ -36,7 +36,7 @@ internal class QuicLongLived(
     }
 
     override suspend fun tearDown() {
-        stream.send.finish()
+        stream.send.closeWrite()
         request.freeIfNeeded()
         loopback.close()
     }
@@ -112,7 +112,7 @@ internal class QuicBulk(
                     chunk.setLimit(chunkBytes)
                     send.writeBounded(chunk)
                 }
-                send.finish()
+                send.closeWrite()
                 receive.readToEnd()
             }.getOrElse { error("no stream was opened: $it") }
     }

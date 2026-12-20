@@ -68,10 +68,10 @@ internal sealed interface StreamHandOver {
 }
 
 /** Opens a bidirectional stream for a WebTransport session: the core's own, with no HTTP/3 type around it. */
-internal suspend fun QuicLink.openRawStream(): StreamOpen<QuicStream> = connection.openStream()
+internal suspend fun QuicLink.openRawStream(): StreamOpen<QuicStream> = connection.open()
 
 /** Opens a stream this side only sends on, for a WebTransport session, as [openRawStream] does. */
-internal suspend fun QuicLink.openRawSendStream(): StreamOpen<QuicSendStream> = connection.openSendStream()
+internal suspend fun QuicLink.openRawSendStream(): StreamOpen<QuicSendStream> = connection.openUni()
 
 /**
  * Queues [value] as one datagram behind its session's Quarter Stream ID, [prefixed], encoded straight into the core's

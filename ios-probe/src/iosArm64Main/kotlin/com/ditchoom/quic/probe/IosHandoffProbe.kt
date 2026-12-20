@@ -640,7 +640,7 @@ object IosHandoffProbe {
                             // without an answered echo is its own verdict.
                             val session = connect.established(at = now())
 
-                            val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
+                            val stream = connection.open().getOrElse { error("no stream was opened: $it") }
                             probe.watch.connected()
                             probe.status = "echoing"
                             val pace = EchoPace.Adaptive(signals, fast = echoIntervalMs.milliseconds)

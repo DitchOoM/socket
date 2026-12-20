@@ -131,7 +131,7 @@ class MainActivity : Activity() {
                             TransportConfig.Default.withConnectTimeout(30.seconds),
                         ) {
                             val connection = this
-                            val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
+                            val stream = connection.open().getOrElse { error("no stream was opened: $it") }
                             val small = filled(connection.bufferFactory, 64, ECHO)
                             val large = filled(connection.bufferFactory, 1024, ECHO)
                             try {

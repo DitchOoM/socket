@@ -233,7 +233,7 @@ object SoakClient {
                                         )
                                         Stats.add("cli.quic.longLost")
                                     }
-                                    runCatching { s.send.finish() }
+                                    runCatching { s.send.closeWrite() }
                                 }
                                 launch {
                                     while (!stopLong && conn.life() is com.ditchoom.quic.QuicConnectionLife.Open) {
@@ -507,6 +507,6 @@ var serverFailuresSeen = -1L
 
 suspend fun com.ditchoom.quic.QuicConnection.openStreamOrNull(kind: String): com.ditchoom.quic.QuicStream? {
     var s: com.ditchoom.quic.QuicStream? = null
-    openStream().fold({ s = it }, { Stats.add("cli.$kind.openFailed.${it::class.simpleName}") })
+    open().fold({ s = it }, { Stats.add("cli.$kind.openFailed.${it::class.simpleName}") })
     return s
 }

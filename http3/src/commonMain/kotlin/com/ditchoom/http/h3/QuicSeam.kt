@@ -94,11 +94,11 @@ internal class QuicLink(
 
     /** Opens a bidirectional stream, or raises the connection's end or the open's passed deadline. */
     suspend fun openStream(): H3Stream =
-        connection.openStream().fold({ H3Stream.both(it, pool, config, watch) }, { throw notOpened(it, StreamDirection.Bidirectional) })
+        connection.open().fold({ H3Stream.both(it, pool, config, watch) }, { throw notOpened(it, StreamDirection.Bidirectional) })
 
     /** Opens a stream this side only sends on, as [openStream] does. */
     suspend fun openUniStream(): H3Stream =
-        connection.openSendStream().fold(
+        connection.openUni().fold(
             { H3Stream.sendOnly(it, pool, config, watch) },
             { throw notOpened(it, StreamDirection.Unidirectional) },
         )
