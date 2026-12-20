@@ -210,12 +210,13 @@ internal class Handshake(
         now: Nanos,
         read: PathRead,
         resumption: QuicResumptionOutcome,
+        datagrams: Datagrams,
     ): ConnectReport {
         val sample = sampleOf(read)
         val probes = probesOf(read)
         val took = now.value - startedNanos
         val peerChain = peerChainOf(chain, q, alpn)
-        val facts = HandshakeFacts(alpnText(), resumption, peerLeafOf(peerChain, q, alpn, factory))
+        val facts = HandshakeFacts(alpnText(), resumption, peerLeafOf(peerChain, q, alpn, factory), peerDatagrams(datagrams))
         return ConnectReport(
             handshakeNanos = took,
             facts = facts,
@@ -227,6 +228,9 @@ internal class Handshake(
             pace = paceOf(sample, probes, took),
         )
     }
+
+    /** Whether the connection's datagrams are negotiated: [datagrams] is this end's side, the peer's `max_datagram_frame_size` is read from quiche. */
+    fun peerDatagrams(datagrams: Datagrams): Negotiation = datagrams.negotiation(q.api.connPeerTransportParams(q.handle))
 
     /** At a server's accepted 0-RTT: a copy of the client's leaf, which the resumed session carries, read as [report] reads it. */
     fun earlyLeaf(): LeafCert = peerLeafOf(PeerChain.NotCopied, q, alpn, factory)

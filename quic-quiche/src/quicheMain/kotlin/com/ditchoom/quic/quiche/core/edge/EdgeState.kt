@@ -173,7 +173,7 @@ internal class EdgeState(
     override fun earlyData(report: EarlyReport) {
         val alpn = alpnOf(report.alpnLength)
         earlyData.value = EarlyDataAcceptance.Accepted(alpn, report.resumption)
-        handshake.value = HandshakeRecord.Settled(alpn, report.resumption, report.leaf)
+        handshake.value = HandshakeRecord.Settled(alpn, report.resumption, report.leaf, report.datagrams)
         start.value = HandlerStart.Now
     }
 
@@ -317,7 +317,7 @@ internal class EdgeState(
 
     /** What the handshake settled is kept: the same facts, from the report or from the end. */
     private fun settled(facts: HandshakeFacts) {
-        handshake.value = HandshakeRecord.Settled(facts.alpn, facts.resumption, facts.leaf)
+        handshake.value = HandshakeRecord.Settled(facts.alpn, facts.resumption, facts.leaf, facts.datagrams)
     }
 
     /** A handler starts for a connection whose handshake completed, whatever ended it after. */

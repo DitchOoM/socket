@@ -34,6 +34,8 @@ internal class EarlyReport(
     val alpnLength: Int,
     val resumption: QuicResumptionOutcome,
     val leaf: LeafCert,
+    /** Whether the client's transport parameters, which came in its ClientHello, agree to carry datagrams. */
+    val datagrams: Negotiation,
 )
 
 /** Whether a stream the peer opened arrived before the handshake completed, so what it carries can be a 0-RTT replay. */

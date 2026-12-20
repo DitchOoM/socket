@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.quiche.PeerTransportParams
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Backlog
 
@@ -55,6 +56,30 @@ internal fun Datagrams.counted(read: QuicStatsRead) =
     when (this) {
         is Datagrams.Off -> Unit
         is Datagrams.On -> box.counted(read)
+    }
+
+/**
+ * Whether datagrams are negotiated, read once the peer's transport parameters are known (at the handshake's completion, or at a
+ * server's accepted 0-RTT, whose ClientHello carried them): this end enabled them, and the peer sent a `max_datagram_frame_size`
+ * above 0. RFC 9221 section 3: the parameter's absence, and its default of 0, mean the endpoint does not support DATAGRAM frames.
+ * A peer whose parameters are not yet known cannot be asked here: a handshake does not complete, and 0-RTT is not accepted, before
+ * they are, so that answer is [Negotiation.None] only to be total.
+ */
+internal fun Datagrams.negotiation(peer: PeerTransportParams): Negotiation =
+    when (this) {
+        is Datagrams.Off -> Negotiation.None
+        is Datagrams.On ->
+            when (peer) {
+                is PeerTransportParams.NotYetNegotiated -> Negotiation.None
+                is PeerTransportParams.Negotiated -> if (peer.maxDatagramFrameSize > 0L) Negotiation.Negotiated else Negotiation.None
+            }
+    }
+
+/** Inside: the room a datagram has is read now, so a connection handed out before its handshake completed (a server's accepted 0-RTT) has it. */
+internal fun Datagrams.readRoom() =
+    when (this) {
+        is Datagrams.Off -> Unit
+        is Datagrams.On -> out.readRoom()
     }
 
 /** Inside, at [now]: the handshake's completion was reported, so held datagrams reach their receivers. */

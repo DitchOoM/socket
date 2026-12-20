@@ -26,12 +26,14 @@ internal sealed interface HandshakeFate {
 
 /**
  * What a completed handshake settled, read out of quiche once, inside, when it completed: the negotiated ALPN, how it
- * used a session ticket, and the peer's leaf certificate. Immutable; any thread reads it, the connection ended or not.
+ * used a session ticket, the peer's leaf certificate, and whether the peer agreed to carry datagrams. Immutable; any thread reads it, the connection ended or not.
  */
 internal class HandshakeFacts(
     val alpn: ApplicationProtocol,
     val resumption: QuicResumptionOutcome,
     val leaf: LeafCert,
+    /** Whether the peer agreed to carry datagrams, read from its transport parameters. */
+    val datagrams: Negotiation,
 )
 
 /**
