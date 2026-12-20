@@ -164,7 +164,11 @@ internal class Http1TunnelMachine(
                         is TunnelRequest.Upgrade -> status.code == 101
                     }
                 if (!switching) {
-                    if (status.code >= 200) answer.complete(TunnelOpen.Refused(TunnelRefusal.Declined(response.toHead(memory))))
+                    if (status.code >= 200) {
+                        answer.complete(TunnelOpen.Refused(TunnelRefusal.Declined(response.toHead(memory))))
+                        // The exchange is answered and this connection has nothing more to carry.
+                        abortOwed = true
+                    }
                     return
                 }
                 if (request is TunnelRequest.Upgrade && !names(response.fields, request.protocol.text)) {

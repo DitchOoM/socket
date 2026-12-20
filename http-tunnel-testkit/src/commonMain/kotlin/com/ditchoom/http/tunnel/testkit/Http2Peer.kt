@@ -1,0 +1,296 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
+package com.ditchoom.http.tunnel.testkit
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.BidiStream
+import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.MemoryStream
+import com.ditchoom.io.testkit.MemoryStreamCode
+import com.ditchoom.io.testkit.memoryStreamPair
+import com.ditchoom.io.write
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * An HTTP/2 server on a [ScriptedLink] (RFC 9113 and RFC 8441): its SETTINGS go out at once, with SETTINGS_ENABLE_CONNECT_PROTOCOL
+ * when [enableConnect] (RFC 8441 section 3); it acknowledges the client's SETTINGS, answers the first request stream (RFC 8441
+ * section 4: 200 opens the tunnel) and then carries the stream's DATA both ways, END_STREAM as each side's finish and RST_STREAM as
+ * a reset. Header blocks are not decoded: the client's HPACK is checked by `:http2`'s own tests, and the request the peer reports is
+ * the stream id and the flags of its HEADERS.
+ */
+public class Http2Peer(
+    private val link: ScriptedLink,
+    private val scope: CoroutineScope,
+    enableConnect: Boolean = true,
+) : TunnelPeer {
+    override var request: String = ""
+        private set
+
+    private var streamId = 0
+    private var tunnel: MemoryStream? = null
+    private val pending = Frames()
+
+    init {
+        // The server's preface: SETTINGS, with the extended CONNECT parameter when it enables the method.
+        link.peerSends(if (enableConnect) frame(SETTINGS, 0, 0, setting(SETTINGS_ENABLE_CONNECT_PROTOCOL, 1)) else frame(SETTINGS, 0, 0))
+    }
+
+    // Reads client frames until its first request stream's HEADERS, acknowledging SETTINGS on the way.
+    private suspend fun readRequest() {
+        while (streamId == 0) {
+            val next = nextFrame()
+            if (next is Frames.Next.Frame) {
+                val f = next.frame
+                if (f.type == SETTINGS && f.flags and ACK == 0) link.peerSends(frame(SETTINGS, ACK, 0))
+                if (f.type == HEADERS) {
+                    streamId = f.stream
+                    request = "HEADERS stream=${f.stream} flags=${f.flags} endStream=${f.flags and END_STREAM != 0}"
+                }
+            } else {
+                return
+            }
+        }
+    }
+
+    private suspend fun nextFrame(): Frames.Next {
+        while (true) {
+            val parsed = pending.next()
+            if (parsed is Frames.Next.Frame) return parsed
+            val taken = link.clientWrites.receiveCatching()
+            if (taken.isClosed) return Frames.Next.Short
+            when (val step = taken.getOrThrow()) {
+                is ScriptedLink.Written.Bytes -> pending.add(step.bytes)
+                ScriptedLink.Written.Finished, ScriptedLink.Written.Aborted -> return Frames.Next.Short
+            }
+        }
+    }
+
+    override suspend fun accept(): BidiStream {
+        readRequest()
+        // :status 200 is the static table's index 8 (RFC 7541 Appendix A): 0x88.
+        link.peerSends(frame(HEADERS, END_HEADERS, streamId, status200))
+        val (ours, theirs) = memoryStreamPair()
+        tunnel = ours
+        scope.launch { intoTunnel(ours) }
+        scope.launch { outOfTunnel(ours) }
+        return theirs
+    }
+
+    // The client's DATA, into the server's end of the tunnel.
+    private suspend fun intoTunnel(ours: MemoryStream) {
+        while (true) {
+            val next = nextFrame()
+            if (next !is Frames.Next.Frame) return
+            val f = next.frame
+            when {
+                f.type == SETTINGS && f.flags and ACK == 0 -> link.peerSends(frame(SETTINGS, ACK, 0))
+                f.type == DATA && f.stream == streamId -> {
+                    if (f.payload.remaining() > 0) ours.write(f.payload)
+                    if (f.flags and END_STREAM != 0) ours.closeWrite()
+                }
+                // RFC 9113 section 6.4: the client's RST_STREAM is its abrupt end of both directions.
+                f.type == RST_STREAM && f.stream == streamId -> ours.reset(MemoryStreamCode(f.payload.getInt(f.payload.position()).toLong()))
+            }
+        }
+    }
+
+    // What the server writes into the tunnel: DATA, then END_STREAM; a reset is RST_STREAM.
+    private suspend fun outOfTunnel(ours: MemoryStream) {
+        val end =
+            ours.readEach {
+                val text = readString()
+                link.peerSends(frame(DATA, 0, streamId, text))
+            }
+        if (end === End.PeerFinished) {
+            link.peerSends(frame(DATA, END_STREAM, streamId))
+        }
+    }
+
+    override suspend fun refuse(status: Int) {
+        readRequest()
+        // :status with the static table's name (index 8), a literal value of three digits, then END_STREAM.
+        link.peerSends(frame(HEADERS, END_HEADERS or END_STREAM, streamId, statusLiteral(status)))
+    }
+
+    override fun reset() {
+        link.peerSends(frame(RST_STREAM, 0, streamId, CANCEL_CODE))
+        tunnel?.reset(MemoryStreamCode(CANCEL))
+    }
+
+    override fun lose() = link.peerLoses(LossKind.Other)
+
+    private companion object {
+        const val SETTINGS_ENABLE_CONNECT_PROTOCOL = 0x8
+        const val CANCEL = 0x8L
+        val CANCEL_CODE: ReadBuffer
+            get() = BufferFactory.managed().allocate(4.bytes).also { it.writeInt(CANCEL.toInt()); it.resetForRead() }
+    }
+}
+
+private const val DATA = 0x0
+private const val HEADERS = 0x1
+private const val RST_STREAM = 0x3
+private const val SETTINGS = 0x4
+private const val ACK = 0x1
+private const val END_STREAM = 0x1
+private const val END_HEADERS = 0x4
+
+/** One frame as it came off the wire: its [payload] is a view of its own bytes. */
+internal class H2Frame(
+    val type: Int,
+    val flags: Int,
+    val stream: Int,
+    val payload: ReadBuffer,
+)
+
+/** The bytes the client wrote, kept until a whole frame is there. */
+internal class Frames {
+    sealed interface Next {
+        class Frame(
+            val frame: H2Frame,
+        ) : Next
+
+        /** No whole frame yet (or the link ended). */
+        object Short : Next
+    }
+
+    private var held: PlatformBuffer = BufferFactory.managed().allocate(INITIAL.bytes)
+    private var prefaceSkipped = false
+
+    fun add(bytes: ReadBuffer) {
+        val need = held.position() + bytes.remaining()
+        if (need > held.capacity) {
+            val bigger = BufferFactory.managed().allocate(maxOf(need, held.capacity * 2).bytes)
+            val used = held.position()
+            held.resetForRead()
+            bigger.write(held)
+            check(bigger.position() == used)
+            held = bigger
+        }
+        held.write(bytes)
+    }
+
+    fun next(): Next {
+        val used = held.position()
+        held.setLimit(used)
+        held.position(0)
+        try {
+            if (!prefaceSkipped) {
+                if (used < PREFACE) return Next.Short
+                held.position(PREFACE)
+                prefaceSkipped = true
+            }
+            val from = held.position()
+            if (used - from < HEADER) return Next.Short.also { held.position(from) }
+            val length = (held.get(from).toInt() and 0xFF shl 16) or (held.get(from + 1).toInt() and 0xFF shl 8) or (held.get(from + 2).toInt() and 0xFF)
+            if (used - from < HEADER + length) return Next.Short.also { held.position(from) }
+            val type = held.get(from + 3).toInt() and 0xFF
+            val flags = held.get(from + 4).toInt() and 0xFF
+            val stream = held.getInt(from + 5) and 0x7FFF_FFFF
+            val payload = BufferFactory.managed().allocate(maxOf(length, 1).bytes)
+            held.position(from + HEADER)
+            val limit = held.limit()
+            held.setLimit(from + HEADER + length)
+            payload.write(held)
+            held.setLimit(limit)
+            payload.resetForRead()
+            held.position(from + HEADER + length)
+            return Next.Frame(H2Frame(type, flags, stream, payload))
+        } finally {
+            // Whatever was consumed goes; what is left stays at the front, positioned to be appended to.
+            val consumed = held.position()
+            val rest = PlatformBufferCopy.rest(held, consumed, used)
+            held = rest
+        }
+    }
+
+    private companion object {
+        const val INITIAL = 4096
+        const val HEADER = 9
+        const val PREFACE = 24
+    }
+}
+
+private object PlatformBufferCopy {
+    /** A buffer holding [from, to) of [source], positioned after it, ready to be appended to. */
+    fun rest(
+        source: PlatformBuffer,
+        from: Int,
+        to: Int,
+    ): PlatformBuffer {
+        val copy = BufferFactory.managed().allocate(maxOf(source.capacity, 1).bytes)
+        source.position(from)
+        source.setLimit(to)
+        copy.write(source)
+        return copy
+    }
+}
+
+private fun frame(
+    type: Int,
+    flags: Int,
+    stream: Int,
+): ReadBuffer = frame(type, flags, stream, ReadBuffer.EMPTY_BUFFER)
+
+private fun frame(
+    type: Int,
+    flags: Int,
+    stream: Int,
+    payload: ReadBuffer,
+): ReadBuffer {
+    val n = payload.remaining()
+    val out = BufferFactory.managed().allocate((9 + n).bytes)
+    out.writeByte((n ushr 16).toByte())
+    out.writeByte((n ushr 8).toByte())
+    out.writeByte(n.toByte())
+    out.writeByte(type.toByte())
+    out.writeByte(flags.toByte())
+    out.writeInt(stream)
+    out.write(payload)
+    out.resetForRead()
+    return out
+}
+
+private fun frame(
+    type: Int,
+    flags: Int,
+    stream: Int,
+    text: String,
+): ReadBuffer {
+    val body = BufferFactory.managed().allocate((text.length * 3 + 1).bytes)
+    body.writeText(text)
+    body.resetForRead()
+    return frame(type, flags, stream, body)
+}
+
+private fun setting(
+    id: Int,
+    value: Int,
+): ReadBuffer {
+    val out = BufferFactory.managed().allocate(6.bytes)
+    out.writeShort(id.toShort())
+    out.writeInt(value)
+    out.resetForRead()
+    return out
+}
+
+private val status200: ReadBuffer
+    get() = BufferFactory.managed().allocate(1.bytes).also { it.writeByte(0x88.toByte()); it.resetForRead() }
+
+private fun statusLiteral(status: Int): ReadBuffer {
+    val text = status.toString()
+    val out = BufferFactory.managed().allocate((2 + text.length).bytes)
+    out.writeByte(0x08)
+    out.writeByte(text.length.toByte())
+    for (c in text) out.writeByte(c.code.toByte())
+    out.resetForRead()
+    return out
+}

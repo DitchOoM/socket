@@ -12,7 +12,8 @@ plugins {
 
 layer(LayerGroup.Support) {
     // the stream contracts the tunnel suite composes, and the scripted links its peers run on; api
-    mayUse(":io-testkit", ":sans-io-testkit")
+    mayUse(":io-testkit")
+    mayUse(":sans-io-testkit")
 }
 
 // :http-tunnel-testkit (com.ditchoom:http-tunnel-testkit, package com.ditchoom.http.tunnel.testkit): the conformance kit of the

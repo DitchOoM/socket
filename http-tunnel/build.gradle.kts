@@ -12,7 +12,9 @@ plugins {
 
 layer(LayerGroup.Protocols) {
     // the HTTP message types, and the two wires a tunnel is opened over; api
-    mayUse(":http-core", ":http1", ":http2")
+    mayUse(":http-core")
+    mayUse(":http1")
+    mayUse(":http2")
 }
 
 // :http-tunnel (com.ditchoom:http-tunnel, package com.ditchoom.http.tunnel): the byte tunnel HTTP opens, one interface over
