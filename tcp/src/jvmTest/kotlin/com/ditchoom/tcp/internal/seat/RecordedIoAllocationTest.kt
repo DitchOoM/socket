@@ -38,6 +38,9 @@ import kotlin.test.assertTrue
  * hundred bytes a read, which the test prints (`-i`) so a change shows in review.
  */
 class RecordedIoAllocationTest {
+    /** The link's own end: what the peer sends is not "there" until the kernel has queued it here. */
+    private lateinit var received: SocketChannel
+
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     private fun withLink(
@@ -49,6 +52,7 @@ class RecordedIoAllocationTest {
             val channel = SocketChannel.open()
             channel.setOption(StandardSocketOptions.SO_RCVBUF, 1024 * 1024)
             channel.connect(server.localAddress)
+            received = channel
             val config =
                 TransportConfig.Default
                     .withBufferFactory(OwnFactory)
@@ -141,7 +145,7 @@ class RecordedIoAllocationTest {
         from.clear()
         val total = from.remaining()
         while (from.hasRemaining()) write(from)
-        val queued = socket().getInputStream()
+        val queued = received.socket().getInputStream()
         val giveUp = System.nanoTime() + ARRIVAL_NANOS
         while (queued.available() < total) {
             check(System.nanoTime() < giveUp) { "only ${queued.available()} of $total bytes reached the link's end" }
