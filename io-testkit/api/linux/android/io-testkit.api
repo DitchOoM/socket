@@ -284,6 +284,10 @@ public abstract interface class com/ditchoom/io/testkit/contract/ContractFactory
 	public abstract fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/testkit/contract/ContractSenderFailed : java/lang/IllegalStateException {
+	public fun <init> ()V
+}
+
 public abstract class com/ditchoom/io/testkit/contract/DatagramsContract {
 	public fun <init> ()V
 	public final fun aFullQueueAnswersFullAndNeverWaits ()V
@@ -320,6 +324,79 @@ public final class com/ditchoom/io/testkit/contract/FullQueue$HostDecides : com/
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/contract/LimitedMessagePair {
+	public fun <init> (Lcom/ditchoom/io/message/MessageChannel;Lcom/ditchoom/io/message/MessageChannel;Ljava/lang/Object;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)V
+	public final fun getCode ()Lkotlin/jvm/functions/Function1;
+	public final fun getKind ()Ljava/lang/Object;
+	public final fun getLeft ()Lcom/ditchoom/io/message/MessageChannel;
+	public final fun getLimit ()J
+	public final fun getRight ()Lcom/ditchoom/io/message/MessageChannel;
+	public final fun getSendPastLimit ()Lkotlin/jvm/functions/Function2;
+}
+
+public abstract class com/ditchoom/io/testkit/contract/LossyChannelContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aClosedChannelDropsAsClosedAndEndsThePeersReceive ()V
+	public final fun aFullQueueDropsTheNextSendAsFull ()V
+	public final fun aMessageOverTheMaximumIsDroppedTooBig ()V
+	public final fun aSentMessageArrivesLent ()V
+	public final fun aSeveredPathDropsAsPathGone ()V
+	public final fun theCallersPositionIsWhereItWasBeforeTheSend ()V
+	public final fun theChannelsLabelIsTheOneItWasOpenedWith ()V
+}
+
+public final class com/ditchoom/io/testkit/contract/LossyPair {
+	public fun <init> (Lcom/ditchoom/io/message/LossyChannel;Lcom/ditchoom/io/message/LossyChannel;ILkotlin/jvm/functions/Function0;)V
+	public final fun getCapacity ()I
+	public final fun getLeft ()Lcom/ditchoom/io/message/LossyChannel;
+	public final fun getRight ()Lcom/ditchoom/io/message/LossyChannel;
+	public final fun getSever ()Lkotlin/jvm/functions/Function0;
+}
+
+public abstract class com/ditchoom/io/testkit/contract/MessageChannelContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aMessageArrivesWholeWithItsKind ()V
+	public final fun aMessageSentInPiecesArrivesAsMoreThenEnd ()V
+	public final fun aPiecesBodyThatSendsNoLastPieceEndsTheMessageWhole ()V
+	public final fun aResetMidMessageCutsItWithThePeersReset ()V
+	public final fun aSenderThatThrowsMidMessageLeavesAMessageTheReaderSeesCut ()V
+	public final fun messagesStayApartAndInOrder ()V
+	public final fun readAllKeepsTheWholeMessageAcrossPieces ()V
+	public final fun readingAfterThePeerFinishedAnswersPeerFinished ()V
+	public final fun sendsAfterCloseWriteFailWeFinishedAndTheOtherDirectionGoesOn ()V
+	public final fun theCallersBufferIsBorrowed ()V
+	public final fun theChannelEndingMidMessageCutsItAndEveryLaterReadAnswersTheEnd ()V
+	public final fun theEmptyMessageIsAMessage ()V
+	public final fun theMessageAndItsPiecesAreLentOnlyForTheBlock ()V
+	public final fun theRestOfAMessageTheBlockDidNotReadIsSkipped ()V
+}
+
+public abstract class com/ditchoom/io/testkit/contract/MessageLimitContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aMessageAtTheMaximumGoesThrough ()V
+	public final fun aMessageBuiltFromPiecesIsRefusedWhereItGrowsPastTheMaximum ()V
+	public final fun aPeerThatIgnoresTheMaximumHasItsMessageCutOverrunForGood ()V
+	public final fun aSendOverThePeersMaximumIsRefusedAndNothingIsSent ()V
+	public final fun afterAnOverrunThePeerSeesTheChannelEndWithATypedReason ()V
+	public final fun readAllAnswersOverrunForAMessageOverTheLimit ()V
+}
+
+public final class com/ditchoom/io/testkit/contract/MessagePair {
+	public fun <init> (Lcom/ditchoom/io/message/MessageChannel;Lcom/ditchoom/io/message/MessageChannel;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V
+	public final fun getCode ()Lkotlin/jvm/functions/Function1;
+	public final fun getKind ()Ljava/lang/Object;
+	public final fun getLeft ()Lcom/ditchoom/io/message/MessageChannel;
+	public final fun getRight ()Lcom/ditchoom/io/message/MessageChannel;
+}
+
+public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt ()V
+	public final fun closeWriteFinishesTheChannelAfterEveryByte ()V
+	public final fun resetOnTheStreamResetsTheChannelWithTheCode ()V
+	public final fun theBytesOfSeveralMessagesReadAsOneStream ()V
 }
 
 public final class com/ditchoom/io/testkit/contract/ResettablePair {
@@ -1209,5 +1286,54 @@ public final class com/ditchoom/io/testkit/echo/StreamReply$StillOwed : com/ditc
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/testkit/message/MemoryKind {
+}
+
+public final class com/ditchoom/io/testkit/message/MemoryKind$Binary : com/ditchoom/io/testkit/message/MemoryKind {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/message/MemoryKind$Binary;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/message/MemoryKind$Text : com/ditchoom/io/testkit/message/MemoryKind {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/message/MemoryKind$Text;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/message/MemoryLossyChannel : com/ditchoom/io/message/LossyChannel {
+	public fun close ()V
+	public fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
+	public fun getLabel ()Ljava/lang/String;
+	public fun getMaxPayload-6dmygjs ()J
+	public fun receiveStep (Lcom/ditchoom/io/message/LossyHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public final fun sever ()V
+}
+
+public final class com/ditchoom/io/testkit/message/MemoryMessageChannel : com/ditchoom/io/message/MessageChannel {
+	public fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getLastBorrowed ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun getLastDelivered ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun getMaxMessage ()Lcom/ditchoom/io/message/MessageLimit;
+	public fun getPeerMax ()Lcom/ditchoom/io/message/MessageLimit;
+	public fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
+	public fun getScopedMessageSends ()Lcom/ditchoom/io/message/MessageSends;
+	public fun getScopedMessages ()Lcom/ditchoom/io/message/ReceivedMessage;
+	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+	public synthetic fun reset (Lcom/ditchoom/io/StreamCode;)V
+	public fun reset (Lcom/ditchoom/io/testkit/MemoryStreamCode;)V
+	public final fun sendPastTheLimit (Lcom/ditchoom/buffer/ReadBuffer;)V
+}
+
+public final class com/ditchoom/io/testkit/message/MemoryMessagesKt {
+	public static final fun memoryLossyPair-7y6eFX0 (Ljava/lang/String;IJ)Lkotlin/Pair;
+	public static synthetic fun memoryLossyPair-7y6eFX0$default (Ljava/lang/String;IJILjava/lang/Object;)Lkotlin/Pair;
+	public static final fun memoryMessagePair (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;)Lkotlin/Pair;
+	public static synthetic fun memoryMessagePair$default (Lcom/ditchoom/io/message/MessageLimit;Lcom/ditchoom/io/message/MessageLimit;ILjava/lang/Object;)Lkotlin/Pair;
 }
 

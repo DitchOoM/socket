@@ -766,6 +766,20 @@ sealed interface com.ditchoom.io.testkit.echo/StreamReply { // com.ditchoom.io.t
     }
 }
 
+sealed interface com.ditchoom.io.testkit.message/MemoryKind { // com.ditchoom.io.testkit.message/MemoryKind|null[0]
+    final object Binary : com.ditchoom.io.testkit.message/MemoryKind { // com.ditchoom.io.testkit.message/MemoryKind.Binary|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.message/MemoryKind.Binary.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.message/MemoryKind.Binary.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.message/MemoryKind.Binary.toString|toString(){}[0]
+    }
+
+    final object Text : com.ditchoom.io.testkit.message/MemoryKind { // com.ditchoom.io.testkit.message/MemoryKind.Text|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.message/MemoryKind.Text.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.message/MemoryKind.Text.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.message/MemoryKind.Text.toString|toString(){}[0]
+    }
+}
+
 abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract/BidiStreamsContract { // com.ditchoom.io.testkit.contract/BidiStreamsContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiConnection<#A>>) // com.ditchoom.io.testkit.contract/BidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiConnection<1:0>>){}[0]
 
@@ -896,6 +910,162 @@ abstract class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream &
     final fun theStopFailsThePeersWriteWithTheCode() // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.theStopFailsThePeersWriteWithTheCode|theStopFailsThePeersWriteWithTheCode(){}[0]
 }
 
+abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io.testkit.contract/MessageChannelContract { // com.ditchoom.io.testkit.contract/MessageChannelContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/MessagePair<#A, #B>>) // com.ditchoom.io.testkit.contract/MessageChannelContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.MessagePair<1:0,1:1>>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aMessageArrivesWholeWithItsKind(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.aMessageArrivesWholeWithItsKind|aMessageArrivesWholeWithItsKind(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aMessageSentInPiecesArrivesAsMoreThenEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.aMessageSentInPiecesArrivesAsMoreThenEnd|aMessageSentInPiecesArrivesAsMoreThenEnd(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPiecesBodyThatSendsNoLastPieceEndsTheMessageWhole(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.aPiecesBodyThatSendsNoLastPieceEndsTheMessageWhole|aPiecesBodyThatSendsNoLastPieceEndsTheMessageWhole(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aResetMidMessageCutsItWithThePeersReset(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.aResetMidMessageCutsItWithThePeersReset|aResetMidMessageCutsItWithThePeersReset(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSenderThatThrowsMidMessageLeavesAMessageTheReaderSeesCut(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.aSenderThatThrowsMidMessageLeavesAMessageTheReaderSeesCut|aSenderThatThrowsMidMessageLeavesAMessageTheReaderSeesCut(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun messagesStayApartAndInOrder(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.messagesStayApartAndInOrder|messagesStayApartAndInOrder(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun readAllKeepsTheWholeMessageAcrossPieces(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.readAllKeepsTheWholeMessageAcrossPieces|readAllKeepsTheWholeMessageAcrossPieces(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun readingAfterThePeerFinishedAnswersPeerFinished(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.readingAfterThePeerFinishedAnswersPeerFinished|readingAfterThePeerFinishedAnswersPeerFinished(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun sendsAfterCloseWriteFailWeFinishedAndTheOtherDirectionGoesOn(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.sendsAfterCloseWriteFailWeFinishedAndTheOtherDirectionGoesOn|sendsAfterCloseWriteFailWeFinishedAndTheOtherDirectionGoesOn(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theCallersBufferIsBorrowed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.theCallersBufferIsBorrowed|theCallersBufferIsBorrowed(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theChannelEndingMidMessageCutsItAndEveryLaterReadAnswersTheEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.theChannelEndingMidMessageCutsItAndEveryLaterReadAnswersTheEnd|theChannelEndingMidMessageCutsItAndEveryLaterReadAnswersTheEnd(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theEmptyMessageIsAMessage(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.theEmptyMessageIsAMessage|theEmptyMessageIsAMessage(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theMessageAndItsPiecesAreLentOnlyForTheBlock(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.theMessageAndItsPiecesAreLentOnlyForTheBlock|theMessageAndItsPiecesAreLentOnlyForTheBlock(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theRestOfAMessageTheBlockDidNotReadIsSkipped(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageChannelContract.theRestOfAMessageTheBlockDidNotReadIsSkipped|theRestOfAMessageTheBlockDidNotReadIsSkipped(){}[0]
+
+    // Targets: [linux]
+    final fun aMessageArrivesWholeWithItsKind() // com.ditchoom.io.testkit.contract/MessageChannelContract.aMessageArrivesWholeWithItsKind|aMessageArrivesWholeWithItsKind(){}[0]
+
+    // Targets: [linux]
+    final fun aMessageSentInPiecesArrivesAsMoreThenEnd() // com.ditchoom.io.testkit.contract/MessageChannelContract.aMessageSentInPiecesArrivesAsMoreThenEnd|aMessageSentInPiecesArrivesAsMoreThenEnd(){}[0]
+
+    // Targets: [linux]
+    final fun aPiecesBodyThatSendsNoLastPieceEndsTheMessageWhole() // com.ditchoom.io.testkit.contract/MessageChannelContract.aPiecesBodyThatSendsNoLastPieceEndsTheMessageWhole|aPiecesBodyThatSendsNoLastPieceEndsTheMessageWhole(){}[0]
+
+    // Targets: [linux]
+    final fun aResetMidMessageCutsItWithThePeersReset() // com.ditchoom.io.testkit.contract/MessageChannelContract.aResetMidMessageCutsItWithThePeersReset|aResetMidMessageCutsItWithThePeersReset(){}[0]
+
+    // Targets: [linux]
+    final fun aSenderThatThrowsMidMessageLeavesAMessageTheReaderSeesCut() // com.ditchoom.io.testkit.contract/MessageChannelContract.aSenderThatThrowsMidMessageLeavesAMessageTheReaderSeesCut|aSenderThatThrowsMidMessageLeavesAMessageTheReaderSeesCut(){}[0]
+
+    // Targets: [linux]
+    final fun messagesStayApartAndInOrder() // com.ditchoom.io.testkit.contract/MessageChannelContract.messagesStayApartAndInOrder|messagesStayApartAndInOrder(){}[0]
+
+    // Targets: [linux]
+    final fun readAllKeepsTheWholeMessageAcrossPieces() // com.ditchoom.io.testkit.contract/MessageChannelContract.readAllKeepsTheWholeMessageAcrossPieces|readAllKeepsTheWholeMessageAcrossPieces(){}[0]
+
+    // Targets: [linux]
+    final fun readingAfterThePeerFinishedAnswersPeerFinished() // com.ditchoom.io.testkit.contract/MessageChannelContract.readingAfterThePeerFinishedAnswersPeerFinished|readingAfterThePeerFinishedAnswersPeerFinished(){}[0]
+
+    // Targets: [linux]
+    final fun sendsAfterCloseWriteFailWeFinishedAndTheOtherDirectionGoesOn() // com.ditchoom.io.testkit.contract/MessageChannelContract.sendsAfterCloseWriteFailWeFinishedAndTheOtherDirectionGoesOn|sendsAfterCloseWriteFailWeFinishedAndTheOtherDirectionGoesOn(){}[0]
+
+    // Targets: [linux]
+    final fun theCallersBufferIsBorrowed() // com.ditchoom.io.testkit.contract/MessageChannelContract.theCallersBufferIsBorrowed|theCallersBufferIsBorrowed(){}[0]
+
+    // Targets: [linux]
+    final fun theChannelEndingMidMessageCutsItAndEveryLaterReadAnswersTheEnd() // com.ditchoom.io.testkit.contract/MessageChannelContract.theChannelEndingMidMessageCutsItAndEveryLaterReadAnswersTheEnd|theChannelEndingMidMessageCutsItAndEveryLaterReadAnswersTheEnd(){}[0]
+
+    // Targets: [linux]
+    final fun theEmptyMessageIsAMessage() // com.ditchoom.io.testkit.contract/MessageChannelContract.theEmptyMessageIsAMessage|theEmptyMessageIsAMessage(){}[0]
+
+    // Targets: [linux]
+    final fun theMessageAndItsPiecesAreLentOnlyForTheBlock() // com.ditchoom.io.testkit.contract/MessageChannelContract.theMessageAndItsPiecesAreLentOnlyForTheBlock|theMessageAndItsPiecesAreLentOnlyForTheBlock(){}[0]
+
+    // Targets: [linux]
+    final fun theRestOfAMessageTheBlockDidNotReadIsSkipped() // com.ditchoom.io.testkit.contract/MessageChannelContract.theRestOfAMessageTheBlockDidNotReadIsSkipped|theRestOfAMessageTheBlockDidNotReadIsSkipped(){}[0]
+}
+
+abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io.testkit.contract/MessageLimitContract { // com.ditchoom.io.testkit.contract/MessageLimitContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/LimitedMessagePair<#A, #B>>) // com.ditchoom.io.testkit.contract/MessageLimitContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.LimitedMessagePair<1:0,1:1>>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aMessageAtTheMaximumGoesThrough(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageLimitContract.aMessageAtTheMaximumGoesThrough|aMessageAtTheMaximumGoesThrough(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aMessageBuiltFromPiecesIsRefusedWhereItGrowsPastTheMaximum(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageLimitContract.aMessageBuiltFromPiecesIsRefusedWhereItGrowsPastTheMaximum|aMessageBuiltFromPiecesIsRefusedWhereItGrowsPastTheMaximum(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeerThatIgnoresTheMaximumHasItsMessageCutOverrunForGood(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageLimitContract.aPeerThatIgnoresTheMaximumHasItsMessageCutOverrunForGood|aPeerThatIgnoresTheMaximumHasItsMessageCutOverrunForGood(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSendOverThePeersMaximumIsRefusedAndNothingIsSent(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageLimitContract.aSendOverThePeersMaximumIsRefusedAndNothingIsSent|aSendOverThePeersMaximumIsRefusedAndNothingIsSent(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun afterAnOverrunThePeerSeesTheChannelEndWithATypedReason(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageLimitContract.afterAnOverrunThePeerSeesTheChannelEndWithATypedReason|afterAnOverrunThePeerSeesTheChannelEndWithATypedReason(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun readAllAnswersOverrunForAMessageOverTheLimit(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageLimitContract.readAllAnswersOverrunForAMessageOverTheLimit|readAllAnswersOverrunForAMessageOverTheLimit(){}[0]
+
+    // Targets: [linux]
+    final fun aMessageAtTheMaximumGoesThrough() // com.ditchoom.io.testkit.contract/MessageLimitContract.aMessageAtTheMaximumGoesThrough|aMessageAtTheMaximumGoesThrough(){}[0]
+
+    // Targets: [linux]
+    final fun aMessageBuiltFromPiecesIsRefusedWhereItGrowsPastTheMaximum() // com.ditchoom.io.testkit.contract/MessageLimitContract.aMessageBuiltFromPiecesIsRefusedWhereItGrowsPastTheMaximum|aMessageBuiltFromPiecesIsRefusedWhereItGrowsPastTheMaximum(){}[0]
+
+    // Targets: [linux]
+    final fun aPeerThatIgnoresTheMaximumHasItsMessageCutOverrunForGood() // com.ditchoom.io.testkit.contract/MessageLimitContract.aPeerThatIgnoresTheMaximumHasItsMessageCutOverrunForGood|aPeerThatIgnoresTheMaximumHasItsMessageCutOverrunForGood(){}[0]
+
+    // Targets: [linux]
+    final fun aSendOverThePeersMaximumIsRefusedAndNothingIsSent() // com.ditchoom.io.testkit.contract/MessageLimitContract.aSendOverThePeersMaximumIsRefusedAndNothingIsSent|aSendOverThePeersMaximumIsRefusedAndNothingIsSent(){}[0]
+
+    // Targets: [linux]
+    final fun afterAnOverrunThePeerSeesTheChannelEndWithATypedReason() // com.ditchoom.io.testkit.contract/MessageLimitContract.afterAnOverrunThePeerSeesTheChannelEndWithATypedReason|afterAnOverrunThePeerSeesTheChannelEndWithATypedReason(){}[0]
+
+    // Targets: [linux]
+    final fun readAllAnswersOverrunForAMessageOverTheLimit() // com.ditchoom.io.testkit.contract/MessageLimitContract.readAllAnswersOverrunForAMessageOverTheLimit|readAllAnswersOverrunForAMessageOverTheLimit(){}[0]
+}
+
+abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io.testkit.contract/MessageStreamContract { // com.ditchoom.io.testkit.contract/MessageStreamContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/LimitedMessagePair<#A, #B>>) // com.ditchoom.io.testkit.contract/MessageStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.LimitedMessagePair<1:0,1:1>>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt|aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun closeWriteFinishesTheChannelAfterEveryByte(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.closeWriteFinishesTheChannelAfterEveryByte|closeWriteFinishesTheChannelAfterEveryByte(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun resetOnTheStreamResetsTheChannelWithTheCode(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.resetOnTheStreamResetsTheChannelWithTheCode|resetOnTheStreamResetsTheChannelWithTheCode(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theBytesOfSeveralMessagesReadAsOneStream(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.theBytesOfSeveralMessagesReadAsOneStream|theBytesOfSeveralMessagesReadAsOneStream(){}[0]
+
+    // Targets: [linux]
+    final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt|aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(){}[0]
+
+    // Targets: [linux]
+    final fun closeWriteFinishesTheChannelAfterEveryByte() // com.ditchoom.io.testkit.contract/MessageStreamContract.closeWriteFinishesTheChannelAfterEveryByte|closeWriteFinishesTheChannelAfterEveryByte(){}[0]
+
+    // Targets: [linux]
+    final fun resetOnTheStreamResetsTheChannelWithTheCode() // com.ditchoom.io.testkit.contract/MessageStreamContract.resetOnTheStreamResetsTheChannelWithTheCode|resetOnTheStreamResetsTheChannelWithTheCode(){}[0]
+
+    // Targets: [linux]
+    final fun theBytesOfSeveralMessagesReadAsOneStream() // com.ditchoom.io.testkit.contract/MessageStreamContract.theBytesOfSeveralMessagesReadAsOneStream|theBytesOfSeveralMessagesReadAsOneStream(){}[0]
+}
+
 abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditchoom.io.testkit.contract/BidiStreamContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiPair>) // com.ditchoom.io.testkit.contract/BidiStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiPair>){}[0]
 
@@ -988,6 +1158,52 @@ abstract class com.ditchoom.io.testkit.contract/DatagramsContract { // com.ditch
 
     // Targets: [linux]
     final fun everyReceivedDatagramCarriesItsPeer() // com.ditchoom.io.testkit.contract/DatagramsContract.everyReceivedDatagramCarriesItsPeer|everyReceivedDatagramCarriesItsPeer(){}[0]
+}
+
+abstract class com.ditchoom.io.testkit.contract/LossyChannelContract { // com.ditchoom.io.testkit.contract/LossyChannelContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/LossyPair>) // com.ditchoom.io.testkit.contract/LossyChannelContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.LossyPair>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aClosedChannelDropsAsClosedAndEndsThePeersReceive(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.aClosedChannelDropsAsClosedAndEndsThePeersReceive|aClosedChannelDropsAsClosedAndEndsThePeersReceive(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aFullQueueDropsTheNextSendAsFull(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.aFullQueueDropsTheNextSendAsFull|aFullQueueDropsTheNextSendAsFull(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aMessageOverTheMaximumIsDroppedTooBig(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.aMessageOverTheMaximumIsDroppedTooBig|aMessageOverTheMaximumIsDroppedTooBig(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSentMessageArrivesLent(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.aSentMessageArrivesLent|aSentMessageArrivesLent(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSeveredPathDropsAsPathGone(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.aSeveredPathDropsAsPathGone|aSeveredPathDropsAsPathGone(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theCallersPositionIsWhereItWasBeforeTheSend(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.theCallersPositionIsWhereItWasBeforeTheSend|theCallersPositionIsWhereItWasBeforeTheSend(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theChannelsLabelIsTheOneItWasOpenedWith(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.theChannelsLabelIsTheOneItWasOpenedWith|theChannelsLabelIsTheOneItWasOpenedWith(){}[0]
+
+    // Targets: [linux]
+    final fun aClosedChannelDropsAsClosedAndEndsThePeersReceive() // com.ditchoom.io.testkit.contract/LossyChannelContract.aClosedChannelDropsAsClosedAndEndsThePeersReceive|aClosedChannelDropsAsClosedAndEndsThePeersReceive(){}[0]
+
+    // Targets: [linux]
+    final fun aFullQueueDropsTheNextSendAsFull() // com.ditchoom.io.testkit.contract/LossyChannelContract.aFullQueueDropsTheNextSendAsFull|aFullQueueDropsTheNextSendAsFull(){}[0]
+
+    // Targets: [linux]
+    final fun aMessageOverTheMaximumIsDroppedTooBig() // com.ditchoom.io.testkit.contract/LossyChannelContract.aMessageOverTheMaximumIsDroppedTooBig|aMessageOverTheMaximumIsDroppedTooBig(){}[0]
+
+    // Targets: [linux]
+    final fun aSentMessageArrivesLent() // com.ditchoom.io.testkit.contract/LossyChannelContract.aSentMessageArrivesLent|aSentMessageArrivesLent(){}[0]
+
+    // Targets: [linux]
+    final fun aSeveredPathDropsAsPathGone() // com.ditchoom.io.testkit.contract/LossyChannelContract.aSeveredPathDropsAsPathGone|aSeveredPathDropsAsPathGone(){}[0]
+
+    // Targets: [linux]
+    final fun theCallersPositionIsWhereItWasBeforeTheSend() // com.ditchoom.io.testkit.contract/LossyChannelContract.theCallersPositionIsWhereItWasBeforeTheSend|theCallersPositionIsWhereItWasBeforeTheSend(){}[0]
+
+    // Targets: [linux]
+    final fun theChannelsLabelIsTheOneItWasOpenedWith() // com.ditchoom.io.testkit.contract/LossyChannelContract.theChannelsLabelIsTheOneItWasOpenedWith|theChannelsLabelIsTheOneItWasOpenedWith(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/ByteLinkContract|null[0]
@@ -1255,6 +1471,36 @@ final class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream & co
         final fun <get-right>(): #B // com.ditchoom.io.testkit.contract/StoppablePair.right.<get-right>|<get-right>(){}[0]
 }
 
+final class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io.testkit.contract/LimitedMessagePair { // com.ditchoom.io.testkit.contract/LimitedMessagePair|null[0]
+    constructor <init>(com.ditchoom.io.message/MessageChannel<#A, #B>, com.ditchoom.io.message/MessageChannel<#A, #B>, #A, kotlin/Long, kotlin/Function1<kotlin/Long, #B>, kotlin.coroutines/SuspendFunction1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>) // com.ditchoom.io.testkit.contract/LimitedMessagePair.<init>|<init>(com.ditchoom.io.message.MessageChannel<1:0,1:1>;com.ditchoom.io.message.MessageChannel<1:0,1:1>;1:0;kotlin.Long;kotlin.Function1<kotlin.Long,1:1>;kotlin.coroutines.SuspendFunction1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
+
+    final val code // com.ditchoom.io.testkit.contract/LimitedMessagePair.code|{}code[0]
+        final fun <get-code>(): kotlin/Function1<kotlin/Long, #B> // com.ditchoom.io.testkit.contract/LimitedMessagePair.code.<get-code>|<get-code>(){}[0]
+    final val kind // com.ditchoom.io.testkit.contract/LimitedMessagePair.kind|{}kind[0]
+        final fun <get-kind>(): #A // com.ditchoom.io.testkit.contract/LimitedMessagePair.kind.<get-kind>|<get-kind>(){}[0]
+    final val left // com.ditchoom.io.testkit.contract/LimitedMessagePair.left|{}left[0]
+        final fun <get-left>(): com.ditchoom.io.message/MessageChannel<#A, #B> // com.ditchoom.io.testkit.contract/LimitedMessagePair.left.<get-left>|<get-left>(){}[0]
+    final val limit // com.ditchoom.io.testkit.contract/LimitedMessagePair.limit|{}limit[0]
+        final fun <get-limit>(): kotlin/Long // com.ditchoom.io.testkit.contract/LimitedMessagePair.limit.<get-limit>|<get-limit>(){}[0]
+    final val right // com.ditchoom.io.testkit.contract/LimitedMessagePair.right|{}right[0]
+        final fun <get-right>(): com.ditchoom.io.message/MessageChannel<#A, #B> // com.ditchoom.io.testkit.contract/LimitedMessagePair.right.<get-right>|<get-right>(){}[0]
+    final val sendPastLimit // com.ditchoom.io.testkit.contract/LimitedMessagePair.sendPastLimit|{}sendPastLimit[0]
+        final fun <get-sendPastLimit>(): kotlin.coroutines/SuspendFunction1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit> // com.ditchoom.io.testkit.contract/LimitedMessagePair.sendPastLimit.<get-sendPastLimit>|<get-sendPastLimit>(){}[0]
+}
+
+final class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io.testkit.contract/MessagePair { // com.ditchoom.io.testkit.contract/MessagePair|null[0]
+    constructor <init>(com.ditchoom.io.message/MessageChannel<#A, #B>, com.ditchoom.io.message/MessageChannel<#A, #B>, #A, kotlin/Function1<kotlin/Long, #B>) // com.ditchoom.io.testkit.contract/MessagePair.<init>|<init>(com.ditchoom.io.message.MessageChannel<1:0,1:1>;com.ditchoom.io.message.MessageChannel<1:0,1:1>;1:0;kotlin.Function1<kotlin.Long,1:1>){}[0]
+
+    final val code // com.ditchoom.io.testkit.contract/MessagePair.code|{}code[0]
+        final fun <get-code>(): kotlin/Function1<kotlin/Long, #B> // com.ditchoom.io.testkit.contract/MessagePair.code.<get-code>|<get-code>(){}[0]
+    final val kind // com.ditchoom.io.testkit.contract/MessagePair.kind|{}kind[0]
+        final fun <get-kind>(): #A // com.ditchoom.io.testkit.contract/MessagePair.kind.<get-kind>|<get-kind>(){}[0]
+    final val left // com.ditchoom.io.testkit.contract/MessagePair.left|{}left[0]
+        final fun <get-left>(): com.ditchoom.io.message/MessageChannel<#A, #B> // com.ditchoom.io.testkit.contract/MessagePair.left.<get-left>|<get-left>(){}[0]
+    final val right // com.ditchoom.io.testkit.contract/MessagePair.right|{}right[0]
+        final fun <get-right>(): com.ditchoom.io.message/MessageChannel<#A, #B> // com.ditchoom.io.testkit.contract/MessagePair.right.<get-right>|<get-right>(){}[0]
+}
+
 final class com.ditchoom.io.testkit.contract/BidiPair { // com.ditchoom.io.testkit.contract/BidiPair|null[0]
     constructor <init>(com.ditchoom.io/BidiStream, com.ditchoom.io/BidiStream) // com.ditchoom.io.testkit.contract/BidiPair.<init>|<init>(com.ditchoom.io.BidiStream;com.ditchoom.io.BidiStream){}[0]
 
@@ -1262,6 +1508,23 @@ final class com.ditchoom.io.testkit.contract/BidiPair { // com.ditchoom.io.testk
         final fun <get-left>(): com.ditchoom.io/BidiStream // com.ditchoom.io.testkit.contract/BidiPair.left.<get-left>|<get-left>(){}[0]
     final val right // com.ditchoom.io.testkit.contract/BidiPair.right|{}right[0]
         final fun <get-right>(): com.ditchoom.io/BidiStream // com.ditchoom.io.testkit.contract/BidiPair.right.<get-right>|<get-right>(){}[0]
+}
+
+final class com.ditchoom.io.testkit.contract/ContractSenderFailed : kotlin/IllegalStateException { // com.ditchoom.io.testkit.contract/ContractSenderFailed|null[0]
+    constructor <init>() // com.ditchoom.io.testkit.contract/ContractSenderFailed.<init>|<init>(){}[0]
+}
+
+final class com.ditchoom.io.testkit.contract/LossyPair { // com.ditchoom.io.testkit.contract/LossyPair|null[0]
+    constructor <init>(com.ditchoom.io.message/LossyChannel, com.ditchoom.io.message/LossyChannel, kotlin/Int, kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.testkit.contract/LossyPair.<init>|<init>(com.ditchoom.io.message.LossyChannel;com.ditchoom.io.message.LossyChannel;kotlin.Int;kotlin.Function0<kotlin.Unit>){}[0]
+
+    final val capacity // com.ditchoom.io.testkit.contract/LossyPair.capacity|{}capacity[0]
+        final fun <get-capacity>(): kotlin/Int // com.ditchoom.io.testkit.contract/LossyPair.capacity.<get-capacity>|<get-capacity>(){}[0]
+    final val left // com.ditchoom.io.testkit.contract/LossyPair.left|{}left[0]
+        final fun <get-left>(): com.ditchoom.io.message/LossyChannel // com.ditchoom.io.testkit.contract/LossyPair.left.<get-left>|<get-left>(){}[0]
+    final val right // com.ditchoom.io.testkit.contract/LossyPair.right|{}right[0]
+        final fun <get-right>(): com.ditchoom.io.message/LossyChannel // com.ditchoom.io.testkit.contract/LossyPair.right.<get-right>|<get-right>(){}[0]
+    final val sever // com.ditchoom.io.testkit.contract/LossyPair.sever|{}sever[0]
+        final fun <get-sever>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.io.testkit.contract/LossyPair.sever.<get-sever>|<get-sever>(){}[0]
 }
 
 final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.testkit.datagram/VirtualDatagramLink|null[0]
@@ -1543,6 +1806,44 @@ final class com.ditchoom.io.testkit.echo/ScriptedEchoStream : com.ditchoom.io.te
     final suspend fun write(kotlin/String, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.io.testkit.echo/ScriptedEchoStream.write|write(kotlin.String;kotlin.time.Duration){}[0]
 }
 
+final class com.ditchoom.io.testkit.message/MemoryLossyChannel : com.ditchoom.io.message/LossyChannel { // com.ditchoom.io.testkit.message/MemoryLossyChannel|null[0]
+    final val delivery // com.ditchoom.io.testkit.message/MemoryLossyChannel.delivery|{}delivery[0]
+        final fun <get-delivery>(): com.ditchoom.io.datagram/DatagramDelivery // com.ditchoom.io.testkit.message/MemoryLossyChannel.delivery.<get-delivery>|<get-delivery>(){}[0]
+    final val label // com.ditchoom.io.testkit.message/MemoryLossyChannel.label|{}label[0]
+        final fun <get-label>(): kotlin/String // com.ditchoom.io.testkit.message/MemoryLossyChannel.label.<get-label>|<get-label>(){}[0]
+    final val maxPayload // com.ditchoom.io.testkit.message/MemoryLossyChannel.maxPayload|{}maxPayload[0]
+        final fun <get-maxPayload>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.testkit.message/MemoryLossyChannel.maxPayload.<get-maxPayload>|<get-maxPayload>(){}[0]
+
+    final fun close() // com.ditchoom.io.testkit.message/MemoryLossyChannel.close|close(){}[0]
+    final fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.io.testkit.message/MemoryLossyChannel.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun sever() // com.ditchoom.io.testkit.message/MemoryLossyChannel.sever|sever(){}[0]
+    final suspend fun receiveStep(com.ditchoom.io.message/LossyHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.io.testkit.message/MemoryLossyChannel.receiveStep|receiveStep(com.ditchoom.io.message.LossyHandler){}[0]
+}
+
+final class com.ditchoom.io.testkit.message/MemoryMessageChannel : com.ditchoom.io.message/MessageChannel<com.ditchoom.io.testkit.message/MemoryKind, com.ditchoom.io.testkit/MemoryStreamCode> { // com.ditchoom.io.testkit.message/MemoryMessageChannel|null[0]
+    final val maxMessage // com.ditchoom.io.testkit.message/MemoryMessageChannel.maxMessage|{}maxMessage[0]
+        final fun <get-maxMessage>(): com.ditchoom.io.message/MessageLimit // com.ditchoom.io.testkit.message/MemoryMessageChannel.maxMessage.<get-maxMessage>|<get-maxMessage>(){}[0]
+    final val peerMax // com.ditchoom.io.testkit.message/MemoryMessageChannel.peerMax|{}peerMax[0]
+        final fun <get-peerMax>(): com.ditchoom.io.message/MessageLimit // com.ditchoom.io.testkit.message/MemoryMessageChannel.peerMax.<get-peerMax>|<get-peerMax>(){}[0]
+    final val readPolicy // com.ditchoom.io.testkit.message/MemoryMessageChannel.readPolicy|{}readPolicy[0]
+        final fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.io.testkit.message/MemoryMessageChannel.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+    final val scopedMessageSends // com.ditchoom.io.testkit.message/MemoryMessageChannel.scopedMessageSends|{}scopedMessageSends[0]
+        final fun <get-scopedMessageSends>(): com.ditchoom.io.message/MessageSends<com.ditchoom.io.testkit.message/MemoryKind> // com.ditchoom.io.testkit.message/MemoryMessageChannel.scopedMessageSends.<get-scopedMessageSends>|<get-scopedMessageSends>(){}[0]
+    final val scopedMessages // com.ditchoom.io.testkit.message/MemoryMessageChannel.scopedMessages|{}scopedMessages[0]
+        final fun <get-scopedMessages>(): com.ditchoom.io.message/ReceivedMessage<com.ditchoom.io.testkit.message/MemoryKind> // com.ditchoom.io.testkit.message/MemoryMessageChannel.scopedMessages.<get-scopedMessages>|<get-scopedMessages>(){}[0]
+    final val writePolicy // com.ditchoom.io.testkit.message/MemoryMessageChannel.writePolicy|{}writePolicy[0]
+        final fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.io.testkit.message/MemoryMessageChannel.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+
+    final var lastBorrowed // com.ditchoom.io.testkit.message/MemoryMessageChannel.lastBorrowed|{}lastBorrowed[0]
+        final fun <get-lastBorrowed>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.testkit.message/MemoryMessageChannel.lastBorrowed.<get-lastBorrowed>|<get-lastBorrowed>(){}[0]
+    final var lastDelivered // com.ditchoom.io.testkit.message/MemoryMessageChannel.lastDelivered|{}lastDelivered[0]
+        final fun <get-lastDelivered>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.testkit.message/MemoryMessageChannel.lastDelivered.<get-lastDelivered>|<get-lastDelivered>(){}[0]
+
+    final fun reset(com.ditchoom.io.testkit/MemoryStreamCode) // com.ditchoom.io.testkit.message/MemoryMessageChannel.reset|reset(com.ditchoom.io.testkit.MemoryStreamCode){}[0]
+    final fun sendPastTheLimit(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.testkit.message/MemoryMessageChannel.sendPastTheLimit|sendPastTheLimit(com.ditchoom.buffer.ReadBuffer){}[0]
+    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit.message/MemoryMessageChannel.closeWrite|closeWrite(){}[0]
+}
+
 final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngine { // com.ditchoom.io.testkit/FakeFileSystem|null[0]
     constructor <init>(kotlin/Function0<kotlin.time/Instant> = ...) // com.ditchoom.io.testkit/FakeFileSystem.<init>|<init>(kotlin.Function0<kotlin.time.Instant>){}[0]
 
@@ -1819,4 +2120,6 @@ final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.dit
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/isPeerReset(): kotlin/Boolean // com.ditchoom.io.testkit/isPeerReset|isPeerReset@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/peerResetOrNull(): com.ditchoom.outcome/End.PeerReset? // com.ditchoom.io.testkit/peerResetOrNull|peerResetOrNull@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun com.ditchoom.io.testkit.echo/ago(kotlin.time/Duration): kotlin/String // com.ditchoom.io.testkit.echo/ago|ago(kotlin.time.Duration){}[0]
+final fun com.ditchoom.io.testkit.message/memoryLossyPair(kotlin/String = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryLossyChannel, com.ditchoom.io.testkit.message/MemoryLossyChannel> // com.ditchoom.io.testkit.message/memoryLossyPair|memoryLossyPair(kotlin.String;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
+final fun com.ditchoom.io.testkit.message/memoryMessagePair(com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.io.message/MessageLimit = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryMessageChannel, com.ditchoom.io.testkit.message/MemoryMessageChannel> // com.ditchoom.io.testkit.message/memoryMessagePair|memoryMessagePair(com.ditchoom.io.message.MessageLimit;com.ditchoom.io.message.MessageLimit){}[0]
 final fun com.ditchoom.io.testkit/memoryStreamPair(): kotlin/Pair<com.ditchoom.io.testkit/MemoryStream, com.ditchoom.io.testkit/MemoryStream> // com.ditchoom.io.testkit/memoryStreamPair|memoryStreamPair(){}[0]
