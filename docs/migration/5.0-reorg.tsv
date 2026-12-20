@@ -328,7 +328,7 @@ type	com.ditchoom.socket.http3.codec.ReadBufferViewCodec	internal
 type	com.ditchoom.socket.http3.codec.VarIntCodec	internal
 type	com.ditchoom.socket.http3.codec.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
 type	com.ditchoom.socket.http3.codec.WebTransportCloseInfo	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo
-type	com.ditchoom.socket.http3.codec.WebTransportFailure	com.ditchoom.http.h3.webtransport.WebTransportFailure
+type	com.ditchoom.socket.http3.codec.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
 type	com.ditchoom.socket.http3.codec.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
 type	com.ditchoom.socket.http3.codec.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
 type	com.ditchoom.socket.http3.codec.WebTransportSubprotocol	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol
@@ -725,7 +725,7 @@ type	com.ditchoom.socket.http3.Http3TransportFailure	com.ditchoom.http.h3.Http3T
 type	com.ditchoom.socket.http3.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
 type	com.ditchoom.socket.http3.WebTransportCloseInfo	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo
 type	com.ditchoom.socket.http3.WebTransportConnect	com.ditchoom.http.h3.webtransport.WebTransportConnect
-type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.http.h3.webtransport.WebTransportFailure
+type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
 type	com.ditchoom.socket.http3.WebTransportRefusal	com.ditchoom.http.h3.webtransport.WebTransportRefusal
 type	com.ditchoom.socket.http3.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
 type	com.ditchoom.socket.http3.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode

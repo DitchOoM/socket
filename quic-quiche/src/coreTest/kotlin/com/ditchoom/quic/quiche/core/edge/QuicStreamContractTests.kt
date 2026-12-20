@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.BidiStreamsContract
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.EarlyBidiStreamsContract
+import com.ditchoom.io.testkit.contract.EarlyUniStreamsContract
 import com.ditchoom.io.testkit.contract.ResettableSendStreamContract
 import com.ditchoom.io.testkit.contract.StoppableReceiveStreamContract
 import com.ditchoom.io.testkit.contract.UniStreamsContract
@@ -56,6 +58,28 @@ class QuicheBidiStreamsContractTests :
 
 class QuicheUniStreamsContractTests :
     UniStreamsContract<QuicSendStream, QuicReceiveStream>(
+        ContractFactory {
+            val rig = rig()
+            rig.uniConnection(rig.early())
+        },
+    ) {
+    @AfterTest
+    fun close() = closeRigs()
+}
+
+class QuicheEarlyBidiStreamsContractTests :
+    EarlyBidiStreamsContract<QuicStream>(
+        ContractFactory {
+            val rig = rig()
+            rig.bidiConnection(rig.early())
+        },
+    ) {
+    @AfterTest
+    fun close() = closeRigs()
+}
+
+class QuicheEarlyUniStreamsContractTests :
+    EarlyUniStreamsContract<QuicSendStream, QuicReceiveStream>(
         ContractFactory {
             val rig = rig()
             rig.uniConnection(rig.early())

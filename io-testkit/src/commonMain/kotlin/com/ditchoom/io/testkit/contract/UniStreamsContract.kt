@@ -8,7 +8,6 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
-import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,7 +19,6 @@ import kotlin.test.assertSame
  *
  * - what the opener gets is a [SendStream] only, and what the accepter gets a [ReceiveStream] only: neither is also the other;
  * - bytes written by the opener are read by the accepter, then `PeerFinished` after `closeWrite`;
- * - an early uni stream is gated exactly as a bidirectional one: no stream until the handshake completes or the app accepts;
  * - a connection that ended fails `openUni` with its end.
  *
  * As [BidiStreamsContract]: an accepted stream is used inside its `each` block and no longer, every case writes before it
@@ -36,14 +34,6 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     private class Inbound(
         val read: ReadToEnd,
         val verbs: Verbs,
-    )
-
-    /** When an early stream's `confirmed()` answered, against the test's own mark of completing the handshake. */
-    private enum class Answer { BeforeTheHandshake, AfterTheHandshake }
-
-    private class Answered(
-        val answer: Answer,
-        val text: String,
     )
 
     @Test
@@ -69,34 +59,6 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
             assertSame(End.PeerFinished, seen.read.end)
             connection.endConnection()
             assertIs<End.PeerClosed>(accepting.ended.await())
-        }
-
-    @Test
-    @JupiterTest
-    fun anEarlyUniStreamIsGatedLikeABidiOne() =
-        runContractTest {
-            val connection = factory.create()
-            val arrived = CompletableDeferred<Unit>()
-            val handshook = CompletableDeferred<Unit>()
-            val accepting =
-                acceptingEach<In, Answered>({ connection.remote.acceptUniEach(it) }) { arrival ->
-                    val early = assertIs<Arrival.Early<In>>(arrival)
-                    arrived.complete(Unit)
-                    val inbound = early.confirmed().fold({ it }, { throw AssertionError("confirmed() failed with $it") })
-                    Answered(if (handshook.isCompleted) Answer.AfterTheHandshake else Answer.BeforeTheHandshake, inbound.readToEnd().text)
-                }
-            val out = assertIs<StreamOpen.Opened<Out>>(connection.local.openUni()).stream
-            out.write { writeText("early") }.mustSucceed()
-            out.closeWrite().mustSucceed()
-            arrived.await()
-            // The mark is set before the handshake completes: a confirmed() that answered earlier saw it unset.
-            handshook.complete(Unit)
-            connection.completeHandshake()
-            val answered = accepting.results.receive()
-            assertSame(Answer.AfterTheHandshake, answered.answer, "confirmed() answered before the handshake completed")
-            assertEquals("early", answered.text)
-            connection.endConnection()
-            accepting.ended.await()
         }
 
     @Test
