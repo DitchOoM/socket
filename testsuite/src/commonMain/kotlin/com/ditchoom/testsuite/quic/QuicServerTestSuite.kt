@@ -343,7 +343,7 @@ abstract class QuicServerTestSuite {
                     try {
                         prober.send(stunProbe())
                         assertEquals(
-                            STUN_PROBE_BYTES,
+                            stunProbeBytes,
                             withTimeout(5.seconds.scaled) { seen.receive() },
                             "the probe reached the STUN handle, not the QUIC stack",
                         )
@@ -431,7 +431,7 @@ abstract class QuicServerTestSuite {
                         try {
                             prober.send(stunProbe())
                             assertEquals(
-                                STUN_PROBE_BYTES,
+                                stunProbeBytes,
                                 withTimeout(5.seconds.scaled) { seen.receive() },
                                 "the client's port still serves its owner while QUIC is on it",
                             )
@@ -447,7 +447,7 @@ abstract class QuicServerTestSuite {
             }
         }
 
-    private val STUN_PROBE_BYTES = 8
+    private val stunProbeBytes = 8
 
     /** A STUN-shaped datagram: first two bits zero (RFC 8489 / RFC 9443), the rest padding. */
     private fun stunProbe() =
