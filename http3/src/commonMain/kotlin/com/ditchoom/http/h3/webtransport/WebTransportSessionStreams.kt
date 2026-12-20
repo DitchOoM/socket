@@ -194,18 +194,18 @@ internal class WebTransportSessionStreams(
             is SessionState.Ended -> return WebTransportStreamOpen.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
         }
-        val opened = session.table.link.openRawStream()
-        return opened.fold(
-            { quic ->
+        return when (val opened = session.table.link.openRawStream()) {
+            is StreamOpen.Opened -> {
+                val quic = opened.stream
                 started(RawStream.Both(quic.send, quic.receive)) {
                     WebTransportStream(
                         WebTransportSendStream(quic.send.seam, it, owed(WebTransportWire.WT_BIDI_STREAM_SIGNAL)),
                         WebTransportReceiveStream(quic.receive.seam, it),
                     )
                 }
-            },
-            { notOpened(it) },
-        )
+            }
+            is StreamOpen.NotOpened -> notOpened(opened)
+        }
     }
 
     /** Opens a unidirectional stream whose first send carries its type, 0x54, and the session id (draft-17 §4.2). */
@@ -214,13 +214,13 @@ internal class WebTransportSessionStreams(
             is SessionState.Ended -> return WebTransportStreamOpen.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
         }
-        val opened = session.table.link.openRawSendStream()
-        return opened.fold(
-            { quic ->
+        return when (val opened = session.table.link.openRawSendStream()) {
+            is StreamOpen.Opened -> {
+                val quic = opened.stream
                 started(RawStream.SendOnly(quic)) { WebTransportSendStream(quic.seam, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) }
-            },
-            { notOpened(it) },
-        )
+            }
+            is StreamOpen.NotOpened -> notOpened(opened)
+        }
     }
 
     private fun owed(type: Long): HeaderDue.Owed = HeaderDue.Owed(type, session.id.id)
@@ -236,10 +236,12 @@ internal class WebTransportSessionStreams(
             is StreamAdoption.SessionEnded -> WebTransportStreamOpen.SessionEnded(adopted.end)
         }
 
-    private fun notOpened(why: StreamOpen.NotOpened): WebTransportStreamOpen.NotOpened =
+    private suspend fun notOpened(why: StreamOpen.NotOpened): WebTransportStreamOpen.NotOpened =
         when (why) {
-            is StreamOpen.NotOpened.ConnectionEnded ->
-                WebTransportStreamOpen.SessionEnded(session.endOr { WebTransportSessionEnd.ConnectionEnded(why.end) })
+            is StreamOpen.NotOpened.ConnectionEnded -> {
+                val ended = session.table.link.awaitEnd()
+                WebTransportStreamOpen.SessionEnded(session.endOr { WebTransportSessionEnd.ConnectionEnded(ended) })
+            }
             StreamOpen.NotOpened.DeadlinePassed -> WebTransportStreamOpen.DeadlinePassed
             is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
         }
