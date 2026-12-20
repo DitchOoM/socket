@@ -1,4 +1,8 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(
+    kotlinx.cinterop.ExperimentalForeignApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.tcp
 
