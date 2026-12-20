@@ -1138,7 +1138,7 @@ public class H2Client(
         encodeScheme(connect.scheme.text)
         val path = connect.path.text
         encoder.pseudo(HpackStatic.PATH, if (path == "/") HpackStatic.PATH_ROOT else 0, path, false)
-        encoder.pseudo(HpackStatic.AUTHORITY, 0, connect.authority, true)
+        encoder.pseudo(HpackStatic.AUTHORITY, 0, connect.authority.text, true)
         val fields = connect.fields
         for (i in 0 until fields.size) {
             if (fields.nameIs(i, FieldNames.Host)) continue
@@ -1666,7 +1666,7 @@ public class H2Client(
 
         // An upper bound on the HPACK block of [request]: every string raw, every integer at its longest.
         fun extendedBound(connect: ExtendedConnect): Int =
-            96 + connect.protocol.text.length + connect.path.text.length + connect.authority.length + fieldsBound(connect.fields)
+            96 + connect.protocol.text.length + connect.path.text.length + connect.authority.text.length + fieldsBound(connect.fields)
 
         fun requestBound(request: RequestHead): Int =
             64 + request.method.token.length + request.target.text.length + fieldsBound(request.fields)
