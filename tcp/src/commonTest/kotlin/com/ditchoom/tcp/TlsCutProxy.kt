@@ -12,6 +12,7 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,19 +113,11 @@ internal class TlsCutProxy(
         }
     }
 
-    /**
-     * The relay's FIN to one side. A side that already ended (the peer reset it, or it was closed) has no direction left to end:
-     * its typed answer is the truth and is noted. Any other answer fails the test.
-     */
     private suspend fun finish(
         side: TcpConnection,
         name: String,
     ) {
-        val answer = side.closeWrite().fold({ return }, { it })
-        when {
-            answer === HalfCloseNotOnTheWire || answer is End.ByPeer || answer is End.ByUs -> note("$name had already ended: $answer")
-            else -> throw AssertionError("closeWrite failed: $answer")
-        }
+        side.finishRelayed()?.let { note("$name had already ended: $it") }
     }
 
     private suspend fun down(
@@ -190,5 +183,17 @@ internal class TlsCutProxy(
 
         /** A TLS 1.3 record's content type and AEAD tag, and the 16 bytes of padding JSSE adds. */
         val TLS13_OVERHEADS = listOf(17, 33)
+    }
+}
+
+/**
+ * The relay's FIN to one side: null when it went out. A side that already ended (the peer reset it, or it was closed) has no
+ * direction left to end, so its typed answer is returned, for the trail. Any other answer fails the test.
+ */
+internal suspend fun TcpConnection.finishRelayed(): Failure? {
+    val answer = closeWrite().fold({ return null }, { it })
+    return when {
+        answer === HalfCloseNotOnTheWire || answer is End.ByPeer || answer is End.ByUs -> answer
+        else -> throw AssertionError("closeWrite failed: $answer")
     }
 }
