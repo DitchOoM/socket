@@ -10,7 +10,12 @@ import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.time.Duration.Companion.seconds
@@ -23,6 +28,9 @@ internal class LoopbackPairs(
     private val tls: Boolean,
 ) : ContractFactory<BidiPair> {
     private val made = ArrayList<TcpConnection>()
+    private val servers = ArrayList<PlatformTcpListener>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val serving = ArrayList<Job>()
 
     override suspend fun create(): BidiPair {
         val transport = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
@@ -31,22 +39,30 @@ internal class LoopbackPairs(
                 if (tls) TcpConfig.server(transport, testServerTls()) else TcpConfig.server(transport),
             )
         val accepted = server.bindLoopback()
+        // Collected from the start: a TLS server shakes hands inside its accept loop, so the client's open needs it running.
+        val arrivals = Channel<TcpConnection>(Channel.UNLIMITED)
+        serving.add(scope.launch { accepted.collect { arrivals.send(it) } })
         val client =
             TcpConnection.allocate(
                 if (tls) TcpConfig.client(transport, TlsConfig.Insecure) else TcpConfig.client(transport),
             )
         made += client
         client.open(Dial(LOOPBACK_V4, server.port()))
-        val peer = withTimeout(10.seconds) { accepted.first() }
+        val peer = withTimeout(10.seconds) { arrivals.receive() }
         made += peer
-        server.close()
+        servers += server
         return BidiPair(client, peer)
     }
 
-    /** Resets every connection this factory made: the test is over, and a reset needs no suspension. */
+    /** Resets every connection this factory made and stops its servers: the test is over. */
     fun dispose() {
         for (c in made) c.abort()
         made.clear()
+        for (j in serving) j.cancel()
+        serving.clear()
+        // The listener's close suspends; a cancelled scope has nothing left to wait for it.
+        for (s in servers) scope.launch { s.close() }
+        servers.clear()
     }
 }
 
