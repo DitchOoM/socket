@@ -19,6 +19,7 @@ import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
 import com.ditchoom.http.h3.GoAwayId
 import com.ditchoom.http.h3.GoAwayReceived
+import com.ditchoom.http.h3.H3Origin
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -83,7 +84,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.sansio.Nanos
@@ -349,9 +349,8 @@ class Http3ServerConnection internal constructor(
     }
 
     private suspend fun handleUniStream(stream: H3Stream) {
-        // Read at once even when it arrived as 0-RTT: the control and QPACK streams carry this connection's
-        // own state, which an early request's field section may need.
-        stream.markReplaySafe()
+        // The control and QPACK streams carry this connection's own state, which an early request's field section may need:
+        // an early one is read at once (it arrived with its replay accepted).
         // The type prefix and a control stream's frames are read in place by one reader; what it leaves stays with the
         // stream for the QPACK readers.
         val frames = Http3StreamReader(stream)
@@ -397,7 +396,6 @@ class Http3ServerConnection internal constructor(
         stream: H3Stream,
         router: WebTransportStreamRouter,
     ) {
-        stream.markReplaySafe()
         val frames = Http3StreamReader(stream)
         try {
             val first =
@@ -719,7 +717,6 @@ class Http3ServerConnection internal constructor(
     private suspend fun handleRequest(stream: H3Stream) {
         // An early request's HEADERS are read at once — whether it may run before the handshake is
         // confirmed depends on what they say ([replaySafety]); what runs on it is held below until then.
-        stream.markReplaySafe()
         // The request is in flight from its stream's arrival: a graceful end waits for its handler. A CONNECT leaves flight below:
         // a WebTransport session lives as long as its connection, and has its own drain.
         stream.joinFlight(flights)
@@ -822,8 +819,8 @@ class Http3ServerConnection internal constructor(
      */
     private suspend fun awaitHandshakeConfirmed(stream: H3Stream) {
         when (val origin = stream.origin) {
-            QuicStreamOrigin.Confirmed -> Unit
-            is QuicStreamOrigin.Early -> {
+            H3Origin.Confirmed -> Unit
+            is H3Origin.Early -> {
                 link.watch.tell {
                     Waiting(
                         Where.Stream(it, stream.streamId.id),
@@ -831,7 +828,7 @@ class Http3ServerConnection internal constructor(
                         config.readPolicy.toDuration(),
                     )
                 }
-                origin.awaitConfirmation()
+                origin.handle.confirmed().fold({ }, { throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd())) })
             }
         }
     }
