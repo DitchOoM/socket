@@ -811,9 +811,9 @@ type	com.ditchoom.socket.quic.CertificateHashVerification	com.ditchoom.quic.Cert
 type	com.ditchoom.socket.quic.DatagramMaxAge	com.ditchoom.quic.DatagramMaxAge
 type	com.ditchoom.socket.quic.DatagramOptions	com.ditchoom.quic.DatagramOptions
 type	com.ditchoom.socket.quic.DatagramOverflow	com.ditchoom.quic.DatagramOverflow
-type	com.ditchoom.socket.quic.DatagramReceive	com.ditchoom.quic.DatagramReceive
-type	com.ditchoom.socket.quic.DatagramRoomWait	com.ditchoom.quic.DatagramRoomWait
-type	com.ditchoom.socket.quic.DatagramSend	com.ditchoom.quic.DatagramSend
+type	com.ditchoom.socket.quic.DatagramReceive	com.ditchoom.io.datagram.DatagramReceipt (alpha10 A7b: `Received(value)` or `Closed(reason)`)
+type	com.ditchoom.socket.quic.DatagramRoomWait	(deleted in alpha10 A7b: a send never waits; `Dropped.Full` is the answer when the send queue has no room)
+type	com.ditchoom.socket.quic.DatagramSend	com.ditchoom.io.datagram.DatagramSend (alpha10 A7b: `Sent` or `Dropped` with `Full`, `TooBig`, `PathGone`, `Closed`)
 type	com.ditchoom.socket.quic.DatagramSupport	com.ditchoom.quic.DatagramSupport
 type	com.ditchoom.socket.quic.EarlyDataRefused	com.ditchoom.quic.EarlyDataRefused
 type	com.ditchoom.socket.quic.FrameSlot	com.ditchoom.quic.FrameSlot
@@ -865,10 +865,10 @@ type	com.ditchoom.socket.quic.QuicConnectionEnd	com.ditchoom.quic.QuicConnection
 type	com.ditchoom.socket.quic.QuicConnectionIdentity	com.ditchoom.quic.QuicConnectionIdentity
 type	com.ditchoom.socket.quic.QuicConnectionLife	com.ditchoom.quic.QuicConnectionLife
 type	com.ditchoom.socket.quic.QuicConnectionStats	com.ditchoom.quic.QuicConnectionStats
-type	com.ditchoom.socket.quic.QuicDatagramBatch	com.ditchoom.quic.QuicDatagramBatch
+type	com.ditchoom.socket.quic.QuicDatagramBatch	(deleted in alpha10 A7b: a datagram is lent to `receive { }` and `receiveEach { }` one at a time)
 type	com.ditchoom.socket.quic.QuicDatagramDrops	com.ditchoom.quic.QuicDatagramDrops
-type	com.ditchoom.socket.quic.QuicDatagramSender	com.ditchoom.quic.QuicDatagramSender
-type	com.ditchoom.socket.quic.QuicDatagrams	com.ditchoom.quic.QuicDatagrams
+type	com.ditchoom.socket.quic.QuicDatagramSender	com.ditchoom.io.datagram.Datagrams.OnePeer (alpha10 A7b)
+type	com.ditchoom.socket.quic.QuicDatagrams	com.ditchoom.io.datagram.Datagrams.OnePeer (alpha10 A7b)
 type	com.ditchoom.socket.quic.QuicEndpoint	(deleted: use Dial.HostPort or Dial.Endpoints (com.ditchoom.address))
 type	com.ditchoom.socket.quic.QuicError	com.ditchoom.quic.QuicError
 type	com.ditchoom.socket.quic.QuicErrorCode	com.ditchoom.quic.QuicErrorCode
@@ -2127,3 +2127,5 @@ member	com.ditchoom.webtransport.WebTransportSession.sendDatagram(payload)	com.d
 member	com.ditchoom.webtransport.WebTransportSession.receiveDatagram { }	com.ditchoom.webtransport.WebTransportSession.datagrams.receive { it.payload... } (alpha10 A7b)
 member	com.ditchoom.webtransport.WebTransportSession.receiveEachDatagram { }	com.ditchoom.webtransport.WebTransportSession.datagrams.receiveEach { it.payload... } (alpha10 A7b)
 member	com.ditchoom.quic.QuicDatagrams.receiveBatch { }	com.ditchoom.quic.QuicConnection.datagrams.receiveEach { } (alpha10 A7b: one datagram per step, in order; what the connection held when it ended is still read after the end)
+type	com.ditchoom.socket.quic.Gone.NotNegotiated	(deleted in alpha10 A7b: a connection without datagrams has `datagrams.maxPayload` zero and a send answers `DatagramSend.Dropped.TooBig`, a receive answers `Closed`)
+type	com.ditchoom.socket.quic.NotNow.QueueFull	com.ditchoom.io.datagram.DatagramSend.Dropped.Full (datagrams; a stream send keeps its own answers) (alpha10 A7b)
