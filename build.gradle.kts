@@ -2747,6 +2747,22 @@ allprojects {
     tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkSimNeverPublished) }
 }
 
+// A recording file of real bytes ("socket-recording vN REAL-BYTES do not share") holds the passwords and messages of whoever
+// recorded it, so none belongs in the repository. `checkNoRealBytesRecordings` runs the same script CI runs
+// (.github/scripts/real-bytes-guard.sh, proved by its test) over every file git tracks or would track, and is part of `check`.
+// The script needs bash, which the Windows lanes lack: CI's Ubuntu and macOS lanes run it there.
+val checkNoRealBytesRecordings =
+    tasks.register<Exec>("checkNoRealBytesRecordings") {
+        group = "verification"
+        description = "Fails if a recording file of real bytes (first line REAL-BYTES) is in the repository, tracked or new"
+        val guard = layout.projectDirectory.file(".github/scripts/real-bytes-guard.sh").asFile
+        workingDir = layout.projectDirectory.asFile
+        commandLine("bash", guard.path, layout.projectDirectory.asFile.path)
+        outputs.upToDateWhen { false }
+        onlyIf { !org.gradle.internal.os.OperatingSystem.current().isWindows }
+    }
+tasks.matching { it.name == "check" }.configureEach { dependsOn(checkNoRealBytesRecordings) }
+
 // ─── reportSplitPackages ────────────────────────────────────────────────────────────────────────
 //
 // A read-only report of the Java packages that more than one published module's jvm jar ships. A split
