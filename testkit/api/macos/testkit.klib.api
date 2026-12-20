@@ -1840,6 +1840,19 @@ final object com.ditchoom.testkit.osnet/OsNetworkFixtures { // com.ditchoom.test
         final fun <get-wifiScanning>(): com.ditchoom.trace.osnet/OsNetworkFacts // com.ditchoom.testkit.osnet/OsNetworkFixtures.wifiScanning.<get-wifiScanning>|<get-wifiScanning>(){}[0]
 }
 
+final object com.ditchoom.testkit.udp/Rfc9443Claims { // com.ditchoom.testkit.udp/Rfc9443Claims|null[0]
+    final val Dtls // com.ditchoom.testkit.udp/Rfc9443Claims.Dtls|{}Dtls[0]
+        final fun <get-Dtls>(): com.ditchoom.udp/ChannelClaim // com.ditchoom.testkit.udp/Rfc9443Claims.Dtls.<get-Dtls>|<get-Dtls>(){}[0]
+    final val RtpRtcp // com.ditchoom.testkit.udp/Rfc9443Claims.RtpRtcp|{}RtpRtcp[0]
+        final fun <get-RtpRtcp>(): com.ditchoom.udp/ChannelClaim // com.ditchoom.testkit.udp/Rfc9443Claims.RtpRtcp.<get-RtpRtcp>|<get-RtpRtcp>(){}[0]
+    final val Stun // com.ditchoom.testkit.udp/Rfc9443Claims.Stun|{}Stun[0]
+        final fun <get-Stun>(): com.ditchoom.udp/ChannelClaim // com.ditchoom.testkit.udp/Rfc9443Claims.Stun.<get-Stun>|<get-Stun>(){}[0]
+    final val Zrtp // com.ditchoom.testkit.udp/Rfc9443Claims.Zrtp|{}Zrtp[0]
+        final fun <get-Zrtp>(): com.ditchoom.udp/ChannelClaim // com.ditchoom.testkit.udp/Rfc9443Claims.Zrtp.<get-Zrtp>|<get-Zrtp>(){}[0]
+
+    final fun turnChannel(kotlin.collections/Set<com.ditchoom.address/SocketAddress>): com.ditchoom.udp/ChannelClaim // com.ditchoom.testkit.udp/Rfc9443Claims.turnChannel|turnChannel(kotlin.collections.Set<com.ditchoom.address.SocketAddress>){}[0]
+}
+
 final const val com.ditchoom.testkit.skip/REQUIRE_ALL_TESTS_ENV // com.ditchoom.testkit.skip/REQUIRE_ALL_TESTS_ENV|{}REQUIRE_ALL_TESTS_ENV[0]
     final fun <get-REQUIRE_ALL_TESTS_ENV>(): kotlin/String // com.ditchoom.testkit.skip/REQUIRE_ALL_TESTS_ENV.<get-REQUIRE_ALL_TESTS_ENV>|<get-REQUIRE_ALL_TESTS_ENV>(){}[0]
 final const val com.ditchoom.testkit.skip/SKIP_MARKER // com.ditchoom.testkit.skip/SKIP_MARKER|{}SKIP_MARKER[0]
