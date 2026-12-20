@@ -2249,6 +2249,14 @@ public class CoreDefaultsCheck {
         return false;
     }
 
+    /** Whether the declaration on 1-based [line] of [lines] carries `@Value`, on its own line or among the annotations directly above it. */
+    static boolean valueAnnotated(String[] lines, int line) {
+        Pattern p = Pattern.compile("@Value\\b(?!\\.)");
+        if (Pattern.compile("@Value\\b(?!\\.).*\\b(class|object)\\b").matcher(lines[line - 1]).find()) return true;
+        for (int i = line - 2; i >= 0 && lines[i].strip().startsWith("@"); i--) if (p.matcher(lines[i]).find()) return true;
+        return false;
+    }
+
     static List<Finding> ruleFailures(List<Source> sources) {
         List<FactDecl> decls = new ArrayList<>();
         Map<String, String[]> lines = new HashMap<>();
@@ -2274,6 +2282,8 @@ public class CoreDefaultsCheck {
             if (!family.contains(keyOf(d))) continue;
             String[] own = lines.get(d.path());
             if (own[d.line() - 1].matches(".*\\bdata\\s+(class|object)\\b.*") || d.kind().equals("class") && own[d.line() - 1].contains("enum class")) continue;
+            // A `@Value` class has the toString Poko generates, as a data class has its own.
+            if (valueAnnotated(own, d.line())) continue;
             if (!d.ownToString() && inheritsToString(d, decls, new HashSet<>())) continue;
             if (!d.ownToString()) {
                 out.add(new Finding(d.path(), d.line(), "failure", d.name() + " is a Failure and declares no toString: a fact prints it through toString"));
@@ -2300,13 +2310,16 @@ public class CoreDefaultsCheck {
             List.of(new Source(path, outcome + "class Bare : Unavailable")),
             List.of(new Source(path, outcome + "sealed interface HttpUnavailable : Unavailable\n\nclass Leaf(val a: Int) : HttpUnavailable {\n}")),
             List.of(new Source(path, "import com.ditchoom.outcome.Rejected\nclass Leaf(val cause: Throwable) : Rejected {\n    override fun toString(): String = \"Failure/Leaf(cause=$cause)\"\n}")),
-            List.of(new Source("outcome/src/commonMain/kotlin/O.kt", "package com.ditchoom.outcome\nclass Leaf : Failure")));
+            List.of(new Source("outcome/src/commonMain/kotlin/O.kt", "package com.ditchoom.outcome\nclass Leaf : Failure")),
+            List.of(new Source(path, outcome + "@Value\nclass Gone(val n: Int) : Unavailable\nclass Leaf(val n: Int) : Unavailable")));
         List<List<Source>> clean = List.of(
             List.of(new Source(path, outcome + "class Leaf(val n: Int) : Unavailable {\n    override fun toString(): String = \"Failure/Leaf(n=$n)\"\n}")),
             List.of(new Source(path, "class Leaf : Unavailable")),
             List.of(new Source("http/src/commonTest/kotlin/F.kt", outcome + "class Bare : Unavailable")),
             List.of(new Source(path, outcome + "interface Parent : Unavailable")),
-            List.of(new Source(path, outcome + "sealed interface P : Unavailable\n\nobject Leaf : P {\n    override fun toString(): String = \"Failure/Leaf\"\n}")));
+            List.of(new Source(path, outcome + "sealed interface P : Unavailable\n\nobject Leaf : P {\n    override fun toString(): String = \"Failure/Leaf\"\n}")),
+            List.of(new Source(path, outcome + "@Value\nclass Leaf(val n: Int) : Unavailable")),
+            List.of(new Source(path, outcome + "@Value\n@ConsistentCopyVisibility\nclass Leaf internal constructor(val n: Int) : Unavailable")));
         for (int i = 0; i < planted.size(); i++) {
             if (ruleFailures(planted.get(i)).isEmpty()) {
                 System.err.println("SELFTEST: rule failure missed " + planted.get(i));
