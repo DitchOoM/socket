@@ -46,6 +46,13 @@ private fun applyPoko(project: Project) {
         }
         // The marker lives in :outcome. Compile-only: its retention is SOURCE, so it is never in a runtime graph or a published
         // dependency list (a module's own `api(project(":outcome"))` is unaffected).
-        if (project.path != ":outcome") project.dependencies.add("commonMainCompileOnly", project.project(":outcome"))
+        // Every compilation needs it (Poko fails a compilation that cannot find its marker, the Java 21 jar's among them).
+        if (project.path != ":outcome") {
+            project.configurations.configureEach {
+                if (name == "commonMainCompileOnly" || name.endsWith("CompilationCompileOnly")) {
+                    project.dependencies.add(name, project.project(":outcome"))
+                }
+            }
+        }
     }
 }
