@@ -106,11 +106,11 @@ class KeptBytesTests {
             assertEquals(12L, kept.size.inWholeBytes)
             assertEquals(0, memory.buffers, "keeping drew nothing from the link's factory: no copy")
             // The kept memory is the memory that arrived: a write to the source's buffer shows through.
-            first[0] = 99
-            third[2] = 77
+            first.set(0, 99.toByte())
+            third.set(2, 77.toByte())
             val seen = kept.bytesRead()
             assertEquals(99, seen[0])
-            assertEquals(77, seen[7])
+            assertEquals(77, seen[9])
             assertEquals(listOf(11, 12, 13), seen.subList(1, 4))
             kept.close()
             assertEquals(open, openSegmentCount(), "closing gave every piece back")
@@ -121,7 +121,7 @@ class KeptBytesTests {
         runTest {
             val first = piece(4, 10)
             val kept = link(Pieces(ArrayDeque(listOf(first, piece(2, 20))), hands = false)).retainAll(1024.bytes).fold({ it }, { error("$it") })
-            first[0] = 99
+            first.set(0, 99.toByte())
             assertEquals(listOf(10, 11, 12, 13, 20, 21), kept.bytesRead(), "a copy: the source's later write is not seen")
             kept.close()
         }
@@ -147,7 +147,7 @@ class KeptBytesTests {
             val kept = link(Pieces(ArrayDeque(listOf(only)))).retainAll(1024.bytes).fold({ it }, { error("$it") })
             val factory = CountingFactory()
             val one = kept.contiguous(factory)
-            only[0] = 55
+            only.set(0, 55.toByte())
             assertEquals(1, one[0].toInt(), "a copy, not the link's memory")
             assertEquals(1, factory.buffers)
             kept.close()
