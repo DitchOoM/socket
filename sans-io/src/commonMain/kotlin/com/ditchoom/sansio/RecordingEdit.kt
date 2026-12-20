@@ -272,11 +272,12 @@ public fun Recording<out Replayable>.edit(
 
 /**
  * A copy of this recording as what a file read gives ([ReadBack.Replayable]): its copies are made in [memory], and
- * [ReadBack.Replayable.release] gives them back. [machine] is the protocol that can play it.
+ * [ReadBack.Replayable.release] gives them back. [connections] and [began] are what a file of it says.
  */
 @ExperimentalSansIoApi
 public fun Recording<out Replayable>.toReadBack(
     memory: BufferFactory,
-    machine: String,
+    connections: Connections,
+    began: Began,
     label: RecordingLabel,
-): ReadBack.Replayable = ReadBack.Replayable(machine, label, Editing(this, memory).copyAll())
+): ReadBack.Replayable = ReadBack.Replayable(connections, began, label, Editing(this, memory).copyAll())

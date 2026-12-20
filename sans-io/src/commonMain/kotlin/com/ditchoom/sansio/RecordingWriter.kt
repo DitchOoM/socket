@@ -13,15 +13,18 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.WireCode
 
 /**
- * The layout of a `v3` file, in the order it is written:
+ * The layout of a `v4` file, in the order it is written:
  *
  * ```
- * socket-recording v3 REAL-BYTES do not share      one text line: the label (or FACTS, or SCRUBBED)
- * machine http1-client/1                           the protocol that can play it
- * facts 23 bytes 4096 sessions 2                   what the body holds: bounds for the reader, never trusted
- * cut none                                         or: cut <ns> <why>
+ * socket-recording v4 REAL-BYTES do not share      one text line: the label (or FACTS, or SCRUBBED)
+ * began 1766000000000                              wall clock, milliseconds since 1970; or: began unknown
+ * connections 2                                    one line each, in the order their sessions first appear in the body
+ * connection http1-client/1 at api.shop.test:443   the protocol that can play it, and where it went (or: unknown)
+ * connection mqtt5-client/1 unknown
+ * facts 23 bytes 4096                              what the body holds: bounds for the reader, never trusted
+ * cut none                                         or: cut <ns after the first fact> <why>
  * ---
- * <the facts>                                      binary: time, kind, session, then the kind's fields
+ * <the facts>                                      binary: time since the fact before, kind, session, then the kind's fields
  * <8 bytes: checksum of all before><END\n>        the end mark: a file without it was cut
  * ```
  */
@@ -42,37 +45,52 @@ internal object RecordingWriter {
     fun real(
         recording: Recording<out Replayable>,
         memory: BufferFactory,
-        machine: String,
+        connections: Connections,
+        began: Began,
         label: RecordingLabel,
     ): PlatformBuffer {
-        if (machine.isEmpty() || machine.length > RecordingFile.MAX_LINE || machine.any { it == '\n' || it == '\r' }) {
-            throw MachineNameInvalid(machine)
-        }
         val facts = recording.all.filter { it.fact is ReplayFact }
         var held = 0L
-        val sessions = HashSet<String>()
+        val sessions = LinkedHashSet<String>()
         for (r in facts) {
             val f = r.fact
             if (f is HoldsBytes) held += f.held.inWholeBytes
             sessions.add((f as ReplayFact).at.name)
         }
+        // The first fact is the file's time zero: the clock the recorder read (the machine's uptime) is not in the file.
+        val base = facts.firstOrNull()?.at?.raw ?: 0L
         val cut =
             when (val h = recording.handed) {
                 Handed.Whole -> "cut none"
-                is Handed.CutAt -> "cut ${h.time.raw} ${h.why.toString().replace('\n', ' ').replace('\r', ' ')}"
+                is Handed.CutAt -> "cut ${maxOf(0L, h.time.raw - base)} ${h.why.toString().replace('\n', ' ').replace('\r', ' ')}"
+            }
+        val lines = StringBuilder()
+        for (name in sessions) {
+            val c = connections.of(Where.Session(name))
+            lines.append("connection ").append(c.protocol).append(' ')
+            when (val o = c.origin) {
+                Origin.Unknown -> lines.append("unknown")
+                is Origin.At -> lines.append("at ").append(o.address)
+            }
+            lines.append('\n')
+        }
+        val start =
+            when (began) {
+                Began.Unknown -> "unknown"
+                is Began.At -> began.epochMillis.toString()
             }
         val head =
-            "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nmachine $machine\n" +
-                "facts ${facts.size} bytes $held sessions ${sessions.size}\n$cut\n$SEPARATOR\n"
+            "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nbegan $start\nconnections ${sessions.size}\n$lines" +
+                "facts ${facts.size} bytes $held\n$cut\n$SEPARATOR\n"
         val counter = FileCounter()
-        Body(counter).facts(facts)
+        Body(counter, base).facts(facts)
         val bodySize = counter.size
         val total = head.utf8Size().toLong() + bodySize + CHECKSUM_BYTES + END_MARK.length
         if (total >= Int.MAX_VALUE) throw RecordingTooLarge(total)
         val out = memory.allocate(total.toInt().bytes)
         try {
             out.writeText(head)
-            Body(FileInto(out)).facts(facts)
+            Body(FileInto(out), base).facts(facts)
             // The checksum covers the whole file before it, text lines too: a changed machine name is damage.
             var hash = FNV_BASIS
             for (i in 0 until out.position()) hash = fold(hash, out[i].toInt())

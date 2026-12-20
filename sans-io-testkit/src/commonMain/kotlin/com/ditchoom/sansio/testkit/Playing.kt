@@ -76,7 +76,7 @@ private const val MAX_ROOM = 8 * 1024 * 1024
  * stops at the last recorded input; say [tail] to let it go on, so a session that waits to redial does, and finds nobody
  * to answer ([ReplayResult.Stuck]).
  *
- * @throws ReplayRefused.OtherMachine when [protocol] is not the one that made the recording.
+ * @throws ReplayRefused.OtherMachine when a connection of the recording speaks a protocol other than [protocol]'s.
  */
 public fun play(
     recording: ReadBack.Replayable,
@@ -84,7 +84,9 @@ public fun play(
     memory: BufferFactory = BufferFactory.managed(),
     tail: Duration = Duration.ZERO,
 ): Played {
-    if (recording.machine != protocol.name) throw ReplayRefused.OtherMachine(recording.machine, protocol.name)
+    for (protocolOf in recording.connections.protocols()) {
+        if (protocolOf != protocol.name) throw ReplayRefused.OtherMachine(protocolOf, protocol.name)
+    }
     return play(recording.recorder.recording(), protocol, memory, tail)
 }
 

@@ -22,6 +22,7 @@ internal object FactKind {
     const val RANDOM_USED = 18
     const val BYTES_SENT = 19
     const val UPLOAD_REFUSED = 20
+    const val LAYER_EVENT = 21
 }
 
 /** The cases of a [Want]. */
@@ -41,13 +42,27 @@ internal object NextCase {
 }
 
 /**
- * The facts of a recording as a file's body: each is its time, its kind, its session (a number: the first time a session
- * is named its name follows) and the fields of its kind, as [RecordingReader] reads them back.
+ * The facts of a recording as a file's body: each is the time since the fact before it (the first counts from [base], so the
+ * clock the recorder read is not in the file), its kind, its session (a number: the first time a session is named its name
+ * follows) and the fields of its kind, as [RecordingReader] reads them back. A clock reading a fact holds (`now`) is the
+ * difference to the fact's own time.
  */
 internal class Body(
     private val sink: FileSink,
+    private val base: Long,
 ) {
     private val sessions = HashMap<String, Int>()
+    private var previous = base
+    private var stamp = base
+
+    /** A reading of the transport's clock ([Nanos] of zero: none was read) as its difference to the fact's own time. */
+    private fun moment(now: Nanos) {
+        if (now.raw == 0L) {
+            sink.varint(0)
+            return
+        }
+        sink.varint(zigzag(now.raw - stamp) + 1)
+    }
 
     fun facts(list: List<Recorded<Observed>>) {
         for (r in list) fact(r)
@@ -55,33 +70,35 @@ internal class Body(
 
     private fun fact(r: Recorded<Observed>) {
         val f = r.fact as ReplayFact
-        sink.varint(r.at.raw)
+        stamp = r.at.raw
+        sink.varint(zigzag(stamp - previous))
+        previous = stamp
         sink.byte(kindOf(f))
         session(f.at)
         when (f) {
             is LinkOpened -> {
-                sink.varint(f.now.raw)
+                moment(f.now)
                 sink.text(f.rung.text)
             }
             is Arrived -> {
-                sink.varint(f.now.raw)
+                moment(f.now)
                 sink.varint(f.mark.raw.toLong())
                 sink.varint(f.kept.toLong())
                 sink.varint(f.size.toLong())
                 sink.content(f.size) { f.writeTo(it) }
             }
-            is FlushBegan -> sink.varint(f.now.raw)
+            is FlushBegan -> moment(f.now)
             is RoomGiven -> sink.varint(f.room.toLong())
             is LinkAnswered -> {
                 sink.varint(f.size)
                 sink.byte(f.answer.raw)
             }
             is LinkEnded -> {
-                sink.varint(f.now.raw)
+                moment(f.now)
                 FailureCodec.write(sink, f.end)
             }
             is DialAnswered -> {
-                sink.varint(f.now.raw)
+                moment(f.now)
                 FailureCodec.write(sink, f.end)
             }
             is Reserved -> sink.varint(f.seq)
@@ -125,6 +142,7 @@ internal class Body(
                 sink.varint(f.size.toLong())
                 sink.content(f.size) { f.writeTo(it) }
             }
+            is LayerEvent -> call(f.call)
             is Wanted -> want(f.want)
             is FlushEnded -> {
                 sink.varint(f.wrote.toLong())
@@ -148,8 +166,11 @@ internal class Body(
     }
 
     private fun submitted(f: Submitted) {
-        val call = f.call
         sink.varint(f.seq)
+        call(f.call)
+    }
+
+    private fun call(call: CallParts) {
         sink.text(call.kind)
         sink.varint(call.numberCount.toLong())
         for (i in 0 until call.numberCount) sink.varint(call.number(i))
@@ -185,7 +206,7 @@ internal class Body(
     private fun next(next: Next) {
         next.fold({ sink.byte(NextCase.IDLE) }, {
             sink.byte(NextCase.WAKE_AT)
-            sink.varint(it.raw)
+            moment(it)
         }, { sink.byte(NextCase.REOFFER) }, {
             sink.byte(NextCase.ABORT)
             sink.endCode(it)
@@ -214,5 +235,11 @@ internal class Body(
             is MessageHandled -> FactKind.MESSAGE_HANDLED
             is RandomUsed -> FactKind.RANDOM_USED
             is BytesSent -> FactKind.BYTES_SENT
+            is LayerEvent -> FactKind.LAYER_EVENT
         }
 }
+
+/** A signed number as an unsigned one that is small when the number is: 0, -1, 1, -2 are 0, 1, 2, 3. */
+internal fun zigzag(v: Long): Long = (v shl 1) xor (v shr 63)
+
+internal fun unzigzag(v: Long): Long = (v ushr 1) xor -(v and 1)

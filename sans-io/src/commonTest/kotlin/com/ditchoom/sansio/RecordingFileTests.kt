@@ -33,7 +33,7 @@ private object NoRoute : Unavailable {
 }
 
 /**
- * The `v3` recording file: what is written is what is read back, fact for fact; a file that is cut, damaged, of another
+ * The `v4` recording file: what is written is what is read back, fact for fact; a file that is cut, damaged, of another
  * version or of lying sizes is refused with a typed reason and makes nothing it cannot give back.
  */
 class RecordingFileTests {
@@ -94,7 +94,8 @@ class RecordingFileTests {
         val file = saved()
         val read = readBack(file)
         assertIs<ReadBack.Replayable>(read)
-        assertEquals("echo/1", read.machine)
+        assertEquals(listOf("echo/1"), read.connections.protocols())
+        assertEquals(Began.Unknown, read.began)
         assertEquals(RecordingLabel.RealBytes, read.label)
         val was = recorder.recording().all.filter { it.fact is ReplayFact }
         val now = read.recorder.recording().all
@@ -137,12 +138,14 @@ class RecordingFileTests {
         val file = saved()
         val first =
             file
-                .readText(minOf(file.remaining(), 90))
+                .readText(minOf(file.remaining(), 150))
                 .lineSequence()
-                .take(2)
+                .take(5)
                 .toList()
-        assertEquals("socket-recording v3 REAL-BYTES do not share", first[0])
-        assertEquals("machine echo/1", first[1])
+        assertEquals("socket-recording v4 REAL-BYTES do not share", first[0])
+        assertEquals("began unknown", first[1])
+        assertEquals("connections 1", first[2])
+        assertEquals("connection echo/1 unknown", first[3])
         file.freeNativeMemory()
         recorder.release()
         memory.assertNoneLive()
@@ -216,13 +219,13 @@ class RecordingFileTests {
     fun anotherVersionIsNamedNotGuessed() {
         scenario()
         val file = saved()
-        val future = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '4'.code.toByte() else b }
+        val future = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '5'.code.toByte() else b }
         val answer = assertIs<ReadBack.Unreadable>(readBack(future))
         val failure = assertIs<ReadFailure.UnknownVersion>(answer.failure)
-        assertEquals("4", failure.found)
+        assertEquals("5", failure.found)
         // A file of the version before this one is named too, never read as this version's.
-        val older = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '2'.code.toByte() else b }
-        assertEquals("2", assertIs<ReadFailure.UnknownVersion>(assertIs<ReadBack.Unreadable>(readBack(older)).failure).found)
+        val older = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '3'.code.toByte() else b }
+        assertEquals("3", assertIs<ReadFailure.UnknownVersion>(assertIs<ReadBack.Unreadable>(readBack(older)).failure).found)
         older.freeNativeMemory()
         val notOne = readBack("hello, this is not a recording at all\n".toReadBuffer())
         assertEquals(ReadFailure.NotARecording, assertIs<ReadBack.Unreadable>(notOne).failure)
@@ -253,7 +256,8 @@ class RecordingFileTests {
         val file = small.recording().encode(memory, "echo/1", RealBytesOnCi.Allow)
         val read = assertIs<ReadBack.Replayable>(readBack(file))
         val cut = assertIs<Handed.CutAt>(read.recorder.recording().handed)
-        assertEquals((small.recording().handed as Handed.CutAt).time, cut.time)
+        val first = small.recording().all.first { it.fact is ReplayFact }.at.raw
+        assertEquals((small.recording().handed as Handed.CutAt).time.raw - first, cut.time.raw)
         assertEquals("BudgetSpent", "${cut.why}")
         read.release()
         file.freeNativeMemory()
@@ -264,10 +268,12 @@ class RecordingFileTests {
     }
 
     @Test
-    fun aMachineNameIsOneShortLine() {
-        for (bad in listOf("", "two\nlines", "a".repeat(RecordingFile.MAX_LINE + 1))) {
-            assertFailsWith<MachineNameInvalid> { recorder.recording().encode(memory, bad, RealBytesOnCi.Allow) }
+    fun aProtocolNameIsOneShortWord() {
+        scenario()
+        for (bad in listOf("", "two\nlines", "two words", "a".repeat(RecordedConnection.MAX_PROTOCOL + 1))) {
+            assertFailsWith<ConnectionInvalid> { recorder.recording().encode(memory, bad, RealBytesOnCi.Allow) }
         }
+        recorder.release()
         memory.assertNoneLive()
     }
 
@@ -291,16 +297,16 @@ class RecordingFileTests {
         // A body whose checksum is right and whose single fact claims 2 GiB of peer bytes in a 20-byte file, a million facts in a
         // header over no body, and more sessions than facts.
         val body = byteArrayOf(0, 2, 0, 1, 's'.code.toByte(), 0, 0, 0, 0xff.toByte(), 0xff.toByte(), 0xff.toByte(), 0xff.toByte(), 0x07)
-        val huge = fileOf("facts 1 bytes 2147483647 sessions 1", "cut none", body)
+        val huge = fileOf("facts 1 bytes 2147483647", "cut none", body)
         assertIs<ReadBack.Unreadable>(readBack(huge))
         huge.freeNativeMemory()
-        val sizeLie = fileOf("facts 1 bytes 0 sessions 1", "cut none", body)
+        val sizeLie = fileOf("facts 1 bytes 0", "cut none", body)
         assertIs<ReadBack.Unreadable>(readBack(sizeLie))
         sizeLie.freeNativeMemory()
-        val many = fileOf("facts 1000000 bytes 0 sessions 1", "cut none", body)
+        val many = fileOf("facts 1000000 bytes 0", "cut none", body)
         assertIs<ReadBack.Unreadable>(readBack(many))
         many.freeNativeMemory()
-        val limited = fileOf("facts 5 bytes 0 sessions 1", "cut none", body)
+        val limited = fileOf("facts 5 bytes 0", "cut none", body)
         val answer = RecordingFile.read(limited, memory, ReadLimits(maxFacts = 4, maxLines = 4))
         assertIs<ReadFailure.TooLarge>(assertIs<ReadBack.Unreadable>(answer).failure)
         limited.freeNativeMemory()
@@ -382,7 +388,7 @@ class RecordingFileTests {
         cut: String,
         body: ByteArray,
     ): PlatformBuffer {
-        val head = "socket-recording v3 REAL-BYTES do not share\nmachine echo/1\n$counts\n$cut\n---\n"
+        val head = "socket-recording v4 REAL-BYTES do not share\nbegan unknown\nconnections 1\nconnection echo/1 unknown\n$counts\n$cut\n---\n"
         val out = memory.allocate((head.length + body.size + 12).bytes)
         out.writeText(head)
         var hash = RecordingWriter.FNV_BASIS

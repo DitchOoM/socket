@@ -154,7 +154,7 @@ public fun <F : Any> scrubbed(
         try {
             val rebased = edited.recording.edit(memory, RecordingEdit.AnsweredBy(played.replayedRecording(), played::recordedSession))
             try {
-                val out = rebased.recording.toReadBack(memory, recording.machine, RecordingLabel.Scrubbed)
+                val out = rebased.recording.toReadBack(memory, recording.connections, recording.began, RecordingLabel.Scrubbed)
                 return Scrubbed.Done(out, first.why, edited.overwritten, edited.scrub.searched)
             } finally {
                 rebased.release()
