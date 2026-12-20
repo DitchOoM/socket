@@ -73,6 +73,11 @@ jobs:
           set -euo pipefail
           java scripts/EntryPointIsolationCheck.java --selftest
           java scripts/EntryPointIsolationCheck.java .
+      - name: An options type can gain a field without breaking a compiled caller
+        run: |
+          set -euo pipefail
+          java scripts/OptionsGrowthCheck.java --selftest
+          java scripts/OptionsGrowthCheck.java .
       - name: No production source or ABI dump names a deleted 4.x type
         run: |
           set -euo pipefail
