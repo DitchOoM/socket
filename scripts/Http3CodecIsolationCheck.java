@@ -36,8 +36,8 @@ public class Http3CodecIsolationCheck {
         "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",
         "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt",
         "H3Watch.kt", "Http3Observed.kt", "Http3Request.kt", "Http3Settings.kt", "ResetWhy.kt", "QpackDecoderDriver.kt", "QpackDecoderStream.kt", "QpackEncoderDriver.kt",
-        "WebTransportAdvertisement.kt", "WebTransportCapsuleParse.kt", "WebTransportFailure.kt",
-        "WebTransportPeerSupport.kt", "WebTransportStreamCode.kt", "WebTransportSubprotocol.kt", "WebTransportWire.kt");
+        "WebTransportAdvertisement.kt", "WebTransportCapsuleParse.kt",
+        "WebTransportPeerSupport.kt", "WebTransportSubprotocol.kt", "WebTransportWire.kt");
 
     static final Pattern TOP_LEVEL_TYPE = Pattern.compile("^((?:[a-z]+\\s+)*)(?:class|object|interface|typealias)\\s+`?(\\w+)`?");
     static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
