@@ -6,7 +6,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
 
 // Why a send did not go, grouped by what the caller does next. One declaration per reason, shared by every send that can
-// answer it ([StreamWrite.NotWritten], [StreamSend.NotSent], [DatagramSend.NotSent]), so a `when` branches on a group
+// answer it ([StreamWrite.NotWritten], [StreamSend.NotSent]), so a `when` branches on a group
 // (`is Gone`) or on a case (`Gone.Finished`). Objects stay singletons, and a group allocates nothing.
 
 /** Stop sending: nothing more goes this way, ever. */
@@ -39,8 +39,7 @@ sealed interface Gone {
     @Value
     class ConnectionEnded(
         val end: QuicConnectionEnd,
-    ) : Over,
-        DatagramSend.NotSent {
+    ) : Over {
         /** This as the verbs answer it, made once. */
         @InternalQuicApi val failure: End = end.asEnd()
 
@@ -58,9 +57,6 @@ sealed interface Gone {
         StreamWrite.NotWritten {
         override fun toString(): String = "DeadlinePassed($bytesTaken)"
     }
-
-    /** Datagrams are off on this endpoint, or the peer did not advertise them: no datagram goes on this connection. */
-    data object NotNegotiated : Gone, DatagramSend.NotSent
 }
 
 /** Wait or retry: nothing was taken, and the direction goes on. */
@@ -88,29 +84,6 @@ sealed interface NotNow {
          */
         suspend fun awaitRoom(policy: Deadline = Deadline.UntilClosed): StreamRoom = room.awaitRoom(policy)
     }
-
-    /**
-     * The datagram send queue had no place for the datagram: wait with [awaitRoom] and send again, or drop the datagram.
-     * One per channel.
-     *
-     * Under [DatagramOverflow.RefuseNew] the queue is at its high-water mark. Under [DatagramOverflow.EvictOldest] a
-     * send from one thread at a time is never refused; with sends from several threads at once it is refused only
-     * when other threads held what it needed for longer than a send waits: every place in the queue taken by sends
-     * still copying their datagrams, with none queued to evict; more sends copying at once than the engine keeps
-     * spare memory slots for (64); or the queue's next cell still being emptied by the connection.
-     */
-    @Value
-    class QueueFull(
-        private val room: DatagramRoomWait,
-    ) : NotNow,
-        DatagramSend.NotSent {
-        /**
-         * Suspends until the send queue has drained to its low-water mark, or the channel became unavailable; callers
-         * waiting together are woken in the order they began to wait. Returns at once, allocating nothing, when the
-         * queue is already that low.
-         */
-        suspend fun awaitRoom() = room.awaitRoom()
-    }
 }
 
 /** Never this value as it is: change it (split it), then send again. The direction goes on. */
@@ -125,6 +98,5 @@ sealed interface NeverThis {
         val maxBytes: ByteCount,
     ) : NeverThis,
         StreamWrite.NotWritten,
-        StreamSend.NotSent,
-        DatagramSend.NotSent
+        StreamSend.NotSent
 }

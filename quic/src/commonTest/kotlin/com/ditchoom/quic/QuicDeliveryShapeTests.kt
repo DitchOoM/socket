@@ -1,6 +1,5 @@
 package com.ditchoom.quic
 
-import com.ditchoom.buffer.ByteCount
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -58,13 +57,5 @@ class QuicDeliveryShapeTests {
         val all = listOf(QuicDatagramDelivery.Queued, QuicDatagramDelivery.Sent, QuicDatagramDelivery.NotSent)
         assertEquals(listOf("pending", "pending", "undelivered"), all.map { coarse(it) })
         assertEquals(listOf("queued", "sent", "notSent"), all.map { fine(it) })
-    }
-
-    @Test
-    fun sendResultsAreQueuedOrNotSent() {
-        // The send call answers Queued (it entered our queue) or NotSent, never Sent: a send is not the wire.
-        assertTrue(DatagramSend.Queued is DatagramSend)
-        assertTrue((Gone.NotNegotiated as DatagramSend) is DatagramSend.NotSent)
-        assertTrue((NeverThis.TooLarge(ByteCount.ZERO, ByteCount.ZERO) as DatagramSend) is DatagramSend.NotSent)
     }
 }
