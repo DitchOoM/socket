@@ -215,3 +215,16 @@ The socket exceptions and `ConnectionFailureReason` are replaced by one sealed t
 names and their replacements are in `docs/migration/5.0-reorg.tsv`. `QuicCloseException` no longer extends a transport exception:
 ask `failureFacts()` for a check that spans modules. A reset that races a connect is `Connect.ResetWhileConnecting`
 (`NeverOpened`, `Peer`, `Transient`).
+
+## A TCP connection is a stream
+
+`TcpConnection` is a `BidiStream`: its send half ends with `closeWrite()` (our FIN; under TLS a close_notify first), and reads go on until
+the peer ends its own. `SocketController` is gone; `localPort()` and `remotePort()` are on `TcpConnection` itself.
+
+A connection ends in one of two ways. `close()` is graceful: what was written is delivered, then the FIN, and the peer's last bytes are drained
+until its end or the goodbye limit. `abort()` is a reset (RST) that drops what is unsent. TCP has no reset of one direction and no way to ask
+the peer to stop sending, so there is no `reset(code)` and no `stop(code)`: the compiler refuses both. A write after `closeWrite()` answers
+`End.WeFinished`.
+
+On Apple, a TLS connection's `closeWrite()` answers a rejection (`Failure/Rejected/Tcp/HalfCloseNotOnTheWire`) and sends nothing:
+Network.framework puts neither close_notify nor a FIN on the wire for a final send under TLS. The direction ends with `close()` or `abort()`.
