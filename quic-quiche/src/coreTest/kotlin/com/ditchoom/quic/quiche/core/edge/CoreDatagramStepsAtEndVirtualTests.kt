@@ -61,6 +61,24 @@ class CoreDatagramStepsAtEndVirtualTests {
             assertEquals(publicEndOf(assertIs<EdgeEnd.Ended>(serverSide.end()).end).quicError, end.reason)
         }
 
+    @Test
+    fun theUnreadOfTheLentBatchComesBeforeWhatQuicheStillHeldAtTheEnd() =
+        VirtualPair.with(options) { pair ->
+            val serverSide = pair.accept()
+            val receiver = serverSide.coreDatagrams
+            send(pair, 1..3)
+            val read = ArrayList<Int>()
+            val handler = DatagramHandler { read += it.payload.readShort().toInt() }
+            assertSame(ReceiveStep.Delivered, receiver.receiveStep(handler), "lent 1..3, reads 1")
+            send(pair, 4..COUNT)
+            pair.client.connection.closeNow(QuicError.NoError)
+            pair.runUntil { serverSide.end() is EdgeEnd.Ended }
+            repeat(COUNT - 1) { assertSame(ReceiveStep.Delivered, receiver.receiveStep(handler)) }
+            assertEquals((1..COUNT).toList(), read, "the lent 2 and 3, then quiche's 4..$COUNT: oldest first")
+            assertIs<DatagramReceipt.Closed>(receiver.receiveStep(handler))
+            assertEquals(0L, serverSide.counts.datagramsUnheldAtEnd)
+        }
+
     private suspend fun send(
         pair: VirtualPair,
         numbers: IntRange,
