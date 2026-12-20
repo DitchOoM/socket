@@ -3,8 +3,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.AbortKind
 import com.ditchoom.quic.CloseAsked
 import com.ditchoom.quic.CloseDatagramSent

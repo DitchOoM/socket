@@ -6,8 +6,8 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicError

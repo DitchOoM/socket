@@ -3,8 +3,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.writeFully
@@ -80,7 +80,8 @@ class CoreClosePointTests {
                 val streams = List(WRITERS) { client.connection.openStream() }
                 for (stream in streams) {
                     stream.writeFully(
-                        BufferFactory.deterministic()
+                        BufferFactory
+                            .deterministic()
                             .allocate(1.bytes)
                             .apply { writeByte(1) }
                             .also { it.resetForRead() },

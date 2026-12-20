@@ -7,9 +7,9 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.read
@@ -137,7 +137,8 @@ class ManagedFactoryTests {
             failed = assertFailsWith<ManagedCopyException> { stream.send.write(managedBuffer(SENT / 2), SendEnd.More) }
             // Not a failed test of the connection: it is still usable for what copies nothing.
             stream.send.write(
-                BufferFactory.deterministic()
+                BufferFactory
+                    .deterministic()
                     .allocate((SENT / 2).bytes)
                     .apply {
                         repeat(SENT / 2) { writeByte(1) }

@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -161,7 +161,8 @@ class CoreEndedAtConnectVirtualTests {
             launch {
                 val server = pair.accept()
                 server.openStream().writeFully(
-                    BufferFactory.deterministic()
+                    BufferFactory
+                        .deterministic()
                         .allocate(HELD.bytes)
                         .also { it.position(HELD) }
                         .also { it.resetForRead() },
