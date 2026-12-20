@@ -197,7 +197,7 @@ class CoreEntryTests {
                 refusing.close(Shutdown.Immediate)
                 serving.cancel()
             }
-            serving(bounded) { listener ->
+            serving(serverOptions) { listener ->
                 val opened = CompletableDeferred<StreamWrite>()
                 val serving =
                     launch {

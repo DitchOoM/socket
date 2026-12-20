@@ -61,7 +61,6 @@ import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.StreamOnThrow
-import com.ditchoom.outcome.End
 import com.ditchoom.quic.asEnd
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred

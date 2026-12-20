@@ -82,7 +82,7 @@ dependencies {
 val reply = connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
     openStream {
         write { writeText("hello") }                    // built in the stream's own memory: nothing to free
-            .fold({ finish() }, { Outcome.failed(it) }) // our FIN: the request is complete
+            .fold({ closeWrite() }, { Outcome.failed(it) }) // our FIN: the request is complete
             // Your block is lent the bytes; those it leaves unread are the next read's.
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }
@@ -101,7 +101,7 @@ bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.o
 
 Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)`. A JVM without its host's `quic-quiche-natives` artifact answers `QuicRejected(QuicRefusal.Platform.NativesMissing)`, which names the artifact to add.
 
-Each `QuicStream` has independent send/receive sides, and is itself a `ByteIn` and a `ByteOut`: `write { … }` and `read { … }` for bytes and `read(decoder) { … }` for messages, the same verbs as a TCP socket's, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
+Each `QuicStream` has independent send/receive sides, and is itself a `ByteIn` and a `ByteOut`: `write { … }` and `read { … }` for bytes and `read(decoder) { … }` for messages, the same verbs as a TCP socket's, `send.closeWrite()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
 
 Buffer ownership is asymmetric, and the scoped verbs above exist so you do not have to hold it in your head: **`write { … }` builds in the stream's own memory and the library frees it**, **`send.write(buffer)` only borrows your buffer** (you still own and free what you sent), and **`read` lends you the stream's own buffer for the block** and releases it on every exit path, exception and cancellation included. The read answers an `Outcome`: your block's value, or the `Failure` why it did not run (`End.PeerFinished`, `End.PeerReset`, how the connection ended, `DeadlinePassed`). Unreliable datagrams (RFC 9221) are available via `connection.datagrams` when `QuicOptions.datagrams` is `DatagramSupport.Enabled`.
 

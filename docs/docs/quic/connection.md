@@ -25,7 +25,7 @@ val connected = connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
     openStream {                                                                       // this: QuicStream
         // Write: the bytes are built in the stream's own memory, so there is nothing to free.
         write { writeText("hello quic!") }
-            .fold({ finish() }, { Outcome.failed(it) })    // our FIN: the request is complete
+            .fold({ closeWrite() }, { Outcome.failed(it) })    // our FIN: the request is complete
             .fold(
                 // Read the response: the block is lent the bytes, and those it leaves unread are the next read's.
                 { read { readString() } },
@@ -121,7 +121,7 @@ A stream has independent send and receive sides, `QuicStream.send` and `QuicStre
 | `send.write(buffer)` | Send every remaining byte, in pieces as room appears, suspending while the send queue is full, and move `buffer` past them; you keep it. |
 | `send.trySend(buffer)` | Queue all of `buffer` or none and return at once, never suspending; `buffer` is never moved. |
 | `send.write(value, encoder)` / `send.trySend(value, encoder)` | Encode a value on your thread and queue all of it or none: waiting for room, or at once. |
-| `send.write(buffer, SendEnd.Finish)` / `send.finish()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
+| `send.write(buffer, SendEnd.Finish)` / `send.closeWrite()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
 | `send.reset(code)` | Abandon the send side (`RESET_STREAM`) with an application error code. |
 | `read { … }` | Inside `openStream { }` the stream is the receiver, so every verb is called as on a socket. Lend your block the next bytes (they are its receiver, `readInt()` and the rest); those it leaves unread are the next read's. `atLeast` waits for more in one piece. Answers an `Outcome`: your block's value, or the `Failure` why it did not run. |
 | `readEach { … }` | `read` again and again until the stream ends, and answer how it did. |
@@ -159,8 +159,8 @@ Each stream carries an `id: QuicStreamId` whose bits tell you `isClientInitiated
 
 ### Unidirectional streams
 
-`connection.openSendStream()` opens a stream this side only sends on. By convention you write a
-stream-type prefix as the first bytes, then `finish()` sends the FIN. A peer-opened unidirectional
+`connection.openUni()` opens a stream this side only sends on. By convention you write a
+stream-type prefix as the first bytes, then `closeWrite()` sends the FIN. A peer-opened unidirectional
 stream reaches `handleStreams` as a `QuicReceiveStream`.
 
 ## Datagrams (RFC 9221)

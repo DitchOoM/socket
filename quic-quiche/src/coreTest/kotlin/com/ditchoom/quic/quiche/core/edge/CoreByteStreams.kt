@@ -8,7 +8,6 @@ import com.ditchoom.io.Arrival as IoArrival
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.Outcome

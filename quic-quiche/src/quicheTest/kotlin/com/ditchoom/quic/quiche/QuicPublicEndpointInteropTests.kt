@@ -9,6 +9,7 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
@@ -139,9 +140,7 @@ class QuicPublicEndpointInteropTests {
         when (why) {
             is StreamOpen.NotOpened.ConnectionEnded -> {
                 val end = why.end
-                if (end is QuicConnectionEnd.ByASide.ByPeerApplication &&
-                    end.code == EDGE_CLOSE
-                ) {
+                if (end is End.PeerClosed && end.code == EDGE_CLOSE) {
                     PeerClose.ByItsApplication
                 } else {
                     PeerClose.NotSo
