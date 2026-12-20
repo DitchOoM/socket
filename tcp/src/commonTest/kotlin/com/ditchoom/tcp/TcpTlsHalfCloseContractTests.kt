@@ -11,6 +11,7 @@ import com.ditchoom.tcp.testkit.contract.TlsHalfCloseRig
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -61,7 +62,7 @@ private class TlsEchoRigs : ContractFactory<TlsHalfCloseRig> {
     fun dispose() {
         for (c in clients) c.abort()
         clients.clear()
-        for (s in servers) scope.launch { s.close() }
+        for (s in servers) scope.launch(start = CoroutineStart.UNDISPATCHED) { s.close() }
         servers.clear()
     }
 }
