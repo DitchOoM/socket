@@ -13,16 +13,17 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.client.Http3Connection
+import com.ditchoom.http.h3.webtransport.LinkDatagrams
+import com.ditchoom.http.h3.webtransport.linkDatagrams
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
-import com.ditchoom.quic.EncodedDatagrams
+import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.InternalQuicApi
@@ -484,10 +485,18 @@ internal class FakeQuicConnection(
     /** The connection's datagrams: a [FakeDatagrams] a test scripts, or none, which throws on any use. */
     datagrams: FakeDatagrams = NoDatagrams,
 ) : QuicConnection {
-    override val datagrams: Datagrams.OnePeer = datagrams
+    override val datagrams: DatagramNegotiation =
+        when (datagrams) {
+            NoDatagrams -> DatagramNegotiation.NotNegotiated
+            else -> DatagramNegotiation.Negotiated(datagrams)
+        }
 
     @InternalQuicApi
-    override val encodedDatagrams: EncodedDatagrams = datagrams
+    override val encodedDatagrams: EncodedDatagramNegotiation =
+        when (datagrams) {
+            NoDatagrams -> EncodedDatagramNegotiation.NotNegotiated
+            else -> EncodedDatagramNegotiation.Negotiated(datagrams)
+        }
 
     /** How the fake answers an open. */
     sealed interface Opens {
@@ -658,9 +667,11 @@ internal class FakeQuicConnection(
     }
 }
 
-/** The datagrams of a connection made without them: nothing fits, and a receive finds the flow closed. */
-internal val NoDatagrams: FakeDatagrams =
-    FakeDatagrams(nextSend = DatagramSend.Dropped.TooBig, maxPayload = ByteCount.ZERO).also { it.close() }
+/** A link's negotiated datagrams, which a test that sends or routes datagrams requires. */
+internal fun QuicLink.carried(): LinkDatagrams.Negotiated = kotlin.test.assertIs<LinkDatagrams.Negotiated>(linkDatagrams())
+
+/** The datagrams of a connection whose peer carries none: [FakeQuicConnection] answers [DatagramNegotiation.NotNegotiated] for it. */
+internal object NoDatagrams : FakeDatagrams()
 
 /** The client role bootstrapped over [connection] in [scope], as a connect does, without the block's close. */
 internal suspend fun bootstrapClient(

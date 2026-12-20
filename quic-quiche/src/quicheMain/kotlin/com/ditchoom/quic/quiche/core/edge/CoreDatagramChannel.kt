@@ -50,9 +50,12 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * Why a send is dropped, from where quiche says it (`quiche_conn_dgram_send`, as [DatagramSender] hands a datagram over): the
  * queue's own bound, or quiche's `QUICHE_ERR_DONE` (its send queue is full), is [DatagramSend.Dropped.Full]; a datagram over
  * `quiche_conn_dgram_max_writable_len`, or `QUICHE_ERR_BUFFER_TOO_SHORT`, is [DatagramSend.Dropped.TooBig]; a connection that ended,
- * or passed its close point, is [DatagramSend.Dropped.Closed]. Datagrams that are not negotiated (`QUICHE_ERR_INVALID_STATE`,
- * `quiche_conn_dgram_max_writable_len` answering -1) have no room: [maxPayload] is zero and every send is
- * [DatagramSend.Dropped.TooBig].
+ * or passed its close point, is [DatagramSend.Dropped.Closed].
+ *
+ * The connection hands this out only as [com.ditchoom.io.datagram.DatagramNegotiation.Negotiated] (see [CoreQuicConnection]): a
+ * connection whose datagrams are not negotiated (`QUICHE_ERR_INVALID_STATE`, `quiche_conn_dgram_max_writable_len` answering -1) has
+ * no public endpoint, so no caller sends on one and reads a zero [maxPayload] or a `TooBig` that no smaller datagram escapes. The
+ * core's own tests reach this class directly, and there [DatagramAnswer.NotNegotiated] still names that state.
  */
 @Published
 internal class CoreDatagramChannel(
@@ -107,7 +110,8 @@ internal class CoreDatagramChannel(
             is DatagramAnswer.Queued -> DatagramSend.Sent
             is DatagramAnswer.QueueFull -> DatagramSend.Dropped.Full
             is DatagramAnswer.TooLarge -> DatagramSend.Dropped.TooBig
-            is DatagramAnswer.NotNegotiated -> DatagramSend.Dropped.TooBig
+            // Unreachable through a public connection, which hands this endpoint out only once negotiated: no endpoint exists to send on.
+            is DatagramAnswer.NotNegotiated -> DatagramSend.Dropped.Closed
             is DatagramAnswer.ConnectionEnded -> DatagramSend.Dropped.Closed
             is DatagramAnswer.ClosePassed -> DatagramSend.Dropped.Closed
             is DatagramAnswer.FlowClosed -> DatagramSend.Dropped.Closed

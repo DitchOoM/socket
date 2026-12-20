@@ -199,7 +199,11 @@ mapped into the HTTP/3 error-code space per draft section 4.3.
 ## Datagrams
 
 A session sends and receives unreliable datagrams (RFC 9297), provided QUIC datagrams are enabled on the underlying
-connection. `session.datagrams` is the same `Datagrams.OnePeer` a QUIC connection and a UDP socket give: `send(...)` never
+connection. A session needs the peer's QUIC `max_datagram_frame_size` above zero (RFC 9221 section 3), its HTTP/3 `SETTINGS_H3_DATAGRAM`
+(RFC 9297 section 2.1.1) and a WebTransport setting, and a connection whose peer lacks one refuses the session
+(`WebTransportRefusal.PeerLacks`), so a session you hold carries datagrams. The HTTP/3 session's `datagrams` is the endpoint itself; the
+neutral `WebTransportSession` (`com.ditchoom.webtransport`) says so in its type, `datagrams` being a `DatagramNegotiation`, and its
+`Negotiated.datagrams` is the same `Datagrams.OnePeer` a QUIC connection and a UDP socket give. On the endpoint, `send(...)` never
 suspends and answers `DatagramSend.Sent` or `DatagramSend.Dropped` (`Full`, `TooBig`, `Closed`), and `datagrams.close()` ends the
 datagram flow only (the session and its streams go on). How received datagrams reach the application is chosen per session:
 `Queued` (the default; copied into a bounded ring, read with `receive` or `receiveEach`) or `Direct` (lent to a receiver on

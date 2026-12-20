@@ -12,7 +12,9 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
@@ -372,7 +374,7 @@ class CoreEntryTests {
         recordedBlocking {
             serving(serverOptions) { listener ->
                 val client = connect(listener.port.number, clientOptions).getOrElse { throw AssertionError("$it") }
-                assertSame(DatagramSend.Dropped.TooBig, client.datagrams.send(bytes(payload(16))))
+                assertSame(DatagramNegotiation.NotNegotiated, client.datagrams)
                 client.close(Shutdown.Immediate)
             }
             val withDatagrams = serverOptions.withDatagrams(DatagramSupport.Enabled())
@@ -382,7 +384,7 @@ class CoreEntryTests {
                         listener.port.number,
                         clientOptions.withDatagrams(DatagramSupport.Enabled()),
                     ).getOrElse { throw AssertionError("$it") }
-                assertSame(DatagramSend.Sent, client.datagrams.send(bytes(payload(16))))
+                assertSame(DatagramSend.Sent, client.datagrams.negotiated().send(bytes(payload(16))))
                 client.close(Shutdown.Immediate)
                 // The server's connection holds the datagram nobody received until its application lets the connection go.
                 assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() }).connection.close(Shutdown.Immediate)

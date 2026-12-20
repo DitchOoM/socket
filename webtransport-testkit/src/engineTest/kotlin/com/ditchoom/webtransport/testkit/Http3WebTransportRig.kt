@@ -25,7 +25,9 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportReceiveStream
+import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportStream
@@ -113,6 +115,49 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                 .getOrElse { fail("the client did not connect: $it") }
         clientClosing += { client.close(0u, "") }
         return WebTransportSessions(client, withTimeout(WAIT) { server.await() })
+    }
+
+    // ---- datagrams, carried or not ----------------------------------------------------------------------------
+
+    /**
+     * What a client's dial answers when the server it reaches runs plain HTTP/3: no WebTransport setting, no HTTP/3 datagrams and no
+     * `max_datagram_frame_size`. A WebTransport session is established only when the peer carries datagrams, so there is no session, and
+     * so no `datagrams` answer, to ask: the dial itself is refused.
+     */
+    suspend fun plainServerDial(): WebTransportFailure = withContext(Dispatchers.Default) { plainServerDialOnTheClock() }
+
+    private suspend fun plainServerDialOnTheClock(): WebTransportFailure {
+        val port = CompletableDeferred<Int>()
+        val stop = CompletableDeferred<Unit>()
+        val serving =
+            scope.launch {
+                bindHttp3(
+                    Quiche,
+                    tls = tls,
+                    at = BindTo.at(loopback, LocalPort.Ephemeral),
+                    quicOptions = options,
+                    webTransport = WebTransportUse.Off,
+                    onWebTransport = { fail("a plain HTTP/3 server serves no WebTransport") },
+                    onRequest = { },
+                ) {
+                    port.complete(this.port.number)
+                    stop.await()
+                }.getOrElse { fail("the HTTP/3 server is not serving: $it") }
+            }
+        serverClosing +=
+            {
+                stop.complete(Unit)
+                serving.join()
+            }
+        val bound = withTimeout(WAIT) { port.await() }
+        val session =
+            owner
+                .connectWebTransport(Quiche, Url.Https("https://$loopbackText:$bound/wt"), quicOptions = options)
+                .getOrElse { failure ->
+                    return (failure as? WebTransportRejected)?.failure ?: fail("the dial failed another way: $failure")
+                }
+        clientClosing += { session.close(0u, "") }
+        fail("a plain HTTP/3 server was dialed for a session")
     }
 
     // ---- one stream, both ends ------------------------------------------------------------------------------

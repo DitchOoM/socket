@@ -24,11 +24,12 @@ internal class WebTransportEndpoint(
     /** [session]'s datagrams, delivered as [delivery] says, from now until it ends. */
     fun datagramsOf(
         session: WebTransportSessionCore,
+        carried: LinkDatagrams.Negotiated,
         delivery: WebTransportDatagramDelivery,
     ): SessionDatagrams =
         when (delivery) {
-            WebTransportDatagramDelivery.Queued -> demux.registerQueued(session, datagramQueue)
-            is WebTransportDatagramDelivery.Direct -> demux.registerDirect(session, delivery.receiver)
+            WebTransportDatagramDelivery.Queued -> demux.registerQueued(session, carried, datagramQueue)
+            is WebTransportDatagramDelivery.Direct -> demux.registerDirect(session, carried, delivery.receiver)
         }
 
     /** The peer sent GOAWAY: every session is asked to wind down. */
@@ -54,8 +55,10 @@ internal class WebTransportEndpoint(
     /** Whether the peer's transport parameters carry what WebTransport needs of them, or the connection's end. */
     fun peerTransport(): PeerTransportSeen =
         when (val room = link.peerDatagramRoom()) {
-            is PeerDatagramRoom.Negotiated -> PeerTransportSeen.Seen(PeerTransport(PeerDatagrams.Allowed, ReliableReset.Unavailable))
-            PeerDatagramRoom.NotNegotiated -> PeerTransportSeen.Seen(PeerTransport(PeerDatagrams.Absent, ReliableReset.Unavailable))
+            is PeerDatagramRoom.Negotiated ->
+                PeerTransportSeen.Seen(PeerTransport(PeerDatagrams.Allowed, ReliableReset.Unavailable), room.datagrams)
+            PeerDatagramRoom.NotNegotiated ->
+                PeerTransportSeen.Seen(PeerTransport(PeerDatagrams.Absent, ReliableReset.Unavailable), LinkDatagrams.NotNegotiated)
             is PeerDatagramRoom.ConnectionEnded -> PeerTransportSeen.ConnectionEnded(room)
         }
 
@@ -81,8 +84,10 @@ internal class WebTransportEndpoint(
 
 /** What [WebTransportEndpoint.peerTransport] saw. */
 internal sealed interface PeerTransportSeen {
+    /** The peer's transport is [transport], and the connection's datagrams are [datagrams] (negotiated exactly when [transport] allows them). */
     class Seen(
         val transport: PeerTransport,
+        val datagrams: LinkDatagrams,
     ) : PeerTransportSeen
 
     class ConnectionEnded(

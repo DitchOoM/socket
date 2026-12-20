@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.DatagramQueueBoundOf
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.carried
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHandler
@@ -71,7 +72,7 @@ class WebTransportDatagramAllocationTest {
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         var seen = 0L
-        demux.registerDirect(core) { seen += remaining }
+        demux.registerDirect(core, link.carried()) { seen += remaining }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()
 
@@ -104,7 +105,7 @@ class WebTransportDatagramAllocationTest {
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         val bound = (DatagramQueueBound.of(PER_ROUND) as DatagramQueueBoundOf.Made).bound
-        val queued = demux.registerQueued(core, bound)
+        val queued = demux.registerQueued(core, link.carried(), bound)
         var seen = 0L
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()
@@ -143,7 +144,7 @@ class WebTransportDatagramAllocationTest {
             WebTransportDatagramDemux(link, BufferFactory.Default)
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
-        val queued = demux.registerQueued(core)
+        val queued = demux.registerQueued(core, link.carried())
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()
 
@@ -191,7 +192,7 @@ class WebTransportDatagramAllocationTest {
                                 val demux = WebTransportDatagramDemux(link, link.bufferFactory)
                                 val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
                                 val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
-                                val session = demux.registerQueued(core)
+                                val session = demux.registerQueued(core, link.carried())
                                 val payload = BufferPool.io.allocate(SENT_PAYLOAD.bytes)
                                 repeat(SENT_PAYLOAD) { payload.writeByte(it.toByte()) }
                                 payload.resetForRead()

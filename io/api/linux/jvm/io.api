@@ -1370,6 +1370,24 @@ public abstract interface class com/ditchoom/io/datagram/DatagramMachine {
 	public abstract fun onPeerRefused-XHVPxAM (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal;J)V
 }
 
+public abstract interface class com/ditchoom/io/datagram/DatagramNegotiation {
+}
+
+public final class com/ditchoom/io/datagram/DatagramNegotiation$Negotiated : com/ditchoom/io/datagram/DatagramNegotiation {
+	public fun <init> (Lcom/ditchoom/io/datagram/Datagrams$OnePeer;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDatagrams ()Lcom/ditchoom/io/datagram/Datagrams$OnePeer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/DatagramNegotiation$NotNegotiated : com/ditchoom/io/datagram/DatagramNegotiation {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramNegotiation$NotNegotiated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/io/datagram/DatagramObserved : com/ditchoom/sansio/Observed {
 }
 

@@ -27,7 +27,7 @@ abstract interface com.ditchoom.webtransport/WebTransportSession : com.ditchoom.
     abstract val closeInfo // com.ditchoom.webtransport/WebTransportSession.closeInfo|{}closeInfo[0]
         abstract fun <get-closeInfo>(): com.ditchoom.webtransport/WebTransportCloseInfo? // com.ditchoom.webtransport/WebTransportSession.closeInfo.<get-closeInfo>|<get-closeInfo>(){}[0]
     abstract val datagrams // com.ditchoom.webtransport/WebTransportSession.datagrams|{}datagrams[0]
-        abstract fun <get-datagrams>(): com.ditchoom.io.datagram/Datagrams.OnePeer // com.ditchoom.webtransport/WebTransportSession.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
+        abstract fun <get-datagrams>(): com.ditchoom.io.datagram/DatagramNegotiation // com.ditchoom.webtransport/WebTransportSession.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
     abstract val isClosed // com.ditchoom.webtransport/WebTransportSession.isClosed|{}isClosed[0]
         abstract fun <get-isClosed>(): kotlin/Boolean // com.ditchoom.webtransport/WebTransportSession.isClosed.<get-isClosed>|<get-isClosed>(){}[0]
 

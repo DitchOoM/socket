@@ -50,6 +50,15 @@ abstract fun interface <#A: out kotlin/Any?> com.ditchoom.io.testkit.contract/Co
     open suspend fun dispose() // com.ditchoom.io.testkit.contract/ContractFactory.dispose|dispose(){}[0]
 }
 
+abstract interface com.ditchoom.io.testkit.contract/DatagramNegotiationRig { // com.ditchoom.io.testkit.contract/DatagramNegotiationRig|null[0]
+    abstract val carrying // com.ditchoom.io.testkit.contract/DatagramNegotiationRig.carrying|{}carrying[0]
+        abstract fun <get-carrying>(): com.ditchoom.io.datagram/DatagramNegotiation // com.ditchoom.io.testkit.contract/DatagramNegotiationRig.carrying.<get-carrying>|<get-carrying>(){}[0]
+    abstract val notCarrying // com.ditchoom.io.testkit.contract/DatagramNegotiationRig.notCarrying|{}notCarrying[0]
+        abstract fun <get-notCarrying>(): com.ditchoom.io.datagram/DatagramNegotiation // com.ditchoom.io.testkit.contract/DatagramNegotiationRig.notCarrying.<get-notCarrying>|<get-notCarrying>(){}[0]
+
+    abstract suspend fun close() // com.ditchoom.io.testkit.contract/DatagramNegotiationRig.close|close(){}[0]
+}
+
 abstract interface com.ditchoom.io.testkit.contract/DatagramsRig { // com.ditchoom.io.testkit.contract/DatagramsRig|null[0]
     abstract val fullQueue // com.ditchoom.io.testkit.contract/DatagramsRig.fullQueue|{}fullQueue[0]
         abstract fun <get-fullQueue>(): com.ditchoom.io.testkit.contract/FullQueue // com.ditchoom.io.testkit.contract/DatagramsRig.fullQueue.<get-fullQueue>|<get-fullQueue>(){}[0]
@@ -1128,6 +1137,24 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun writesAfterCloseWriteFailWeFinished(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
 }
 
+abstract class com.ditchoom.io.testkit.contract/DatagramNegotiationContract { // com.ditchoom.io.testkit.contract/DatagramNegotiationContract|null[0]
+    constructor <init>() // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.<init>|<init>(){}[0]
+
+    abstract suspend fun rig(): com.ditchoom.io.testkit.contract/DatagramNegotiationRig // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.rig|rig(){}[0]
+
+    // Targets: [apple]
+    final fun aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend() // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend|aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend(){}[0]
+
+    // Targets: [apple]
+    final fun aPeerThatDoesNotCarryDatagramsIsNotNegotiated() // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatDoesNotCarryDatagramsIsNotNegotiated|aPeerThatDoesNotCarryDatagramsIsNotNegotiated(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend|aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeerThatDoesNotCarryDatagramsIsNotNegotiated(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatDoesNotCarryDatagramsIsNotNegotiated|aPeerThatDoesNotCarryDatagramsIsNotNegotiated(){}[0]
+}
+
 abstract class com.ditchoom.io.testkit.contract/DatagramsContract { // com.ditchoom.io.testkit.contract/DatagramsContract|null[0]
     constructor <init>() // com.ditchoom.io.testkit.contract/DatagramsContract.<init>|<init>(){}[0]
 
@@ -2163,6 +2190,7 @@ final object com.ditchoom.io.testkit/TestStartMarker { // com.ditchoom.io.testki
     }
 }
 
+final fun (com.ditchoom.io.datagram/DatagramNegotiation).com.ditchoom.io.testkit.contract/negotiated(): com.ditchoom.io.datagram/Datagrams.OnePeer // com.ditchoom.io.testkit.contract/negotiated|negotiated@com.ditchoom.io.datagram.DatagramNegotiation(){}[0]
 final fun (com.ditchoom.io/WriteResult).com.ditchoom.io.testkit/wroteBytes(): kotlin/Int // com.ditchoom.io.testkit/wroteBytes|wroteBytes@com.ditchoom.io.WriteResult(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/buffer(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.testkit/buffer|buffer@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/bufferOrNull(): com.ditchoom.buffer/ReadBuffer? // com.ditchoom.io.testkit/bufferOrNull|bufferOrNull@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]

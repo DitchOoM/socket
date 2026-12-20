@@ -11,8 +11,8 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.UniStreams
+import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.trust.CertificateHash
@@ -195,17 +195,28 @@ interface QuicConnection :
     suspend fun stats(): QuicStatsRead
 
     /**
-     * The connection's RFC 9221 datagrams, both ways, as the one datagram endpoint every transport shares: one peer (the connection's
-     * remote end), a send that never waits and answers [com.ditchoom.io.datagram.DatagramSend], and block-scoped receives. A datagram is
-     * never retransmitted ([com.ditchoom.io.datagram.DatagramDelivery.Deduplicated]). When datagrams were not negotiated
-     * [com.ditchoom.io.datagram.Datagrams.maxPayload] is zero and every send answers `Dropped.TooBig`, and a receive answers
-     * [com.ditchoom.io.datagram.DatagramReceipt.Closed]. Closing it ends the datagram flow only; the connection goes on.
+     * Whether the connection carries RFC 9221 datagrams, and when it does, them: [DatagramNegotiation.Negotiated] holds the one datagram
+     * endpoint every transport shares (one peer, the connection's remote end; a send that never waits and answers
+     * [com.ditchoom.io.datagram.DatagramSend]; block-scoped receives). A datagram is never retransmitted
+     * ([com.ditchoom.io.datagram.DatagramDelivery.Deduplicated]). Closing the endpoint ends the datagram flow only; the connection goes on.
+     *
+     * **Negotiated** when this end enabled datagrams ([DatagramSupport.Enabled], which advertises `max_datagram_frame_size`) and the
+     * peer's transport parameters carry a `max_datagram_frame_size` above 0 (RFC 9221 section 3: the parameter's absence, or its default
+     * of 0, means the endpoint does not support DATAGRAM frames). Otherwise [DatagramNegotiation.NotNegotiated], and there is no
+     * endpoint to send on or receive from.
+     *
+     * **When it is known.** The answer is fixed before a caller can hold the connection: the connection a client's connect hands the
+     * block, and the one a server's accept hands its block, are handed once their handshake settled it, and the peer's transport
+     * parameters are part of the handshake (RFC 9000 section 7.4). That includes 0-RTT: a client's early-data block
+     * ([com.ditchoom.quic.session.QuicResumption.ResumeWithEarlyData], a [com.ditchoom.quic.session.QuicEarlyDataScope]) has no datagram
+     * endpoint and runs before there is a connection to ask, and a server's connection at its accepted 0-RTT already has the client's
+     * parameters, which came in the ClientHello. So there is no property that can be read before the answer exists.
      */
-    val datagrams: Datagrams.OnePeer
+    val datagrams: DatagramNegotiation
 
     /** The same datagram queue as [datagrams], for a protocol on top that encodes its own framing straight into a send slot. */
     @InternalQuicApi
-    val encodedDatagrams: EncodedDatagrams
+    val encodedDatagrams: EncodedDatagramNegotiation
 
     /**
      * Changes the connection's [StandbyLink] while it runs: never suspends or blocks, and is safe from a main thread.
@@ -285,6 +296,22 @@ sealed interface StandbyLinkChange {
 }
 
 /**
+ * [QuicConnection.datagrams]'s answer for [EncodedDatagrams]: negotiated as the public answer is, so a protocol that frames its own
+ * datagrams cannot encode into a queue the peer never agreed to.
+ */
+@InternalQuicApi
+sealed interface EncodedDatagramNegotiation {
+    /** The peer agreed: [encoded] is the connection's datagram send queue. */
+    @Value
+    class Negotiated(
+        val encoded: EncodedDatagrams,
+    ) : EncodedDatagramNegotiation
+
+    /** The peer, or this end, did not agree to carry datagrams. */
+    data object NotNegotiated : EncodedDatagramNegotiation
+}
+
+/**
  * A connection's datagram send queue, for a protocol that frames its own datagrams (WebTransport's Quarter Stream ID): the same
  * queue [QuicConnection.datagrams] sends to, with the datagram encoded in place. Like every datagram send it never waits.
  */
@@ -292,7 +319,7 @@ sealed interface StandbyLinkChange {
 interface EncodedDatagrams {
     /**
      * Encodes [value] with [encoder] on the caller's thread straight into the send queue, as one datagram. [value] is read and never
-     * moved. A value whose encoding is larger than [Datagrams.maxPayload] is `Dropped.TooBig` and nothing is queued. [encoder] must not
+     * moved. A value whose encoding is larger than [com.ditchoom.io.datagram.Datagrams.maxPayload] is `Dropped.TooBig` and nothing is queued. [encoder] must not
      * suspend or block. An exception [encoder] throws is rethrown unchanged, with nothing queued.
      */
     fun <T> send(

@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
@@ -10,11 +9,15 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.quic.EncodedDatagramNegotiation
+import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicReceiveStream
@@ -77,28 +80,63 @@ internal suspend fun QuicLink.openRawSendStream(wait: Deadline = Deadline.UntilC
     connection.openUni(wait)
 
 /**
+ * What a connection's datagrams are to the WebTransport layer, as the QUIC connection settled them in its handshake
+ * ([QuicConnection.datagrams], RFC 9221 section 3): the endpoint and the encoding send queue of a connection whose peer agreed to carry
+ * datagrams, or none. A session's datagrams are made from a [Negotiated] only, so a session on a connection without them has no
+ * send to answer `TooBig` for.
+ */
+internal sealed interface LinkDatagrams {
+    /** The peer agreed: [endpoint] is the connection's datagram endpoint, and [encoded] its send queue that takes a value encoded in place. */
+    class Negotiated(
+        val endpoint: Datagrams.OnePeer,
+        val encoded: EncodedDatagrams,
+    ) : LinkDatagrams
+
+    /** The peer, or this end, did not agree to carry datagrams. */
+    data object NotNegotiated : LinkDatagrams
+}
+
+/** [QuicConnection.datagrams] of this link's connection, as the WebTransport layer holds it. */
+internal fun QuicLink.linkDatagrams(): LinkDatagrams {
+    val endpoint = connection.datagrams
+    val encoded = connection.encodedDatagrams
+    return when (endpoint) {
+        is DatagramNegotiation.Negotiated ->
+            when (encoded) {
+                is EncodedDatagramNegotiation.Negotiated -> LinkDatagrams.Negotiated(endpoint.datagrams, encoded.encoded)
+                EncodedDatagramNegotiation.NotNegotiated -> LinkDatagrams.NotNegotiated
+            }
+        DatagramNegotiation.NotNegotiated -> LinkDatagrams.NotNegotiated
+    }
+}
+
+/**
  * Queues [value] as one datagram behind its session's Quarter Stream ID, [prefixed], encoded straight into the core's
  * send queue, never suspending: the core's answer, whole. A datagram past the connection's limit, the id included, is `Dropped.TooBig`.
  */
-internal fun <T> QuicLink.sendDatagram(
+internal fun <T> LinkDatagrams.Negotiated.sendDatagram(
     value: T,
     prefixed: SessionPrefixed<T>,
-): DatagramSend = connection.encodedDatagrams.send(value, prefixed)
+): DatagramSend = encoded.send(value, prefixed)
 
 /**
  * Hands [each] the connection's datagrams, oldest first, until none will arrive, and answers why. The buffer [each] is
  * given is the core's own receive-queue memory, valid only during that call: a zero-copy receiver parses it in place, a
  * queueing one copies it first. The connection has one receiver: a second call while one runs throws
- * [com.ditchoom.io.datagram.ConcurrentReceiveException], so the HTTP/3 connection owns it once WebTransport is on.
+ * [com.ditchoom.io.datagram.ConcurrentReceiveException], so the HTTP/3 connection owns it once WebTransport is on. A connection
+ * whose datagrams are not negotiated receives none: it answers closed at once.
  */
 internal suspend fun QuicLink.receiveDatagrams(each: (ReadBuffer) -> Unit): DatagramReceipt.Closed =
-    connection.datagrams.receiveEach { datagram -> each(datagram.unguarded()) }
+    when (val datagrams = connection.datagrams) {
+        is DatagramNegotiation.Negotiated -> datagrams.datagrams.receiveEach { datagram -> each(datagram.unguarded()) }
+        DatagramNegotiation.NotNegotiated -> DatagramReceipt.Closed()
+    }
 
-/** What the connection's datagram channel says of the peer's `max_datagram_frame_size`. */
+/** What the connection says of the peer's `max_datagram_frame_size`: carried, or why not. */
 internal sealed interface PeerDatagramRoom {
-    /** Both ends negotiated datagrams; one carries at most [maxBytes] now. */
+    /** Both ends negotiated datagrams: [datagrams] is what a session's datagrams are made from. */
     class Negotiated(
-        val maxBytes: ByteCount,
+        val datagrams: LinkDatagrams.Negotiated,
     ) : PeerDatagramRoom
 
     /** This end or the peer offered none. */
@@ -110,13 +148,13 @@ internal sealed interface PeerDatagramRoom {
     ) : PeerDatagramRoom
 }
 
-/** Asks the connection whether datagrams were negotiated: its datagram endpoint's [Datagrams.maxPayload] is zero when they were not. */
+/** Asks the connection whether datagrams were negotiated: its handshake settled it ([QuicConnection.datagrams]). */
 internal fun QuicLink.peerDatagramRoom(): PeerDatagramRoom =
     when (val life = connection.life()) {
         is QuicConnectionLife.Ended -> PeerDatagramRoom.ConnectionEnded(life.end)
         is QuicConnectionLife.Open ->
-            when (val max = connection.datagrams.maxPayload) {
-                ByteCount.ZERO -> PeerDatagramRoom.NotNegotiated
-                else -> PeerDatagramRoom.Negotiated(max)
+            when (val carried = linkDatagrams()) {
+                is LinkDatagrams.Negotiated -> PeerDatagramRoom.Negotiated(carried)
+                LinkDatagrams.NotNegotiated -> PeerDatagramRoom.NotNegotiated
             }
     }

@@ -125,7 +125,7 @@ private fun ConnParts.report(
 ) {
     slots.datagrams.wake(now)
     slots.qlog.established()
-    val report = handshake.report(now, paths.read(), outcome())
+    val report = handshake.report(now, paths.read(), outcome(), slots.datagrams)
     sink.established(report)
     handshake.reported(report.facts)
     slots.datagrams.opened(now)
@@ -263,7 +263,10 @@ private fun ConnParts.early() =
             when (r.session.step()) {
                 EarlyStep.None -> Unit
                 EarlyStep.JustAccepted -> {
-                    sink.earlyData(EarlyReport(handshake.alpn(), r.session.outcome(), handshake.earlyLeaf()))
+                    slots.datagrams.readRoom()
+                    sink.earlyData(
+                        EarlyReport(handshake.alpn(), r.session.outcome(), handshake.earlyLeaf(), handshake.peerDatagrams(slots.datagrams)),
+                    )
                     wakeStreams(Arrival.Early)
                 }
                 EarlyStep.Accepted -> wakeStreams(Arrival.Early)

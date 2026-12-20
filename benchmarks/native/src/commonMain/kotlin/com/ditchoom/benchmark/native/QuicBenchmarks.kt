@@ -148,8 +148,8 @@ internal class QuicDatagramGuarded(
 
     override suspend fun op() {
         payload.position(0)
-        check(client.datagrams.send(payload) === DatagramSend.Sent) { "the datagram was not sent" }
-        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagrams.receive { it.payload.remaining } } ?: error("the echo did not arrive")
+        check(client.datagramEndpoint().send(payload) === DatagramSend.Sent) { "the datagram was not sent" }
+        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagramEndpoint().receive { it.payload.remaining } } ?: error("the echo did not arrive")
         check(got is DatagramReceipt.Received && got.value == size) { "the echo was $got" }
     }
 }
@@ -177,8 +177,8 @@ internal class QuicDatagramRaw(
 
     override suspend fun op() {
         payload.position(0)
-        check(client.datagrams.send(payload) === DatagramSend.Sent) { "the datagram was not sent" }
-        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagrams.receive { it.unguarded().remaining() } } ?: error("the echo did not arrive")
+        check(client.datagramEndpoint().send(payload) === DatagramSend.Sent) { "the datagram was not sent" }
+        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagramEndpoint().receive { it.unguarded().remaining() } } ?: error("the echo did not arrive")
         check(got is DatagramReceipt.Received && got.value == size) { "the echo was $got" }
     }
 }

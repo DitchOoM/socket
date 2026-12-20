@@ -7,10 +7,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamOpen
-import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.End
-import com.ditchoom.quic.EncodedDatagrams
+import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ManagedMemoryStaged
 import com.ditchoom.quic.ObservableQuicLink
@@ -39,6 +39,7 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
+import com.ditchoom.quic.quiche.core.conn.Negotiation
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.DrainUntil
@@ -85,7 +86,12 @@ internal suspend fun CoreConnection.public(): CoreQuicConnection {
  */
 internal suspend fun CoreConnection.settledPublic(): CoreQuicConnection {
     val settled = edge.handshake.filterIsInstance<HandshakeRecord.Settled>().first()
-    return CoreQuicConnection(this, QuicHandshakeFacts(settled.applicationProtocol, settled.resumption, settled.leaf.toPublic()), codes)
+    return CoreQuicConnection(
+        this,
+        QuicHandshakeFacts(settled.applicationProtocol, settled.resumption, settled.leaf.toPublic()),
+        codes,
+        settled.datagrams,
+    )
 }
 
 /** A connection's streams in their public shapes. */
@@ -126,6 +132,8 @@ internal class CoreQuicConnection(
     private val core: CoreConnection,
     override val handshake: QuicHandshakeFacts,
     private val codes: QuicAbortCodes,
+    /** What the handshake settled of datagrams: the endpoint is handed out only when the peer agreed to them. */
+    private val negotiation: Negotiation,
 ) : QuicConnection,
     ObservableQuicLink {
     private val streams = PublicStreams(core, codes)
@@ -160,10 +168,18 @@ internal class CoreQuicConnection(
 
     override val identity: QuicConnectionIdentity get() = core.identity
     override val bufferFactory: BufferFactory get() = core.bufferFactory
-    override val datagrams: Datagrams.OnePeer get() = core.coreDatagrams
+    override val datagrams: DatagramNegotiation =
+        when (negotiation) {
+            Negotiation.Negotiated -> DatagramNegotiation.Negotiated(core.coreDatagrams)
+            Negotiation.None -> DatagramNegotiation.NotNegotiated
+        }
 
     @InternalQuicApi
-    override val encodedDatagrams: EncodedDatagrams get() = core.coreDatagrams
+    override val encodedDatagrams: EncodedDatagramNegotiation =
+        when (negotiation) {
+            Negotiation.Negotiated -> EncodedDatagramNegotiation.Negotiated(core.coreDatagrams)
+            Negotiation.None -> EncodedDatagramNegotiation.NotNegotiated
+        }
     override val dispatcher: CoroutineDispatcher get() = core.handlers.dispatcher()
 
     /** What a throw out of one of this connection's stream blocks cuts when the block does not say: its owner's [OnThrow]. */

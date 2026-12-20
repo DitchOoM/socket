@@ -56,7 +56,7 @@ private sealed interface HandOff {
  */
 private enum class QuicheQueue { Counted, Wrote, Full }
 
-/** Whether a connection's datagrams are negotiated. */
+/** Whether a connection's datagrams are negotiated: this end enabled them and the peer sent a `max_datagram_frame_size` (RFC 9221 section 3). */
 internal enum class Negotiation { Negotiated, None }
 
 /** The bytes one datagram may carry, as quiche last said, or none when the connection carries no datagram. */

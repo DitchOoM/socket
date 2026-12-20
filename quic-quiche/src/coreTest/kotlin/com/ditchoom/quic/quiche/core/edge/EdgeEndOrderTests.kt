@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.core.conn.HandshakeFacts
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.HeldReads
+import com.ditchoom.quic.quiche.core.conn.Negotiation
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.trace.TraceCapture
@@ -71,7 +72,7 @@ class EdgeEndOrderTests {
                 ChainHome.NotKept,
                 watch = EdgeWatch(Clocks.System.marks),
             )
-        val facts = HandshakeFacts(ApplicationProtocol("test"), NOT_OFFERED, LeafCert.NotPresented)
+        val facts = HandshakeFacts(ApplicationProtocol("test"), NOT_OFFERED, LeafCert.NotPresented, Negotiation.None)
         val end = ConnEnd.ByPeerApplication(QuicAppErrorCode(7L))
         edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.Completed(facts))
         assertEquals<HandlerStart>(HandlerStart.Now, edge.start.value, "a server offers a connection whose handshake completed")

@@ -5,12 +5,12 @@ title: Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
 
 # Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
 
-alpha10 changes six things you can hit: how a UDP datagram is received and sent, how the send options and the capabilities are written, the
+alpha10 changes seven things you can hit: whether a QUIC connection or a WebTransport session carries datagrams is an answer you read before you send, and how a UDP datagram is received and sent, how the send options and the capabilities are written, the
 multicast setters, that sealed result cases and options have no `copy` or `componentN`, and the failures a socket, QUIC or WebTransport call throws. Each section shows the alpha09 code and the alpha10 code.
 The compiler finds every site.
 
 **Do you need to do anything?** Yes, if your code calls `receive()` or `send()` on a datagram channel, builds `DatagramSendOptions`, reads
-`channel.capabilities`, calls `setTimeToLive` or `setLoopbackEnabled`, or builds or reads the `message` of a socket, QUIC or WebTransport exception.
+`channel.capabilities`, calls `connection.datagrams.send` or `session.datagrams.send`, calls `setTimeToLive` or `setLoopbackEnabled`, or builds or reads the `message` of a socket, QUIC or WebTransport exception.
 
 ## Receiving a datagram
 
@@ -66,6 +66,34 @@ when (val sent = channel.send(peer, payload)) {
 The caller's buffer is borrowed for the call: the socket reads it, never frees it and never keeps it, and leaves its position where it was,
 so the same buffer can be sent again. A send that is refused for a reason that is not a drop (the process may not send there, the source
 address is not the host's) still throws `DatagramSendException`.
+
+## Datagrams are negotiated, not assumed
+
+On a QUIC connection or a WebTransport session, `datagrams` was a `Datagrams.OnePeer` that, when the peer never agreed to datagrams,
+had a `maxPayload` of zero and answered every send `Dropped.TooBig`. A caller that shrinks a datagram and retries on `TooBig` looped
+forever against such a peer. `datagrams` is now a `DatagramNegotiation`, settled by the handshake: `Negotiated(datagrams)` holds the
+endpoint, `NotNegotiated` holds none.
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09 / early alpha10: a zero-sized endpoint when the peer carried none
+connection.datagrams.send(payload)
+```
+
+```kotlin given="connection: QuicConnection, payload: ReadBuffer"
+import com.ditchoom.io.datagram.DatagramNegotiation
+
+// alpha10: read the answer first
+when (val negotiation = connection.datagrams) {
+    is DatagramNegotiation.Negotiated -> negotiation.datagrams.send(payload)
+    DatagramNegotiation.NotNegotiated -> Unit // the peer does not carry datagrams: nothing to send on
+}
+```
+
+A QUIC connection is `Negotiated` when this end set `DatagramSupport.Enabled` and the peer's transport parameters carry a
+`max_datagram_frame_size` above zero (RFC 9221 section 3). A WebTransport session also needs the peer's HTTP/3
+`SETTINGS_H3_DATAGRAM` (RFC 9297 section 2.1.1) and a WebTransport setting; a connection whose peer lacks one refuses the session, so
+an open session is `Negotiated`. The answer is known as soon as you hold the connection or the session, 0-RTT included: a resumed
+connect's early-data block opens streams only, and the connection is handed once its handshake settled the peer's parameters.
 
 ## Typed send options
 

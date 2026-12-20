@@ -3,7 +3,6 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
@@ -14,6 +13,7 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
@@ -34,6 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -71,7 +72,8 @@ abstract class QuicDatagramTestSuite {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.datagrams.receiveEach { connection.datagrams.send(it.unguarded()) }
+                                val datagrams = connection.negotiated()
+                                datagrams.receiveEach { datagrams.send(it.unguarded()) }
                             }
                         }
                     var roundTripped = ""
@@ -92,7 +94,7 @@ abstract class QuicDatagramTestSuite {
                                         while (isActive && !echoed.isCompleted) {
                                             val out = nativeText("hello dgram")
                                             try {
-                                                connection.datagrams.send(out)
+                                                connection.negotiated().send(out)
                                             } finally {
                                                 out.freeIfNeeded()
                                             }
@@ -102,7 +104,7 @@ abstract class QuicDatagramTestSuite {
                                 try {
                                     withTimeoutOrNull(4.seconds.scaled) {
                                         val received =
-                                            connection.datagrams.receive { it.payload.readString(it.payload.remaining) }
+                                            connection.negotiated().receive { it.payload.readString(it.payload.remaining) }
                                         echoed.complete(assertIs<DatagramReceipt.Received<String>>(received).value)
                                     }
                                 } finally {
@@ -134,7 +136,8 @@ abstract class QuicDatagramTestSuite {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.datagrams.receiveEach { connection.datagrams.send(it.unguarded()) }
+                                val datagrams = connection.negotiated()
+                                datagrams.receiveEach { datagrams.send(it.unguarded()) }
                             }
                         }
                     try {
@@ -147,11 +150,11 @@ abstract class QuicDatagramTestSuite {
                                     heap.nativeMemoryAccess == null,
                                     "precondition: BufferFactory.managed() must allocate without native memory here",
                                 )
-                                assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(heap))
+                                assertEquals<DatagramSend>(DatagramSend.Sent, connection.negotiated().send(heap))
                             } finally {
                                 heap.freeIfNeeded()
                             }
-                            val echoed = connection.datagrams.receive { it.payload.readString(it.payload.remaining) }
+                            val echoed = connection.negotiated().receive { it.payload.readString(it.payload.remaining) }
                             assertEquals(
                                 "heap",
                                 assertIs<DatagramReceipt.Received<String>>(echoed).value,
@@ -173,27 +176,95 @@ abstract class QuicDatagramTestSuite {
                     val serving = launch { listener.serve { awaitEnd() } }
                     try {
                         withConnection("localhost", listener.port.number, noDgramOptions, timeout = 10.seconds) { connection ->
-                            val buf = BufferFactory.deterministic().allocate(4.bytes)
-                            try {
-                                buf.writeInt(1)
-                                buf.resetForRead()
-                                assertEquals(
-                                    ByteCount.ZERO,
-                                    connection.datagrams.maxPayload,
-                                    "datagrams are not enabled on this connection",
-                                )
-                                assertEquals<DatagramSend>(
-                                    DatagramSend.Dropped.TooBig,
-                                    connection.datagrams.send(buf),
-                                    "datagrams are not enabled on this connection: nothing fits",
-                                )
-                            } finally {
-                                buf.freeIfNeeded()
-                            }
-                            assertIs<DatagramReceipt.Closed>(
-                                connection.datagrams.receive { },
-                                "no datagram arrives on a connection without them",
+                            assertEquals<DatagramNegotiation>(
+                                DatagramNegotiation.NotNegotiated,
+                                connection.datagrams,
+                                "neither end enabled datagrams: there is no endpoint to send on or receive from",
                             )
+                        }
+                    } finally {
+                        serving.cancel()
+                    }
+                }
+            }
+        }
+
+    /** A client that enabled datagrams against a server that did not (so sent no `max_datagram_frame_size`, RFC 9221 section 3) has none either. */
+    @Test
+    fun datagramsNotNegotiatedWhenThePeerSendsNoParameter() =
+        runQuicTest {
+            wrapTestBody {
+                withListener(testTlsConfig(), noDgramOptions) { listener ->
+                    val serving = launch { listener.serve { awaitEnd() } }
+                    try {
+                        withConnection("localhost", listener.port.number, dgramOptions, timeout = 10.seconds) { connection ->
+                            assertEquals<DatagramNegotiation>(
+                                DatagramNegotiation.NotNegotiated,
+                                connection.datagrams,
+                                "the client advertised datagrams and the server did not",
+                            )
+                        }
+                    } finally {
+                        serving.cancel()
+                    }
+                }
+            }
+        }
+
+    /** A server that enabled datagrams against a client that did not has none on its side of the connection either. */
+    @Test
+    fun datagramsNotNegotiatedOnTheServerWhenTheClientSendsNoParameter() =
+        runQuicTest {
+            wrapTestBody {
+                withListener(testTlsConfig(), dgramOptions) { listener ->
+                    val served = CompletableDeferred<DatagramNegotiation>()
+                    val serving =
+                        launch {
+                            listener.serve {
+                                served.complete(datagrams)
+                                awaitEnd()
+                            }
+                        }
+                    try {
+                        withConnection("localhost", listener.port.number, noDgramOptions, timeout = 10.seconds) {
+                            assertEquals<DatagramNegotiation>(
+                                DatagramNegotiation.NotNegotiated,
+                                assertNotNull(withTimeoutOrNull(10.seconds.scaled) { served.await() }),
+                                "the server advertised datagrams and the client did not",
+                            )
+                        }
+                    } finally {
+                        serving.cancel()
+                    }
+                }
+            }
+        }
+
+    /** Both ends enabled datagrams: each is negotiated, with room for a datagram. */
+    @Test
+    fun datagramsNegotiatedWhenBothEndsEnableThem() =
+        runQuicTest {
+            wrapTestBody {
+                withListener(testTlsConfig(), dgramOptions) { listener ->
+                    val served = CompletableDeferred<DatagramNegotiation>()
+                    val serving =
+                        launch {
+                            listener.serve {
+                                served.complete(datagrams)
+                                awaitEnd()
+                            }
+                        }
+                    try {
+                        withConnection("localhost", listener.port.number, dgramOptions, timeout = 10.seconds) { connection ->
+                            for (answer in listOf(
+                                connection.datagrams,
+                                assertNotNull(withTimeoutOrNull(10.seconds.scaled) { served.await() }),
+                            )) {
+                                assertTrue(
+                                    assertIs<DatagramNegotiation.Negotiated>(answer).datagrams.maxPayload.inWholeBytes > 0,
+                                    "a negotiated connection has room for a datagram",
+                                )
+                            }
                         }
                     } finally {
                         serving.cancel()
@@ -212,11 +283,11 @@ abstract class QuicDatagramTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(testTlsConfig(), dgramOptions) { listener ->
-                    val serving = launch { listener.serve { datagrams.receiveEach { _ -> } } }
+                    val serving = launch { listener.serve { negotiated().receiveEach { _ -> } } }
                     try {
                         withConnection("localhost", listener.port.number, dgramOptions, timeout = 10.seconds) { connection ->
                             assertEquals<DatagramSend>(DatagramSend.Dropped.TooBig, sendZeros(connection, OVERSIZED))
-                            val max = connection.datagrams.maxPayload
+                            val max = connection.negotiated().maxPayload
                             assertTrue(max.inWholeBytes in 1 until OVERSIZED, "the largest datagram is positive and below $OVERSIZED: $max")
                             assertEquals<DatagramSend>(
                                 DatagramSend.Dropped.TooBig,
@@ -236,6 +307,9 @@ abstract class QuicDatagramTestSuite {
             }
         }
 
+    /** The connection's datagram endpoint, which a test that sends or receives requires: the peer agreed to them. */
+    private fun QuicConnection.negotiated(): Datagrams.OnePeer = assertIs<DatagramNegotiation.Negotiated>(datagrams).datagrams
+
     /** Sends a datagram of [size] zero bytes and answers what the send came to. */
     private fun sendZeros(
         connection: QuicConnection,
@@ -245,7 +319,7 @@ abstract class QuicDatagramTestSuite {
         return try {
             repeat(size) { out.writeByte(0) }
             out.resetForRead()
-            connection.datagrams.send(out)
+            connection.negotiated().send(out)
         } finally {
             out.freeIfNeeded()
         }

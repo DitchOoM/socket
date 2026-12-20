@@ -110,10 +110,16 @@ internal class QuicStreamContractRig {
         val server: QuicConnection,
     )
 
-    private suspend fun connected(connectionOptions: QuicOptions = options): Connected {
+    private suspend fun connected(connectionOptions: QuicOptions = options): Connected = connected(connectionOptions, connectionOptions)
+
+    /** A connected pair whose server is made with [serverOptions] and whose client with [clientOptions]. */
+    private suspend fun connected(
+        clientOptions: QuicOptions,
+        serverOptions: QuicOptions,
+    ): Connected {
         val hold = HandshakeHoldApi(platformQuicheApi())
-        val listener = listener(hold, connectionOptions)
-        val client = dial(listener.port.number, connectionOptions)
+        val listener = listener(hold, serverOptions)
+        val client = dial(listener.port.number, clientOptions)
         val server = withTimeout(WAIT) { (listener.accept() as com.ditchoom.quic.QuicAccept.Accepted).connection }
         return Connected(client, server)
     }
@@ -236,6 +242,25 @@ internal class QuicStreamContractRig {
                 )
             closing += { both.server.close(Shutdown.Graceful()) }
             both.client to both.server
+        }
+
+    /**
+     * A client whose server is configured to carry datagrams ([carryingServer]) and one whose server is not ([plainServer]); both clients
+     * carry them, so the peer's transport parameters are the only difference, handshake complete.
+     */
+    suspend fun datagramNegotiations(): Pair<QuicConnection, QuicConnection> =
+        withContext(Dispatchers.Default) {
+            val carrying =
+                options.withDatagrams(
+                    com.ditchoom.quic.DatagramSupport
+                        .Enabled(),
+                )
+            val plain = options.withDatagrams(com.ditchoom.quic.DatagramSupport.Disabled)
+            val carryingServer = connected(carrying, carrying)
+            val plainServer = connected(carrying, plain)
+            closing += { carryingServer.server.close(Shutdown.Graceful()) }
+            closing += { plainServer.server.close(Shutdown.Graceful()) }
+            carryingServer.client to plainServer.client
         }
 
     // ---- one connection, before its handshake completes ---------------------------------------------------------

@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
+import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
 import com.ditchoom.http.h3.webtransport.SessionAdmit
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
@@ -32,6 +33,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportFacts
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
 import com.ditchoom.http.h3.webtransport.WebTransportRefusal
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
+import com.ditchoom.http.h3.webtransport.WebTransportRequirement
 import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportSessionControl
 import com.ditchoom.http.h3.webtransport.WebTransportSessionCore
@@ -159,19 +161,27 @@ internal sealed interface WebTransportClient {
                     PeerSettingsSeen.ConnectionEnded -> return refuse(ended())
                 }
             if (connection.goingAway) return refuse(WebTransportRefusal.ConnectionGoingAway)
-            val transport =
+            val seen =
                 when (val seen = endpoint.peerTransport()) {
-                    is PeerTransportSeen.Seen -> seen.transport
+                    is PeerTransportSeen.Seen -> seen
                     is PeerTransportSeen.ConnectionEnded -> return refuse(WebTransportRefusal.ConnectionEnded(seen.room.end))
                 }
             val version =
-                when (val support = settings.webTransport(SettingsSender.Server, WebTransportEndpoint.LocalReliableReset, transport)) {
+                when (val support = settings.webTransport(SettingsSender.Server, WebTransportEndpoint.LocalReliableReset, seen.transport)) {
                     is WebTransportPeerSupport.Supported -> support.version
                     is WebTransportPeerSupport.Lacking -> return refuse(WebTransportRefusal.PeerLacks(support.missing))
                     is WebTransportPeerSupport.Malformed -> {
                         connection.abortFor(support.violation)
                         return refuse(ended())
                     }
+                }
+            // Supported means the peer allowed datagrams, which is the connection's negotiated answer: the other arm names the same refusal.
+            val carried =
+                when (val datagrams = seen.datagrams) {
+                    is LinkDatagrams.Negotiated -> datagrams
+                    LinkDatagrams.NotNegotiated -> return refuse(
+                        WebTransportRefusal.PeerLacks(setOf(WebTransportRequirement.TransportDatagrams)),
+                    )
                 }
             val open = endpoint.sessions.size.toUInt()
             if (open >= sessionLimit(settings)) return refuse(WebTransportRefusal.SessionLimit(open))
@@ -200,7 +210,7 @@ internal sealed interface WebTransportClient {
                     }
                 }
             // Registered before the CONNECT goes out: a datagram the server sends on answering it is already routed.
-            val datagrams = endpoint.datagramsOf(core, request.datagrams)
+            val datagrams = endpoint.datagramsOf(core, carried, request.datagrams)
             return try {
                 answer(request, version, stream, core, datagrams, fields)
             } catch (cancelled: CancellationException) {

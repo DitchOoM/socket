@@ -7,6 +7,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
@@ -59,7 +60,8 @@ class CoreLentServerPeersAllocationTests {
                         launch(Dispatchers.Default) {
                             listener.serve {
                                 val c = this
-                                c.datagrams.receiveEach { c.datagrams.send(it.unguarded()) }
+                                val datagrams = c.datagrams.negotiated()
+                                datagrams.receiveEach { datagrams.send(it.unguarded()) }
                             }
                         }
                     val loops = LoopSet(1, stack = testNetStack)

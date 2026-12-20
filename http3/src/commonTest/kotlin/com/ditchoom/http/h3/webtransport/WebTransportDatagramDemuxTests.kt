@@ -13,6 +13,7 @@ import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.carried
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
@@ -64,21 +65,22 @@ class WebTransportDatagramDemuxTests {
 
     private class Rig(
         val datagrams: FakeDatagrams,
+        val carried: LinkDatagrams.Negotiated,
         val demux: WebTransportDatagramDemux,
     )
 
     private fun rig(datagrams: FakeDatagrams = FakeDatagrams()): Rig {
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default.leaked())
-        return Rig(datagrams, WebTransportDatagramDemux(link, FixtureBuffers))
+        return Rig(datagrams, link.carried(), WebTransportDatagramDemux(link, FixtureBuffers))
     }
 
     @Test
     fun datagramsAreRoutedToTheSessionTheirQuarterIdNamesQueuedOrLent() =
         recordedTest {
             val rig = rig()
-            val queued = rig.demux.registerQueued(session(0))
+            val queued = rig.demux.registerQueued(session(0), rig.carried)
             val lent = mutableListOf<List<Byte>>()
-            rig.demux.registerDirect(session(4)) { lent.add(payload(this)) }
+            rig.demux.registerDirect(session(4), rig.carried) { lent.add(payload(this)) }
             rig.datagrams.arrive(datagram(0, 10, 11)) // quarter 0 = session 0
             rig.datagrams.arrive(datagram(1, 20)) // quarter 1 = session 4
             rig.datagrams.arrive(datagram(0, 12))
@@ -101,9 +103,9 @@ class WebTransportDatagramDemuxTests {
             val rig = rig()
             val core = session(0)
             val core2 = session(4)
-            val queued = rig.demux.registerQueued(core)
+            val queued = rig.demux.registerQueued(core, rig.carried)
             var shown: ReadBuffer? = null
-            rig.demux.registerDirect(core2) { shown = unguarded() }
+            rig.demux.registerDirect(core2, rig.carried) { shown = unguarded() }
             val toDirect = datagram(1, 9)
             val toQueue = datagram(0, 9)
             rig.datagrams.arrive(toDirect)
@@ -120,9 +122,9 @@ class WebTransportDatagramDemuxTests {
         recordedTest {
             val rig = rig()
             val gone = session(0)
-            rig.demux.registerQueued(gone)
+            rig.demux.registerQueued(gone, rig.carried)
             gone.settle(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
-            val live = rig.demux.registerQueued(session(4))
+            val live = rig.demux.registerQueued(session(4), rig.carried)
             rig.datagrams.arrive(datagram(0, 1)) // an ended session: its id is still a valid one
             rig.datagrams.arrive(datagram(7, 1)) // never opened
             rig.datagrams.arrive(datagram(1, 2))
@@ -139,7 +141,7 @@ class WebTransportDatagramDemuxTests {
         recordedTest {
             val rig = rig()
             val bound = (DatagramQueueBound.of(2) as DatagramQueueBoundOf.Made).bound
-            val queued = rig.demux.registerQueued(session(0), bound)
+            val queued = rig.demux.registerQueued(session(0), rig.carried, bound)
             for (n in 1..3) rig.datagrams.arrive(datagram(0, n))
             rig.datagrams.endWith(ended)
             rig.demux.run()
@@ -155,9 +157,9 @@ class WebTransportDatagramDemuxTests {
             val rig = rig()
             val pendingQueued = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
             val pendingDirect = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session
-            val queued = rig.demux.registerQueued(pendingQueued)
+            val queued = rig.demux.registerQueued(pendingQueued, rig.carried)
             var lent = 0
-            rig.demux.registerDirect(pendingDirect) { lent++ }
+            rig.demux.registerDirect(pendingDirect, rig.carried) { lent++ }
             rig.datagrams.arrive(datagram(0, 5))
             rig.datagrams.arrive(datagram(1, 5))
             rig.datagrams.endWith(ended)
@@ -173,7 +175,7 @@ class WebTransportDatagramDemuxTests {
         recordedTest {
             val rig = rig()
             val core = session(0)
-            val queued = rig.demux.registerQueued(core)
+            val queued = rig.demux.registerQueued(core, rig.carried)
             val reading = async { queued.receive { payload(it.unguarded()) } }
             advanceUntilIdle()
             val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
@@ -185,7 +187,7 @@ class WebTransportDatagramDemuxTests {
     fun aReaderWaitingOnAnEmptyRingIsLentTheNextDatagramAndASecondReaderIsBusy() =
         recordedTest {
             val rig = rig()
-            val queued = rig.demux.registerQueued(session(0))
+            val queued = rig.demux.registerQueued(session(0), rig.carried)
             val reading = async { queued.take() }
             advanceUntilIdle()
             assertFailsWith<ConcurrentReceiveException>("one reader at a time") { queued.take() }
@@ -199,7 +201,7 @@ class WebTransportDatagramDemuxTests {
     fun aReceiveWhoseBlockThrowsLetsTheNextReceiveRead() =
         recordedTest {
             val rig = rig()
-            val queued = rig.demux.registerQueued(session(0))
+            val queued = rig.demux.registerQueued(session(0), rig.carried)
             rig.datagrams.arrive(datagram(0, 1))
             rig.datagrams.arrive(datagram(0, 2))
             rig.datagrams.endWith(ended)
@@ -219,7 +221,7 @@ class WebTransportDatagramDemuxTests {
             assertEquals(DatagramViolation.TooShort, assertIs<DatagramDemuxEnd.Violated>(cut.demux.run()).violation)
 
             val huge = rig()
-            val queued = huge.demux.registerQueued(session(0))
+            val queued = huge.demux.registerQueued(session(0), huge.carried)
             huge.datagrams.arrive(datagram(0xD0, 0, 0, 0, 0, 0, 0, 0)) // 2^60: one over the largest quarter id
             huge.datagrams.arrive(datagram(0, 1))
             val violated = assertIs<DatagramDemuxEnd.Violated>(huge.demux.run())
@@ -235,8 +237,8 @@ class WebTransportDatagramDemuxTests {
             val rig = rig()
             val failing = session(0)
             val boom = IllegalStateException("boom")
-            rig.demux.registerDirect(failing) { throw boom }
-            val other = rig.demux.registerQueued(session(4))
+            rig.demux.registerDirect(failing, rig.carried) { throw boom }
+            val other = rig.demux.registerQueued(session(4), rig.carried)
             rig.datagrams.arrive(datagram(0, 1))
             rig.datagrams.arrive(datagram(1, 2))
             rig.datagrams.endWith(ended)
@@ -252,7 +254,7 @@ class WebTransportDatagramDemuxTests {
         recordedTest {
             val rig = rig()
             val core = session(0)
-            rig.demux.registerQueued(core)
+            rig.demux.registerQueued(core, rig.carried)
             core.settle(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
             rig.datagrams.arrive(datagram(0, 1))
             rig.datagrams.endWith(ended)
@@ -265,7 +267,7 @@ class WebTransportDatagramDemuxTests {
         recordedTest {
             val rig = rig()
             val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
-            rig.demux.registerQueued(core)
+            rig.demux.registerQueued(core, rig.carried)
             assertEquals(1, rig.demux.registered)
             core.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default.leaked()))
             assertEquals(0, rig.demux.registered, "a refused session never ends, so its refusal removes it")

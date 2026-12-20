@@ -467,6 +467,24 @@ public final class com/ditchoom/quic/EarlyDataRefused : com/ditchoom/outcome/Una
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/quic/EncodedDatagramNegotiation {
+}
+
+public final class com/ditchoom/quic/EncodedDatagramNegotiation$Negotiated : com/ditchoom/quic/EncodedDatagramNegotiation {
+	public fun <init> (Lcom/ditchoom/quic/EncodedDatagrams;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEncoded ()Lcom/ditchoom/quic/EncodedDatagrams;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/EncodedDatagramNegotiation$NotNegotiated : com/ditchoom/quic/EncodedDatagramNegotiation {
+	public static final field INSTANCE Lcom/ditchoom/quic/EncodedDatagramNegotiation$NotNegotiated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/quic/EncodedDatagrams {
 	public abstract fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/io/datagram/DatagramSend;
 }
@@ -1629,9 +1647,9 @@ public abstract interface class com/ditchoom/quic/QuicConnection : com/ditchoom/
 	public static synthetic fun close$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun closeAs (Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
-	public abstract fun getDatagrams ()Lcom/ditchoom/io/datagram/Datagrams$OnePeer;
+	public abstract fun getDatagrams ()Lcom/ditchoom/io/datagram/DatagramNegotiation;
 	public abstract fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
-	public abstract fun getEncodedDatagrams ()Lcom/ditchoom/quic/EncodedDatagrams;
+	public abstract fun getEncodedDatagrams ()Lcom/ditchoom/quic/EncodedDatagramNegotiation;
 	public abstract fun getHandshake ()Lcom/ditchoom/quic/QuicHandshakeFacts;
 	public abstract fun getIdentity ()Lcom/ditchoom/quic/QuicConnectionIdentity;
 	public abstract fun handleStreamsBlock (Lcom/ditchoom/transport/StreamOnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

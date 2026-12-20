@@ -13,6 +13,7 @@ import com.ditchoom.http.h3.client.webTransport
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.webtransport.AvailableProtocols
+import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
 import com.ditchoom.http.h3.webtransport.ServedConnect
 import com.ditchoom.http.h3.webtransport.SessionAdmit
@@ -79,13 +80,13 @@ internal class WebTransportServing(
                     return ConnectServed.Served
                 }
             }
-        val transport =
+        val seen =
             when (val seen = endpoint.peerTransport()) {
-                is PeerTransportSeen.Seen -> seen.transport
+                is PeerTransportSeen.Seen -> seen
                 is PeerTransportSeen.ConnectionEnded -> return ConnectServed.Served
             }
         val version =
-            when (val support = settings.webTransport(SettingsSender.Client, WebTransportEndpoint.LocalReliableReset, transport)) {
+            when (val support = settings.webTransport(SettingsSender.Client, WebTransportEndpoint.LocalReliableReset, seen.transport)) {
                 is WebTransportPeerSupport.Supported -> support.version
                 // The client asked for a session its own SETTINGS do not support: a malformed request (§3.2).
                 is WebTransportPeerSupport.Lacking, is WebTransportPeerSupport.Malformed -> {
@@ -95,6 +96,16 @@ internal class WebTransportServing(
                 }
             }
         if (WebTransportAdvertisement.protocolToken(version) != protocol) return ConnectServed.NotWebTransport
+        // Supported means the client allowed datagrams, which is the connection's negotiated answer: the other arm names the same refusal.
+        val carried =
+            when (val datagrams = seen.datagrams) {
+                is LinkDatagrams.Negotiated -> datagrams
+                LinkDatagrams.NotNegotiated -> {
+                    refused(stream, WebTransportServerRefusal.ClientLacksSupport)
+                    stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR, ResetWhy.PeerLacksWebTransport)
+                    return ConnectServed.Served
+                }
+            }
         val core =
             when (val admitted = endpoint.sessions.admitConnect(stream)) {
                 is SessionAdmit.Admitted -> admitted.session
@@ -112,7 +123,7 @@ internal class WebTransportServing(
                         AvailableProtocols.Ignored -> emptyList()
                     },
                 headers = fields.filterNot { it.name.startsWith(":") },
-                connect = ServedConnect(core, version, stream, reader, endpoint, config, encode),
+                connect = ServedConnect(core, version, stream, reader, endpoint, carried, config, encode),
             )
         try {
             onWebTransport(offer)

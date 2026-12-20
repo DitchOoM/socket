@@ -14,6 +14,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -424,7 +425,10 @@ class EndingsGiveRunsBackTests {
                 val payload = connection.bufferFactory.allocate(64.bytes)
                 repeat(64) { payload.writeByte(it.toByte()) }
                 payload.resetForRead()
-                connection.datagrams.send(payload).let { }
+                connection.datagrams
+                    .negotiated()
+                    .send(payload)
+                    .let { }
                 payload.freeIfNeeded()
             }
         }

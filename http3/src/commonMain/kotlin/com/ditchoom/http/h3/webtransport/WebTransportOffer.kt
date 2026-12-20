@@ -200,6 +200,8 @@ internal class ServedConnect(
     private val stream: H3Stream,
     private val reader: Http3StreamReader,
     private val endpoint: WebTransportEndpoint,
+    /** The connection's datagrams, which the client's transport parameters and SETTINGS agreed to carry. */
+    private val carried: LinkDatagrams.Negotiated,
     private val config: TransportConfig,
     /** Encodes a response field section for [stream], or raises the violation that makes it unsendable. */
     val encode: suspend (List<QpackHeaderField>) -> ReadBuffer,
@@ -226,7 +228,7 @@ internal class ServedConnect(
     }
 
     /** The session's datagrams, delivered as [delivery] says; they leave with the session, or with a CONNECT never answered. */
-    fun registerDatagrams(delivery: WebTransportDatagramDelivery): SessionDatagrams = endpoint.datagramsOf(core, delivery)
+    fun registerDatagrams(delivery: WebTransportDatagramDelivery): SessionDatagrams = endpoint.datagramsOf(core, carried, delivery)
 
     /** Hands the CONNECT stream to the session, runs it with [block] until it ends, and answers how. */
     suspend fun run(
