@@ -6,7 +6,6 @@
 // - Show manifest properties: true
 // - Show declarations: true
 
-    final fun closedByLocal() // com.ditchoom.io.testkit/MemoryConnection.closedByLocal|closedByLocal(){}[0]
 // Library unique name: <com.ditchoom:io-testkit>
 final enum class com.ditchoom.io.testkit.echo/PaceReason : kotlin/Enum<com.ditchoom.io.testkit.echo/PaceReason> { // com.ditchoom.io.testkit.echo/PaceReason|null[0]
     enum entry Moving // com.ditchoom.io.testkit.echo/PaceReason.Moving|null[0]
@@ -1975,6 +1974,7 @@ final class com.ditchoom.io.testkit/MemoryConnection { // com.ditchoom.io.testki
     final val remote // com.ditchoom.io.testkit/MemoryConnection.remote|{}remote[0]
         final fun <get-remote>(): com.ditchoom.io.testkit/MemoryStreamHost // com.ditchoom.io.testkit/MemoryConnection.remote.<get-remote>|<get-remote>(){}[0]
 
+    final fun closedByLocal() // com.ditchoom.io.testkit/MemoryConnection.closedByLocal|closedByLocal(){}[0]
     final fun completeHandshake() // com.ditchoom.io.testkit/MemoryConnection.completeHandshake|completeHandshake(){}[0]
 }
 
