@@ -272,12 +272,8 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 
 public abstract class com/ditchoom/io/testkit/contract/BidiStreamsContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
-	public final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed ()V
 	public final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads ()V
-	public final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes ()V
 	public final fun afterTheConnectionEndedAnOpenFailsWithItsEnd ()V
-	public final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes ()V
-	public final fun confirmedAndAcceptReplayAnswerTheSameStream ()V
 	public final fun streamsArriveInTheOrderThePeerOpenedThem ()V
 	public final fun theAcceptLoopEndsWithTheConnectionsEnd ()V
 }
@@ -309,6 +305,19 @@ public abstract interface class com/ditchoom/io/testkit/contract/DatagramsRig {
 	public abstract fun getSender ()Lcom/ditchoom/io/datagram/Datagrams;
 	public abstract fun getSenderAsSeenByReceiver ()Lcom/ditchoom/address/SocketAddress;
 	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public abstract class com/ditchoom/io/testkit/contract/EarlyBidiStreamsContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed ()V
+	public final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes ()V
+	public final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes ()V
+	public final fun confirmedAndAcceptReplayAnswerTheSameStream ()V
+}
+
+public abstract class com/ditchoom/io/testkit/contract/EarlyUniStreamsContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun anEarlyUniStreamIsGatedLikeABidiOne ()V
 }
 
 public abstract interface class com/ditchoom/io/testkit/contract/FullQueue {
@@ -442,7 +451,6 @@ public final class com/ditchoom/io/testkit/contract/UniConnection {
 public abstract class com/ditchoom/io/testkit/contract/UniStreamsContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
 	public final fun afterTheConnectionEndedOpenUniFailsWithItsEnd ()V
-	public final fun anEarlyUniStreamIsGatedLikeABidiOne ()V
 	public final fun theOpenerOnlyWritesAndTheAccepterOnlyReads ()V
 }
 

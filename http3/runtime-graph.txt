@@ -27,11 +27,13 @@ linuxArm64ApiElements com.ditchoom:buffer-codec
 linuxArm64ApiElements http-core
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxArm64ApiElements quic
+linuxArm64ApiElements webtransport
 linuxX64ApiElements com.ditchoom:buffer
 linuxX64ApiElements com.ditchoom:buffer-codec
 linuxX64ApiElements http-core
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements quic
+linuxX64ApiElements webtransport
 macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements com.ditchoom:buffer-codec
 macosArm64ApiElements http-core

@@ -1,0 +1,54 @@
+// Klib ABI Dump
+// Targets: [linuxArm64, linuxX64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:webtransport-testkit>
+abstract interface com.ditchoom.webtransport.testkit.contract/WebTransportContractRig { // com.ditchoom.webtransport.testkit.contract/WebTransportContractRig|null[0]
+    abstract suspend fun bidiConnection(): com.ditchoom.io.testkit.contract/BidiConnection<com.ditchoom.webtransport/WebTransportStream> // com.ditchoom.webtransport.testkit.contract/WebTransportContractRig.bidiConnection|bidiConnection(){}[0]
+    abstract suspend fun bidiPair(): com.ditchoom.io.testkit.contract/BidiPair // com.ditchoom.webtransport.testkit.contract/WebTransportContractRig.bidiPair|bidiPair(){}[0]
+    abstract suspend fun resettablePair(): com.ditchoom.io.testkit.contract/ResettablePair<com.ditchoom.webtransport/WebTransportAppErrorCode, com.ditchoom.webtransport/WebTransportStream> // com.ditchoom.webtransport.testkit.contract/WebTransportContractRig.resettablePair|resettablePair(){}[0]
+    abstract suspend fun sessions(): com.ditchoom.webtransport.testkit.contract/WebTransportSessions // com.ditchoom.webtransport.testkit.contract/WebTransportContractRig.sessions|sessions(){}[0]
+    abstract suspend fun stoppablePair(): com.ditchoom.io.testkit.contract/StoppablePair<com.ditchoom.webtransport/WebTransportAppErrorCode, com.ditchoom.webtransport/WebTransportStream> // com.ditchoom.webtransport.testkit.contract/WebTransportContractRig.stoppablePair|stoppablePair(){}[0]
+    abstract suspend fun uniConnection(): com.ditchoom.io.testkit.contract/UniConnection<com.ditchoom.webtransport/WebTransportSendStream, com.ditchoom.webtransport/WebTransportReceiveStream> // com.ditchoom.webtransport.testkit.contract/WebTransportContractRig.uniConnection|uniConnection(){}[0]
+}
+
+abstract class com.ditchoom.webtransport.testkit.contract/WebTransportBidiStreamContract : com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditchoom.webtransport.testkit.contract/WebTransportBidiStreamContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.webtransport.testkit.contract/WebTransportContractRig>) // com.ditchoom.webtransport.testkit.contract/WebTransportBidiStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.webtransport.testkit.contract.WebTransportContractRig>){}[0]
+}
+
+abstract class com.ditchoom.webtransport.testkit.contract/WebTransportBidiStreamsContract : com.ditchoom.io.testkit.contract/BidiStreamsContract<com.ditchoom.webtransport/WebTransportStream> { // com.ditchoom.webtransport.testkit.contract/WebTransportBidiStreamsContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.webtransport.testkit.contract/WebTransportContractRig>) // com.ditchoom.webtransport.testkit.contract/WebTransportBidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.webtransport.testkit.contract.WebTransportContractRig>){}[0]
+}
+
+abstract class com.ditchoom.webtransport.testkit.contract/WebTransportResettableSendStreamContract : com.ditchoom.io.testkit.contract/ResettableSendStreamContract<com.ditchoom.webtransport/WebTransportAppErrorCode, com.ditchoom.webtransport/WebTransportStream> { // com.ditchoom.webtransport.testkit.contract/WebTransportResettableSendStreamContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.webtransport.testkit.contract/WebTransportContractRig>) // com.ditchoom.webtransport.testkit.contract/WebTransportResettableSendStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.webtransport.testkit.contract.WebTransportContractRig>){}[0]
+}
+
+abstract class com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract { // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.webtransport.testkit.contract/WebTransportContractRig>) // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.webtransport.testkit.contract.WebTransportContractRig>){}[0]
+
+    final fun aCloseReasonPastTheCapsuleLimitIsRefusedAndTheSessionGoesOn() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aCloseReasonPastTheCapsuleLimitIsRefusedAndTheSessionGoesOn|aCloseReasonPastTheCapsuleLimitIsRefusedAndTheSessionGoesOn(){}[0]
+    final fun aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason|aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason(){}[0]
+    final fun afterTheCloseEveryOpenAnswersTheEndOfItsSide() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.afterTheCloseEveryOpenAnswersTheEndOfItsSide|afterTheCloseEveryOpenAnswersTheEndOfItsSide(){}[0]
+    final fun everyApplicationCodeReachesThePeerAsTheSameNumber() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.everyApplicationCodeReachesThePeerAsTheSameNumber|everyApplicationCodeReachesThePeerAsTheSameNumber(){}[0]
+}
+
+abstract class com.ditchoom.webtransport.testkit.contract/WebTransportStoppableReceiveStreamContract : com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract<com.ditchoom.webtransport/WebTransportAppErrorCode, com.ditchoom.webtransport/WebTransportStream> { // com.ditchoom.webtransport.testkit.contract/WebTransportStoppableReceiveStreamContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.webtransport.testkit.contract/WebTransportContractRig>) // com.ditchoom.webtransport.testkit.contract/WebTransportStoppableReceiveStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.webtransport.testkit.contract.WebTransportContractRig>){}[0]
+}
+
+abstract class com.ditchoom.webtransport.testkit.contract/WebTransportUniStreamsContract : com.ditchoom.io.testkit.contract/UniStreamsContract<com.ditchoom.webtransport/WebTransportSendStream, com.ditchoom.webtransport/WebTransportReceiveStream> { // com.ditchoom.webtransport.testkit.contract/WebTransportUniStreamsContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.webtransport.testkit.contract/WebTransportContractRig>) // com.ditchoom.webtransport.testkit.contract/WebTransportUniStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.webtransport.testkit.contract.WebTransportContractRig>){}[0]
+}
+
+final class com.ditchoom.webtransport.testkit.contract/WebTransportSessions { // com.ditchoom.webtransport.testkit.contract/WebTransportSessions|null[0]
+    constructor <init>(com.ditchoom.webtransport/WebTransportSession, com.ditchoom.webtransport/WebTransportSession) // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.<init>|<init>(com.ditchoom.webtransport.WebTransportSession;com.ditchoom.webtransport.WebTransportSession){}[0]
+
+    final val client // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.client|{}client[0]
+        final fun <get-client>(): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.client.<get-client>|<get-client>(){}[0]
+    final val server // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.server|{}server[0]
+        final fun <get-server>(): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport.testkit.contract/WebTransportSessions.server.<get-server>|<get-server>(){}[0]
+}
