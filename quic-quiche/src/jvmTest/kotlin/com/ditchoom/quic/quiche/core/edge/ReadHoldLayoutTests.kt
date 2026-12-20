@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 class ReadHoldLayoutTests {
     @Test
     fun aParkedReadsHoldIsFortyBytes() {
-        assertEquals(WAITING_BYTES, shallowSize(ReadHold.Waiting::class.java))
+        assertEquals(WAITING_BYTES, shallowSize(PlainWaiting::class.java))
     }
 
     @Test

@@ -87,5 +87,13 @@ d="$tmp/e8"
 FAKE_LOG="$tmp/fake.log" NATIVE_CRASH_DIR="$tmp/nc" NATIVE_CRASH="$tmp/fakecrash" bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1
 grep -q "cores called: cores $tmp/nc $tmp/segv .* 139" "$tmp/fake.log"; check "an armed core capture is asked to read the cores of a signal death" $?
 
+# 9. the launcher is wired to host tasks only: simctl spawn runs a simulator binary inside the simulator, where neither the
+# stub nor bash exists (alpha09 run 50585515983: exit 127 "env: bash: No such file or directory" on every simulator task)
+root="$here/../../../build.gradle.kts"
+block="$(sed -n '/^\/\/ ─── Native test exit capture/,/^\/\/ ─── Built on JDK/p' "$root")"
+printf '%s\n' "$block" | grep -q 'withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeHostTest>' \
+    && ! printf '%s\n' "$block" | grep -q 'withType<[^>]*KotlinNativeTest>' \
+    && ! printf '%s\n' "$block" | grep -q 'withType<[^>]*KotlinNativeSimulatorTest>'; check "the launcher wraps host tests only, never a simulator test" $?
+
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

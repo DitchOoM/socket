@@ -95,7 +95,7 @@ internal class HoldModel(
         caller: Continuation<ReadNext>,
         need: Int,
     ) {
-        moved(ReadHold.Idle, ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), 0, DisposableHandle {}))
+        moved(ReadHold.Idle, PlainWaiting(caller, 1.hours, OpId(1), ReadWant.frame(need), 0, DisposableHandle {}))
     }
 
     /** The loop wakes the parked read with what is kept and the stream's end, which it read with them. */

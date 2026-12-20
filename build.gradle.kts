@@ -1983,11 +1983,13 @@ allprojects {
 //
 // Gradle starts a Kotlin/Native test binary itself and, when it dies, says only "Test running process exited
 // unexpectedly": no status, no signal, no memory figures (alpha09 run 50571990979, :tcp:linuxX64Test). Every
-// KotlinNativeTest task runs its binary through .github/scripts/native-test-launcher.sh, which records the exit
+// KotlinNativeHostTest task (a host binary: macOS, Linux) runs its binary through .github/scripts/native-test-launcher.sh, which records the exit
 // status and terminating signal, the cgroup oom_kill counter, a per-second memory log and, on a signal death,
 // the kernel's OOM lines and the binary. Evidence lands in <module>/build/test-results/native-exit/<task>/, which
 // every CI failure upload of **/build/test-results/ already carries. Build code only; the binary under test and
-// every published artifact are untouched. Off with -PnativeExitCapture=false (and on Windows hosts, which have no sh).
+// every published artifact are untouched. Simulator tests (KotlinNativeSimulatorTest) are left alone: simctl spawn runs
+// the binary inside the simulator, where neither the stub nor bash exists; their evidence is apple-failure-capture's.
+// Off with -PnativeExitCapture=false (and on Windows hosts, which have no sh).
 val nativeExitCapture =
     providers
         .gradleProperty("nativeExitCapture")
@@ -2000,11 +2002,14 @@ val nativeTestLauncher =
 val nativeExitHostHasSh = !System.getProperty("os.name").startsWith("Windows")
 if (nativeExitCapture && nativeTestLauncher.isFile && nativeExitHostHasSh) {
     allprojects {
-        tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+        tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeHostTest>().configureEach {
             val taskName = name
             val evidence = layout.buildDirectory.dir("test-results/native-exit/$taskName")
             val stub = layout.buildDirectory.file("native-exit-launchers/$taskName.sh")
             doFirst {
+                check(this !is org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest) {
+                    "the native exit launcher must never wrap a simulator test (simctl spawn has no host sh/bash): $path"
+                }
                 val real = executable
                 val stubFile = stub.get().asFile
                 if (real.canonicalPath != stubFile.canonicalPath) {
