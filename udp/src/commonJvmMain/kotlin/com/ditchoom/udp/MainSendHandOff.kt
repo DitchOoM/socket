@@ -5,6 +5,7 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.loop.ChannelLoop
@@ -24,7 +25,7 @@ internal class HandedOff(
     factory: BufferFactory,
 ) {
     /** Grown (never shrunk) to the largest datagram this slot has held. */
-    var buffer: PlatformBuffer = factory.allocate(MIN_SLOT)
+    var buffer: PlatformBuffer = factory.allocate(MIN_SLOT.bytes)
     var options: DatagramSendOptions = DatagramSendOptions.Default
     var destination: InetSocketAddress = NO_DESTINATION
     var to: HandedOffTo = HandedOffTo.Peer
@@ -93,7 +94,7 @@ internal class MainSendHandOff(
                 val length = payload.remaining()
                 if (slot.buffer.capacity < length) {
                     slot.buffer.freeNativeMemory()
-                    slot.buffer = factory.allocate(length)
+                    slot.buffer = factory.allocate(length.bytes)
                 }
                 val start = payload.position()
                 slot.buffer.resetForWrite()
