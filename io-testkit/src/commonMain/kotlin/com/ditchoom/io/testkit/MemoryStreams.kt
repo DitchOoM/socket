@@ -253,8 +253,7 @@ class MemoryStreamHost internal constructor(
         override fun acceptReplay(safe: ReplaySafe): S = stream
     }
 
-    private fun <S> arrival(stream: S): Arrival<S> =
-        if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection)
+    private fun <S> arrival(stream: S): Arrival<S> = if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection)
 
     override suspend fun open(wait: Deadline): StreamOpen<MemoryStream> {
         connection.endOrNull()?.let { return StreamOpen.NotOpened.ConnectionEnded(it) }
