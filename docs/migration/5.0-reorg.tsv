@@ -1231,10 +1231,11 @@ type	com.ditchoom.socket.udp.MulticastDatagramChannel	com.ditchoom.udp.Multicast
 type	com.ditchoom.socket.udp.MulticastException	com.ditchoom.udp.MulticastException
 type	com.ditchoom.socket.udp.MulticastInterface	com.ditchoom.udp.MulticastInterface
 type	com.ditchoom.socket.udp.MulticastMembership	com.ditchoom.udp.MulticastMembership
-type	com.ditchoom.socket.udp.MultiplexedDatagram	com.ditchoom.udp.MultiplexedDatagram
-type	com.ditchoom.socket.udp.MultiplexedDropCounts	com.ditchoom.udp.MultiplexedDropCounts
-type	com.ditchoom.socket.udp.MultiplexedProtocol	com.ditchoom.udp.MultiplexedProtocol
-type	com.ditchoom.socket.udp.MultiplexedUdpSocket	com.ditchoom.udp.MultiplexedUdpSocket
+type	com.ditchoom.socket.udp.MultiplexedDatagram	(deleted in alpha10 O9: a handle receives datagrams as `ReceivedDatagram`s lent to a `receive { }` / `receiveEach { }` block)
+type	com.ditchoom.socket.udp.MultiplexedDropCounts	com.ditchoom.udp.SharedDropCounts
+type	com.ditchoom.socket.udp.MultiplexedProtocol	(deleted in alpha10 O9: `udp` no longer lists protocols; each protocol ships a `DatagramClaim<Handle>` with its first bytes (`FirstBytes`) beside its link, and a handle is the protocol's, so there is no classification to `when` over; QUIC is `com.ditchoom.quic.quiche.link.QuicClaim`)
+type	com.ditchoom.socket.udp.MultiplexedUdpSocket	(deleted in alpha10 O9: `AnyPeerDatagramChannel.share(scope) { val quic = claim(QuicClaim); unclaimed(Unclaimed.Drop); quic }` answers `Outcome<SharedPort<R>>` whose `handles` are what the block returned; each handle is an `AnyPeerDatagramChannel`)
+type	com.ditchoom.socket.udp.TurnRelays	(deleted in alpha10 O9: `ClaimSources.Only(relays)` for TURN's claim, `ClaimSources.AnyExcept(relays)` for QUIC beside TURN)
 type	com.ditchoom.socket.udp.NonSuspendingAddressedSend	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
 type	com.ditchoom.socket.udp.NonSuspendingConnectedSend	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
 type	com.ditchoom.socket.udp.NwRequiredInterface	com.ditchoom.udp.NwRequiredInterface
@@ -1244,7 +1245,6 @@ type	com.ditchoom.socket.udp.SocketAddress	com.ditchoom.address.SocketAddress
 type	com.ditchoom.socket.udp.SocketAddressCodec	com.ditchoom.udp.SocketAddressCodec
 type	com.ditchoom.socket.udp.SocketAddressResolver	(deleted: SocketAddress(ip, port); resolve through TransportConfig.nameResolution)
 type	com.ditchoom.socket.udp.SourceAddressRejection	com.ditchoom.udp.SourceAddressRejection
-type	com.ditchoom.socket.udp.TurnRelays	com.ditchoom.udp.TurnRelays
 type	com.ditchoom.socket.udp.UdpBindError	com.ditchoom.udp.UdpBindError
 type	com.ditchoom.socket.udp.UdpBindException	com.ditchoom.udp.UdpBindException
 type	com.ditchoom.socket.udp.UdpConnectError	com.ditchoom.udp.UdpConnectError
