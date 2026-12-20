@@ -1512,6 +1512,46 @@ sealed interface com.ditchoom.http.h3/Http3Frame { // com.ditchoom.http.h3/Http3
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Frame.MaxPushId.toString|toString(){}[0]
     }
 
+    final class PriorityUpdatePush : com.ditchoom.http.h3/Http3Frame { // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush|null[0]
+        constructor <init>(com.ditchoom.http.h3/Http3FrameType = ..., kotlin/Long, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.<init>|<init>(com.ditchoom.http.h3.Http3FrameType;kotlin.Long;com.ditchoom.buffer.ReadBuffer){}[0]
+        constructor <init>(kotlin/Long, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.<init>|<init>(kotlin.Long;com.ditchoom.buffer.ReadBuffer){}[0]
+
+        final val frameType // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.frameType|{}frameType[0]
+            final fun <get-frameType>(): com.ditchoom.http.h3/Http3FrameType // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.frameType.<get-frameType>|<get-frameType>(){}[0]
+        final val prioritizedElementId // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.prioritizedElementId|{}prioritizedElementId[0]
+            final fun <get-prioritizedElementId>(): kotlin/Long // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.prioritizedElementId.<get-prioritizedElementId>|<get-prioritizedElementId>(){}[0]
+        final val priorityFieldValue // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.priorityFieldValue|{}priorityFieldValue[0]
+            final fun <get-priorityFieldValue>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.priorityFieldValue.<get-priorityFieldValue>|<get-priorityFieldValue>(){}[0]
+
+        final fun component1(): com.ditchoom.http.h3/Http3FrameType // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.component2|component2(){}[0]
+        final fun component3(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.component3|component3(){}[0]
+        final fun copy(com.ditchoom.http.h3/Http3FrameType = ..., kotlin/Long = ..., com.ditchoom.buffer/ReadBuffer = ...): com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.copy|copy(com.ditchoom.http.h3.Http3FrameType;kotlin.Long;com.ditchoom.buffer.ReadBuffer){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush.toString|toString(){}[0]
+    }
+
+    final class PriorityUpdateRequest : com.ditchoom.http.h3/Http3Frame { // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest|null[0]
+        constructor <init>(com.ditchoom.http.h3/Http3FrameType = ..., kotlin/Long, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.<init>|<init>(com.ditchoom.http.h3.Http3FrameType;kotlin.Long;com.ditchoom.buffer.ReadBuffer){}[0]
+        constructor <init>(kotlin/Long, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.<init>|<init>(kotlin.Long;com.ditchoom.buffer.ReadBuffer){}[0]
+
+        final val frameType // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.frameType|{}frameType[0]
+            final fun <get-frameType>(): com.ditchoom.http.h3/Http3FrameType // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.frameType.<get-frameType>|<get-frameType>(){}[0]
+        final val prioritizedElementId // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.prioritizedElementId|{}prioritizedElementId[0]
+            final fun <get-prioritizedElementId>(): kotlin/Long // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.prioritizedElementId.<get-prioritizedElementId>|<get-prioritizedElementId>(){}[0]
+        final val priorityFieldValue // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.priorityFieldValue|{}priorityFieldValue[0]
+            final fun <get-priorityFieldValue>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.priorityFieldValue.<get-priorityFieldValue>|<get-priorityFieldValue>(){}[0]
+
+        final fun component1(): com.ditchoom.http.h3/Http3FrameType // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.component2|component2(){}[0]
+        final fun component3(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.component3|component3(){}[0]
+        final fun copy(com.ditchoom.http.h3/Http3FrameType = ..., kotlin/Long = ..., com.ditchoom.buffer/ReadBuffer = ...): com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.copy|copy(com.ditchoom.http.h3.Http3FrameType;kotlin.Long;com.ditchoom.buffer.ReadBuffer){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest.toString|toString(){}[0]
+    }
+
     final class PushPromise : com.ditchoom.http.h3/Http3Frame { // com.ditchoom.http.h3/Http3Frame.PushPromise|null[0]
         constructor <init>(com.ditchoom.http.h3/Http3FrameType = ..., kotlin/Long, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.h3/Http3Frame.PushPromise.<init>|<init>(com.ditchoom.http.h3.Http3FrameType;kotlin.Long;com.ditchoom.buffer.ReadBuffer){}[0]
         constructor <init>(kotlin/Long, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.h3/Http3Frame.PushPromise.<init>|<init>(kotlin.Long;com.ditchoom.buffer.ReadBuffer){}[0]
@@ -2333,6 +2373,16 @@ sealed interface com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Violation.MaxPushIdFromServer.toString|toString(){}[0]
     }
 
+    final object PriorityUpdateFromServer : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.PriorityUpdateFromServer|null[0]
+        final val errorCode // com.ditchoom.http.h3/Http3Violation.PriorityUpdateFromServer.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.PriorityUpdateFromServer.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.PriorityUpdateFromServer.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.PriorityUpdateFromServer.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.PriorityUpdateFromServer.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Violation.PriorityUpdateFromServer.toString|toString(){}[0]
+    }
+
     final object PushDisabled : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.PushDisabled|null[0]
         final val errorCode // com.ditchoom.http.h3/Http3Violation.PushDisabled.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.PushDisabled.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
@@ -2684,6 +2734,7 @@ final class com.ditchoom.http.h3.client/Http3Connection { // com.ditchoom.http.h
     final suspend fun connectWebTransport(com.ditchoom.http.h3.webtransport/WebTransportRequest): com.ditchoom.http.h3.webtransport/WebTransportConnect<com.ditchoom.http.h3.webtransport/WebTransportSession> // com.ditchoom.http.h3.client/Http3Connection.connectWebTransport|connectWebTransport(com.ditchoom.http.h3.webtransport.WebTransportRequest){}[0]
     final suspend fun peerSettings(): com.ditchoom.http.h3.client/Http3Settings // com.ditchoom.http.h3.client/Http3Connection.peerSettings|peerSettings(){}[0]
     final suspend fun request(com.ditchoom.http.h3.client/Http3Request): com.ditchoom.http.h3.client/Http3Response // com.ditchoom.http.h3.client/Http3Connection.request|request(com.ditchoom.http.h3.client.Http3Request){}[0]
+    final suspend fun request(com.ditchoom.http.h3.client/Http3Request, com.ditchoom.quic/StreamPriority): com.ditchoom.http.h3.client/Http3Response // com.ditchoom.http.h3.client/Http3Connection.request|request(com.ditchoom.http.h3.client.Http3Request;com.ditchoom.quic.StreamPriority){}[0]
     final suspend fun request(kotlin/String, kotlin/String, kotlin/String, kotlin/String = ..., kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.client/Http3Connection.Http3RequestBody, kotlin/Unit>): com.ditchoom.http.h3.client/Http3Response // com.ditchoom.http.h3.client/Http3Connection.request|request(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<com.ditchoom.http.h3.QpackHeaderField>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.client.Http3Connection.Http3RequestBody,kotlin.Unit>){}[0]
 
     final inner class Http3RequestBody { // com.ditchoom.http.h3.client/Http3Connection.Http3RequestBody|null[0]
@@ -2741,6 +2792,7 @@ final class com.ditchoom.http.h3.client/Http3Response { // com.ditchoom.http.h3.
 
     final fun close() // com.ditchoom.http.h3.client/Http3Response.close|close(){}[0]
     final suspend fun cancel() // com.ditchoom.http.h3.client/Http3Response.cancel|cancel(){}[0]
+    final suspend fun reprioritize(com.ditchoom.quic/StreamPriority) // com.ditchoom.http.h3.client/Http3Response.reprioritize|reprioritize(com.ditchoom.quic.StreamPriority){}[0]
 }
 
 final class com.ditchoom.http.h3.client/Http3Settings { // com.ditchoom.http.h3.client/Http3Settings|null[0]
@@ -3764,6 +3816,10 @@ final value class com.ditchoom.http.h3/Http3FrameType { // com.ditchoom.http.h3/
             final fun <get-HEADERS>(): kotlin/Long // com.ditchoom.http.h3/Http3FrameType.Companion.HEADERS.<get-HEADERS>|<get-HEADERS>(){}[0]
         final const val MAX_PUSH_ID // com.ditchoom.http.h3/Http3FrameType.Companion.MAX_PUSH_ID|{}MAX_PUSH_ID[0]
             final fun <get-MAX_PUSH_ID>(): kotlin/Long // com.ditchoom.http.h3/Http3FrameType.Companion.MAX_PUSH_ID.<get-MAX_PUSH_ID>|<get-MAX_PUSH_ID>(){}[0]
+        final const val PRIORITY_UPDATE_PUSH // com.ditchoom.http.h3/Http3FrameType.Companion.PRIORITY_UPDATE_PUSH|{}PRIORITY_UPDATE_PUSH[0]
+            final fun <get-PRIORITY_UPDATE_PUSH>(): kotlin/Long // com.ditchoom.http.h3/Http3FrameType.Companion.PRIORITY_UPDATE_PUSH.<get-PRIORITY_UPDATE_PUSH>|<get-PRIORITY_UPDATE_PUSH>(){}[0]
+        final const val PRIORITY_UPDATE_REQUEST // com.ditchoom.http.h3/Http3FrameType.Companion.PRIORITY_UPDATE_REQUEST|{}PRIORITY_UPDATE_REQUEST[0]
+            final fun <get-PRIORITY_UPDATE_REQUEST>(): kotlin/Long // com.ditchoom.http.h3/Http3FrameType.Companion.PRIORITY_UPDATE_REQUEST.<get-PRIORITY_UPDATE_REQUEST>|<get-PRIORITY_UPDATE_REQUEST>(){}[0]
         final const val PUSH_PROMISE // com.ditchoom.http.h3/Http3FrameType.Companion.PUSH_PROMISE|{}PUSH_PROMISE[0]
             final fun <get-PUSH_PROMISE>(): kotlin/Long // com.ditchoom.http.h3/Http3FrameType.Companion.PUSH_PROMISE.<get-PUSH_PROMISE>|<get-PUSH_PROMISE>(){}[0]
         final const val SETTINGS // com.ditchoom.http.h3/Http3FrameType.Companion.SETTINGS|{}SETTINGS[0]
@@ -4147,6 +4203,22 @@ final object com.ditchoom.http.h3/Http3Fault { // com.ditchoom.http.h3/Http3Faul
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.toString|toString(){}[0]
     }
 
+    final class PriorityUpdateIdInvalid : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+        final val errorCode // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val frameType // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.frameType|{}frameType[0]
+            final fun <get-frameType>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.frameType.<get-frameType>|<get-frameType>(){}[0]
+        final val id // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.id|{}id[0]
+            final fun <get-id>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.id.<get-id>|<get-id>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.PriorityUpdateIdInvalid.toString|toString(){}[0]
+    }
+
     final class PseudoHeaderAfterRegularField : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.PseudoHeaderAfterRegularField|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.http.h3/Http3Fault.PseudoHeaderAfterRegularField.<init>|<init>(kotlin.String){}[0]
 
@@ -4245,6 +4317,20 @@ final object com.ditchoom.http.h3/Http3FrameMaxPushIdCodec : com.ditchoom.buffer
     final fun encode(com.ditchoom.http.h3/Http3Frame.MaxPushId, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FrameMaxPushIdCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.MaxPushId;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.MaxPushId, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameMaxPushIdCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.MaxPushId;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameMaxPushIdCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+}
+
+final object com.ditchoom.http.h3/Http3FramePriorityUpdatePushCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FramePriorityUpdatePushCodec|null[0]
+    final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush // com.ditchoom.http.h3/Http3FramePriorityUpdatePushCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
+    final fun encode(com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FramePriorityUpdatePushCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.PriorityUpdatePush;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.PriorityUpdatePush, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FramePriorityUpdatePushCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.PriorityUpdatePush;com.ditchoom.buffer.codec.EncodeContext){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FramePriorityUpdatePushCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+}
+
+final object com.ditchoom.http.h3/Http3FramePriorityUpdateRequestCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FramePriorityUpdateRequestCodec|null[0]
+    final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest // com.ditchoom.http.h3/Http3FramePriorityUpdateRequestCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
+    final fun encode(com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FramePriorityUpdateRequestCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.PriorityUpdateRequest;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.PriorityUpdateRequest, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FramePriorityUpdateRequestCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.PriorityUpdateRequest;com.ditchoom.buffer.codec.EncodeContext){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FramePriorityUpdateRequestCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FramePushPromiseCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FramePushPromiseCodec|null[0]

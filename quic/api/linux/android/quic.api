@@ -696,6 +696,23 @@ public final class com/ditchoom/quic/InterceptedQuicConnectionKt {
 	public static final fun withoutInterceptors (Lcom/ditchoom/quic/QuicConnection;)Lcom/ditchoom/quic/QuicConnection;
 }
 
+public abstract interface class com/ditchoom/quic/Interleaving {
+}
+
+public final class com/ditchoom/quic/Interleaving$Incremental : com/ditchoom/quic/Interleaving {
+	public static final field INSTANCE Lcom/ditchoom/quic/Interleaving$Incremental;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/Interleaving$WholeFirst : com/ditchoom/quic/Interleaving {
+	public static final field INSTANCE Lcom/ditchoom/quic/Interleaving$WholeFirst;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface annotation class com/ditchoom/quic/InternalQuicApi : java/lang/annotation/Annotation {
 }
 
@@ -3083,6 +3100,7 @@ public abstract interface class com/ditchoom/quic/QuicSendStream : com/ditchoom/
 	public synthetic fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
 	public abstract fun getScopedSends ()Lcom/ditchoom/quic/QuicSends;
 	public abstract fun getSeam ()Lcom/ditchoom/quic/QuicSendSeam;
+	public abstract fun reprioritize (Lcom/ditchoom/quic/StreamPriority;)V
 	public synthetic fun reset (Lcom/ditchoom/io/StreamCode;)V
 	public abstract fun reset-OqLjwTk (J)V
 	public abstract fun tryFinish-XNpLhso ()Ljava/lang/Object;
@@ -3288,6 +3306,7 @@ public abstract interface class com/ditchoom/quic/QuicStream : com/ditchoom/io/B
 	public fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
 	public abstract fun getSend ()Lcom/ditchoom/quic/QuicSendStream;
 	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+	public fun reprioritize (Lcom/ditchoom/quic/StreamPriority;)V
 	public synthetic fun reset (Lcom/ditchoom/io/StreamCode;)V
 	public fun reset-OqLjwTk (J)V
 	public synthetic fun stop (Lcom/ditchoom/io/StreamCode;)V
@@ -3304,6 +3323,7 @@ public final class com/ditchoom/quic/QuicStream$DefaultImpls {
 	public static fun getScopedReads (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/ScopedReads;
 	public static fun getScopedSends (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/ScopedSends;
 	public static fun getWritePolicy (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/Deadline;
+	public static fun reprioritize (Lcom/ditchoom/quic/QuicStream;Lcom/ditchoom/quic/StreamPriority;)V
 	public static fun reset-OqLjwTk (Lcom/ditchoom/quic/QuicStream;J)V
 	public static fun stop-OqLjwTk (Lcom/ditchoom/quic/QuicStream;J)V
 }
@@ -4112,6 +4132,25 @@ public final class com/ditchoom/quic/StreamOpened : com/ditchoom/sansio/Fact, co
 
 public final class com/ditchoom/quic/StreamOpensKt {
 	public static final fun getOrElse (Lcom/ditchoom/io/StreamOpen;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static final fun open (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/StreamPriority;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/StreamPriority;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun openUni (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/StreamPriority;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun openUni$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/StreamPriority;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/quic/StreamPriority {
+	public static final field Companion Lcom/ditchoom/quic/StreamPriority$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getInterleaving ()Lcom/ditchoom/quic/Interleaving;
+	public final fun getUrgency-JwdYR-k ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withInterleaving (Lcom/ditchoom/quic/Interleaving;)Lcom/ditchoom/quic/StreamPriority;
+	public final fun withUrgency-YUJDuQs (I)Lcom/ditchoom/quic/StreamPriority;
+}
+
+public final class com/ditchoom/quic/StreamPriority$Companion {
+	public final fun getDefault ()Lcom/ditchoom/quic/StreamPriority;
 }
 
 public final class com/ditchoom/quic/StreamReadGivenBack : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
@@ -4275,6 +4314,45 @@ public final class com/ditchoom/quic/Tracing$Off : com/ditchoom/quic/Tracing {
 
 public final class com/ditchoom/quic/TrustFailureAlertKt {
 	public static final fun getTlsAlert (Lcom/ditchoom/transport/TrustFailure;)I
+}
+
+public final class com/ditchoom/quic/Urgency {
+	public static final field Companion Lcom/ditchoom/quic/Urgency$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/quic/Urgency;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getLevel ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/quic/Urgency$Companion {
+	public final fun getDefault-JwdYR-k ()I
+	public final fun getHighest-JwdYR-k ()I
+	public final fun getLowest-JwdYR-k ()I
+	public final fun of (I)Lcom/ditchoom/quic/Urgency$Made;
+}
+
+public abstract interface class com/ditchoom/quic/Urgency$Made {
+}
+
+public final class com/ditchoom/quic/Urgency$Made$Ok : com/ditchoom/quic/Urgency$Made {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUrgency-JwdYR-k ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/Urgency$Made$OutOfRange : com/ditchoom/quic/Urgency$Made {
+	public static final field INSTANCE Lcom/ditchoom/quic/Urgency$Made$OutOfRange;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/X509PinFields {
