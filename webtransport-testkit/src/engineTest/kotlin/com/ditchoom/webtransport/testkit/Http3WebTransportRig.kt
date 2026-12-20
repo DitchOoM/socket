@@ -1,6 +1,8 @@
 package com.ditchoom.webtransport.testkit
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
@@ -53,6 +55,13 @@ internal class Http3WebTransportRig : WebTransportContractRig {
     private val tls = QuicTlsConfig.of("testcerts/cert.crt", "testcerts/cert.key")
     private val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
 
+    /**
+     * The one address the server binds and the client dials: a name would be resolved by the platform, which may answer the other
+     * family first (the server then refuses the dial on the address it never bound).
+     */
+    private val loopbackText = "127.0.0.1"
+    private val loopback = IpAddress(loopbackText)
+
     /** The accepting handlers of the pairs end first: a stream lives as long as the `each` block it was handed to. */
     private val streamsLetGo = ArrayList<suspend () -> Unit>()
 
@@ -76,7 +85,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
                 bindHttp3(
                     Quiche,
                     tls = tls,
-                    at = BindTo.Ephemeral,
+                    at = BindTo.at(loopback, LocalPort.Ephemeral),
                     quicOptions = options,
                     webTransport = WebTransportUse.On(),
                     onWebTransport = { offer ->
@@ -100,7 +109,7 @@ internal class Http3WebTransportRig : WebTransportContractRig {
             }
         val client =
             owner
-                .connectWebTransport(Quiche, Url.Https("https://localhost:${withTimeout(WAIT) { port.await() }}/wt"), quicOptions = options)
+                .connectWebTransport(Quiche, Url.Https("https://$loopbackText:${withTimeout(WAIT) { port.await() }}/wt"), quicOptions = options)
                 .getOrElse { fail("the client did not connect: $it") }
         clientClosing += { client.close(0u, "") }
         return WebTransportSessions(client, withTimeout(WAIT) { server.await() })
