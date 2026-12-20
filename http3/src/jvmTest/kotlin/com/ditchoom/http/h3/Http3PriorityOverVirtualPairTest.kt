@@ -127,14 +127,18 @@ class Http3PriorityOverVirtualPairTest {
     fun aMoreUrgentResponseFinishesBeforeALessUrgentOneRequestedFirst() {
         val urgency = mapOf("/low" to 6, "/mid" to 3, "/high" to 0)
         val order =
-            bodiesFinishing(listOf("/low", "/mid", "/high"), open = { path -> getAs(path, priority(urgency.getValue(path), Interleaving.WholeFirst))() })
+            bodiesFinishing(listOf("/low", "/mid", "/high"), open = { path ->
+                getAs(path, priority(urgency.getValue(path), Interleaving.WholeFirst))()
+            })
         assertEquals(listOf("/high", "/mid", "/low"), order)
     }
 
     @Test
     fun withNoUpdateTheSameRequestsFinishInTheOrderTheyWereMade() {
         val order =
-            bodiesFinishing(listOf("/first", "/second", "/promoted"), open = { path -> getAs(path, priority(4, Interleaving.Incremental))() })
+            bodiesFinishing(listOf("/first", "/second", "/promoted"), open = { path ->
+                getAs(path, priority(4, Interleaving.Incremental))()
+            })
         assertEquals("/first", order.first(), "the control run, with no PRIORITY_UPDATE: $order")
     }
 

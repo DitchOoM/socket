@@ -108,13 +108,15 @@ internal object PriorityField {
         var urgency: Urgency = Urgency.Default
         var interleaving: Interleaving = Interleaving.WholeFirst
         while (!scan.done()) {
-            val key = scan.key() ?: return Parsed.Malformed
+            val key = scan.key()
+            if (key.isEmpty()) return Parsed.Malformed
             val member: Member
             if (scan.take('=')) {
-                member = scan.item() ?: return Parsed.Malformed
+                member = scan.item()
+                if (member === Member.Invalid) return Parsed.Malformed
             } else {
-                member = Member.Flag(true)
-                scan.parameters() || return Parsed.Malformed
+                member = Member.On
+                if (!scan.parameters()) return Parsed.Malformed
             }
             when (key) {
                 "u" ->
@@ -125,13 +127,13 @@ internal object PriorityField {
                                     is Urgency.Made.Ok -> made.urgency
                                     Urgency.Made.OutOfRange -> Urgency.Default
                                 }
-                            else -> Urgency.Default
+                            Member.On, Member.Off, Member.Other, Member.Invalid -> Urgency.Default
                         }
                 "i" ->
                     interleaving =
                         when (member) {
-                            is Member.Flag -> if (member.on) Interleaving.Incremental else Interleaving.WholeFirst
-                            else -> Interleaving.WholeFirst
+                            Member.On -> Interleaving.Incremental
+                            is Member.Whole, Member.Off, Member.Other, Member.Invalid -> Interleaving.WholeFirst
                         }
             }
             scan.skipOptionalWhitespace()
@@ -150,14 +152,20 @@ internal object PriorityField {
             val value: Long,
         ) : Member
 
-        class Flag(
-            val on: Boolean,
-        ) : Member
+        /** `?1`, which a member written with no value also is (RFC 8941 §3.2). */
+        data object On : Member
 
+        /** `?0`. */
+        data object Off : Member
+
+        /** Any other well-formed item or inner list: nothing here reads it. */
         data object Other : Member
+
+        /** Not an item: the field is malformed. */
+        data object Invalid : Member
     }
 
-    /** A cursor over the field value; every reader answers null (or false) at a syntax error and leaves the field malformed. */
+    /** A cursor over the field value; every reader answers [Member.Invalid], the empty key or false at a syntax error, which leaves the field malformed. */
     private class Scan(
         private val text: String,
     ) {
@@ -181,25 +189,24 @@ internal object PriorityField {
             while (at < text.length && (text[at] == ' ' || text[at] == '\t')) at++
         }
 
-        /** A key (RFC 8941 §3.1.2): a lowercase letter or `*`, then lowercase letters, digits and `_-.*`. */
-        fun key(): String? {
+        /** A key (RFC 8941 §3.1.2): a lowercase letter or `*`, then lowercase letters, digits and `_-.*`; the empty string when there is none. */
+        fun key(): String {
             val start = at
-            if (at >= text.length || !(text[at] in 'a'..'z' || text[at] == '*')) return null
+            if (at >= text.length || !(text[at] in 'a'..'z' || text[at] == '*')) return ""
             at++
             while (at < text.length && (text[at] in 'a'..'z' || text[at] in '0'..'9' || text[at] in "_-.*")) at++
             return text.substring(start, at)
         }
 
         /** An item or inner list with its parameters (§3.1.1, §3.1.2). */
-        fun item(): Member? {
+        fun item(): Member {
             val member: Member =
                 if (at < text.length && text[at] == '(') {
-                    innerList() || return null
-                    Member.Other
+                    if (innerList()) Member.Other else Member.Invalid
                 } else {
-                    bareItem() ?: return null
+                    bareItem()
                 }
-            parameters() || return null
+            if (member === Member.Invalid || !parameters()) return Member.Invalid
             return member
         }
 
@@ -209,8 +216,7 @@ internal object PriorityField {
                 skipSpaces()
                 if (take(')')) return true
                 if (at >= text.length) return false
-                bareItem() ?: return false
-                parameters() || return false
+                if (bareItem() === Member.Invalid || !parameters()) return false
                 if (at < text.length && text[at] != ' ' && text[at] != ')') return false
             }
         }
@@ -219,43 +225,43 @@ internal object PriorityField {
         fun parameters(): Boolean {
             while (take(';')) {
                 skipSpaces()
-                key() ?: return false
-                if (take('=')) bareItem() ?: return false
+                if (key().isEmpty()) return false
+                if (take('=') && bareItem() === Member.Invalid) return false
             }
             return true
         }
 
-        private fun bareItem(): Member? {
-            if (at >= text.length) return null
+        private fun bareItem(): Member {
+            if (at >= text.length) return Member.Invalid
             val c = text[at]
             return when {
                 c == '-' || c in '0'..'9' -> number()
-                c == '"' -> if (string()) Member.Other else null
-                c == ':' -> if (binary()) Member.Other else null
+                c == '"' -> if (string()) Member.Other else Member.Invalid
+                c == ':' -> if (binary()) Member.Other else Member.Invalid
                 c == '?' -> boolean()
-                c in 'a'..'z' || c in 'A'..'Z' || c == '*' -> if (token()) Member.Other else null
-                else -> null
+                c in 'a'..'z' || c in 'A'..'Z' || c == '*' -> token()
+                else -> Member.Invalid
             }
         }
 
         /** An Integer (at most 15 digits) or Decimal (at most 12 integer and 3 fraction digits), §3.3.1 and §3.3.2. */
-        private fun number(): Member? {
+        private fun number(): Member {
             val start = at
             if (take('-')) Unit
             val digitsFrom = at
             while (at < text.length && text[at] in '0'..'9') at++
             val integerDigits = at - digitsFrom
-            if (integerDigits == 0) return null
+            if (integerDigits == 0) return Member.Invalid
             if (at < text.length && text[at] == '.') {
-                if (integerDigits > 12) return null
+                if (integerDigits > 12) return Member.Invalid
                 at++
                 val fractionFrom = at
                 while (at < text.length && text[at] in '0'..'9') at++
                 val fraction = at - fractionFrom
-                if (fraction == 0 || fraction > 3) return null
+                if (fraction == 0 || fraction > 3) return Member.Invalid
                 return Member.Other
             }
-            if (integerDigits > 15) return null
+            if (integerDigits > 15) return Member.Invalid
             return Member.Whole(text.substring(start, at).toLong())
         }
 
@@ -284,18 +290,18 @@ internal object PriorityField {
         }
 
         /** A Boolean (§3.3.6): `?0` or `?1`. */
-        private fun boolean(): Member? {
+        private fun boolean(): Member {
             take('?')
-            if (take('1')) return Member.Flag(true)
-            if (take('0')) return Member.Flag(false)
-            return null
+            if (take('1')) return Member.On
+            if (take('0')) return Member.Off
+            return Member.Invalid
         }
 
         /** A Token (§3.3.4): an ALPHA or `*`, then tchar, `:` and `/`. */
-        private fun token(): Boolean {
+        private fun token(): Member {
             at++
             while (at < text.length && (text[at].isLetterOrDigit() && text[at].code < 0x80 || text[at] in "!#$%&'*+-.^_`|~:/")) at++
-            return true
+            return Member.Other
         }
     }
 }

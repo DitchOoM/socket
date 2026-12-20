@@ -88,8 +88,8 @@ internal class StreamIo(
             stream,
             priority.urgency.level,
             when (priority.interleaving) {
-                Interleaving.Incremental -> true
-                Interleaving.WholeFirst -> false
+                is Interleaving.Incremental -> true
+                is Interleaving.WholeFirst -> false
             },
         )
 
