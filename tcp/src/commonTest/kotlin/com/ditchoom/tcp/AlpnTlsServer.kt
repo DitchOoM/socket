@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.tcp.testkit.contract.TlsHalfClose
+
 /** What a test TLS server does with a client's ALPN offer. */
 internal sealed interface ServerAlpn {
     /** Picks the first of [protocols] the client offered; a client offering none of them gets `no_application_protocol`. */

@@ -3,6 +3,8 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Method
+import com.ditchoom.http.h1.testkit.requestHead
+import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.http.valueText
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields

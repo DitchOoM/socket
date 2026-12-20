@@ -2,8 +2,8 @@ package com.ditchoom.http.h1.fuzz
 
 import com.ditchoom.http.Method
 import com.ditchoom.http.h1.ClientCase
-import com.ditchoom.http.h1.requestHead
 import com.ditchoom.http.h1.runCase
+import com.ditchoom.http.h1.testkit.requestHead
 
 /**
  * Coverage-guided Jazzer target over the HTTP/1.1 client connection: the response parser, the framing decision, the

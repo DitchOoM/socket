@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.HeadLimits
+import com.ditchoom.http.h1.testkit.wire
 
 /**
  * Parse throughput of whole messages and of messages fed a byte at a time, for an old-versus-new A/B of the line scans.

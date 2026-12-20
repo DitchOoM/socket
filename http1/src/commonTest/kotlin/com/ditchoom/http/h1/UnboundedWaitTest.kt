@@ -1,6 +1,9 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.http.Method
+import com.ditchoom.http.h1.testkit.LoggedResponse
+import com.ditchoom.http.h1.testkit.ScriptedContent
+import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock

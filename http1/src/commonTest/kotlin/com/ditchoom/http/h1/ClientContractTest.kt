@@ -13,6 +13,10 @@ import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.Unsupported
+import com.ditchoom.http.h1.testkit.LoggedResponse
+import com.ditchoom.http.h1.testkit.ScriptedContent
+import com.ditchoom.http.h1.testkit.requestHead
+import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence

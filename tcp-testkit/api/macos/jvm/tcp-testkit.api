@@ -1,0 +1,66 @@
+public final class com/ditchoom/tcp/testkit/contract/LoopbackTcpPairs : com/ditchoom/io/testkit/contract/ContractFactory {
+	public fun <init> ()V
+	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun dispose ()V
+}
+
+public abstract class com/ditchoom/tcp/testkit/contract/TcpBidiStreamContract : com/ditchoom/io/testkit/contract/BidiStreamContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aGracefulCloseDropsNoByteWrittenBeforeIt ()V
+	public final fun aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered ()V
+	public final fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards ()V
+}
+
+public abstract class com/ditchoom/tcp/testkit/contract/TcpByteLinkContract : com/ditchoom/io/testkit/ByteLinkContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;Lcom/ditchoom/tcp/testkit/contract/TcpLinks;)V
+	protected fun rig (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/tcp/testkit/contract/TcpLinks {
+	public abstract fun linkOf (Lcom/ditchoom/tcp/TcpConnection;)Lcom/ditchoom/io/ByteLink;
+}
+
+public final class com/ditchoom/tcp/testkit/contract/TcpPair {
+	public fun <init> (Lcom/ditchoom/tcp/TcpConnection;Lcom/ditchoom/tcp/TcpConnection;)V
+	public final fun bidi ()Lcom/ditchoom/io/testkit/contract/BidiPair;
+	public final fun getAccepted ()Lcom/ditchoom/tcp/TcpConnection;
+	public final fun getClient ()Lcom/ditchoom/tcp/TcpConnection;
+}
+
+public abstract class com/ditchoom/tcp/testkit/contract/TcpTlsHalfCloseContract {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
+	public final fun aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd ()V
+}
+
+public final class com/ditchoom/tcp/testkit/contract/TlsHalfClose : java/lang/Enum {
+	public static final field NotOnTheWire Lcom/ditchoom/tcp/testkit/contract/TlsHalfClose;
+	public static final field OnTheWire Lcom/ditchoom/tcp/testkit/contract/TlsHalfClose;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/tcp/testkit/contract/TlsHalfClose;
+	public static fun values ()[Lcom/ditchoom/tcp/testkit/contract/TlsHalfClose;
+}
+
+public abstract interface class com/ditchoom/tcp/testkit/contract/TlsHalfCloseRig {
+}
+
+public final class com/ditchoom/tcp/testkit/contract/TlsHalfCloseRig$Ready : com/ditchoom/tcp/testkit/contract/TlsHalfCloseRig {
+	public fun <init> (Lcom/ditchoom/tcp/TcpConnection;Ljava/lang/String;Lcom/ditchoom/tcp/testkit/contract/TlsHalfClose;)V
+	public final fun getClient ()Lcom/ditchoom/tcp/TcpConnection;
+	public final fun getHalfClose ()Lcom/ditchoom/tcp/testkit/contract/TlsHalfClose;
+	public final fun getTrailer ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/testkit/contract/TlsHalfCloseRig$Unavailable : com/ditchoom/tcp/testkit/contract/TlsHalfCloseRig {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/tcp/testkit/contract/TlsHalfCloseRig$Unavailable;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getWhy ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+

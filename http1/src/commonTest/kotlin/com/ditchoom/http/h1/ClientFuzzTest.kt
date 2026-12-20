@@ -1,6 +1,7 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.http.Method
+import com.ditchoom.http.h1.testkit.requestHead
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals

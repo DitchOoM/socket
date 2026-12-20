@@ -8,6 +8,7 @@ import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Method
 import com.ditchoom.http.first
+import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.http.valueText
 import io.netty.buffer.Unpooled
 import io.netty.channel.embedded.EmbeddedChannel

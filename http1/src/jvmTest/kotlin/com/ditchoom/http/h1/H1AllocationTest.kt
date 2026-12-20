@@ -8,6 +8,7 @@ import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Method
 import com.ditchoom.http.first
+import com.ditchoom.http.h1.testkit.wire
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals

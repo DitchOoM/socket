@@ -3,6 +3,7 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
+import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.testkit.ContractSuite
 import com.ditchoom.sansio.testkit.EventLog

@@ -1,0 +1,103 @@
+// Klib ABI Dump
+// Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Alias: linux => [linuxArm64, linuxX64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:tcp-testkit>
+final enum class com.ditchoom.tcp.testkit.contract/TlsHalfClose : kotlin/Enum<com.ditchoom.tcp.testkit.contract/TlsHalfClose> { // com.ditchoom.tcp.testkit.contract/TlsHalfClose|null[0]
+    enum entry NotOnTheWire // com.ditchoom.tcp.testkit.contract/TlsHalfClose.NotOnTheWire|null[0]
+    enum entry OnTheWire // com.ditchoom.tcp.testkit.contract/TlsHalfClose.OnTheWire|null[0]
+
+    final val entries // com.ditchoom.tcp.testkit.contract/TlsHalfClose.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.tcp.testkit.contract/TlsHalfClose> // com.ditchoom.tcp.testkit.contract/TlsHalfClose.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.tcp.testkit.contract/TlsHalfClose // com.ditchoom.tcp.testkit.contract/TlsHalfClose.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.tcp.testkit.contract/TlsHalfClose> // com.ditchoom.tcp.testkit.contract/TlsHalfClose.values|values#static(){}[0]
+}
+
+abstract fun interface com.ditchoom.tcp.testkit.contract/TcpLinks { // com.ditchoom.tcp.testkit.contract/TcpLinks|null[0]
+    abstract fun linkOf(com.ditchoom.tcp/TcpConnection): com.ditchoom.io/ByteLink // com.ditchoom.tcp.testkit.contract/TcpLinks.linkOf|linkOf(com.ditchoom.tcp.TcpConnection){}[0]
+}
+
+sealed interface com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig { // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig|null[0]
+    final class Ready : com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig { // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready|null[0]
+        constructor <init>(com.ditchoom.tcp/TcpConnection, kotlin/String, com.ditchoom.tcp.testkit.contract/TlsHalfClose) // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready.<init>|<init>(com.ditchoom.tcp.TcpConnection;kotlin.String;com.ditchoom.tcp.testkit.contract.TlsHalfClose){}[0]
+
+        final val client // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready.client|{}client[0]
+            final fun <get-client>(): com.ditchoom.tcp/TcpConnection // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready.client.<get-client>|<get-client>(){}[0]
+        final val halfClose // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready.halfClose|{}halfClose[0]
+            final fun <get-halfClose>(): com.ditchoom.tcp.testkit.contract/TlsHalfClose // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready.halfClose.<get-halfClose>|<get-halfClose>(){}[0]
+        final val trailer // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready.trailer|{}trailer[0]
+            final fun <get-trailer>(): kotlin/String // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready.trailer.<get-trailer>|<get-trailer>(){}[0]
+    }
+
+    final value class Unavailable : com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig { // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Unavailable|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Unavailable.<init>|<init>(kotlin.String){}[0]
+
+        final val why // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Unavailable.why|{}why[0]
+            final fun <get-why>(): kotlin/String // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Unavailable.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Unavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Unavailable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Unavailable.toString|toString(){}[0]
+    }
+}
+
+abstract class com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract : com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>) // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aGracefulCloseDropsNoByteWrittenBeforeIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aGracefulCloseDropsNoByteWrittenBeforeIt|aGracefulCloseDropsNoByteWrittenBeforeIt(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered|aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards|anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards(){}[0]
+
+    // Targets: [linux]
+    final fun aGracefulCloseDropsNoByteWrittenBeforeIt() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aGracefulCloseDropsNoByteWrittenBeforeIt|aGracefulCloseDropsNoByteWrittenBeforeIt(){}[0]
+
+    // Targets: [linux]
+    final fun aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered|aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered(){}[0]
+
+    // Targets: [linux]
+    final fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards() // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards|anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards(){}[0]
+}
+
+abstract class com.ditchoom.tcp.testkit.contract/TcpByteLinkContract : com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>, com.ditchoom.tcp.testkit.contract/TcpLinks) // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>;com.ditchoom.tcp.testkit.contract.TcpLinks){}[0]
+
+    open suspend fun rig(kotlin.collections/List<kotlin/String>): com.ditchoom.io.testkit/ByteLinkRig // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.rig|rig(kotlin.collections.List<kotlin.String>){}[0]
+}
+
+abstract class com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract { // com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig>) // com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TlsHalfCloseRig>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract.aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd|aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd(){}[0]
+
+    // Targets: [linux]
+    final fun aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd() // com.ditchoom.tcp.testkit.contract/TcpTlsHalfCloseContract.aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd|aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd(){}[0]
+}
+
+final class com.ditchoom.tcp.testkit.contract/LoopbackTcpPairs : com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair> { // com.ditchoom.tcp.testkit.contract/LoopbackTcpPairs|null[0]
+    constructor <init>() // com.ditchoom.tcp.testkit.contract/LoopbackTcpPairs.<init>|<init>(){}[0]
+
+    final fun dispose() // com.ditchoom.tcp.testkit.contract/LoopbackTcpPairs.dispose|dispose(){}[0]
+    final suspend fun create(): com.ditchoom.tcp.testkit.contract/TcpPair // com.ditchoom.tcp.testkit.contract/LoopbackTcpPairs.create|create(){}[0]
+}
+
+final class com.ditchoom.tcp.testkit.contract/TcpPair { // com.ditchoom.tcp.testkit.contract/TcpPair|null[0]
+    constructor <init>(com.ditchoom.tcp/TcpConnection, com.ditchoom.tcp/TcpConnection) // com.ditchoom.tcp.testkit.contract/TcpPair.<init>|<init>(com.ditchoom.tcp.TcpConnection;com.ditchoom.tcp.TcpConnection){}[0]
+
+    final val accepted // com.ditchoom.tcp.testkit.contract/TcpPair.accepted|{}accepted[0]
+        final fun <get-accepted>(): com.ditchoom.tcp/TcpConnection // com.ditchoom.tcp.testkit.contract/TcpPair.accepted.<get-accepted>|<get-accepted>(){}[0]
+    final val client // com.ditchoom.tcp.testkit.contract/TcpPair.client|{}client[0]
+        final fun <get-client>(): com.ditchoom.tcp/TcpConnection // com.ditchoom.tcp.testkit.contract/TcpPair.client.<get-client>|<get-client>(){}[0]
+
+    final fun bidi(): com.ditchoom.io.testkit.contract/BidiPair // com.ditchoom.tcp.testkit.contract/TcpPair.bidi|bidi(){}[0]
+}

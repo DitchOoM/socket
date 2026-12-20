@@ -3,6 +3,7 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit
+import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable

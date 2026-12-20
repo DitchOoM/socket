@@ -6,6 +6,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
+import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Clock

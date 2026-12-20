@@ -8,6 +8,11 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Status
+import com.ditchoom.http.h1.testkit.LoggedResponse
+import com.ditchoom.http.h1.testkit.RecordingMachine
+import com.ditchoom.http.h1.testkit.ScriptedContent
+import com.ditchoom.http.h1.testkit.requestHead
+import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields

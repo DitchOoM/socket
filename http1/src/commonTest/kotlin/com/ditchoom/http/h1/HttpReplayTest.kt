@@ -14,6 +14,7 @@ import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Limits

@@ -24,6 +24,7 @@ import com.ditchoom.tcp.linux.SSL_shutdown
 import com.ditchoom.tcp.linux.SSL_write
 import com.ditchoom.tcp.linux.TLS_server_method
 import com.ditchoom.tcp.linux.ssl_set_fd_nosignal
+import com.ditchoom.tcp.testkit.contract.TlsHalfClose
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer

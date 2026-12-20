@@ -10,6 +10,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.Method
 import com.ditchoom.http.RecordedContent
+import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Protocol

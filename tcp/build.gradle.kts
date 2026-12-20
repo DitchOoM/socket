@@ -346,6 +346,7 @@ kotlin {
             testTask {
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
+                filter.excludeTestsMatching("com.ditchoom.tcp.TcpTlsHalfCloseContractTests")
             }
         }
         nodejs {
@@ -354,6 +355,8 @@ kotlin {
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpByteLinkContractTests")
                 // Binds a loopback TCP listener and dials it: the BidiStream rules over a real socket.
                 filter.excludeTestsMatching("com.ditchoom.tcp.TcpBidiStreamContractTests")
+                // Starts a loopback TLS server and dials it: the half-close rules over a real socket.
+                filter.excludeTestsMatching("com.ditchoom.tcp.TcpTlsHalfCloseContractTests")
             }
         }
     }
@@ -419,6 +422,8 @@ kotlin {
             implementation(project(":testkit"))
             // ByteLinkContract: ByteStreamLink is held to the same rules as every other link.
             implementation(project(":io-testkit"))
+            // The TCP contract suites (TcpBidiStreamContract, TcpTlsHalfCloseContract, TcpByteLinkContract) every TCP engine runs, run on this one.
+            implementation(project(":tcp-testkit"))
             // The sans-io test kit: the pump is driven by sessions over real loopback sockets.
             implementation(project(":sans-io-testkit"))
             // The HTTP/1.1 server machine runs on accepted connections through the pump (H1ServerOverTcpTests).
