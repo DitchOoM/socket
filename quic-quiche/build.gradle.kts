@@ -13321,13 +13321,13 @@ tasks.register("androidAllocationGate") {
 // invisible to the peer; a reset or a stop is seen by the peer after the datagram that carries it, not at once.
 val contractShapeDefects =
     listOf(
-        "com.ditchoom.quic.quiche.core.edge.QuicheBidiStreamsContractTests.afterTheConnectionEndedAnOpenFailsWithItsEnd",
-        "com.ditchoom.quic.quiche.core.edge.QuicheBidiStreamsContractTests.theAcceptLoopEndsWithTheConnectionsEnd",
-        "com.ditchoom.quic.quiche.core.edge.QuicheBidiStreamsContractTests.confirmedAndAcceptReplayAnswerTheSameStream",
-        "com.ditchoom.quic.quiche.core.edge.QuicheBidiStreamsContractTests.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed",
-        "com.ditchoom.quic.quiche.core.edge.QuicheUniStreamsContractTests.afterTheConnectionEndedOpenUniFailsWithItsEnd",
-        "com.ditchoom.quic.quiche.core.edge.QuicheResettableSendStreamContractTests.theResetEndsThePeersReadAtOnceWithTheCode",
-        "com.ditchoom.quic.quiche.core.edge.QuicheStoppableReceiveStreamContractTests.theStopFailsThePeersWriteWithTheCode",
+        "com.ditchoom.quic.quiche.core.edge.QuicheBidiStreamsContractTests.afterTheConnectionEndedAnOpenFailsWithItsEnd*",
+        "com.ditchoom.quic.quiche.core.edge.QuicheBidiStreamsContractTests.theAcceptLoopEndsWithTheConnectionsEnd*",
+        "com.ditchoom.quic.quiche.core.edge.QuicheBidiStreamsContractTests.confirmedAndAcceptReplayAnswerTheSameStream*",
+        "com.ditchoom.quic.quiche.core.edge.QuicheBidiStreamsContractTests.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed*",
+        "com.ditchoom.quic.quiche.core.edge.QuicheUniStreamsContractTests.afterTheConnectionEndedOpenUniFailsWithItsEnd*",
+        "com.ditchoom.quic.quiche.core.edge.QuicheResettableSendStreamContractTests.theResetEndsThePeersReadAtOnceWithTheCode*",
+        "com.ditchoom.quic.quiche.core.edge.QuicheStoppableReceiveStreamContractTests.theStopFailsThePeersWriteWithTheCode*",
     )
 tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
     contractShapeDefects.forEach { filter.excludeTestsMatching(it) }
