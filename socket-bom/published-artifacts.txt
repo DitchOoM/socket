@@ -5,6 +5,8 @@ http-core
 http-json
 http-ksp
 http-testkit
+http-tunnel
+http-tunnel-testkit
 http1
 http1-testkit
 http2

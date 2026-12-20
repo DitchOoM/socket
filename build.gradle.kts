@@ -767,6 +767,8 @@ val evidenceModules =
         "http1",
         "http1-testkit",
         "http-testkit",
+        "http-tunnel",
+        "http-tunnel-testkit",
         "http2",
         "http3",
         "http-core",
