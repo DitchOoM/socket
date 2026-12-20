@@ -235,3 +235,7 @@ the peer to stop sending, so there is no `reset(code)` and no `stop(code)`: the 
 
 On Apple, a TLS connection's `closeWrite()` answers a rejection (`Failure/Rejected/Tcp/HalfCloseNotOnTheWire`) and sends nothing:
 Network.framework puts neither close_notify nor a FIN on the wire for a final send under TLS. The direction ends with `close()` or `abort()`.
+
+## Behaviour changes
+
+- A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.
