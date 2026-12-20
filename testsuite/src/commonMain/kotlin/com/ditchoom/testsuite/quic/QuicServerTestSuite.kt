@@ -21,6 +21,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.Gone
@@ -47,6 +48,7 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.bindQuic
 import com.ditchoom.quic.quiche.connectQuic
+import com.ditchoom.quic.quiche.link.QuicClaim
 import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
@@ -57,8 +59,6 @@ import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.testkit.udp.CopiedDatagram
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.Rfc9443Claims
-import com.ditchoom.quic.quiche.link.QuicClaim
-import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -69,8 +69,8 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.share
 import com.ditchoom.udp.Unclaimed
+import com.ditchoom.udp.share
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel

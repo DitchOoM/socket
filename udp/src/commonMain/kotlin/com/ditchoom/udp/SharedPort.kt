@@ -67,10 +67,14 @@ fun <R> AnyPeerDatagramChannel.share(
     val builder = ShareBuilder(this, limits, bufferFactory)
     try {
         val handles = builder.build()
-        builder.refusal()?.let { return Outcome.failed(it) }
-        val port = builder.open(handles)
-        scope.launch(start = CoroutineStart.ATOMIC) { port.read(this@share) }
-        return Outcome.ok(port)
+        return builder.check().fold(
+            ok = {
+                val port = builder.open(handles)
+                scope.launch(start = CoroutineStart.ATOMIC) { port.read(this@share) }
+                Outcome.ok(port)
+            },
+            no = { Outcome.failed(it) },
+        )
     } finally {
         // Whatever did not open (a refusal, or a block that threw) frees what the claims allocated.
         builder.abandonUnlessOpen()
@@ -104,10 +108,11 @@ class ShareBuilder internal constructor(
         this.policy = policy
     }
 
-    internal fun refusal(): ShareRejected? {
+    /** Whether the claims made are ones the port can serve: [Outcome.ok] or why not ([ShareRejected]). */
+    internal fun check(): Outcome<Unit> {
         for (i in claimed.indices) {
             val a = claimed[i]
-            if (a.covers.all { it.bytes.isEmpty }) return ClaimIsEmpty(a.name)
+            if (a.covers.all { it.bytes.isEmpty }) return Outcome.failed(ClaimIsEmpty(a.name))
             for (j in i until claimed.size) {
                 val b = claimed[j]
                 // A claim is checked against itself too (its own covers may not overlap, and the same claim made twice does),
@@ -116,13 +121,13 @@ class ShareBuilder internal constructor(
                     for (y in (if (i == j) x + 1 else 0) until b.covers.size) {
                         val common = a.covers[x].bytes intersect b.covers[y].bytes
                         if (!common.isEmpty && a.covers[x].sources.overlaps(b.covers[y].sources)) {
-                            return ClaimsOverlap(a.name, b.name, common)
+                            return Outcome.failed(ClaimsOverlap(a.name, b.name, common))
                         }
                     }
                 }
             }
         }
-        return null
+        return Outcome.ok(Unit)
     }
 
     internal fun abandonUnlessOpen() {
@@ -222,9 +227,9 @@ class ShareLimits private constructor(
     fun withSlotBytes(slotBytes: ByteCount): ShareLimits = ShareLimits(inboxSlots, outboxSlots, slotBytes)
 
     init {
-        require(inboxSlots >= 1) { "a handle's inbox has at least one slot: $inboxSlots" }
-        require(outboxSlots >= 1) { "a handle's outbox has at least one slot: $outboxSlots" }
-        require(slotBytes.inWholeBytes in 1..Int.MAX_VALUE.toLong()) { "a slot has at least one byte: $slotBytes" }
+        if (inboxSlots < 1) throw ClaimValueOutOfRange("inbox slots", inboxSlots.toLong())
+        if (outboxSlots < 1) throw ClaimValueOutOfRange("outbox slots", outboxSlots.toLong())
+        if (slotBytes.inWholeBytes !in 1..Int.MAX_VALUE.toLong()) throw ClaimValueOutOfRange("slot bytes", slotBytes.inWholeBytes)
     }
 
     companion object {
@@ -254,6 +259,7 @@ sealed interface ShareRejected : Rejected
  * Claims [first] and [second] both cover [bytes] from a sender in common, so a datagram there has two owners. Make their
  * [ClaimSources] disjoint (RFC 9443's TURN and QUIC are, by relay address), or drop one claim.
  */
+@Value
 @ExperimentalDatagramApi
 class ClaimsOverlap internal constructor(
     val first: String,
@@ -264,9 +270,21 @@ class ClaimsOverlap internal constructor(
 }
 
 /** The claim [name] covers no first byte, so it could never be handed a datagram. */
+@Value
 @ExperimentalDatagramApi
 class ClaimIsEmpty internal constructor(
     val name: String,
 ) : ShareRejected {
     override fun toString(): String = "Failure/Rejected/ClaimIsEmpty(name=$name)"
+}
+
+/**
+ * A value built outside what the type holds: a first byte beyond 0 to 255 ([FirstBytes.range]), or a [ShareLimits] with no slot or a
+ * slot of no bytes. Thrown where the value is made, never while routing; [what] names the value and [value] is what was given.
+ */
+class ClaimValueOutOfRange internal constructor(
+    val what: String,
+    val value: Long,
+) : IllegalArgumentException() {
+    override val message: String get() = "$what is out of range: $value"
 }

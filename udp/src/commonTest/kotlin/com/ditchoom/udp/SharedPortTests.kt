@@ -28,7 +28,6 @@ import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.testkit.udp.lendAndFree
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -141,7 +140,6 @@ class SharedPortTests {
             inbound.close()
         }
     }
-
 
     /** A buffer that says whether it was freed: what a port allocated for its handles is the port's to give back. */
     @OptIn(InternalBufferApi::class)
@@ -471,7 +469,11 @@ class SharedPortTests {
             assertEquals(0, shared.dropped().byClaim["QUIC"])
             assertIs<CopiedReceive.Received>(shared.handles.quic.receiveCopied(), "QUIC still got its datagram")
             val first = assertIs<CopiedReceive.Received>(shared.handles.stun.receiveCopied())
-            assertEquals(4, first.datagram.payload.remaining(), "the one that arrives at a full ring is the one dropped: the oldest is held")
+            assertEquals(
+                4,
+                first.datagram.payload.remaining(),
+                "the one that arrives at a full ring is the one dropped: the oldest is held",
+            )
         }
 
     // ---- sends ----

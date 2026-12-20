@@ -498,10 +498,6 @@ udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOpen.kt|Z:nullable|4|burn-down: p
 udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOwned.kt|N|1|(b) the immediate end drops the queue and closes sockets (finish): no wait; the finishing throw is bounded (a), see threw()
 udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOwned.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/MulticastDatagramChannel.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedProtocol.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedProtocol.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedUdpSocket.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
-udp/src/commonMain/kotlin/com/ditchoom/udp/MultiplexedUdpSocket.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/PeerKeyTable.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpBindError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception

@@ -14,8 +14,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
-import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.receive
@@ -78,6 +78,7 @@ class SharedPortAllocationTest {
             val lender = DatagramLender()
             val handler = DatagramHandler { shared.router.route(it) }
             val taken = AtomicLong(0)
+
             fun window(): Long =
                 AllocationWindows.bytesOf {
                     for (i in 0 until PER_WINDOW) {
@@ -88,20 +89,29 @@ class SharedPortAllocationTest {
 
             // Each window routes 15 datagrams to each of the three handles (and 15 to nobody): a receive of those answers at once.
             suspend fun drain() {
-                for (handle in listOf(stun, quic, turn)) repeat(PER_WINDOW / 4) { if (handle.receive { 1 } is DatagramReceipt.Received) taken.incrementAndFetch() }
+                for (handle in listOf(stun, quic, turn)) {
+                    repeat(PER_WINDOW / 4) {
+                        if (handle.receive { 1 } is DatagramReceipt.Received) taken.incrementAndFetch()
+                    }
+                }
             }
             // Warm up: class loading and the first compiles are not a datagram's cost.
             repeat(40) {
                 window()
                 drain()
             }
-            repeat(40) { window(); drain() }
+            repeat(40) {
+                window()
+                drain()
+            }
             var smallest = Long.MAX_VALUE
             repeat(AllocationWindows.WINDOWS) {
                 smallest = minOf(smallest, window())
                 drain()
             }
-            println("[shared port routing allocation, unclaimed=${policy::class.simpleName}] $smallest B over $PER_WINDOW datagrams, taken=${taken.load()}")
+            println(
+                "[shared port routing allocation, unclaimed=${policy::class.simpleName}] $smallest B over $PER_WINDOW datagrams, taken=${taken.load()}",
+            )
             assertTrue(taken.load() > 0, "no datagram reached a handle")
             shared.close()
             smallest

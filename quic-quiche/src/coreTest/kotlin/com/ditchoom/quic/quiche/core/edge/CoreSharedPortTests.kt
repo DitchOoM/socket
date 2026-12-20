@@ -13,6 +13,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -26,26 +28,23 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.link.QuicClaim
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.Unclaimed
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.Unclaimed
 import com.ditchoom.udp.share
-import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.io.datagram.receiveEach
-import com.ditchoom.testkit.udp.Rfc9443Claims
-import com.ditchoom.quic.quiche.link.QuicClaim
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -56,6 +55,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 
 /**
  * QUIC on a port the caller shares with ICE and STUN (RFC 9443), the shape of direct peer-to-peer QUIC over ICE: the
@@ -154,7 +154,9 @@ class CoreSharedPortTests {
                 val at = shared.localAddress
                 // One datagram of each family, from the prober, while the QUIC connection is up.
                 val probes = listOf("STUN" to 0x01, "ZRTP" to 0x11, "DTLS" to 0x16, "TURN" to 0x45, "RTP" to 0x80)
-                probes.forEach { (_, first) -> assertEquals(DatagramSend.Sent, prober.send(at, bytes(byteArrayOf(first.toByte(), 1, 2, 3)))) }
+                probes.forEach { (_, first) ->
+                    assertEquals(DatagramSend.Sent, prober.send(at, bytes(byteArrayOf(first.toByte(), 1, 2, 3))))
+                }
                 assertEquals(DatagramSend.Sent, prober.send(at, bytes(byteArrayOf(0x08, 1, 2, 3))))
                 assertSharedPortEchoes(connection, 0)
                 probes.forEach { (name, first) ->

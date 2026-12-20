@@ -71,12 +71,13 @@ class FirstBytes private constructor(
         /** No first byte. */
         val None: FirstBytes = FirstBytes(0, 0, 0, 0)
 
-        /** The first bytes [first] to [last], both included. Throws when they are not within 0 to 255, [first] first. */
+        /** The first bytes [first] to [last], both included. Throws [ClaimValueOutOfRange] when [first] or [last] is not within 0 to 255; [first] after [last] is the empty set, as a Kotlin range is. */
         fun range(
             first: Int,
             last: Int,
         ): FirstBytes {
-            require(first in 0..last && last <= MAX) { "first bytes $first..$last are not within 0..255" }
+            if (first !in 0..MAX) throw ClaimValueOutOfRange("first byte", first.toLong())
+            if (last !in 0..MAX) throw ClaimValueOutOfRange("last byte", last.toLong())
             return matching { it in first..last }
         }
 
