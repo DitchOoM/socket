@@ -69,14 +69,12 @@ class CoreLentPeerTests {
             try {
                 val lent = lentClient(shared.quic, listener.port.number, loops)
                 stranger.send(
+                    shared.localAddress,
                     BufferFactory.Default.allocate(STRANGER.bytes).apply {
                         writeByte(0x40)
                         repeat(STRANGER - 1) { writeByte(0) }
                         resetForRead()
                     },
-                    shared.localAddress,
-                    ,
-                    ,
                 )
                 assertTrue(eventually { lent.lentDrops(LentDrop.Foreign) == 1L }, "the stranger's datagram was counted")
                 assertSharedPortEchoes(lent.connection.public(), 0)

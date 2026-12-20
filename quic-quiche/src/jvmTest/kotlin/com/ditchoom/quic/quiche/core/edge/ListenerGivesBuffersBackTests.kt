@@ -183,7 +183,7 @@ class ListenerGivesBuffersBackTests {
             if (!sender.reaches(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))) return null
             val got = withTimeoutOrNull(2.seconds) { server.receiveCopied() } as? CopiedReceive.Received ?: return null
             got.datagram.payload.freeIfNeeded()
-            server.send(probe(), got.datagram.peer)
+            server.send(got.datagram.peer, probe())
             val back = withTimeoutOrNull(2.seconds) { sender.receiveCopied() } as? CopiedReceive.Received ?: return null
             back.datagram.payload.freeIfNeeded()
             return client to dialled
@@ -391,7 +391,7 @@ class ListenerGivesBuffersBackTests {
     /** Sends a probe; false when this host has no path there (Windows refuses loopback to an interface address). */
     private suspend fun AnyPeerDatagramChannel.reaches(to: SocketAddress): Boolean =
         try {
-            send(probe(), to)
+            send(to, probe())
             true
         } catch (refused: DatagramSendException) {
             if (refused.error !is DatagramSendError.Unreachable) throw refused

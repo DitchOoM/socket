@@ -133,15 +133,15 @@ class CoreResetOnAReusedAddressTests {
                 last = bytes
                 this.to = to
             }
-            inner.send(payload, to, options)
+            return inner.send(to, payload, options)
         }
 
-        suspend fun sendLastAgain() {
+        fun sendLastAgain() {
             val destination = checkNotNull(to) { "no short-header datagram was sent" }
             val again = BufferFactory.Default.allocate(last.size.bytes)
             again.writeBytes(last)
             again.resetForRead()
-            inner.send(again, destination, DatagramSendOptions.Default)
+            inner.send(destination, again, DatagramSendOptions.Default)
         }
     }
 
