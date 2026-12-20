@@ -17,6 +17,7 @@ import platform.posix.usleep
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.native.concurrent.Future
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
 import kotlin.test.Test
@@ -45,12 +46,19 @@ class LoopConstructionStressTests {
      */
     private val started = AtomicReference(emptyMap<Int, String>())
 
+    /** The termination futures of the workers started and not yet awaited: each worker's word that it ended. */
+    private val terminations = AtomicReference(emptyList<Future<Unit>>())
+
     /** Starts a loop as a set does, and records its worker. */
     private val recording: (Loop, String) -> LoopStart = { loop, name ->
-        val worker = startLoopWorker(loop, name)
+        val run = startLoopWorker(loop, name)
         while (true) {
             val seen = started.load()
-            if (started.compareAndSet(seen, seen + (worker.id to name))) break
+            if (started.compareAndSet(seen, seen + (run.worker.id to name))) break
+        }
+        while (true) {
+            val seen = terminations.load()
+            if (terminations.compareAndSet(seen, seen + run.terminated)) break
         }
         LoopStart.Started
     }
@@ -187,8 +195,8 @@ class LoopConstructionStressTests {
     }
 
     /**
-     * Runs [body] after a warm-up loop, so that whatever the runtime makes once is made, and then waits, bounded, until
-     * no loop worker this test started runs, the process holds no more descriptors or threads than before [body], and
+     * Runs [body] after a warm-up loop, so that whatever the runtime makes once is made, and then, once every worker this test
+     * started has told its termination, looks that the process holds no more descriptors or threads than before [body], and
      * every factory [body] returns has had each buffer it made freed.
      */
     private fun leavesNothing(body: () -> List<TrackedFactory>) {
@@ -198,22 +206,19 @@ class LoopConstructionStressTests {
         val descriptors = openDescriptors()
         val threads = ownThreads()
         val factories = body()
-        val deadline = TimeSource.Monotonic.markNow() + SETTLE
-        while (true) {
-            val leftOpen = openDescriptors() - descriptors
-            val leftRunning = loopWorkers()
-            val threadsNow = ownThreads()
-            val live = factories.map { it.live() }
-            if (leftOpen.isEmpty() && leftRunning.isEmpty() && threadsNow.size <= threads.size && live.all { it == 0 }) return
-            if (deadline.hasPassedNow()) {
-                val names = leftRunning.map { started.load().getValue(it) }
-                fail(
-                    "$SETTLE after the loops stopped: descriptors left open $leftOpen, loop workers still running $names, " +
-                        "threads ${threadsNow.size} $threadsNow (before ${threads.size} $threads), buffers unfreed $live",
-                )
-            }
-            usleep(POLL_MICROS)
-        }
+        // Every stop the body made was awaited by its own completion, which comes after the loop closed its poller and freed its
+        // memory; what is left to wait for is each worker's own termination, told by its future, and then the process is looked at once.
+        awaitLoopWorkersEnded()
+        val leftOpen = openDescriptors() - descriptors
+        val leftRunning = loopWorkers()
+        val threadsNow = ownThreads()
+        val live = factories.map { it.live() }
+        if (leftOpen.isEmpty() && leftRunning.isEmpty() && threadsNow.size <= threads.size && live.all { it == 0 }) return
+        val names = leftRunning.map { started.load().getValue(it) }
+        fail(
+            "after the loops stopped and their workers terminated: descriptors left open $leftOpen, loop workers still running $names, " +
+                "threads ${threadsNow.size} $threadsNow (before ${threads.size} $threads), buffers unfreed $live",
+        )
     }
 
     /**
@@ -229,12 +234,12 @@ class LoopConstructionStressTests {
         return listed.map { it.id }.filterTo(HashSet()) { it in ours }
     }
 
-    /** Waits, bounded, until no loop worker this test started runs. */
+    /** Waits until every loop worker this test started has terminated, each told by its own future. */
     private fun awaitLoopWorkersEnded() {
-        val deadline = TimeSource.Monotonic.markNow() + SETTLE
-        while (loopWorkers().isNotEmpty()) {
-            if (deadline.hasPassedNow()) fail("loop workers ${loopWorkers()} still running $SETTLE after their loops stopped")
-            usleep(POLL_MICROS)
+        while (true) {
+            val pending = terminations.load()
+            if (pending.isEmpty()) return
+            if (terminations.compareAndSet(pending, emptyList())) pending.forEach { it.result }
         }
     }
 
@@ -337,7 +342,6 @@ class LoopConstructionStressTests {
         const val SPIN_MICROS = 50u
         const val PARK_MICROS = 2_000u
         val STOP_BOUND: Duration = 10.seconds
-        val SETTLE: Duration = 10.seconds
         val DRIVERS_BOUND: Duration = 60.seconds
     }
 }
