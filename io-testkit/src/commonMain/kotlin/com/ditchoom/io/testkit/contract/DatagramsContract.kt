@@ -9,6 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.DatagramSend
@@ -201,15 +202,19 @@ abstract class DatagramsContract {
             withRig { rig ->
                 assertSame(DatagramSend.Sent, sendWithoutSuspending(rig, payloadOf(4, 5)))
                 var escaped: ReceivedDatagram? = null
+                var escapedBytes: Lent? = null
                 val kept =
                     receiveOne(rig) { datagram ->
                         escaped = datagram
+                        escapedBytes = datagram.payload
                         datagram.copy()
                     }
                 assertEquals(4, kept.remaining(), "copy() keeps the bytes past the block")
                 val leaked = escaped ?: error("the block never ran")
                 assertFailsWith<LentAfterScope> { leaked.payload.remaining }
                 assertFailsWith<LentAfterScope> { leaked.peer }
+                val leakedBytes = escapedBytes ?: error("the block never ran")
+                assertFailsWith<LentAfterScope> { leakedBytes.copy() }
             }
         }
 

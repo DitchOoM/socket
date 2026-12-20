@@ -13,6 +13,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
+import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.chunk.Leases
 
@@ -89,6 +90,8 @@ class ReceivedDatagram
         }
 
         private inline fun <T> lent(read: () -> T): T {
+            // 0 is no lease at all, and a slot of the lease table that was never lent holds 0 as well: the table cannot tell, so ask here.
+            if (lease == NOT_LENT) throw LentAfterScope()
             Leases.check(lease)
             return read()
         }
