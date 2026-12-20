@@ -1,0 +1,99 @@
+package com.ditchoom.io.testkit.contract
+
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.StreamCode
+import com.ditchoom.io.message.asStream
+import com.ditchoom.io.message.send
+import com.ditchoom.io.testkit.JupiterTest
+import com.ditchoom.io.write
+import com.ditchoom.outcome.End
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+
+/**
+ * What `MessageChannel.asStream` does, whatever the carrier: the channel read and written as bytes.
+ *
+ * - the messages' bytes read end to end, in order, boundaries gone, then the peer's finish;
+ * - a write goes out as messages none larger than the peer's maximum, whatever its size, and every byte arrives;
+ * - `closeWrite` is the channel's: the peer reads the end after every byte;
+ * - `reset(code)` is the channel's: the peer's read ends `PeerReset(code)`.
+ *
+ * That the view copies nothing is each engine's own test (the memory fake's compares the buffers); a lossy channel has no such view.
+ */
+@OptIn(ExperimentalIoApi::class)
+abstract class MessageStreamContract<K, C : StreamCode>(
+    private val factory: ContractFactory<LimitedMessagePair<K, C>>,
+) {
+    @Test
+    @JupiterTest
+    fun theBytesOfSeveralMessagesReadAsOneStream() =
+        runTest {
+            val pair = factory.create()
+            pair.left.send(pair.kind, text("ab"))
+            pair.left.send(pair.kind, text(""))
+            pair.left.send(pair.kind, text("cd"))
+            pair.left.send(pair.kind, text("ef"))
+            pair.left.closeWrite().mustSucceed()
+            val read = pair.right.asStream(pair.kind).readToEnd()
+            assertEquals("abcdef", read.text)
+            assertSame(End.PeerFinished, read.end)
+        }
+
+    @Test
+    @JupiterTest
+    fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt() =
+        runTest {
+            val pair = factory.create()
+            val total = pair.limit * 2 + pair.limit / 2
+            val body = "0123456789".repeat((total / 10 + 1).toInt()).substring(0, total.toInt())
+            pair.left
+                .asStream(pair.kind)
+                .write { writeText(body) }
+                .mustSucceed()
+            pair.left.closeWrite().mustSucceed()
+            val sizes = ArrayList<Int>()
+            val all = StringBuilder()
+            while (true) {
+                val seen = pair.right.seeNext()
+                val message = seen.fold({ it }, { failure -> assertSame(End.PeerFinished, failure).let { null } }) ?: break
+                val size = message.pieces.sumOf { it.text.length }
+                sizes += size
+                all.append(message.pieces.joinToString("") { it.text })
+            }
+            assertEquals(body, all.toString())
+            assertEquals(true, sizes.all { it <= pair.limit }, "message sizes $sizes, maximum ${pair.limit}")
+        }
+
+    @Test
+    @JupiterTest
+    fun closeWriteFinishesTheChannelAfterEveryByte() =
+        runTest {
+            val pair = factory.create()
+            val stream = pair.left.asStream(pair.kind)
+            stream.write { writeText("bye") }.mustSucceed()
+            stream.closeWrite().mustSucceed()
+            val read = pair.right.asStream(pair.kind).readToEnd()
+            assertEquals("bye", read.text)
+            assertSame(End.PeerFinished, read.end)
+        }
+
+    @Test
+    @JupiterTest
+    fun resetOnTheStreamResetsTheChannelWithTheCode() =
+        runTest {
+            val pair = factory.create()
+            val code = pair.code(9)
+            val reading = async { pair.right.asStream(pair.kind).readToEnd() }
+            yield()
+            pair.left.asStream(pair.kind).reset(code)
+            val read = reading.await()
+            val reset = assertIs<End.PeerReset>(read.end)
+            assertEquals(code.end, reset.code)
+        }
+}
