@@ -1,3 +1,56 @@
+public abstract interface class com/ditchoom/http/testkit/AnswerEnd {
+}
+
+public final class com/ditchoom/http/testkit/AnswerEnd$Lost : com/ditchoom/http/testkit/AnswerEnd {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy-0OPBoro ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/AnswerEnd$Reset : com/ditchoom/http/testkit/AnswerEnd {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/AnswerEnd$Reset;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/AnswerEnd$Whole : com/ditchoom/http/testkit/AnswerEnd {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/AnswerEnd$Whole;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/testkit/AnswerEnds {
+}
+
+public final class com/ditchoom/http/testkit/AnswerEnds$AsRecorded : com/ditchoom/http/testkit/AnswerEnds {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/AnswerEnds$AsRecorded;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/AnswerEnds$CutAfter : com/ditchoom/http/testkit/AnswerEnds {
+	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPieces ()I
+	public final fun getWhy-0OPBoro ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/BodyPiece {
+	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt-UwyO8pc ()J
+	public final fun getSize ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/testkit/HttpBody {
 }
 
@@ -59,6 +112,9 @@ public final class com/ditchoom/http/testkit/HttpPeer : com/ditchoom/testkit/app
 	public fun scrub (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun start (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/testkit/app/AppReplay;)V
 	public fun toString ()Ljava/lang/String;
+	public final fun withAnswerEnds (Lcom/ditchoom/http/testkit/AnswerEnds;)Lcom/ditchoom/http/testkit/HttpPeer;
+	public final fun withAnswersCutAfter-pZGgU5k (II)Lcom/ditchoom/http/testkit/HttpPeer;
+	public static synthetic fun withAnswersCutAfter-pZGgU5k$default (Lcom/ditchoom/http/testkit/HttpPeer;IIILjava/lang/Object;)Lcom/ditchoom/http/testkit/HttpPeer;
 	public final fun withIgnoredJson ([Ljava/lang/String;)Lcom/ditchoom/http/testkit/HttpPeer;
 	public final fun withIgnoredQuery ([Ljava/lang/String;)Lcom/ditchoom/http/testkit/HttpPeer;
 	public final fun withOrigin (Ljava/lang/String;I)Lcom/ditchoom/http/testkit/HttpPeer;
@@ -97,9 +153,12 @@ public final class com/ditchoom/http/testkit/RecordedHttpRequest {
 
 public final class com/ditchoom/http/testkit/RecordedHttpResponse {
 	public fun <init> (ILjava/util/List;Lcom/ditchoom/http/testkit/HttpBody;)V
+	public fun <init> (ILjava/util/List;Lcom/ditchoom/http/testkit/HttpBody;Ljava/util/List;Lcom/ditchoom/http/testkit/AnswerEnd;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBody ()Lcom/ditchoom/http/testkit/HttpBody;
+	public final fun getEnd ()Lcom/ditchoom/http/testkit/AnswerEnd;
 	public final fun getFields ()Ljava/util/List;
+	public final fun getPieces ()Ljava/util/List;
 	public final fun getStatus ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

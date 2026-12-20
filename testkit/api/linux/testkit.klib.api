@@ -1569,6 +1569,17 @@ final class com.ditchoom.testkit.app/DescribeRefused : kotlin/IllegalStateExcept
     final fun toString(): kotlin/String // com.ditchoom.testkit.app/DescribeRefused.toString|toString(){}[0]
 }
 
+final class com.ditchoom.testkit.app/NetworkPeer : com.ditchoom.testkit.app/AppPeer { // com.ditchoom.testkit.app/NetworkPeer|null[0]
+    final fun plays(kotlin/String): kotlin/Boolean // com.ditchoom.testkit.app/NetworkPeer.plays|plays(kotlin.String){}[0]
+    final fun start(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.testkit.app/AppReplay) // com.ditchoom.testkit.app/NetworkPeer.start|start(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.testkit.app.AppReplay){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.testkit.app/NetworkPeer.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.testkit.app/NetworkPeer.Companion|null[0]
+        final val Default // com.ditchoom.testkit.app/NetworkPeer.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.testkit.app/NetworkPeer // com.ditchoom.testkit.app/NetworkPeer.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
+}
+
 final class com.ditchoom.testkit.app/RealBytesRefused : kotlin/IllegalStateException { // com.ditchoom.testkit.app/RealBytesRefused|null[0]
     constructor <init>() // com.ditchoom.testkit.app/RealBytesRefused.<init>|<init>(){}[0]
 
@@ -1851,7 +1862,9 @@ final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.tcp/SocketNetwor
     final fun addressOf(kotlin/String): kotlin/String // com.ditchoom.testkit.net/FakeNetwork.addressOf|addressOf(kotlin.String){}[0]
     final fun allocateClient(com.ditchoom.tcp/TcpConfig): com.ditchoom.tcp/TcpClientConnection // com.ditchoom.testkit.net/FakeNetwork.allocateClient|allocateClient(com.ditchoom.tcp.TcpConfig){}[0]
     final fun allocateServer(com.ditchoom.tcp/TcpConfig): com.ditchoom.tcp/PlatformTcpListener // com.ditchoom.testkit.net/FakeNetwork.allocateServer|allocateServer(com.ditchoom.tcp.TcpConfig){}[0]
+    final fun announce(com.ditchoom.network/NetworkState) // com.ditchoom.testkit.net/FakeNetwork.announce|announce(com.ditchoom.network.NetworkState){}[0]
     final fun changeNetwork() // com.ditchoom.testkit.net/FakeNetwork.changeNetwork|changeNetwork(){}[0]
+    final fun changeNetwork(com.ditchoom.network/NetworkKind) // com.ditchoom.testkit.net/FakeNetwork.changeNetwork|changeNetwork(com.ditchoom.network.NetworkKind){}[0]
     final fun config(com.ditchoom.transport/TransportConfig = ...): com.ditchoom.transport/TransportConfig // com.ditchoom.testkit.net/FakeNetwork.config|config(com.ditchoom.transport.TransportConfig){}[0]
     final fun dials(kotlin/String): kotlin/Int // com.ditchoom.testkit.net/FakeNetwork.dials|dials(kotlin.String){}[0]
     final fun disclosure(com.ditchoom.sansio/Disclosure): com.ditchoom.sansio/Disclosure // com.ditchoom.testkit.net/FakeNetwork.disclosure|disclosure(com.ditchoom.sansio.Disclosure){}[0]
@@ -2318,6 +2331,8 @@ final val com.ditchoom.testkit/scaled // com.ditchoom.testkit/scaled|@kotlin.tim
 
 final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.testkit/strictNoManagedCopies(): com.ditchoom.buffer/BufferFactory // com.ditchoom.testkit/strictNoManagedCopies|strictNoManagedCopies@com.ditchoom.buffer.BufferFactory(){}[0]
 final fun (com.ditchoom.io.datagram/DatagramLender).com.ditchoom.testkit.udp/lendAndFree(com.ditchoom.testkit.udp/CopiedDatagram, com.ditchoom.io.datagram/DatagramHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.testkit.udp/lendAndFree|lendAndFree@com.ditchoom.io.datagram.DatagramLender(com.ditchoom.testkit.udp.CopiedDatagram;com.ditchoom.io.datagram.DatagramHandler){}[0]
+final fun (com.ditchoom.testkit.app/AppReplay).com.ditchoom.testkit.app/loseAfterDelivery(com.ditchoom.tcp/TcpConnection, com.ditchoom.outcome/LossKind) // com.ditchoom.testkit.app/loseAfterDelivery|loseAfterDelivery@com.ditchoom.testkit.app.AppReplay(com.ditchoom.tcp.TcpConnection;com.ditchoom.outcome.LossKind){}[0]
+final fun (com.ditchoom.testkit.app/AppReplay).com.ditchoom.testkit.app/resetAfterDelivery(com.ditchoom.tcp/TcpConnection) // com.ditchoom.testkit.app/resetAfterDelivery|resetAfterDelivery@com.ditchoom.testkit.app.AppReplay(com.ditchoom.tcp.TcpConnection){}[0]
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forConnection(com.ditchoom.io.testkit.echo/EchoLivenessVerdict): com.ditchoom.testkit.migration/ConnectionVerdict // com.ditchoom.testkit.migration/forConnection|forConnection@com.ditchoom.testkit.migration.PoolRecoveryVerdict(com.ditchoom.io.testkit.echo.EchoLivenessVerdict){}[0]
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forRun(kotlin/Int, com.ditchoom.io.testkit.echo/RunLiveness): com.ditchoom.testkit.migration/RunVerdict // com.ditchoom.testkit.migration/forRun|forRun@com.ditchoom.testkit.migration.PoolRecoveryVerdict(kotlin.Int;com.ditchoom.io.testkit.echo.RunLiveness){}[0]
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/answers(kotlin/String, com.ditchoom.address/Port, com.ditchoom.transport/TransportConfig, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>>) // com.ditchoom.testkit.net/answers|answers@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;com.ditchoom.address.Port;com.ditchoom.transport.TransportConfig;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){}[0]
