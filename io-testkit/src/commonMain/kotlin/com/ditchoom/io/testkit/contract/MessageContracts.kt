@@ -37,7 +37,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /** Two ends of one reliable message channel of a carrier whose kinds are [K] and whose reset codes are [C]; [kind] is one kind, [code] makes a code. */
 class MessagePair<K, C : StreamCode>(
@@ -322,15 +321,15 @@ abstract class MessageChannelContract<K, C : StreamCode>(
         runTest {
             val pair = factory.create()
             pair.left.send(pair.kind, text("lent")).mustSucceed()
-            var message: ReceivedMessage<K>? = null
-            var piece: com.ditchoom.io.Lent? = null
+            val messages = ArrayList<ReceivedMessage<K>>(1)
+            val pieces = ArrayList<com.ditchoom.io.Lent>(1)
             pair.right
                 .receive {
-                    message = this
-                    readEach { piece = this }
+                    messages += this
+                    readEach { pieces += this }
                 }.mustSucceed()
-            assertFailsWith<LentAfterScope> { message!!.kind }
-            assertFailsWith<LentAfterScope> { piece!!.readString() }
+            assertFailsWith<LentAfterScope> { messages.single().kind }
+            assertFailsWith<LentAfterScope> { pieces.single().readString() }
         }
 
     @Test
@@ -544,7 +543,6 @@ abstract class LossyChannelContract(
         runTest {
             val pair = factory.create()
             pair.left.close()
-            assertTrue(!pair.left.isOpen)
             assertEquals(DatagramDrop.Closed, assertIs<DatagramSend.Dropped>(pair.left.send(text("late"))).reason)
             assertIs<DatagramReceiveResult.Closed>(pair.right.receive { Unit })
         }

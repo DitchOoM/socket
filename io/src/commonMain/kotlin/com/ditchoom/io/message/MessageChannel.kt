@@ -62,9 +62,6 @@ interface LossyChannel : DatagramReceiver {
     /** The channel's label, as the peer opened it with. */
     val label: String
 
-    /** Whether the channel is open. Once it is not, a receive answers `Closed` and a send answers `Dropped.Closed`. */
-    val isOpen: Boolean
-
     /** What the path may do to a message of this channel. */
     val delivery: DatagramDelivery
 
@@ -74,7 +71,7 @@ interface LossyChannel : DatagramReceiver {
     /** Sends [payload] as one message. Never waits. */
     fun send(payload: ReadBuffer): DatagramSend
 
-    /** Closes the channel. Idempotent. */
+    /** Closes the channel. Idempotent. Once closed, a receive answers `Closed` and a send answers `Dropped.Closed`. */
     fun close()
 }
 

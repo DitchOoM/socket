@@ -229,16 +229,14 @@ class MemoryLossyChannel internal constructor(
         var severed: Over = Over.Open
     }
 
-    private var open = true
+    private var state: Over = Over.Open
 
     private val lender = DatagramLender()
-
-    override val isOpen: Boolean get() = open
 
     override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     override fun send(payload: ReadBuffer): DatagramSend {
-        if (!open) return DatagramSend.Dropped.Closed
+        if (state is Over.Ended) return DatagramSend.Dropped.Closed
         if (path.severed is Over.Ended) return DatagramSend.Dropped.PathGone
         val size = payload.remaining()
         if (size.bytes.inWholeBytes > maxPayload.inWholeBytes) return DatagramSend.Dropped.TooBig
@@ -251,8 +249,8 @@ class MemoryLossyChannel internal constructor(
     }
 
     override fun close() {
-        if (!open) return
-        open = false
+        if (state is Over.Ended) return
+        state = Over.Ended(End.WeFinished)
         outgoing.close()
         incoming.cancel()
     }

@@ -18,8 +18,8 @@ import com.ditchoom.io.message.readEach
 import com.ditchoom.io.message.receive
 import com.ditchoom.io.message.send
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
@@ -30,16 +30,9 @@ import kotlin.time.Duration
  * `jvmAllocationTest` and, with C2 off where nothing is scalar-replaced, in `jvmAllocationC1Test`.
  */
 class MessageAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private inline fun leastBytes(round: () -> Unit): Long {
         repeat(WARM_UP) { round() }
-        val id = Thread.currentThread().threadId()
-        return List(ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(id)
-            round()
-            threads.getThreadAllocatedBytes(id) - before
-        }.min()
+        return AllocationWindows.smallestOf { repeat(ROUNDS) { round() } } / ROUNDS
     }
 
     /** Endless pieces: the same buffer, rewound, in four-piece messages (More, More, More, End). */
@@ -162,7 +155,7 @@ class MessageAllocationTest {
 
     private companion object {
         const val WARM_UP = 20_000
-        const val ROUNDS = 50
+        const val ROUNDS = 200
         const val MESSAGE = 512
     }
 }
