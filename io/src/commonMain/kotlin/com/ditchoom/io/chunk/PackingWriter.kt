@@ -525,8 +525,7 @@ class PackingWriter(
 
     /** [write] no longer waits to be settled: counted out once, by whoever gets there first (the gather's owner, or its caller leaving). */
     private fun settled(write: PendingWrite) {
-        val now = write.gaveUp.load()
-        if (now != GaveUp.NO && now != GaveUp.SETTLED && write.gaveUp.compareAndSet(now, GaveUp.SETTLED)) abandoned.decrementAndFetch()
+        if (write.settleGaveUp()) abandoned.decrementAndFetch()
     }
 
     /**
@@ -554,7 +553,7 @@ class PackingWriter(
         var linkEnded = false
         while (left > 0 && w != null) {
             val next = w.nextInBatch
-            val gaveUp = w.gaveUp.load()
+            val gaveUp = w.gaveUpHow()
             if (gaveUp != GaveUp.NO && gaveUp != GaveUp.SETTLED && w.isTaken) {
                 val grouped = w.continuesGroup || (left > 1 && next?.continuesGroup == true)
                 if (w.sent == 0 && !grouped) {
@@ -720,7 +719,7 @@ class PackingWriter(
             if (expired) leftBytes.incrementAndFetch()
             return expired
         }
-        write.gaveUp.store(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
+        write.markGaveUp(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
         abandoned.incrementAndFetch()
         try {
             val over = write.watchOver()
@@ -746,7 +745,7 @@ class PackingWriter(
         write: PendingWrite,
         expired: Boolean,
     ) {
-        write.gaveUp.store(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
+        write.markGaveUp(if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
         abandoned.incrementAndFetch()
         sink.abandoned(expired)
     }
@@ -809,9 +808,6 @@ abstract class PendingWrite : QueueTop() {
 
     private var start = 0
 
-    /** Whether the caller gave up on this write while it was taken, and how: set by that caller, read by the gather's owner. */
-    internal val gaveUp = AtomicInt(GaveUp.NO)
-
     /** The copy of the unsent rest this write finishes from once its caller was cancelled: [buffer] answers it from then on. */
     internal var detached: ReadBuffer? = null
         private set
@@ -833,7 +829,7 @@ abstract class PendingWrite : QueueTop() {
     internal open fun released() = wakeWatcher()
 
     /** Whether the owner took this write back out of its gather: nothing of it was written. */
-    internal val isWithdrawn: Boolean get() = state.load() == CANCELLED
+    internal val isWithdrawn: Boolean get() = state == CANCELLED
 
     /** All of [buffer]'s bytes were written. Called once, from the completing thread. */
     abstract fun written()
@@ -851,10 +847,50 @@ abstract class PendingWrite : QueueTop() {
     /** Set for the second and later buffers of one caller's group: they are that caller's one write, not another writer's. */
     internal var continuesGroup = false
 
-    private val state = AtomicInt(QUEUED)
+    /**
+     * One atomic word for the whole write, so a write allocates one [AtomicInt] and not two (an atomic is 16 B, and a write is made
+     * per operation): the write's state (QUEUED, TAKEN, CANCELLED, DONE) in the low two bits, and in the next two how its caller gave
+     * up on it while it was taken (a [GaveUp] value), set by that caller and read by the gather's owner.
+     */
+    private val word = AtomicInt(QUEUED)
+
+    private val state: Int get() = word.load() and STATE_MASK
+
+    /** Moves the state from [from] to [to], leaving how the caller gave up as it is; false when the state was not [from]. */
+    private fun move(
+        from: Int,
+        to: Int,
+    ): Boolean {
+        while (true) {
+            val now = word.load()
+            if (now and STATE_MASK != from) return false
+            if (word.compareAndSet(now, (now and STATE_MASK.inv()) or to)) return true
+        }
+    }
+
+    /** How the caller gave up on this write while it was taken: a [GaveUp] value. */
+    internal fun gaveUpHow(): Int = word.load() ushr GAVE_UP_SHIFT
+
+    /** The caller gave up on this write, [how] (a [GaveUp] value other than NO and SETTLED). */
+    internal fun markGaveUp(how: Int) {
+        while (true) {
+            val now = word.load()
+            if (word.compareAndSet(now, (now and STATE_MASK) or (how shl GAVE_UP_SHIFT))) return
+        }
+    }
+
+    /** Counts this write's give-up as dealt with, once: true for the caller that moved it from given up to SETTLED. */
+    internal fun settleGaveUp(): Boolean {
+        while (true) {
+            val now = word.load()
+            val how = now ushr GAVE_UP_SHIFT
+            if (how == GaveUp.NO || how == GaveUp.SETTLED) return false
+            if (word.compareAndSet(now, (now and STATE_MASK) or (GaveUp.SETTLED shl GAVE_UP_SHIFT))) return true
+        }
+    }
 
     @InternalIoApi
-    val isTaken: Boolean get() = state.load() == TAKEN
+    val isTaken: Boolean get() = state == TAKEN
 
     /** Whether the caller waiting on this write was cancelled: a queued write is then skipped, never taken. */
     @InternalIoApi
@@ -868,26 +904,24 @@ abstract class PendingWrite : QueueTop() {
         sent = 0
         nextInBatch = null
         below = BusyTop
-        gaveUp.store(GaveUp.NO)
         watcher.store(null)
-        state.store(QUEUED)
+        word.store(QUEUED)
     }
 
-    internal fun take(): Boolean = state.compareAndSet(QUEUED, TAKEN)
+    internal fun take(): Boolean = move(QUEUED, TAKEN)
 
     @InternalIoApi
-    fun cancel(): Boolean = state.compareAndSet(QUEUED, CANCELLED)
+    fun cancel(): Boolean = move(QUEUED, CANCELLED)
 
     /** Taken into a gather that never started: skipped as a cancelled queued write is, its bytes never touched. */
     internal fun untake() {
-        state.compareAndSet(TAKEN, CANCELLED)
+        move(TAKEN, CANCELLED)
     }
 
-    internal fun complete(): Boolean = (state.compareAndSet(TAKEN, DONE)).also { if (it) wakeWatcher() }
+    internal fun complete(): Boolean = move(TAKEN, DONE).also { if (it) wakeWatcher() }
 
     /** Ends a write that is queued or taken; a cancelled or done one is left alone. */
-    internal fun completeAny(): Boolean =
-        (state.compareAndSet(QUEUED, DONE) || state.compareAndSet(TAKEN, DONE)).also { if (it) wakeWatcher() }
+    internal fun completeAny(): Boolean = (move(QUEUED, DONE) || move(TAKEN, DONE)).also { if (it) wakeWatcher() }
 
     /** Set only by a cancelled caller that waits for its write to be over: a write nobody cancels never allocates it. */
     private val watcher = AtomicReference<CompletableDeferred<Unit>?>(null)
@@ -907,7 +941,7 @@ abstract class PendingWrite : QueueTop() {
     fun watchOver(): CompletableDeferred<Unit> {
         val over = CompletableDeferred<Unit>()
         watcher.store(over)
-        val now = state.load()
+        val now = state
         if (now == DONE || now == CANCELLED) over.complete(Unit)
         return over
     }
@@ -917,6 +951,8 @@ abstract class PendingWrite : QueueTop() {
         const val TAKEN = 1
         const val CANCELLED = 2
         const val DONE = 3
+        const val STATE_MASK = 3
+        const val GAVE_UP_SHIFT = 2
     }
 }
 
