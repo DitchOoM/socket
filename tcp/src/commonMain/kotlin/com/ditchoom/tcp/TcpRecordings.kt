@@ -53,16 +53,6 @@ public sealed interface ConnectAnswer {
      */
     public data object OtherFailure : ConnectAnswer
 
-    internal val code: Long
-        get() =
-            when (this) {
-                Connected -> 0L
-                Refused -> 1L
-                NoAnswer -> 2L
-                UnknownHost -> 3L
-                OtherFailure -> 4L
-            }
-
     public companion object {
         internal fun of(code: Long): ConnectAnswer =
             when (code) {
@@ -92,16 +82,6 @@ public sealed interface ConnectionEnd {
 
     /** Anything else (our own code threw, a limit was passed): nothing for a peer to play. */
     public data object Other : ConnectionEnd
-
-    internal val code: Long
-        get() =
-            when (this) {
-                PeerFinished -> 0L
-                PeerReset -> 1L
-                Lost -> 2L
-                WeClosed -> 3L
-                Other -> 4L
-            }
 
     public companion object {
         internal fun of(code: Long): ConnectionEnd =
@@ -195,3 +175,23 @@ public object TcpRecordings {
         return steps
     }
 }
+
+internal val ConnectAnswer.code: Long
+    get() =
+        when (this) {
+            ConnectAnswer.Connected -> 0L
+            ConnectAnswer.Refused -> 1L
+            ConnectAnswer.NoAnswer -> 2L
+            ConnectAnswer.UnknownHost -> 3L
+            ConnectAnswer.OtherFailure -> 4L
+        }
+
+internal val ConnectionEnd.code: Long
+    get() =
+        when (this) {
+            ConnectionEnd.PeerFinished -> 0L
+            ConnectionEnd.PeerReset -> 1L
+            ConnectionEnd.Lost -> 2L
+            ConnectionEnd.WeClosed -> 3L
+            ConnectionEnd.Other -> 4L
+        }
