@@ -82,11 +82,21 @@ enum class MulticastLoopback {
  * it on. The [group]'s [SocketAddress.host] and [SocketAddress.family] name the group (its port is ignored
  * — the receiving port is fixed by [UdpSocket.bindMulticast]); resolve it via [UdpSocket.resolve].
  */
+@Value
 @ExperimentalDatagramApi
-data class MulticastMembership(
+class MulticastMembership private constructor(
     val group: SocketAddress,
-    val networkInterface: MulticastInterface = MulticastInterface.Default,
-)
+    val networkInterface: MulticastInterface,
+) {
+    /** This membership received on [networkInterface]. */
+    fun withNetworkInterface(networkInterface: MulticastInterface): MulticastMembership = MulticastMembership(group, networkInterface)
+
+    @ExperimentalDatagramApi
+    companion object {
+        /** The membership of [group] on the kernel's default interface ([MulticastInterface.Default]). */
+        fun of(group: SocketAddress): MulticastMembership = MulticastMembership(group, MulticastInterface.Default)
+    }
+}
 
 /**
  * Which network interface a multicast operation targets. Kept a small sealed set so an unsupported form

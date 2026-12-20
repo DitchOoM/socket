@@ -201,12 +201,12 @@ class UdpConformanceTests {
                 a.addr(),
                 payload("opts"),
                 options =
-                    DatagramSendOptions(
-                        ecn = EcnPreference.Ect0,
-                        dscp = Dscp.Code(46),
-                        fragmentation = Fragmentation.DontFragment,
-                        hopLimit = HopLimitPreference.Hops(10),
-                    ),
+                    DatagramSendOptions.Default
+                        .withEcn(
+                            EcnPreference.Ect0,
+                        ).withDscp(Dscp.Code(46))
+                        .withFragmentation(Fragmentation.DontFragment)
+                        .withHopLimit(HopLimitPreference.Hops(10)),
             )
             assertEquals("opts", a.recv().text())
         }

@@ -2712,7 +2712,10 @@ public class CoreDefaultsCheck {
 
     static final Pattern OUTCOME_IMPORT = Pattern.compile("(?m)^import com\\.ditchoom\\.outcome\\.(\\w+)$");
 
-    static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$");
+    static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$|^H1(Server)?Settings$");
+
+    /** What follows an options class's name when its primary constructor is not public: `private constructor` or `internal constructor`, or no primary constructor. */
+    static final Pattern NON_PUBLIC_CONSTRUCTOR = Pattern.compile("^\\s*(<[^>]*>)?\\s*(?:(?:private|internal|protected)\\s+constructor\\b|[:{]|$)");
 
     static final Pattern THROWABLE = Pattern.compile("Exception|Throwable|\\bError\\b");
 
@@ -2724,8 +2727,10 @@ public class CoreDefaultsCheck {
      * exception's identity is its stack, not its fields), handles marked `@Handle` (identity is the object) and `@ProtocolMessage` and `@UnknownVariant` wire
      * messages (buffer-codec's processor generates their codec and accepts only a `data class` or `data object` there).
      *
-     * K-options: a public type named `...Options`, `...Config` or `...Configuration` is never a `data class`, sealed variant or
-     * not: it has a private constructor and `with` functions, so a new setting never changes a compiled caller.
+     * K-options: a public type named `...Options`, `...Config`, `...Configuration` (and the HTTP/1 settings, `H1Settings` and `H1ServerSettings`) is never a `data class`, sealed
+     * variant or not, and its primary constructor is never public: it has a private constructor and `with` functions, so a new
+     * setting never changes a compiled caller. (Not matched by name: `...Limits` and `...Budget`, and a parsed peer's `Http3Settings`: these are readings or budgets,
+     * not settings a caller makes.)
      */
     static List<Finding> ruleDataVariants(List<Source> sources) {
         List<TypeDecl> all = new ArrayList<>();
@@ -2758,9 +2763,26 @@ public class CoreDefaultsCheck {
         for (TypeDecl d : all) {
             if (d.pub() && d.has("data") && d.kind().equals("class") && OPTIONS_NAME.matcher(d.name()).find()) {
                 out.add(new Finding(d.path(), d.line(), "K-options", d.mods().strip() + " " + d.kind() + " " + d.name()));
+            } else if (d.pub() && !d.has("data") && d.kind().equals("class") && !d.has("sealed") && !d.has("enum") && !d.has("annotation")
+                && OPTIONS_NAME.matcher(d.name()).find() && !internalSeam(d, texts) && hasPublicPrimaryConstructor(d, texts)) {
+                out.add(new Finding(d.path(), d.line(), "K-options", d.mods().strip() + " " + d.kind() + " " + d.name() + " has a public constructor"));
             }
         }
         return out;
+    }
+
+    /** Whether [d]'s primary constructor is public: the text right after its name opens a parameter list, with no `private`/`internal` before it. */
+    static boolean hasPublicPrimaryConstructor(TypeDecl d, Map<String, String> texts) {
+        String[] lines = texts.getOrDefault(d.path(), "").split("\\n", -1);
+        if (d.line() < 1 || d.line() > lines.length) return false;
+        String line = lines[d.line() - 1];
+        int at = line.indexOf("class " + d.name());
+        if (at < 0) return false;
+        StringBuilder rest = new StringBuilder(line.substring(at + "class ".length() + d.name().length()));
+        for (int i = d.line(); i < lines.length && rest.toString().strip().isEmpty(); i++) rest.append(' ').append(lines[i].strip());
+        String after = rest.toString();
+        if (NON_PUBLIC_CONSTRUCTOR.matcher(after).find()) return false;
+        return after.stripLeading().startsWith("(") || after.replaceFirst("^\\s*(<[^>]*>)?\\s*", "").matches("^(public\\s+)?constructor\\b.*|^\\(.*");
     }
 
     /**
@@ -2849,6 +2871,22 @@ public class CoreDefaultsCheck {
             "class Outer {\n    data class Nested(val a: Int)\n    data class SetupConfiguration(val a: Int)\n}")) {
             if (ruleDataVariants(List.of(new Source(path, planted2 + "\n"))).stream().noneMatch(f -> f.rule().equals("K-options"))) {
                 System.err.println("SELFTEST: a planted K-options case was not caught: " + planted2);
+                failures++;
+            }
+        }
+        for (String planted3 : List.of("class TcpOptions(val a: Int = 1)", "public class H1Settings(\n    val a: Int,\n)", "class SendConfig\n    constructor(val a: Int)",
+            "class GrowConfiguration<T>(val a: T)", "public class H1ServerSettings(val a: Int)", "@Value\nclass TlsServerConfig(val a: Int)")) {
+            if (ruleDataVariants(List.of(new Source(path, planted3 + "\n"))).stream().noneMatch(f -> f.rule().equals("K-options"))) {
+                System.err.println("SELFTEST: a planted K-options public constructor was not caught: " + planted3);
+                failures++;
+            }
+        }
+        for (String clean3 : List.of("class TcpOptions internal constructor(val a: Int)", "class H1Settings private constructor(\n    val a: Int,\n)",
+            "class RetryConfig : Base()", "class SetupConfig {\n    val a = 1\n}", "@InternalSocketApi\nclass LoopConfig(val a: Int)", "enum class WireConfig(val a: Int) { A(1) }",
+            "sealed class ModeConfig(val a: Int)", "class Settings(val a: Int)", "class HostSettings(val a: Int)", "class H1Settings\n    private constructor(val a: Int)")) {
+            List<Finding> found = ruleDataVariants(List.of(new Source(path, clean3 + "\n")));
+            if (found.stream().anyMatch(f -> f.rule().equals("K-options"))) {
+                System.err.println("SELFTEST: a clean K-options case was flagged: " + found);
                 failures++;
             }
         }

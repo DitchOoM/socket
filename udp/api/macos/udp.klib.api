@@ -932,8 +932,6 @@ final class com.ditchoom.udp/DatagramSendException : kotlin/RuntimeException { /
 }
 
 final class com.ditchoom.udp/DatagramSendOptions { // com.ditchoom.udp/DatagramSendOptions|null[0]
-    constructor <init>(com.ditchoom.udp/EcnPreference = ..., com.ditchoom.udp/Dscp = ..., com.ditchoom.udp/Fragmentation = ..., com.ditchoom.udp/HopLimitPreference = ..., com.ditchoom.udp/SourceAddress = ...) // com.ditchoom.udp/DatagramSendOptions.<init>|<init>(com.ditchoom.udp.EcnPreference;com.ditchoom.udp.Dscp;com.ditchoom.udp.Fragmentation;com.ditchoom.udp.HopLimitPreference;com.ditchoom.udp.SourceAddress){}[0]
-
     final val dscp // com.ditchoom.udp/DatagramSendOptions.dscp|{}dscp[0]
         final fun <get-dscp>(): com.ditchoom.udp/Dscp // com.ditchoom.udp/DatagramSendOptions.dscp.<get-dscp>|<get-dscp>(){}[0]
     final val ecn // com.ditchoom.udp/DatagramSendOptions.ecn|{}ecn[0]
@@ -944,6 +942,15 @@ final class com.ditchoom.udp/DatagramSendOptions { // com.ditchoom.udp/DatagramS
         final fun <get-hopLimit>(): com.ditchoom.udp/HopLimitPreference // com.ditchoom.udp/DatagramSendOptions.hopLimit.<get-hopLimit>|<get-hopLimit>(){}[0]
     final val source // com.ditchoom.udp/DatagramSendOptions.source|{}source[0]
         final fun <get-source>(): com.ditchoom.udp/SourceAddress // com.ditchoom.udp/DatagramSendOptions.source.<get-source>|<get-source>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendOptions.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendOptions.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendOptions.toString|toString(){}[0]
+    final fun withDscp(com.ditchoom.udp/Dscp): com.ditchoom.udp/DatagramSendOptions // com.ditchoom.udp/DatagramSendOptions.withDscp|withDscp(com.ditchoom.udp.Dscp){}[0]
+    final fun withEcn(com.ditchoom.udp/EcnPreference): com.ditchoom.udp/DatagramSendOptions // com.ditchoom.udp/DatagramSendOptions.withEcn|withEcn(com.ditchoom.udp.EcnPreference){}[0]
+    final fun withFragmentation(com.ditchoom.udp/Fragmentation): com.ditchoom.udp/DatagramSendOptions // com.ditchoom.udp/DatagramSendOptions.withFragmentation|withFragmentation(com.ditchoom.udp.Fragmentation){}[0]
+    final fun withHopLimit(com.ditchoom.udp/HopLimitPreference): com.ditchoom.udp/DatagramSendOptions // com.ditchoom.udp/DatagramSendOptions.withHopLimit|withHopLimit(com.ditchoom.udp.HopLimitPreference){}[0]
+    final fun withSource(com.ditchoom.udp/SourceAddress): com.ditchoom.udp/DatagramSendOptions // com.ditchoom.udp/DatagramSendOptions.withSource|withSource(com.ditchoom.udp.SourceAddress){}[0]
 
     final object Companion { // com.ditchoom.udp/DatagramSendOptions.Companion|null[0]
         final val Default // com.ditchoom.udp/DatagramSendOptions.Companion.Default|{}Default[0]
@@ -1008,19 +1015,19 @@ final class com.ditchoom.udp/LinkSpec { // com.ditchoom.udp/LinkSpec|null[0]
 }
 
 final class com.ditchoom.udp/MulticastMembership { // com.ditchoom.udp/MulticastMembership|null[0]
-    constructor <init>(com.ditchoom.address/SocketAddress, com.ditchoom.udp/MulticastInterface = ...) // com.ditchoom.udp/MulticastMembership.<init>|<init>(com.ditchoom.address.SocketAddress;com.ditchoom.udp.MulticastInterface){}[0]
-
     final val group // com.ditchoom.udp/MulticastMembership.group|{}group[0]
         final fun <get-group>(): com.ditchoom.address/SocketAddress // com.ditchoom.udp/MulticastMembership.group.<get-group>|<get-group>(){}[0]
     final val networkInterface // com.ditchoom.udp/MulticastMembership.networkInterface|{}networkInterface[0]
         final fun <get-networkInterface>(): com.ditchoom.udp/MulticastInterface // com.ditchoom.udp/MulticastMembership.networkInterface.<get-networkInterface>|<get-networkInterface>(){}[0]
 
-    final fun component1(): com.ditchoom.address/SocketAddress // com.ditchoom.udp/MulticastMembership.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.udp/MulticastInterface // com.ditchoom.udp/MulticastMembership.component2|component2(){}[0]
-    final fun copy(com.ditchoom.address/SocketAddress = ..., com.ditchoom.udp/MulticastInterface = ...): com.ditchoom.udp/MulticastMembership // com.ditchoom.udp/MulticastMembership.copy|copy(com.ditchoom.address.SocketAddress;com.ditchoom.udp.MulticastInterface){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/MulticastMembership.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.udp/MulticastMembership.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.udp/MulticastMembership.toString|toString(){}[0]
+    final fun withNetworkInterface(com.ditchoom.udp/MulticastInterface): com.ditchoom.udp/MulticastMembership // com.ditchoom.udp/MulticastMembership.withNetworkInterface|withNetworkInterface(com.ditchoom.udp.MulticastInterface){}[0]
+
+    final object Companion { // com.ditchoom.udp/MulticastMembership.Companion|null[0]
+        final fun of(com.ditchoom.address/SocketAddress): com.ditchoom.udp/MulticastMembership // com.ditchoom.udp/MulticastMembership.Companion.of|of(com.ditchoom.address.SocketAddress){}[0]
+    }
 }
 
 final class com.ditchoom.udp/ScratchCell { // com.ditchoom.udp/ScratchCell|null[0]

@@ -344,14 +344,19 @@ public final class com/ditchoom/udp/DatagramSendException : java/lang/RuntimeExc
 
 public final class com/ditchoom/udp/DatagramSendOptions {
 	public static final field Companion Lcom/ditchoom/udp/DatagramSendOptions$Companion;
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/udp/EcnPreference;Lcom/ditchoom/udp/Dscp;Lcom/ditchoom/udp/Fragmentation;Lcom/ditchoom/udp/HopLimitPreference;Lcom/ditchoom/udp/SourceAddress;)V
-	public synthetic fun <init> (Lcom/ditchoom/udp/EcnPreference;Lcom/ditchoom/udp/Dscp;Lcom/ditchoom/udp/Fragmentation;Lcom/ditchoom/udp/HopLimitPreference;Lcom/ditchoom/udp/SourceAddress;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDscp ()Lcom/ditchoom/udp/Dscp;
 	public final fun getEcn ()Lcom/ditchoom/udp/EcnPreference;
 	public final fun getFragmentation ()Lcom/ditchoom/udp/Fragmentation;
 	public final fun getHopLimit ()Lcom/ditchoom/udp/HopLimitPreference;
 	public final fun getSource ()Lcom/ditchoom/udp/SourceAddress;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withDscp (Lcom/ditchoom/udp/Dscp;)Lcom/ditchoom/udp/DatagramSendOptions;
+	public final fun withEcn (Lcom/ditchoom/udp/EcnPreference;)Lcom/ditchoom/udp/DatagramSendOptions;
+	public final fun withFragmentation (Lcom/ditchoom/udp/Fragmentation;)Lcom/ditchoom/udp/DatagramSendOptions;
+	public final fun withHopLimit (Lcom/ditchoom/udp/HopLimitPreference;)Lcom/ditchoom/udp/DatagramSendOptions;
+	public final fun withSource (Lcom/ditchoom/udp/SourceAddress;)Lcom/ditchoom/udp/DatagramSendOptions;
 }
 
 public final class com/ditchoom/udp/DatagramSendOptions$Companion {
@@ -629,17 +634,17 @@ public final class com/ditchoom/udp/MulticastLoopback : java/lang/Enum {
 }
 
 public final class com/ditchoom/udp/MulticastMembership {
-	public fun <init> (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/MulticastInterface;)V
-	public synthetic fun <init> (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/MulticastInterface;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/address/SocketAddress;
-	public final fun component2 ()Lcom/ditchoom/udp/MulticastInterface;
-	public final fun copy (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/MulticastInterface;)Lcom/ditchoom/udp/MulticastMembership;
-	public static synthetic fun copy$default (Lcom/ditchoom/udp/MulticastMembership;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/MulticastInterface;ILjava/lang/Object;)Lcom/ditchoom/udp/MulticastMembership;
+	public static final field Companion Lcom/ditchoom/udp/MulticastMembership$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getGroup ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getNetworkInterface ()Lcom/ditchoom/udp/MulticastInterface;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withNetworkInterface (Lcom/ditchoom/udp/MulticastInterface;)Lcom/ditchoom/udp/MulticastMembership;
+}
+
+public final class com/ditchoom/udp/MulticastMembership$Companion {
+	public final fun of (Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/udp/MulticastMembership;
 }
 
 public final class com/ditchoom/udp/MulticastOperation : java/lang/Enum {

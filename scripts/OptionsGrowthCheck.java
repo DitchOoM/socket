@@ -1,0 +1,209 @@
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * An options type can gain a field without breaking a compiled caller (owner decision O1, alpha10 step A12).
+ *
+ *     java scripts/OptionsGrowthCheck.java <repository root>
+ *     java scripts/OptionsGrowthCheck.java --selftest
+ *
+ * Two proofs.
+ *
+ * 1. The committed ABI dump (`<module>/api/macos/jvm/<module>.api`, which `checkKotlinAbi` keeps equal to the code) of every
+ *    covered options type has no public constructor, no `copy`, no `componentN`. A compiled caller can then only call `Default`
+ *    (or `of`) and the `with` functions, and a new setting is one more `with` function and a private constructor that no caller
+ *    links to. A covered type that regains one of those fails; so does a covered type that is missing from the dump (renamed
+ *    or deleted: the list below is edited with it) and a scan that finds none.
+ * 2. `--selftest` grows a type for real: it compiles an options class of the shape above (v1), compiles a caller against it,
+ *    replaces the class with a v2 that gained a field (a new private constructor, a new `with` function, a new getter), and runs
+ *    the caller built against v1 on v2: it must run. The same is done with a public-constructor class, which must fail with
+ *    `NoSuchMethodError`: that is what shows the fixture can see a break. (A japicmp-style comparison of the two dumps is not
+ *    needed: the JVM linking the old caller is the comparison.)
+ *
+ * Covered: the public options, config and settings types of :tcp, :udp, :io, the root transport module, :http1 and :http-core.
+ * QUIC, HTTP/3 and WebTransport types are added with the branch that converts them.
+ */
+public final class OptionsGrowthCheck {
+    /** Dump file of each covered module, and the covered classes in it (JVM names, `/` separated, nested with `$`). */
+    static final List<String[]> COVERED = List.of(
+        new String[] {"tcp/api/macos/jvm/tcp.api", "com/ditchoom/tcp/TlsConfig", "com/ditchoom/tcp/TcpConfig", "com/ditchoom/tcp/TlsServerConfig",
+            "com/ditchoom/tcp/TcpOptions"},
+        new String[] {"udp/api/macos/jvm/udp.api", "com/ditchoom/udp/DatagramSendOptions", "com/ditchoom/udp/MulticastMembership",
+            "com/ditchoom/udp/ShareLimits"},
+        new String[] {"api/macos/jvm/socket.api", "com/ditchoom/transport/TransportConfig", "com/ditchoom/transport/IoTuning"},
+        new String[] {"http1/api/macos/jvm/http1.api", "com/ditchoom/http/h1/H1Settings", "com/ditchoom/http/h1/H1ServerSettings"},
+        new String[] {"http-core/api/macos/jvm/http-core.api", "com/ditchoom/http/HeadLimits"});
+
+    /** Dumps scanned for any further public class named like an options type: it must be covered, or be given the shape. */
+    static final List<String> SCANNED = List.of("io/api/macos/jvm/io.api", "tcp/api/macos/jvm/tcp.api", "udp/api/macos/jvm/udp.api",
+        "api/macos/jvm/socket.api", "http1/api/macos/jvm/http1.api", "http-core/api/macos/jvm/http-core.api");
+
+    static final Pattern OPTIONS_NAME = Pattern.compile("(Options|Config|Configuration)$|/H1(Server)?Settings$");
+    static final Pattern CLASS = Pattern.compile("^public (?:final |abstract )?(?:synthetic )?(class|interface|annotation|enum class)? ?(?:class )?(\\S+)(?: .*)?\\{$");
+    static final Pattern BAD_MEMBER = Pattern.compile("^\\s+public (?:static )?(?:final |synthetic |fun )*(?:fun )?(<init>|copy|copy\\$default|component\\d+) .*$");
+
+    record Hit(String file, String type, String member) {}
+
+    public static void main(String[] args) throws Exception {
+        if (args.length == 1 && args[0].equals("--selftest")) {
+            System.exit(selftest());
+        }
+        if (args.length != 1) {
+            System.err.println("usage: OptionsGrowthCheck <repository root> | --selftest");
+            System.exit(2);
+        }
+        Path root = Path.of(args[0]);
+        List<String> problems = check(root);
+        problems.forEach(System.err::println);
+        System.out.println("OptionsGrowthCheck: " + COVERED.stream().mapToInt(c -> c.length - 1).sum() + " covered options types, " + problems.size() + " problems");
+        System.exit(problems.isEmpty() ? 0 : 1);
+    }
+
+    static List<String> check(Path root) throws IOException {
+        List<String> problems = new ArrayList<>();
+        for (String[] covered : COVERED) {
+            Path dump = root.resolve(covered[0]);
+            if (!Files.exists(dump)) {
+                problems.add(covered[0] + ": the ABI dump is missing");
+                continue;
+            }
+            List<String> lines = Files.readAllLines(dump);
+            for (int i = 1; i < covered.length; i++) {
+                String type = covered[i];
+                List<String> body = classBody(lines, type);
+                if (body == null) {
+                    problems.add(covered[0] + ": covered type " + type + " is not in the dump (renamed or deleted: edit COVERED)");
+                    continue;
+                }
+                problems.addAll(violations(covered[0], type, body));
+            }
+        }
+        // Any other class named like an options type must be covered.
+        Set<String> covered = new TreeSet<>();
+        for (String[] c : COVERED) for (int i = 1; i < c.length; i++) covered.add(c[i]);
+        int scanned = 0;
+        for (String rel : SCANNED) {
+            Path dump = root.resolve(rel);
+            if (!Files.exists(dump)) {
+                problems.add(rel + ": the ABI dump is missing");
+                continue;
+            }
+            for (String line : Files.readAllLines(dump)) {
+                Matcher m = Pattern.compile("^public (?:(?:final|abstract|synthetic) )*class (\\S+)").matcher(line);
+                if (m.find() && OPTIONS_NAME.matcher(m.group(1)).find() && !m.group(1).contains("$")) {
+                    scanned++;
+                    if (!covered.contains(m.group(1))) problems.add(rel + ": " + m.group(1) + " is named like an options type and is not covered: give it the options shape and add it to COVERED");
+                }
+            }
+        }
+        if (scanned == 0) problems.add("the scan found no options type in any dump: the dumps moved or the name pattern is wrong");
+        return problems;
+    }
+
+    /** The lines of [type]'s class block in a dump, or null. */
+    static List<String> classBody(List<String> lines, String type) {
+        for (int i = 0; i < lines.size(); i++) {
+            String l = lines.get(i);
+            if (l.startsWith("public ") && l.contains(" class " + type + " ") || l.startsWith("public ") && l.endsWith(" class " + type + " {")) {
+                List<String> body = new ArrayList<>();
+                for (int j = i + 1; j < lines.size() && !lines.get(j).equals("}"); j++) body.add(lines.get(j));
+                return body;
+            }
+        }
+        return null;
+    }
+
+    static List<String> violations(String file, String type, List<String> body) {
+        List<String> out = new ArrayList<>();
+        for (String l : body) {
+            Matcher m = BAD_MEMBER.matcher(l);
+            if (m.matches()) out.add(file + ": " + type + " has " + l.strip() + " (an options type has no public constructor, copy or componentN: a new field would break a compiled caller)");
+        }
+        return out;
+    }
+
+    // ---- selftest ----
+
+    static int selftest() throws Exception {
+        int failures = 0;
+        // the dump rule
+        List<String> clean = List.of("\tpublic static final field Companion Lcom/x/O$Companion;", "\tpublic fun equals (Ljava/lang/Object;)Z",
+            "\tpublic final fun withA (I)Lcom/x/O;", "\tprivate fun <init> (I)V".replace("private", "private"));
+        if (!violations("f", "com/x/O", clean).isEmpty()) {
+            System.err.println("SELFTEST: a clean options dump was flagged");
+            failures++;
+        }
+        for (String planted : List.of("\tpublic fun <init> ()V", "\tpublic synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+            "\tpublic final fun copy (I)Lcom/x/O;", "\tpublic static synthetic fun copy$default (Lcom/x/O;IILjava/lang/Object;)Lcom/x/O;", "\tpublic final fun component1 ()I")) {
+            if (violations("f", "com/x/O", List.of(planted)).isEmpty()) {
+                System.err.println("SELFTEST: a planted options violation was not caught: " + planted);
+                failures++;
+            }
+        }
+        // the real growth: compile v1 + caller, swap in v2, run the caller
+        Path tmp = Files.createTempDirectory("options-growth");
+        try {
+            String shaped1 = "package fx; public final class Shaped { public static final Shaped Default = new Shaped(1); private final int a;"
+                + " private Shaped(int a) { this.a = a; } public int a() { return a; } public Shaped withA(int a) { return new Shaped(a); } }";
+            String shaped2 = "package fx; public final class Shaped { public static final Shaped Default = new Shaped(1, 2); private final int a; private final int b;"
+                + " private Shaped(int a, int b) { this.a = a; this.b = b; } public int a() { return a; } public int b() { return b; }"
+                + " public Shaped withA(int a) { return new Shaped(a, b); } public Shaped withB(int b) { return new Shaped(a, b); } }";
+            String broken1 = "package fx; public final class Open { public final int a; public Open(int a) { this.a = a; } public Open copy(int a) { return new Open(a); } }";
+            String broken2 = "package fx; public final class Open { public final int a; public final int b; public Open(int a, int b) { this.a = a; this.b = b; }"
+                + " public Open copy(int a, int b) { return new Open(a, b); } }";
+            String caller = "package fx; public final class Caller { public static void main(String[] x) {"
+                + " if (Shaped.Default.withA(7).a() != 7) throw new IllegalStateException(\"shaped\");"
+                + " if (new Open(5).a != 5) throw new IllegalStateException(\"open\"); } }";
+            String callerShaped = caller.replace(" if (new Open(5).a != 5) throw new IllegalStateException(\"open\");", "");
+            String callerOpen = "package fx; public final class CallerOpen { public static void main(String[] x) { if (new Open(5).a != 5) throw new IllegalStateException(\"open\"); } }";
+            Path v1 = tmp.resolve("v1"), v2 = tmp.resolve("v2"), cls = tmp.resolve("caller");
+            write(v1.resolve("fx/Shaped.java"), shaped1);
+            write(v1.resolve("fx/Open.java"), broken1);
+            write(v2.resolve("fx/Shaped.java"), shaped2);
+            write(v2.resolve("fx/Open.java"), broken2);
+            write(cls.resolve("fx/CallerShaped.java"), callerShaped.replace("class Caller ", "class CallerShaped "));
+            write(cls.resolve("fx/CallerOpen.java"), callerOpen);
+            Path v1out = tmp.resolve("v1out"), v2out = tmp.resolve("v2out"), cout = tmp.resolve("cout");
+            Files.createDirectories(v1out);
+            Files.createDirectories(v2out);
+            Files.createDirectories(cout);
+            failures += run(tmp, 0, "javac", "-d", v1out.toString(), v1.resolve("fx/Shaped.java").toString(), v1.resolve("fx/Open.java").toString());
+            failures += run(tmp, 0, "javac", "-d", cout.toString(), "-cp", v1out.toString(), cls.resolve("fx/CallerShaped.java").toString(), cls.resolve("fx/CallerOpen.java").toString());
+            failures += run(tmp, 0, "javac", "-d", v2out.toString(), v2.resolve("fx/Shaped.java").toString(), v2.resolve("fx/Open.java").toString());
+            // the caller built against v1 on v2
+            failures += run(tmp, 0, "java", "-cp", cout + java.io.File.pathSeparator + v2out, "fx.CallerShaped");
+            int broke = run(tmp, 1, "java", "-cp", cout + java.io.File.pathSeparator + v2out, "fx.CallerOpen");
+            if (broke != 0) System.err.println("SELFTEST: the public-constructor control did not break: the fixture cannot see a break");
+            failures += broke;
+        } finally {
+            try (var walk = Files.walk(tmp)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            }
+        }
+        if (failures == 0) System.out.println("  options growth: dump rule planted 5/5, clean 1/1; a shaped type grew a field under a v1 caller; the public-constructor control broke");
+        return failures == 0 ? 0 : 1;
+    }
+
+    static void write(Path p, String text) throws IOException {
+        Files.createDirectories(p.getParent());
+        Files.writeString(p, text);
+    }
+
+    /** Runs a command; returns 0 when its exit status was [expect] (any non-zero when expect is 1), else 1. */
+    static int run(Path dir, int expect, String... cmd) throws Exception {
+        Process p = new ProcessBuilder(cmd).directory(dir.toFile()).redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes());
+        int status = p.waitFor();
+        boolean ok = expect == 0 ? status == 0 : status != 0 && out.contains("NoSuchMethodError");
+        if (!ok) System.err.println("SELFTEST: " + String.join(" ", cmd) + " exited " + status + ", expected " + (expect == 0 ? "0" : "a NoSuchMethodError") + "\n" + out);
+        return ok ? 0 : 1;
+    }
+}

@@ -97,7 +97,7 @@ class MulticastConformanceTests {
             val nif = usableMulticastInterface() ?: return@mcTest logSkip("no multicast interface")
             val ch = bindMc()
             val group = UdpSocket.resolve(Host("239.7.7.7"), Port(9))
-            val membership = MulticastMembership(group, MulticastInterface.ByName(nif.name))
+            val membership = MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName(nif.name))
             ch.joinGroup(membership)
             ch.leaveGroup(membership)
         }
@@ -109,7 +109,7 @@ class MulticastConformanceTests {
             val group = UdpSocket.resolve(Host("239.7.7.8"), Port(9))
             // A missing named interface is resolved before any join syscall → the precise NoSuchInterface.
             assertFailsWith<MulticastException.NoSuchInterface> {
-                ch.joinGroup(MulticastMembership(group, MulticastInterface.ByName("nonexistent-nic-xyz")))
+                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName("nonexistent-nic-xyz")))
             }
         }
 
@@ -120,7 +120,7 @@ class MulticastConformanceTests {
             val ch = bindMc()
             val group = UdpSocket.resolve(Host("239.7.7.9"), Port(9))
             assertFailsWith<MulticastException.LeaveFailed> {
-                ch.leaveGroup(MulticastMembership(group, MulticastInterface.ByName(nif.name)))
+                ch.leaveGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName(nif.name)))
             }
         }
 
@@ -138,7 +138,7 @@ class MulticastConformanceTests {
             val port = receiver.localAddress.port.number
             val group = UdpSocket.resolve(Host("239.42.42.42"), Port(port))
             try {
-                receiver.joinGroup(MulticastMembership(group, iface))
+                receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface))
             } catch (e: MulticastException) {
                 return@mcTest logSkip("join failed on ${nif.name}: ${e.message}")
             }
@@ -177,7 +177,7 @@ class MulticastConformanceTests {
             val port = receiver.localAddress.port.number
             val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // an unassigned link-local group, same-host scope
             try {
-                receiver.joinGroup(MulticastMembership(group, iface))
+                receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface))
             } catch (e: MulticastException) {
                 return@mcTest logSkip("IPv6 join failed on ${nif.name}: ${e.message}")
             }

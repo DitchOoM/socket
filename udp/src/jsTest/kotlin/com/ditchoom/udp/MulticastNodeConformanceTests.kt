@@ -99,7 +99,7 @@ class MulticastNodeConformanceTests {
             val group = UdpSocket.resolve(Host("239.61.61.61"), Port(9))
             // Node names interfaces by address, never by index → the precise UnsupportedInterface subtype.
             assertFailsWith<MulticastException.UnsupportedInterface> {
-                ch.joinGroup(MulticastMembership(group, MulticastInterface.ByIndex(1)))
+                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByIndex(1)))
             }
         }
 
@@ -118,7 +118,7 @@ class MulticastNodeConformanceTests {
             val got =
                 try {
                     val group = UdpSocket.resolve(Host("239.59.59.59"), Port(port))
-                    receiver.joinGroup(MulticastMembership(group))
+                    receiver.joinGroup(MulticastMembership.of(group))
                     sender.setLoopback(MulticastLoopback.Delivered)
                     sender.setTimeToLive(HopLimitPreference.Hops(1))
                     sender.send(group, payload("mc-node"))
@@ -151,7 +151,7 @@ class MulticastNodeConformanceTests {
             val got =
                 try {
                     val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // unassigned link-local group
-                    receiver.joinGroup(MulticastMembership(group))
+                    receiver.joinGroup(MulticastMembership.of(group))
                     sender.setLoopback(MulticastLoopback.Delivered)
                     sender.setTimeToLive(HopLimitPreference.Hops(1))
                     sender.send(group, payload("mc-node-v6"))
