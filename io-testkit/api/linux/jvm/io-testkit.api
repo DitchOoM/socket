@@ -322,6 +322,23 @@ public final class com/ditchoom/io/testkit/contract/ContractSenderFailed : java/
 	public fun <init> ()V
 }
 
+public abstract class com/ditchoom/io/testkit/contract/DatagramNegotiationContract {
+	public fun <init> ()V
+	public final fun aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend ()V
+	public final fun aPeerThatDoesNotCarryDatagramsIsNotNegotiated ()V
+	protected abstract fun rig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/contract/DatagramNegotiationContractKt {
+	public static final fun negotiated (Lcom/ditchoom/io/datagram/DatagramNegotiation;)Lcom/ditchoom/io/datagram/Datagrams$OnePeer;
+}
+
+public abstract interface class com/ditchoom/io/testkit/contract/DatagramNegotiationRig {
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getCarrying ()Lcom/ditchoom/io/datagram/DatagramNegotiation;
+	public abstract fun getNotCarrying ()Lcom/ditchoom/io/datagram/DatagramNegotiation;
+}
+
 public abstract class com/ditchoom/io/testkit/contract/DatagramsContract {
 	public fun <init> ()V
 	public final fun aFullQueueAnswersFullAndNeverWaits ()V

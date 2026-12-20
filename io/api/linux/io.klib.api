@@ -711,6 +711,25 @@ sealed interface com.ditchoom.io.datagram/DatagramDrop { // com.ditchoom.io.data
     }
 }
 
+sealed interface com.ditchoom.io.datagram/DatagramNegotiation { // com.ditchoom.io.datagram/DatagramNegotiation|null[0]
+    final class Negotiated : com.ditchoom.io.datagram/DatagramNegotiation { // com.ditchoom.io.datagram/DatagramNegotiation.Negotiated|null[0]
+        constructor <init>(com.ditchoom.io.datagram/Datagrams.OnePeer) // com.ditchoom.io.datagram/DatagramNegotiation.Negotiated.<init>|<init>(com.ditchoom.io.datagram.Datagrams.OnePeer){}[0]
+
+        final val datagrams // com.ditchoom.io.datagram/DatagramNegotiation.Negotiated.datagrams|{}datagrams[0]
+            final fun <get-datagrams>(): com.ditchoom.io.datagram/Datagrams.OnePeer // com.ditchoom.io.datagram/DatagramNegotiation.Negotiated.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramNegotiation.Negotiated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramNegotiation.Negotiated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramNegotiation.Negotiated.toString|toString(){}[0]
+    }
+
+    final object NotNegotiated : com.ditchoom.io.datagram/DatagramNegotiation { // com.ditchoom.io.datagram/DatagramNegotiation.NotNegotiated|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramNegotiation.NotNegotiated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramNegotiation.NotNegotiated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramNegotiation.NotNegotiated.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io.datagram/DatagramObserved : com.ditchoom.sansio/Observed // com.ditchoom.io.datagram/DatagramObserved|null[0]
 
 sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.datagram/DatagramRefusal|null[0]

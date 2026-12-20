@@ -565,11 +565,11 @@ abstract interface com.ditchoom.quic/QuicConnection : com.ditchoom.io/BidiStream
     abstract val bufferFactory // com.ditchoom.quic/QuicConnection.bufferFactory|{}bufferFactory[0]
         abstract fun <get-bufferFactory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.quic/QuicConnection.bufferFactory.<get-bufferFactory>|<get-bufferFactory>(){}[0]
     abstract val datagrams // com.ditchoom.quic/QuicConnection.datagrams|{}datagrams[0]
-        abstract fun <get-datagrams>(): com.ditchoom.io.datagram/Datagrams.OnePeer // com.ditchoom.quic/QuicConnection.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
+        abstract fun <get-datagrams>(): com.ditchoom.io.datagram/DatagramNegotiation // com.ditchoom.quic/QuicConnection.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
     abstract val dispatcher // com.ditchoom.quic/QuicConnection.dispatcher|{}dispatcher[0]
         abstract fun <get-dispatcher>(): kotlinx.coroutines/CoroutineDispatcher // com.ditchoom.quic/QuicConnection.dispatcher.<get-dispatcher>|<get-dispatcher>(){}[0]
     abstract val encodedDatagrams // com.ditchoom.quic/QuicConnection.encodedDatagrams|{}encodedDatagrams[0]
-        abstract fun <get-encodedDatagrams>(): com.ditchoom.quic/EncodedDatagrams // com.ditchoom.quic/QuicConnection.encodedDatagrams.<get-encodedDatagrams>|<get-encodedDatagrams>(){}[0]
+        abstract fun <get-encodedDatagrams>(): com.ditchoom.quic/EncodedDatagramNegotiation // com.ditchoom.quic/QuicConnection.encodedDatagrams.<get-encodedDatagrams>|<get-encodedDatagrams>(){}[0]
     abstract val handshake // com.ditchoom.quic/QuicConnection.handshake|{}handshake[0]
         abstract fun <get-handshake>(): com.ditchoom.quic/QuicHandshakeFacts // com.ditchoom.quic/QuicConnection.handshake.<get-handshake>|<get-handshake>(){}[0]
     abstract val identity // com.ditchoom.quic/QuicConnection.identity|{}identity[0]
@@ -1743,6 +1743,21 @@ sealed interface com.ditchoom.quic/DatagramSupport { // com.ditchoom.quic/Datagr
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/DatagramSupport.Disabled.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/DatagramSupport.Disabled.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/DatagramSupport.Disabled.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.quic/EncodedDatagramNegotiation { // com.ditchoom.quic/EncodedDatagramNegotiation|null[0]
+    final class Negotiated : com.ditchoom.quic/EncodedDatagramNegotiation { // com.ditchoom.quic/EncodedDatagramNegotiation.Negotiated|null[0]
+        constructor <init>(com.ditchoom.quic/EncodedDatagrams) // com.ditchoom.quic/EncodedDatagramNegotiation.Negotiated.<init>|<init>(com.ditchoom.quic.EncodedDatagrams){}[0]
+
+        final val encoded // com.ditchoom.quic/EncodedDatagramNegotiation.Negotiated.encoded|{}encoded[0]
+            final fun <get-encoded>(): com.ditchoom.quic/EncodedDatagrams // com.ditchoom.quic/EncodedDatagramNegotiation.Negotiated.encoded.<get-encoded>|<get-encoded>(){}[0]
+    }
+
+    final object NotNegotiated : com.ditchoom.quic/EncodedDatagramNegotiation { // com.ditchoom.quic/EncodedDatagramNegotiation.NotNegotiated|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/EncodedDatagramNegotiation.NotNegotiated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/EncodedDatagramNegotiation.NotNegotiated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/EncodedDatagramNegotiation.NotNegotiated.toString|toString(){}[0]
     }
 }
 

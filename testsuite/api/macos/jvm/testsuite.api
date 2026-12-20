@@ -314,6 +314,9 @@ public abstract class com/ditchoom/testsuite/quic/QuicDatagramTestSuite {
 	public final fun datagramRoundTrip ()V
 	public final fun datagramTooLargeThrows ()V
 	public final fun datagramsDisabledByDefault ()V
+	public final fun datagramsNegotiatedWhenBothEndsEnableThem ()V
+	public final fun datagramsNotNegotiatedOnTheServerWhenTheClientSendsNoParameter ()V
+	public final fun datagramsNotNegotiatedWhenThePeerSendsNoParameter ()V
 	public final fun sendTakesABufferOfAnyMemory ()V
 	public abstract fun testTlsConfig ()Lcom/ditchoom/quic/QuicTlsConfig;
 	protected fun wrapTestBody (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -184,6 +184,9 @@ abstract class com.ditchoom.testsuite.quic/QuicDatagramTestSuite { // com.ditcho
     final fun datagramRoundTrip() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.datagramRoundTrip|datagramRoundTrip(){}[0]
     final fun datagramTooLargeThrows() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.datagramTooLargeThrows|datagramTooLargeThrows(){}[0]
     final fun datagramsDisabledByDefault() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.datagramsDisabledByDefault|datagramsDisabledByDefault(){}[0]
+    final fun datagramsNegotiatedWhenBothEndsEnableThem() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.datagramsNegotiatedWhenBothEndsEnableThem|datagramsNegotiatedWhenBothEndsEnableThem(){}[0]
+    final fun datagramsNotNegotiatedOnTheServerWhenTheClientSendsNoParameter() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.datagramsNotNegotiatedOnTheServerWhenTheClientSendsNoParameter|datagramsNotNegotiatedOnTheServerWhenTheClientSendsNoParameter(){}[0]
+    final fun datagramsNotNegotiatedWhenThePeerSendsNoParameter() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.datagramsNotNegotiatedWhenThePeerSendsNoParameter|datagramsNotNegotiatedWhenThePeerSendsNoParameter(){}[0]
     final fun sendTakesABufferOfAnyMemory() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.sendTakesABufferOfAnyMemory|sendTakesABufferOfAnyMemory(){}[0]
     open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 }
