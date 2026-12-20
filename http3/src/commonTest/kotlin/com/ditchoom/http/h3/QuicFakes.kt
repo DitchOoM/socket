@@ -74,7 +74,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 
@@ -462,6 +465,7 @@ internal fun peerStream(
  * Its default memory is the garbage collector's: a wasm linear buffer is freed only by its owner, and the module's tests
  * share one linear memory. [Http3BufferReturnTests] passes a tracking factory and holds the connection to freeing all it takes.
  */
+@OptIn(ExperimentalAtomicApi::class)
 internal class FakeQuicConnection(
     private val outgoing: ArrayDeque<QuicSendStream> = ArrayDeque(),
     private val incoming: Flow<QuicIncomingStream> = emptyList<QuicIncomingStream>().asFlow(),
@@ -547,16 +551,52 @@ internal class FakeQuicConnection(
         block: @IoDsl suspend QuicSendStream.() -> R,
     ): StreamOpen<R> = throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
-    override suspend fun acceptEach(each: suspend (Arrival<QuicStream>) -> Unit): End = acceptKind { (it as? FakeStream)?.let { s -> each(Arrival.Confirmed(s)) } }
+    override suspend fun acceptEach(each: suspend (Arrival<QuicStream>) -> Unit): End =
+        accepting(bidiIn) { stream -> each(Arrival.Confirmed(stream)) }
 
     override suspend fun acceptUniEach(each: suspend (Arrival<QuicReceiveStream>) -> Unit): End =
-        acceptKind { (it as? FakeReceive)?.let { r -> each(Arrival.Confirmed(r)) } }
+        accepting(uniIn) { stream -> each(Arrival.Confirmed(stream)) }
 
-    /** Runs [each] for every scripted stream of [incoming], all at once, and returns once it ran out and every one returned. */
-    private suspend fun acceptKind(each: suspend (QuicIncomingStream) -> Unit): End {
+    private val bidiIn = Channel<QuicStream>(Channel.UNLIMITED)
+    private val uniIn = Channel<QuicReceiveStream>(Channel.UNLIMITED)
+    private val routing = AtomicInt(0)
+
+    /**
+     * Runs [each] for every stream of one kind of [incoming], all at once, and returns once [incoming] has run out and every
+     * handler has returned. [incoming] is collected once, by whichever accept loop asks first, and shared out by kind.
+     */
+    private suspend fun <S : QuicIncomingStream> accepting(
+        kind: Channel<S>,
+        each: suspend (S) -> Unit,
+    ): End {
         coroutineScope {
-            incoming.collect { stream -> launch { each(stream) } }
-            ended.complete(ENDED)
+            if (routing.compareAndSet(0, 1)) {
+                launch {
+                    incoming.collect { stream ->
+                        when (stream) {
+                            is QuicStream -> bidiIn.send(stream)
+                            is QuicReceiveStream -> uniIn.send(stream)
+                        }
+                    }
+                    bidiIn.close()
+                    uniIn.close()
+                    ended.complete(ENDED)
+                }
+            }
+            for (stream in kind) {
+                launch {
+                    try {
+                        each(stream)
+                    } finally {
+                        // The core completes a stream once its handler returns: what was kept unread goes.
+                        when (stream) {
+                            is FakeStream -> stream.receive.dropKept()
+                            is FakeReceive -> stream.dropKept()
+                            else -> Unit
+                        }
+                    }
+                }
+            }
         }
         return ENDED.asEnd()
     }
