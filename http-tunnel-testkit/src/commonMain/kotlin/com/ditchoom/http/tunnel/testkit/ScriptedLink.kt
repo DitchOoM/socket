@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
@@ -65,6 +66,14 @@ public class ScriptedLink : ByteLink {
         bytes.position(at)
         copy.resetForRead()
         arrivals.trySend(Arrival.Chunk(copy)).isSuccess
+    }
+
+    /** The peer sends [text] as UTF-8. */
+    public fun peerSends(text: String) {
+        val bytes = BufferFactory.managed().allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
+        bytes.writeText(text)
+        bytes.resetForRead()
+        peerSends(bytes)
     }
 
     /** The peer finishes in order: the session's reads end [End.PeerFinished]. */
@@ -144,5 +153,6 @@ public class ScriptedLink : ByteLink {
 
     private companion object {
         val NotEnded: End = End.WeClosed(EndCode.None)
+        const val MOST_UTF8_PER_CHAR = 3
     }
 }
