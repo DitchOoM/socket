@@ -23,28 +23,40 @@ public sealed interface Delivery {
     /** Still on its way: it is not known to have arrived or to have failed. */
     public sealed interface Pending : Delivery {
         /** In our own queue; nothing has left the library. It can still be dropped (eviction, maximum age, a close). */
-        public data object Queued : Pending
+        public object Queued : Pending {
+            override fun toString(): String = "Delivery.Pending.Queued"
+        }
 
         /** The next layer took it (the system, a packet, the wire); the peer has not said it has it. */
-        public data object Sent : Pending
+        public object Sent : Pending {
+            override fun toString(): String = "Delivery.Pending.Sent"
+        }
     }
 
     /** The peer's same layer has it. */
     public sealed interface Delivered : Delivery {
         /** The peer acknowledged it: TCP's kernel queue drained, a QUIC ACK, an MQTT PUBACK or PUBREC. */
-        public data object Acked : Delivered, DeliveryAtFailure
+        public object Acked : Delivered, DeliveryAtFailure {
+            override fun toString(): String = "Delivery.Delivered.Acked"
+        }
 
         /** The exchange after the acknowledgement is complete too: an MQTT QoS 2 PUBCOMP. */
-        public data object Completed : Delivered
+        public object Completed : Delivered {
+            override fun toString(): String = "Delivery.Delivered.Completed"
+        }
     }
 
     /** It did not arrive, or is not known to have. */
     public sealed interface Undelivered : Delivery {
         /** It never left our library; safe to send again. */
-        public data object NotSent : Undelivered, DeliveryAtFailure
+        public object NotSent : Undelivered, DeliveryAtFailure {
+            override fun toString(): String = "Delivery.Undelivered.NotSent"
+        }
 
         /** It left, and may have arrived; sending it again may duplicate it. */
-        public data object SentNoAck : Undelivered, DeliveryAtFailure
+        public object SentNoAck : Undelivered, DeliveryAtFailure {
+            override fun toString(): String = "Delivery.Undelivered.SentNoAck"
+        }
 
         /** The peer answered that it will not take it; [reason] is why, as the protocol's own failure. */
         @Value
