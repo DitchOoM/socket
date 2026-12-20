@@ -201,28 +201,27 @@ sealed interface Tracing {
  * protocols are not here: a connect or a bind takes its [Alpn].
  */
 class QuicOptions
-    @InternalQuicApi
-    constructor(
+    private constructor(
         /** The protocols this endpoint offers, set by the connect or bind from its [Alpn]. */
-        @InternalQuicApi val applicationProtocols: List<ApplicationProtocol> = emptyList(),
+        @InternalQuicApi val applicationProtocols: List<ApplicationProtocol>,
         /** Flow control limits. */
-        val flowControl: FlowControl = FlowControl.Default,
+        val flowControl: FlowControl,
         /**
          * Congestion control algorithm and per-algorithm options. [CongestionControl.Bbr2] by default: it holds
          * its rate through the occasional loss of a delayed path, where CUBIC can stay at a few megabytes of
          * window for seconds. [CongestionControl.Cubic] costs fewer retransmits on a shallow bottleneck queue.
          */
-        val congestionControl: CongestionControl = CongestionControl.Bbr2,
+        val congestionControl: CongestionControl,
         /** Send pacing configuration. */
-        val pacing: Pacing = Pacing.Unlimited,
+        val pacing: Pacing,
         /** How long the connection may go without receiving before it ends. */
-        val idleTimeout: IdleTimeout = IdleTimeout.After(30.seconds),
+        val idleTimeout: IdleTimeout,
         /**
          * Whether an idle connection pings to stay alive. [KeepAlivePolicy.Off] by default. An
          * [KeepAlivePolicy.Every] interval must be shorter than an [IdleTimeout.After] duration, or construction throws
          * [InvalidQuicOptionException] with [InvalidQuicOption.KeepAliveNotBelowIdleTimeout].
          */
-        val keepAlive: KeepAlivePolicy = KeepAlivePolicy.Off,
+        val keepAlive: KeepAlivePolicy,
         /**
          * How long a read on any stream of this connection waits (the stream's `readPolicy`, which a read that names no
          * policy uses): [Deadline.Within] to 15 seconds a call by default, the request/response shape.
@@ -232,7 +231,7 @@ class QuicOptions
          * data, so under the bound such a stream's read fails after 15 seconds of its own silence while the connection is
          * healthy. Writes stay bounded to 15 seconds a call either way: a write that cannot drain is a real condition.
          */
-        val streamReadPolicy: Deadline = Deadline.Within(DEFAULT_STREAM_DEADLINE),
+        val streamReadPolicy: Deadline,
         /**
          * When a connection may send its CONNECTION_CLOSE after a close with [QuicError.NoError] — see
          * [QuicCloseLinger]. Defaults to [QuicCloseLinger.Default] (linger until the peer has acknowledged
@@ -244,7 +243,7 @@ class QuicOptions
          * [QuicCloseLinger.UntilPeerDone] bound); server shutdown waits that long plus one second. On the
          * legacy driver it applies only when a server's handler returns, bounded by [idleTimeout].
          */
-        val closeLinger: QuicCloseLinger = QuicCloseLinger.Default,
+        val closeLinger: QuicCloseLinger,
         /**
          * The largest UDP payload (bytes) this endpoint receives and sends, advertised to the peer. From 1200 (RFC 9000) to
          * 9000, a jumbo frame's, which is all the core receives. A connect or serve outside that range is refused with
@@ -256,9 +255,9 @@ class QuicOptions
          * advertises. The core never sends it unprobed: it starts at 1200 and probes up to this size, so a path that carries
          * less settles lower instead of losing datagrams.
          */
-        val maxUdpPayloadSize: ByteCount = 1452.bytes,
+        val maxUdpPayloadSize: ByteCount,
         /** The congestion window a connection starts with. */
-        val initialCongestionWindow: InitialCongestionWindow = InitialCongestionWindow.EngineDefault,
+        val initialCongestionWindow: InitialCongestionWindow,
         /**
          * Whether — and by whom — this connection's local path may move (RFC 9000 §9). Defaults to
          * [MigrationPolicy.Automatic], because surviving a network change is the reason to run QUIC over TCP.
@@ -268,7 +267,7 @@ class QuicOptions
          * contradiction the constructor resolved silently. See [MigrationPolicy]; [MigrationPolicy.Pinned]
          * also opens the path on one radio instead of the OS default network.
          */
-        val migration: MigrationPolicy = MigrationPolicy.Automatic,
+        val migration: MigrationPolicy,
         /**
          * Which [com.ditchoom.network.NetworkMonitor] this connection observes — for
          * [MigrationPolicy.Automatic], for [NetworkAtClose], and for the trace's NET/NET_CAP
@@ -280,7 +279,7 @@ class QuicOptions
          * **owned by you**, nothing here closes it. To observe nothing, supply
          * [com.ditchoom.network.NetworkMonitor.AlwaysAvailable].
          */
-        val networkMonitor: NetworkMonitorSource = NetworkMonitorSource.ProcessDefault,
+        val networkMonitor: NetworkMonitorSource,
         /**
          * Number of connection IDs the endpoint is willing to maintain (RFC 9000 §5.1.1,
          * `active_connection_id_limit`). Must be >= 2 for active migration: the peer issues up to this
@@ -309,9 +308,9 @@ class QuicOptions
          * clients, the ceiling applies per accepted connection too. As a server's option it is the
          * spare pool of every client that connects, so there is no reason to lower it below 4.
          */
-        val activeConnectionIdLimit: Long = 8,
+        val activeConnectionIdLimit: Long,
         /** Whether the peer's certificate chain is verified: [PeerVerification.Required] by default. */
-        val peerVerification: PeerVerification = PeerVerification.Required,
+        val peerVerification: PeerVerification,
         /**
          * Trusted CA certificates (PEM, one `-----BEGIN CERTIFICATE-----` block per entry)
          * to pin as the accepted trust anchors instead of the default roots.
@@ -331,7 +330,7 @@ class QuicOptions
          * on iOS/tvOS/watchOS the device's own trust store through Security.framework (MDM and user roots,
          * OS revocation) — or the bundled Mozilla roots, if [appleTrustSource] asks for them.
          */
-        val trustedCaCertificatesPem: List<String> = emptyList(),
+        val trustedCaCertificatesPem: List<String>,
         /**
          * Pinned server **leaf**-certificate hashes (W3C WebTransport `serverCertificateHashes`). When
          * non-empty, the peer's TLS leaf certificate is accepted iff the hash of its DER encoding matches one
@@ -364,16 +363,16 @@ class QuicOptions
          * with fractional seconds or a numeric UTC offset. Confirm the pinned leaf is EC P-256, currently
          * valid, and issued for 14 days or less. Callers who pin no hashes are unaffected.
          */
-        val serverCertificateHashes: List<CertificateHash> = emptyList(),
+        val serverCertificateHashes: List<CertificateHash>,
         /**
          * How [serverCertificateHashes] combines with ordinary chain validation. Ignored when
          * [serverCertificateHashes] is empty. Defaults to [CertificateHashVerification.HashOnly] (browser
          * parity — the leaf hash is the sole trust check); set [CertificateHashVerification.RequireBoth] to
          * additionally require the chain to validate (native-only, defense in depth for CA-issued leaves).
          */
-        val certificateHashVerification: CertificateHashVerification = CertificateHashVerification.HashOnly,
+        val certificateHashVerification: CertificateHashVerification,
         /** Whether the path MTU is probed above [maxUdpPayloadSize]: [PmtuDiscovery.Off] by default. */
-        val pmtuDiscovery: PmtuDiscovery = PmtuDiscovery.Off,
+        val pmtuDiscovery: PmtuDiscovery,
         /**
          * **Server-side**: [ServerEarlyData.Accepted] accepts 0-RTT from resuming clients, and issue session tickets that permit it
          * (RFC 9001 §4.6.1). 0-RTT data can be replayed (RFC 8446 §8, RFC 9001 §9.2): a stream the client
@@ -387,18 +386,18 @@ class QuicOptions
          *
          * Ignored for the client role, which asks for 0-RTT per connection through [resumption].
          */
-        val earlyData: ServerEarlyData = ServerEarlyData.Refused,
+        val earlyData: ServerEarlyData,
         /** Whether GREASE values are sent (RFC 8701, RFC 9287): [Grease.Sent] by default. */
-        val grease: Grease = Grease.Sent,
+        val grease: Grease,
         /** Whether the connection carries unreliable datagrams (RFC 9221). [DatagramSupport.Disabled] by default. */
-        val datagrams: DatagramSupport = DatagramSupport.Disabled,
+        val datagrams: DatagramSupport,
         /**
          * Deterministic-replay trace capture (RFC_DETERMINISTIC_SIMULATION.md §5). [Tracing.Off] by default. With
-         * [Tracing.Captured] each connection's QUIC traffic — and, with [QuicTraceCapture.recordNetworkObservations], the
+         * [Tracing.Captured] each connection's QUIC traffic — and, with [QuicTraceCapture.networkObservations], the
          * connectivity stream [networkMonitor] resolves — is recorded onto the sink its capture mints, for replay through the
          * sim harness.
          */
-        val trace: Tracing = Tracing.Off,
+        val trace: Tracing,
         /**
          * **Client-side**: the session this connection offers — [QuicResumption.None] for none of the
          * app's own (the connection then offers one [sessionStore] kept), or a ticket an earlier connection received,
@@ -410,7 +409,7 @@ class QuicOptions
          *
          * Ignored for the server role.
          */
-        val resumption: QuicResumption = QuicResumption.None,
+        val resumption: QuicResumption,
         /**
          * **Client-side, under [MigrationPolicy.Automatic]**: whether a second link is kept attached for a
          * dead path to move onto. Defaults to [StandbyLink.OnDemand]; [QuicConnection.changeStandbyLink] changes it while
@@ -418,41 +417,41 @@ class QuicOptions
          * [QuicRefusal.Platform.StandbyLinkNotHeld] where no standby link can be held (every platform but Android with a socket that
          * can be pinned) and under every [MigrationPolicy] but [MigrationPolicy.Automatic]. Ignored for the server role.
          */
-        val standbyLink: StandbyLink = StandbyLink.OnDemand,
+        val standbyLink: StandbyLink,
         /**
          * **Client-side**: verifiers consulted in order with the server's whole certificate chain after the
          * handshake and before the connection is handed to the caller; the first rejection fails the connect.
          * See [ServerCertVerifier]. Ignored for the server role.
          */
-        val serverCertVerifiers: List<ServerCertVerifier> = emptyList(),
+        val serverCertVerifiers: List<ServerCertVerifier>,
         /**
          * **Client-side, iOS/tvOS/watchOS**: where the trust anchors come from when [peerVerification] is on and
          * [trustedCaCertificatesPem] pins none. Defaults to the device's own trust store
          * ([AppleTrustSource.SystemTrustStore], via Security.framework). Ignored on every other platform.
          */
-        val appleTrustSource: AppleTrustSource = AppleTrustSource.SystemTrustStore,
+        val appleTrustSource: AppleTrustSource,
         /** How the run-to-completion core retransmits the handshake before it is confirmed. */
-        val handshakePacing: HandshakePacing = HandshakePacing.Adaptive(),
+        val handshakePacing: HandshakePacing,
         /** How long the run-to-completion core lets a handshake take before the connection ends. */
-        val handshakePolicy: HandshakePolicy = HandshakePolicy.Bounded(10.seconds),
+        val handshakePolicy: HandshakePolicy,
         /** How many datagrams one system call of the run-to-completion core's sockets may carry. */
-        val udpBatching: UdpBatching = UdpBatching.Newest,
+        val udpBatching: UdpBatching,
         /**
          * **Client-side, run-to-completion core**: where the tickets servers issue are kept, so a reconnect to a server
          * this process has talked to before resumes on its own while [resumption] is [QuicResumption.None]. This
          * process's memory by default; [QuicSessionStore.NotKept] opts out. Ignored for the server role.
          */
-        val sessionStore: QuicSessionStore = QuicSessionStore.Default,
+        val sessionStore: QuicSessionStore,
         /** Which streams the peer may open, and how many of each at once: the stream limits this endpoint advertises. */
-        val incomingStreams: IncomingStreams = IncomingStreams.ByRole,
+        val incomingStreams: IncomingStreams,
         /** The application error codes the library resets a stream with when it must do so itself. */
-        val abortCodes: QuicAbortCodes = QuicAbortCodes.Default,
+        val abortCodes: QuicAbortCodes,
     ) {
         init {
             keepAliveWithin(keepAlive, idleTimeout)
         }
 
-        @InternalQuicApi fun copy(
+        private fun copy(
             applicationProtocols: List<ApplicationProtocol> = this.applicationProtocols,
             flowControl: FlowControl = this.flowControl,
             congestionControl: CongestionControl = this.congestionControl,
@@ -520,6 +519,11 @@ class QuicOptions
                 incomingStreams = incomingStreams,
                 abortCodes = abortCodes,
             )
+
+        /** These options offering [applicationProtocols]: set by the connect or bind from its [Alpn], not by a caller. */
+        @InternalQuicApi
+        fun withApplicationProtocols(applicationProtocols: List<ApplicationProtocol>): QuicOptions =
+            copy(applicationProtocols = applicationProtocols)
 
         /** This value with [flowControl]. */
         fun withFlowControl(flowControl: FlowControl): QuicOptions = copy(flowControl = flowControl)
@@ -729,7 +733,41 @@ class QuicOptions
 
         companion object {
             /** Every option at its default. */
-            val Default: QuicOptions = QuicOptions()
+            val Default: QuicOptions =
+                QuicOptions(
+                    applicationProtocols = emptyList(),
+                    flowControl = FlowControl.Default,
+                    congestionControl = CongestionControl.Bbr2,
+                    pacing = Pacing.Unlimited,
+                    idleTimeout = IdleTimeout.After(30.seconds),
+                    keepAlive = KeepAlivePolicy.Off,
+                    streamReadPolicy = Deadline.Within(DEFAULT_STREAM_DEADLINE),
+                    closeLinger = QuicCloseLinger.Default,
+                    maxUdpPayloadSize = 1452.bytes,
+                    initialCongestionWindow = InitialCongestionWindow.EngineDefault,
+                    migration = MigrationPolicy.Automatic,
+                    networkMonitor = NetworkMonitorSource.ProcessDefault,
+                    activeConnectionIdLimit = 8,
+                    peerVerification = PeerVerification.Required,
+                    trustedCaCertificatesPem = emptyList(),
+                    serverCertificateHashes = emptyList(),
+                    certificateHashVerification = CertificateHashVerification.HashOnly,
+                    pmtuDiscovery = PmtuDiscovery.Off,
+                    earlyData = ServerEarlyData.Refused,
+                    grease = Grease.Sent,
+                    datagrams = DatagramSupport.Disabled,
+                    trace = Tracing.Off,
+                    resumption = QuicResumption.None,
+                    standbyLink = StandbyLink.OnDemand,
+                    serverCertVerifiers = emptyList(),
+                    appleTrustSource = AppleTrustSource.SystemTrustStore,
+                    handshakePacing = HandshakePacing.Adaptive(),
+                    handshakePolicy = HandshakePolicy.Bounded(10.seconds),
+                    udpBatching = UdpBatching.Newest,
+                    sessionStore = QuicSessionStore.Default,
+                    incomingStreams = IncomingStreams.ByRole,
+                    abortCodes = QuicAbortCodes.Default,
+                )
         }
     }
 

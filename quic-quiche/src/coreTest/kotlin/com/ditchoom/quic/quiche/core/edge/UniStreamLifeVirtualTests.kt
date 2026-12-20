@@ -45,13 +45,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class UniStreamLifeVirtualTests {
     private fun options(uni: Long = 1) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())))
 
     @Test
     fun anOpenCancelledAsTheLoopGrantsItGivesItsStreamBack() {

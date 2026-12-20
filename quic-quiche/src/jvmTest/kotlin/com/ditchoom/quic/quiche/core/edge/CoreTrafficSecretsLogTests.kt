@@ -73,9 +73,7 @@ class CoreTrafficSecretsLogTests {
             ) {
                 coreTestOptions
             } else {
-                coreTestOptions.copy(
-                    trace = Tracing.Captured(QuicTraceCapture(captureFor = { capture }, qlog = QlogDeclaration.NotBudgeted)),
-                )
+                coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.minting({ capture }, QlogDeclaration.NotBudgeted)))
             }
         val accepted = CompletableDeferred<CoreConnection>()
         var session = ""
@@ -163,9 +161,7 @@ class CoreTrafficSecretsLogTests {
                 val sink = Recording()
                 val capture = QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File("$dir/conn-0001.keys"))
                 val options =
-                    coreTestOptions.copy(
-                        trace = Tracing.Captured(QuicTraceCapture(captureFor = { capture }, qlog = QlogDeclaration.NotBudgeted)),
-                    )
+                    coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.minting({ capture }, QlogDeclaration.NotBudgeted)))
                 val key = ResetKey.Shared.drawn()
                 val muted = AtomicReference(Muting.Speaking)
                 lateinit var client: CoreClient

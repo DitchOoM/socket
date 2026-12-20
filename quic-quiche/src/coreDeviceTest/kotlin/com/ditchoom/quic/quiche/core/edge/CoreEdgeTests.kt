@@ -49,11 +49,10 @@ import kotlin.time.Duration.Companion.seconds
 /** The public stream and connection API on the run-to-completion core, against today's server over a real socket. */
 class CoreEdgeTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
 
     @Test
     fun smallAndLargeEchoesAreByteExact() =
@@ -137,7 +136,7 @@ class CoreEdgeTests {
                                     host = "127.0.0.1",
                                     port = server.port,
                                     identity = Host("localhost"),
-                                    options = options.copy(peerVerification = PeerVerification.Required),
+                                    options = options.withPeerVerification(PeerVerification.Required),
                                     factory = BufferFactory.Default,
                                     api = loadQuicheApi(),
                                     deadline = ConnectDeadline.after(10.seconds),

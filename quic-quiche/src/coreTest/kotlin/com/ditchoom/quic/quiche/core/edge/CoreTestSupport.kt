@@ -65,14 +65,13 @@ internal val CORE_TEST_IDLE = 10.seconds
 
 /** The options every core test connects with. */
 internal val coreTestOptions =
-    QuicOptions(
-        applicationProtocols = listOf(ApplicationProtocol("test")),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(CORE_TEST_IDLE),
-    )
+    QuicOptions.Default
+        .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+        .withPeerVerification(PeerVerification.Skipped)
+        .withIdleTimeout(IdleTimeout.After(CORE_TEST_IDLE))
 
 /** [coreTestOptions] for a client whose server opens streams to it: a client refuses them by default. */
-internal val acceptingClientOptions = coreTestOptions.copy(incomingStreams = IncomingStreams.Accept())
+internal val acceptingClientOptions = coreTestOptions.withIncomingStreams(IncomingStreams.Accept())
 
 /**
  * The client's own word that its connection ended, for a test that must act once a peer's close was received rather
@@ -84,7 +83,7 @@ internal class EndSeen {
 
     val tracing: Tracing =
         Tracing.Captured(
-            QuicTraceCapture(TraceSink { event -> if (event is TraceEvent.State && event.name == CLOSED) ended.complete(Unit) }),
+            QuicTraceCapture.sharing(TraceSink { event -> if (event is TraceEvent.State && event.name == CLOSED) ended.complete(Unit) }),
         )
 
     private companion object {
@@ -116,7 +115,7 @@ internal suspend fun connectCore(
         port = port,
         identity = identity,
         // A test's own store stays; the process's default would offer another test's ticket on a reused port.
-        options = if (options.sessionStore === QuicSessionStore.Default) options.copy(sessionStore = QuicSessionStore.NotKept) else options,
+        options = if (options.sessionStore === QuicSessionStore.Default) options.withSessionStore(QuicSessionStore.NotKept) else options,
         factory = factory,
         api = api,
         deadline = ConnectDeadline.after(timeout),

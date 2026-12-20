@@ -198,8 +198,8 @@ internal fun applyQuicOptions(
             calls.setInitialMaxStreamsUni(QuicStreamLimit.Default.streams.toLong())
         }
     }
-    calls.setMaxConnectionWindow(fc.maxConnectionWindow.inWholeBytes)
-    calls.setMaxStreamWindow(fc.maxStreamWindow.inWholeBytes)
+    calls.setMaxConnectionWindow(fc.maxConnectionWindow.size.inWholeBytes)
+    calls.setMaxStreamWindow(fc.maxStreamWindow.size.inWholeBytes)
 
     // RFC 9000 §18.2. An exhaustive `when`, not a boolean read: the wire parameter and the reactor are
     // now one decision, so a new MigrationPolicy case cannot be added without answering here what it

@@ -44,13 +44,12 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(InternalQuicApi::class)
 class StreamOnThrowVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept())
 
     /** A scenario of one pair, bounded so a stuck wait fails the test instead of the run. */
     private fun scenario(body: suspend CoroutineScope.(VirtualPair) -> Unit) =

@@ -88,7 +88,7 @@ abstract class Http3LoopbackHarness {
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(
                 IdleTimeout.After(10.seconds.scaled),
-            ).withTrace(Tracing.Captured(QuicTraceCapture(diagnostics.serverSink)))
+            ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.serverSink)))
             .forHttp3Server()
 
     internal val clientQuicOptions =
@@ -96,7 +96,7 @@ abstract class Http3LoopbackHarness {
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(
                 IdleTimeout.After(10.seconds.scaled),
-            ).withTrace(Tracing.Captured(QuicTraceCapture(diagnostics.clientSink)))
+            ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.clientSink)))
             .forHttp3Client()
 
     // QUIC stream I/O is zero-copy: it reads each buffer's native address. On Kotlin/Native,

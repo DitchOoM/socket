@@ -160,38 +160,36 @@ internal class InteropUrl(
 }
 
 internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit.Standard) =
-    QuicOptions(
-        applicationProtocols = listOf(HQ),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(30.seconds),
+    QuicOptions.Default
+        .withApplicationProtocols(listOf(HQ))
+        .withPeerVerification(PeerVerification.Skipped)
+        .withIdleTimeout(IdleTimeout.After(30.seconds))
         // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout ends one on the
         // server, as the runner's own endpoints do; the client bounds its own ([interopClientOptions]).
-        handshakePolicy = HandshakePolicy.UntilClosed,
+        .withHandshakePolicy(HandshakePolicy.UntilClosed)
         // A stream read waits as long as the connection lives: the connection's idle timeout, not a
         // per-read bound, decides when a peer has gone quiet, so a slow but live transfer is not failed.
-        streamReadPolicy = Deadline.UntilClosed,
+        .withStreamReadPolicy(Deadline.UntilClosed)
         // The interop transfers are up to 10 MB per file and thousands of streams per connection; the
         // stream limit is raised as streams finish (`multiplexing` requires the initial one to be at most
         // 1000). A client that writes each request in one stream_send and ignores a partial write (quiche's
         // http09 client) truncates every request that does not fit in its congestion window, so the limit
         // is kept to a burst of requests that does.
-        flowControl =
+        .withFlowControl(
             FlowControl.Default
                 .withInitialMaxData((64L * 1024 * 1024).bytes)
                 .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
                 .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
-        incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.initialMaxStreamsBidi.toUInt())),
+        ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.initialMaxStreamsBidi.toUInt())))
         // Every connection makes its own handshake: a ticket another test's connection left behind would turn a
         // `handshake` or `multiconnect` into a resumption. `resumption` and `zerortt` hand their ticket over themselves.
-        sessionStore = QuicSessionStore.NotKept,
-    )
+        .withSessionStore(QuicSessionStore.NotKept)
 
 /** What every client connection runs with: the server's options, a bounded handshake and no migration. */
 internal fun interopClientOptions(): QuicOptions =
-    interopBaseOptions().copy(
-        migration = MigrationPolicy.Forbidden,
-        handshakePolicy = HandshakePolicy.Bounded(INTEROP_HANDSHAKE_BOUND),
-    )
+    interopBaseOptions()
+        .withMigration(MigrationPolicy.Forbidden)
+        .withHandshakePolicy(HandshakePolicy.Bounded(INTEROP_HANDSHAKE_BOUND))
 
 /** The bidirectional stream limit this endpoint advertises; the server's comes from `SERVER_PARAMS`. */
 internal enum class InteropStreamLimit(
@@ -239,9 +237,9 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
     // INTEROP_FLOW=default: the library's own flow-control defaults, as a plain `connect` gives them (netem-bulk-grid.py).
     val options =
         interopClientOptions()
-            .let { if (host.env("INTEROP_FLOW") == "default") it.copy(flowControl = FlowControl.Default) else it }
+            .let { if (host.env("INTEROP_FLOW") == "default") it.withFlowControl(FlowControl.Default) else it }
             // INTEROP_UDP_PAYLOAD=<bytes>: the advertised max_udp_payload_size, which sets the datagram size a peer sends us.
-            .let { o -> host.env("INTEROP_UDP_PAYLOAD").toLongOrNull()?.let { o.copy(maxUdpPayloadSize = it.bytes) } ?: o }
+            .let { o -> host.env("INTEROP_UDP_PAYLOAD").toLongOrNull()?.let { o.withMaxUdpPayloadSize(it.bytes) } ?: o }
     return try {
         val peer = singleCandidate(urls.first())
         when (test) {
@@ -250,7 +248,7 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
                 val ticket = host.firstTicket(peer, options, urls.first(), downloads)
                 val rest = urls.drop(1)
                 if (test == "resumption") {
-                    host.connection(peer, options.copy(resumption = QuicResumption.Resume(ticket))) {
+                    host.connection(peer, options.withResumption(QuicResumption.Resume(ticket))) {
                         println("resumption=${it.handshake.resumption}")
                         it.downloadAll(rest, downloads, ReceivedBytes())
                     }
@@ -269,7 +267,7 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
                     ClientMode.ActiveMigration ->
                         host.downloadAllMigrating(
                             peer,
-                            options.copy(migration = MigrationPolicy.Manual),
+                            options.withMigration(MigrationPolicy.Manual),
                             urls,
                             downloads,
                         )
@@ -378,7 +376,7 @@ private suspend fun InteropHost.firstTicket(
     downloads: Downloads,
 ): QuicSessionTicket {
     val cache = FirstTicket()
-    return connection(peer, options.copy(sessionStore = QuicSessionStore.Supplied(cache))) {
+    return connection(peer, options.withSessionStore(QuicSessionStore.Supplied(cache))) {
         it.download(url, downloads, ReceivedBytes())
         withTimeout(10.seconds) { cache.issued.await() }
     }
@@ -413,7 +411,7 @@ private suspend fun InteropHost.zeroRtt(
                 }
             early.complete(opened)
         }
-    connection(peer, options.copy(resumption = offer)) { connection ->
+    connection(peer, options.withResumption(offer)) { connection ->
         val opened = withTimeout(30.seconds) { early.await() }
         println("resumption=${connection.handshake.resumption}")
         coroutineScope {

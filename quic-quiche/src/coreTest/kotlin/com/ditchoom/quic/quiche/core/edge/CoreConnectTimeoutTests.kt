@@ -74,7 +74,7 @@ class CoreConnectTimeoutTests {
         recordedBlocking {
             silentPeer { port ->
                 // The connect itself may wait far past the guard, as may the idle timer: only the policy's bound can end it in time.
-                val bounded = onlyTheConnectBounds.copy(handshakePolicy = HandshakePolicy.Bounded(TIMEOUT))
+                val bounded = onlyTheConnectBounds.withHandshakePolicy(HandshakePolicy.Bounded(TIMEOUT))
                 val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peerOn(port), bounded, TransportConfig.Default.leaked(), FAR) }
                 assertIs<QuicConnectionEnd.TimedOut.Handshake>(assertIs<QuicConnect.Failed>(connect, "$connect").end)
             }
@@ -84,7 +84,7 @@ class CoreConnectTimeoutTests {
     fun aTimeoutBeyondTheClocksRangeNeverEndsAHandshake() =
         recordedBlocking {
             silentPeer { port ->
-                val unbounded = options.copy(handshakePolicy = HandshakePolicy.UntilClosed, idleTimeout = IdleTimeout.After(60.seconds))
+                val unbounded = options.withHandshakePolicy(HandshakePolicy.UntilClosed).withIdleTimeout(IdleTimeout.After(60.seconds))
                 for (beyond in listOf(Int.MAX_VALUE.days, Long.MAX_VALUE.nanoseconds)) {
                     // Only the caller's own bound ends this connect: the handshake's never falls due.
                     val connect =
@@ -156,13 +156,12 @@ class CoreConnectTimeoutTests {
         val FAR = 10.minutes
         val HANG_GUARD = 60.seconds
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(IDLE),
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(IDLE))
 
         /** Nothing but the connect's own timeout (or a bound a test adds) ends a handshake: no policy bound, an idle timer far off. */
-        val onlyTheConnectBounds = options.copy(handshakePolicy = HandshakePolicy.UntilClosed, idleTimeout = IdleTimeout.After(FAR))
+        val onlyTheConnectBounds = options.withHandshakePolicy(HandshakePolicy.UntilClosed).withIdleTimeout(IdleTimeout.After(FAR))
     }
 }

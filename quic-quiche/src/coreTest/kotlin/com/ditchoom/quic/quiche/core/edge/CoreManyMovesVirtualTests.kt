@@ -28,7 +28,7 @@ class CoreManyMovesVirtualTests {
     fun twelveMovesLandAgainstAPeerThatAllowsTwoIds() = movesLand(2L)
 
     private fun movesLand(limit: Long) =
-        VirtualPair.with(OPTIONS.copy(activeConnectionIdLimit = limit)) { pair ->
+        VirtualPair.with(OPTIONS.withActiveConnectionIdLimit(limit)) { pair ->
             var marks = emptyList<String>()
             val reading =
                 launch {
@@ -62,11 +62,10 @@ class CoreManyMovesVirtualTests {
         const val MOVES = 12
         val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
         val OPTIONS =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(30.seconds),
-                pmtuDiscovery = PmtuDiscovery.Off,
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(30.seconds))
+                .withPmtuDiscovery(PmtuDiscovery.Off)
     }
 }

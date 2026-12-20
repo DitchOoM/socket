@@ -76,20 +76,20 @@ class CoreApplicationCodeTests {
     }
 
     private fun tracing(probe: Probe) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("app-code")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.seconds),
-            trace =
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("app-code")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withTrace(
                 Tracing.Captured(
-                    QuicTraceCapture(
+                    QuicTraceCapture.sharing(
                         TraceSink {
                             probe.traced.incrementAndGet()
                             probe.note("trace sink")
                         },
                     ),
                 ),
-        )
+            )
 
     @Test
     fun handlersBlocksAndContinuationsRunOffTheLoopThreads() =

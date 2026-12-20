@@ -7,6 +7,7 @@ import com.ditchoom.quic.quiche.trace.OffLoopTraceSink
 import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.trace.record
+import com.ditchoom.quic.trace.NetworkObservations
 import com.ditchoom.quic.trace.QuicTraceCapture
 import kotlinx.coroutines.CoroutineScope
 import kotlin.time.TimeSource
@@ -54,6 +55,14 @@ internal fun wireClientConnectivityTap(
 ) {
     when (val trace = quicOptions.trace) {
         is Tracing.Off -> Unit
-        is Tracing.Captured -> if (trace.capture.recordNetworkObservations) capture.record { it.observe(monitor, scope) }
+        is Tracing.Captured ->
+            if (trace.capture.networkObservations is NetworkObservations.Recorded) {
+                capture.record {
+                    it.observe(
+                        monitor,
+                        scope,
+                    )
+                }
+            }
     }
 }

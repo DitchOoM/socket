@@ -67,7 +67,7 @@ class CoreSharedPortMoveTests {
                         host = LOOPBACK,
                         port = listener.port.number,
                         identity = Host("localhost"),
-                        options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
+                        options = coreTestOptions.withSessionStore(QuicSessionStore.NotKept),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(WAIT),

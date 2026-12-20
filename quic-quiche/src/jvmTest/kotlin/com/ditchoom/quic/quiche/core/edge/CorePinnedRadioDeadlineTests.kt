@@ -67,7 +67,7 @@ class CorePinnedRadioDeadlineTests {
                 host = RIG_LOOPBACK,
                 port = UNUSED_PORT,
                 identity = Host("localhost"),
-                options = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Cellular)),
+                options = coreTestOptions.withMigration(MigrationPolicy.Pinned(NetworkKind.Cellular)),
                 factory = leakedMemory(),
                 api = platformQuicheApi(),
                 deadline = ConnectDeadline.after(TIMEOUT),

@@ -163,7 +163,7 @@ class FrameReceiveTests {
     fun aBrokenFrameStopsTheStreamWithTheConnectionsOwnCode() {
         val own = QuicAbortCodes.Default.withBrokenFrame(OWN_CODE)
         val stopped = CompletableDeferred<StreamWrite>()
-        withStream(options = coreTestOptions.copy(abortCodes = own), serve = { receive ->
+        withStream(options = coreTestOptions.withAbortCodes(own), serve = { receive ->
             receive.seam.read(Framed, SMALL_BOUND.bytes).toString()
         }) { send ->
             write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))

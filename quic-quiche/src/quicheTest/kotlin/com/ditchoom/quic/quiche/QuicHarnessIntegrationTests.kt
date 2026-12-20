@@ -82,18 +82,16 @@ class QuicHarnessIntegrationTests {
     // kept because it exercises the pinning path on a real target.
     private val applePinnedTrust = isAppleKNative()
     private val quicOptions =
-        QuicOptions(
+        QuicOptions.Default
             // ALPN must match what QuicEchoTestServer advertises — see
             // QuicEchoTestServer.kt's `applicationProtocols = listOf(ApplicationProtocol("test"))`.
-            applicationProtocols = listOf(ApplicationProtocol(QuicHarnessConfig.alpn)),
-            peerVerification = if (applePinnedTrust) PeerVerification.Required else PeerVerification.Skipped,
+            .withApplicationProtocols(listOf(ApplicationProtocol(QuicHarnessConfig.alpn)))
+            .withPeerVerification(if (applePinnedTrust) PeerVerification.Required else PeerVerification.Skipped)
             // Pin the harness CA on Apple (no-op elsewhere). caCertPem is null when
             // the cert matrix wasn't generated — then Apple falls back to default
             // trust and gracefully SKIPs below rather than failing the build.
-            trustedCaCertificatesPem =
-                if (applePinnedTrust) listOfNotNull(QuicHarnessConfig.caCertPem) else emptyList(),
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+            .withTrustedCaCertificatesPem(if (applePinnedTrust) listOfNotNull(QuicHarnessConfig.caCertPem) else emptyList())
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
 
     // Apple connects via the SAN-matching DNS name "localhost" (valid.crt has
     // DNS:localhost) so the hostname check passes; other targets use the
@@ -210,7 +208,7 @@ class QuicHarnessIntegrationTests {
 
     /** Same connect-or-skip contract as [withHarness], with datagrams enabled. The harness peer echoes datagrams. */
     private suspend fun withHarnessDatagrams(block: suspend (QuicConnection) -> Unit) =
-        runAgainstHarness(quicOptions.copy(datagrams = DatagramSupport.Enabled()), block)
+        runAgainstHarness(quicOptions.withDatagrams(DatagramSupport.Enabled()), block)
 
     private suspend fun runAgainstHarness(
         options: QuicOptions,
@@ -294,7 +292,7 @@ class QuicHarnessIntegrationTests {
     fun harness_acceptStream_receivesServerInitiatedStream() =
         recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
-                runAgainstHarness(quicOptions.copy(incomingStreams = IncomingStreams.Accept())) { connection ->
+                runAgainstHarness(quicOptions.withIncomingStreams(IncomingStreams.Accept())) { connection ->
                     coroutineScope {
                         val greeting = CompletableDeferred<String>()
                         val handling =

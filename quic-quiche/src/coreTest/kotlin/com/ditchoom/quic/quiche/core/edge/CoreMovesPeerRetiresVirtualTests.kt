@@ -42,7 +42,7 @@ class CoreMovesPeerRetiresVirtualTests {
         limit: Long,
         landed: (VirtualPair, Int) -> Unit,
     ) = VirtualPair.with(
-        OPTIONS.copy(activeConnectionIdLimit = limit),
+        OPTIONS.withActiveConnectionIdLimit(limit),
         serverApi = { RetiresOnNewAddress(it, limit.toInt()) },
     ) { pair ->
         var marks = emptyList<String>()
@@ -129,11 +129,10 @@ class CoreMovesPeerRetiresVirtualTests {
         const val MOVES = 6
         val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
         val OPTIONS =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(30.seconds),
-                pmtuDiscovery = PmtuDiscovery.Off,
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(30.seconds))
+                .withPmtuDiscovery(PmtuDiscovery.Off)
     }
 }

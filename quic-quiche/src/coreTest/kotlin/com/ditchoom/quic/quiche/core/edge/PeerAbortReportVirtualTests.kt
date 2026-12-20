@@ -34,13 +34,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class PeerAbortReportVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept())
 
     /** The ACKs the server sent for the whole payload are lost before the abort: the close reports what no ACK covers. */
     @Test

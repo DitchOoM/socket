@@ -39,7 +39,7 @@ class CoreRefusedSendsTests {
                 host = "127.0.0.1",
                 port = 9,
                 identity = Host("localhost"),
-                options = coreTestOptions.copy(handshakePolicy = HandshakePolicy.Bounded(500.milliseconds)),
+                options = coreTestOptions.withHandshakePolicy(HandshakePolicy.Bounded(500.milliseconds)),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 deadline = ConnectDeadline.after(5.seconds),

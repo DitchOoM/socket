@@ -182,7 +182,7 @@ abstract class KeyUpdateTestSuite {
     ) {
         for (congestion in listOf(CongestionControl.Bbr2, CongestionControl.Cubic())) {
             recordedTest {
-                val pair = QuichePairByHand.open(simEnv(), options.copy(congestionControl = congestion))
+                val pair = QuichePairByHand.open(simEnv(), options.withCongestionControl(congestion))
                 try {
                     run(pair)
                 } finally {

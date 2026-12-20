@@ -94,10 +94,10 @@ private fun overflowOf(overflow: DatagramOverflow): Overflow =
 internal fun QuicOptions.forQuiche(role: QuicRole): QuicOptions {
     val incoming = incomingStreamsOf(incomingStreams, role)
     return when (val datagrams = datagrams) {
-        is DatagramSupport.Disabled -> copy(incomingStreams = incoming)
+        is DatagramSupport.Disabled -> withIncomingStreams(incoming)
         is DatagramSupport.Enabled -> {
             val handOff = carriedRuleOf(datagrams.options).quicheHandOff()
-            copy(incomingStreams = incoming, datagrams = DatagramSupport.Enabled(datagrams.options.withSendQueueLen(handOff)))
+            withIncomingStreams(incoming).withDatagrams(DatagramSupport.Enabled(datagrams.options.withSendQueueLen(handOff)))
         }
     }
 }

@@ -223,7 +223,7 @@ internal suspend fun withTracedQuicConnection(
     // UNLIMITED + trySend: the recorder emits from the connection's loop (non-suspend, off-thread), so a channel is
     // the simplest cross-platform thread-safe collector; drained only on the failure path.
     val traceLines = Channel<String>(Channel.UNLIMITED)
-    val traced = quicOptions.withTrace(Tracing.Captured(QuicTraceCapture(sink = TraceSink { traceLines.trySend(it.toString()) })))
+    val traced = quicOptions.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { traceLines.trySend(it.toString()) })))
     val failure: Throwable =
         try {
             connectQuic(Quiche, Dial(hostname, port), TEST_ALPN, traced, within(timeout.scaled)) { block(this) }

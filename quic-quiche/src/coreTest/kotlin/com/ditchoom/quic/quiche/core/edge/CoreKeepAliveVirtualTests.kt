@@ -21,16 +21,15 @@ import kotlin.time.Duration.Companion.seconds
 class CoreKeepAliveVirtualTests {
     private val idle = 2.seconds
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(idle),
-            pmtuDiscovery = PmtuDiscovery.Off,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(idle))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
 
     @Test
     fun anIdleConnectionWithKeepaliveOutlivesItsIdleTimeoutManyTimesOver() =
-        VirtualPair.with(options.copy(keepAlive = KeepAlivePolicy.Every(500.milliseconds))) { pair ->
+        VirtualPair.with(options.withKeepAlive(KeepAlivePolicy.Every(500.milliseconds))) { pair ->
             val serverSide = pair.accept()
             val from = pair.now()
             pair.runFor(idle * 5)
@@ -42,7 +41,7 @@ class CoreKeepAliveVirtualTests {
 
     @Test
     fun aPingGoesOutOnlyAfterTheIntervalOfSilence() =
-        VirtualPair.with(options.copy(keepAlive = KeepAlivePolicy.Every(800.milliseconds))) { pair ->
+        VirtualPair.with(options.withKeepAlive(KeepAlivePolicy.Every(800.milliseconds))) { pair ->
             pair.accept()
             val from = pair.now()
             pair.runFor(700.milliseconds)

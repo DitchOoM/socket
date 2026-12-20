@@ -36,14 +36,13 @@ import kotlin.time.Duration.Companion.seconds
  */
 class Http3GoodbyeBeforeControlVirtualTest {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(Http3Alpn),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(120.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(Http3Alpn))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(120.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
             // No peer stream credit: the server's control stream waits for it, so it is not open when the goodbye is asked.
-            incomingStreams = IncomingStreams.Refuse,
-        )
+            .withIncomingStreams(IncomingStreams.Refuse)
 
     @Test
     fun aGoodbyeAskedWhileTheControlStreamOpensReturnsWhenTheRoleEndsBeforeItIsOpen() =

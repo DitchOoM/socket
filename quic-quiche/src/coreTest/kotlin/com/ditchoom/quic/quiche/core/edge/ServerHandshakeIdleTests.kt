@@ -24,22 +24,21 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ServerHandshakeIdleTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(CLIENT_IDLE),
-            pmtuDiscovery = PmtuDiscovery.Off,
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(CLIENT_IDLE))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
             // As s2n-quic's client: no deadline of its own, and probes on RFC 9002's backoff, which outgrows the server's idle timeout.
-            handshakePolicy = HandshakePolicy.UntilClosed,
-            handshakePacing = HandshakePacing.Rfc9002,
-        )
+            .withHandshakePolicy(HandshakePolicy.UntilClosed)
+            .withHandshakePacing(HandshakePacing.Rfc9002)
 
     @Test
     fun aClientStillRetryingAfterTheServerTimedOutItsHandshakeIsServedUnderTheSameServerId() =
         VirtualPair.with(
             options,
             start = PairStart.Started,
-            serverOptions = { it.copy(idleTimeout = IdleTimeout.After(SERVER_IDLE)) },
+            serverOptions = { it.withIdleTimeout(IdleTimeout.After(SERVER_IDLE)) },
             // Nothing the server sends reaches the client: it never learns the server's id and keeps retransmitting.
             network = { impair(End.Client) { drop(probability = 1.0) } },
         ) { pair ->

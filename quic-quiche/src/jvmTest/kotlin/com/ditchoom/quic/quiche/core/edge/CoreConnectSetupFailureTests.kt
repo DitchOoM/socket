@@ -23,6 +23,7 @@ import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.trace.NetworkObservations
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
@@ -134,16 +135,14 @@ class CoreConnectSetupFailureTests {
         private suspend fun connectFails(wrapIo: (DatagramBatchIo) -> DatagramBatchIo) {
             DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
                 val capture =
-                    QuicTraceCapture(
-                        captureFor = {
+                    QuicTraceCapture
+                        .minting({
                             QuicConnectionCapture(
                                 sink = TraceSink { },
                                 qlog = QlogTarget.File(File(qlogDir, "client.sqlog").path),
                             )
-                        },
-                        qlog = QlogDeclaration.NotBudgeted,
-                        recordNetworkObservations = true,
-                    )
+                        }, QlogDeclaration.NotBudgeted)
+                        .withNetworkObservations(NetworkObservations.Recorded)
                 val failed =
                     runCatching {
                         withContext(Dispatchers.IO) {
@@ -153,10 +152,9 @@ class CoreConnectSetupFailureTests {
                                 port = silent.localPort,
                                 identity = Host("localhost"),
                                 options =
-                                    coreTestOptions.copy(
-                                        trace = Tracing.Captured(capture),
-                                        networkMonitor = NetworkMonitorSource.Supplied(monitor),
-                                    ),
+                                    coreTestOptions
+                                        .withTrace(Tracing.Captured(capture))
+                                        .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor)),
                                 factory = factory,
                                 api = api,
                                 deadline = ConnectDeadline.after(10.seconds),

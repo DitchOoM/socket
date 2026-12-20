@@ -125,11 +125,10 @@ class PoolOutListener : TestExecutionListener {
      */
     private fun warmUp() {
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(10.seconds),
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.seconds))
         try {
             recordedBlocking {
                 withEchoListener("127.0.0.1", platformTlsConfig(), options) { port ->

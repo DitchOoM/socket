@@ -46,13 +46,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreEndedAtConnectVirtualTests {
     private fun options(verifier: ServerCertVerifier) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            serverCertVerifiers = listOf(verifier),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withServerCertVerifiers(listOf(verifier))
 
     /** Whether the peer's close is served before the caller's connect returns, or after. */
     private enum class Order { CloseFirst, ConnectFirst }

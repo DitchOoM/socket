@@ -780,7 +780,7 @@ internal class VirtualPair private constructor(
                     // A server keeps no standby link: the client's ask of one is not the server's to refuse.
                     replayServer(
                         serverApi(api),
-                        serverOptions(options).copy(standbyLink = StandbyLink.OnDemand),
+                        serverOptions(options).withStandbyLink(StandbyLink.OnDemand),
                         serverFactory,
                         pair.Socket(End.Server),
                         pair.clock,
@@ -914,7 +914,7 @@ internal class VirtualPair private constructor(
 
     /** [options] with the process's default session store made this pair's own; a test's own store stays. */
     fun isolated(options: QuicOptions): QuicOptions =
-        if (options.sessionStore === QuicSessionStore.Default) options.copy(sessionStore = QuicSessionStore.InMemory(sessions)) else options
+        if (options.sessionStore === QuicSessionStore.Default) options.withSessionStore(QuicSessionStore.InMemory(sessions)) else options
 
     /** The server's accepted connection: it is offered from a thread of the server's own, so awaited on the wall clock. */
     suspend fun accept(): CoreConnection = withTimeout(10.seconds) { server.accept() }.also { accepted += it }

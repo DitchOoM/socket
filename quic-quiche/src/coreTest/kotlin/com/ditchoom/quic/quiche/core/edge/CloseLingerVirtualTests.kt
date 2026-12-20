@@ -35,12 +35,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CloseLingerVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
 
     @Test
     fun closeReturnsInThePassThatSentItsConnectionCloseNotAfterTheDrainingTime() =
@@ -95,7 +94,7 @@ class CloseLingerVirtualTests {
 
     @Test
     fun theLingerLastsQuichesDrainingTimeEvenWithAShorterIdleTimeoutAndTheEndStaysTheClose() {
-        val short = options.copy(idleTimeout = IdleTimeout.After(100.milliseconds))
+        val short = options.withIdleTimeout(IdleTimeout.After(100.milliseconds))
         VirtualPair.with(short) { pair ->
             pair.accept()
             val asked = pair.now()
@@ -117,7 +116,7 @@ class CloseLingerVirtualTests {
 
     @Test
     fun aGracefulCloseDeliversEverythingWrittenBeforeItsConnectionCloseEvenWhenSomeWasLost() =
-        VirtualPair.with(options.copy(closeLinger = QuicCloseLinger.UntilAcked)) { pair ->
+        VirtualPair.with(options.withCloseLinger(QuicCloseLinger.UntilAcked)) { pair ->
             val serverSide = pair.accept()
             val got = IntArray(1)
             launch { readAll(serverSide, got) }

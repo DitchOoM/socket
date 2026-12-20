@@ -52,9 +52,7 @@ class CoreKeyLogTests {
     /** One client connection to a core server that echoes [PAYLOAD]; both connections are freed when this returns. */
     private suspend fun echoOnce(capture: QuicConnectionCapture): String {
         val options =
-            coreTestOptions.copy(
-                trace = Tracing.Captured(QuicTraceCapture(captureFor = { capture }, qlog = QlogDeclaration.NotBudgeted)),
-            )
+            coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.minting({ capture }, QlogDeclaration.NotBudgeted)))
         val accepted = CompletableDeferred<CoreConnection>()
         var reply = ""
         withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->

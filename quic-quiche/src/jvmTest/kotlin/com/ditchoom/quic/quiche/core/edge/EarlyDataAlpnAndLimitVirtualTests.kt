@@ -67,15 +67,14 @@ class EarlyDataAlpnAndLimitVirtualTests {
     private fun options(
         alpn: List<ApplicationProtocol> = listOf(PROTOCOL),
         bidirectional: Long = 100,
-    ) = QuicOptions(
-        applicationProtocols = alpn,
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(30.seconds),
-        pmtuDiscovery = PmtuDiscovery.Off,
-        earlyData = ServerEarlyData.Accepted,
-        sessionStore = QuicSessionStore.NotKept,
-        incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(bidirectional.toUInt())),
-    )
+    ) = QuicOptions.Default
+        .withApplicationProtocols(alpn)
+        .withPeerVerification(PeerVerification.Skipped)
+        .withIdleTimeout(IdleTimeout.After(30.seconds))
+        .withPmtuDiscovery(PmtuDiscovery.Off)
+        .withEarlyData(ServerEarlyData.Accepted)
+        .withSessionStore(QuicSessionStore.NotKept)
+        .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(bidirectional.toUInt())))
 
     private val tls = coreTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
 
@@ -84,7 +83,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
         val ticket = ticketFrom(options())
         VirtualPair.with(options(alpn = listOf(OTHER_PROTOCOL)), tls = tls) { pair ->
             // Control: without early data the client offers both, and the handshake negotiates the server's.
-            val control = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).copy(resumption = QuicResumption.Resume(ticket)))
+            val control = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).withResumption(QuicResumption.Resume(ticket)))
             pair.runUntil { control.connection.state.value is ConnectionPhase.Established }
             assertEquals(OTHER_PROTOCOL, control.connection.applicationProtocol, "a client offering both negotiates this server's")
 
@@ -97,7 +96,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                         .send.seam
                         .write(text(REQUEST), policy = Deadline.Within(1.hours))
                 }
-            val client = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).copy(resumption = resumption))
+            val client = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).withResumption(resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
             pair.runUntil { client.connection.end() is EdgeEnd.Ended }
             val ended = assertIs<EdgeEnd.Ended>(client.connection.end())
@@ -113,7 +112,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
     fun earlyDataForAProtocolTheOptionsDoNotListIsAnsweredRefusedBeforeAnyNameIsResolved() {
         val ticket = ticketFrom(options())
         val namesAsked = AtomicInteger()
-        val unlisted = options(alpn = listOf(OTHER_PROTOCOL)).copy(resumption = QuicResumption.ResumeWithEarlyData(ticket) { })
+        val unlisted = options(alpn = listOf(OTHER_PROTOCOL)).withResumption(QuicResumption.ResumeWithEarlyData(ticket) { })
         val resolver =
             HostResolver {
                 namesAsked.incrementAndGet()
@@ -146,9 +145,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                         port = 9,
                         identity = Host("localhost"),
                         options =
-                            options(alpn = listOf(OTHER_PROTOCOL)).copy(
-                                resumption = QuicResumption.ResumeWithEarlyData(ticket) { },
-                            ),
+                            options(alpn = listOf(OTHER_PROTOCOL)).withResumption(QuicResumption.ResumeWithEarlyData(ticket) { }),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(2.seconds),
@@ -186,7 +183,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                         opened += stream
                     }
                 }
-            val client = pair.reconnect(options(bidirectional = LIMIT).copy(resumption = resumption))
+            val client = pair.reconnect(options(bidirectional = LIMIT).withResumption(resumption))
             val replies = ArrayList<String>()
             launch {
                 client.connection.runEarlyData(resumption, client.offer) { client.connection.established() }

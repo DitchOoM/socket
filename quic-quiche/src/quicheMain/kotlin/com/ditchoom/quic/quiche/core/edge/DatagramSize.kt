@@ -31,14 +31,13 @@ internal const val PROBED_FIRST_WINDOW_DATAGRAMS = 12L
 internal fun QuicOptions.sizedBy(size: DatagramSize): QuicOptions =
     when (size) {
         DatagramSize.Probed ->
-            copy(
-                pmtuDiscovery = PmtuDiscovery.Probing,
-                initialCongestionWindow =
+            withPmtuDiscovery(PmtuDiscovery.Probing)
+                .withInitialCongestionWindow(
                     when (val window = initialCongestionWindow) {
                         is InitialCongestionWindow.EngineDefault -> InitialCongestionWindow.Packets(PROBED_FIRST_WINDOW_DATAGRAMS)
                         is InitialCongestionWindow.Packets -> window
                     },
-            )
+                )
         DatagramSize.Configured -> this
     }
 

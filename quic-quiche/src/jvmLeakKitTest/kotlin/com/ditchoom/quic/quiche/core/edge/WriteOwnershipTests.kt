@@ -73,7 +73,7 @@ class WriteOwnershipTests {
         skipOnMissingNativeLib(WriteOwnershipTests::class) {
             val options =
                 if (negotiated) {
-                    coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
+                    coreTestOptions.withDatagrams(DatagramSupport.Enabled()).withSessionStore(QuicSessionStore.NotKept)
                 } else {
                     coreTestOptions
                 }

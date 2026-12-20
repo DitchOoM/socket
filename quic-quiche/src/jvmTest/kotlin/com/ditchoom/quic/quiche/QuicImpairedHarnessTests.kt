@@ -77,11 +77,10 @@ class QuicImpairedHarnessTests {
      * anyway because PTO probes keep packets arriving.
      */
     private val quicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
 
     /** One stream round trip — the assertion these tests are actually about. */
     private suspend fun echoOnce(

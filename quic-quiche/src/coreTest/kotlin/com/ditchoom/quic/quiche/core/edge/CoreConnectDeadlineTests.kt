@@ -53,7 +53,7 @@ class CoreConnectDeadlineTests {
             // The server holds each connection, so nothing but the client's own check can end it.
             val serving = launch { listener.serve { awaitEnd() } }
             try {
-                val silent = coreTestOptions.copy(serverCertVerifiers = listOf(ServerCertVerifier { awaitCancellation() }))
+                val silent = coreTestOptions.withServerCertVerifiers(listOf(ServerCertVerifier { awaitCancellation() }))
                 val connect =
                     withTimeout(
                         HANG_GUARD,

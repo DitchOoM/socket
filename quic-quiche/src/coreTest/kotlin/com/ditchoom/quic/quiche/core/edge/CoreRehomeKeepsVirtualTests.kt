@@ -39,12 +39,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreRehomeKeepsVirtualTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
 
     /** What the edge does for a report: names the network, then asks for a socket beside the carrying one. */
     private suspend fun VirtualPair.report(network: NetworkId = REHOME_NETWORK) {

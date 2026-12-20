@@ -43,6 +43,7 @@ in a recording decorator and mirrors state/error/stats transitions onto your sin
 ```kotlin
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.trace.NetworkObservations
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -51,13 +52,12 @@ import kotlin.time.Duration.Companion.seconds
 
 // Events reach the sink one at a time, in the order they were recorded. Write each as one whole line.
 val out = File("captured.trace").bufferedWriter()
-val capture = QuicTraceCapture(
-    sink = TraceSink { event -> out.write(event.toString() + "\n") },
+val capture = QuicTraceCapture
+    .sharing(TraceSink { event -> out.write(event.toString() + "\n") })
     // Optional: also fold connectivity into the SAME trace: the connection's network monitor's capability once
     // (NET_CAP), then every NetworkState emission (NET), such as the airplane-mode toggle or a
     // Wi-Fi to cellular handoff, not just QUIC traffic. Client-only.
-    recordNetworkObservations = true,
-)
+    .withNetworkObservations(NetworkObservations.Recorded)
 
 connectQuic(
     Quiche,
@@ -102,19 +102,17 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 val connections = AtomicInteger(0)
-val capture = QuicTraceCapture(
-    sinkFor = {
-        val writer = File("connection-${connections.incrementAndGet()}.trace").bufferedWriter()
-        TraceSink { event -> writer.write(event.toString() + "\n") }
-    },
-)
+val capture = QuicTraceCapture.perConnection {
+    val writer = File("connection-${connections.incrementAndGet()}.trace").bufferedWriter()
+    TraceSink { event -> writer.write(event.toString() + "\n") }
+}
 
 bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tlsConfig, quicOptions.withTrace(Tracing.Captured(capture))) {
     serve { /* this: QuicConnection */ }
 }.orReturn { return Outcome.failed(it) }
 ```
 
-The single-`TraceSink` convenience constructor (`QuicTraceCapture(sink = …)`) is the opposite choice
+The single-`TraceSink` factory (`QuicTraceCapture.sharing(sink)`) is the opposite choice
 on purpose: it hands the **same** sink to every connection (log-sink semantics) — fine for a single
 connection or aggregate diagnostics, but it interleaves concurrent connections onto one stream.
 
@@ -134,8 +132,8 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 val connections = AtomicInteger(0)
-val capture = QuicTraceCapture(
-    captureFor = {
+val capture = QuicTraceCapture.minting(
+    {
         val name = "conn-%04d".format(connections.incrementAndGet())
         val writer = File("$dir/$name.trace").bufferedWriter()
         QuicConnectionCapture(
@@ -143,7 +141,7 @@ val capture = QuicTraceCapture(
             qlog = QlogTarget.File("$dir/$name.sqlog"),
         )
     },
-    qlog = QlogDeclaration.NotBudgeted,
+    QlogDeclaration.NotBudgeted,
 )
 ```
 
@@ -163,7 +161,7 @@ import com.ditchoom.quic.trace.QlogDirectory
 import com.ditchoom.quic.trace.QlogTarget
 
 val qlogs = QlogDirectory(dir, QlogBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1)) { event -> println(event) }
-// ...then per connection, and declare it: QuicTraceCapture(captureFor = ..., qlog = QlogDeclaration.Budgeted)
+// ...then per connection, and declare it: QuicTraceCapture.minting(captureFor, QlogDeclaration.Budgeted)
 val target = QlogTarget.Budgeted(qlogs, "conn-0001")
 ```
 

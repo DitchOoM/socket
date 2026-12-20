@@ -24,19 +24,14 @@ class FlowControl private constructor(
      * commit, not memory it does commit. Credit is extended after half the window is consumed, so a path
      * sustains at most `maxConnectionWindow / 2` per round trip.
      */
-    val maxConnectionWindow: ByteCount,
+    val maxConnectionWindow: FlowWindow,
     /**
      * The ceiling a stream's receive window auto-tunes up to (bytes), starting at the stream's initial
      * limit. A single stream sustains at most `maxStreamWindow / 2` per round trip, so the default
      * carries a 2.5 GbE link at 50 ms.
      */
-    val maxStreamWindow: ByteCount,
+    val maxStreamWindow: FlowWindow,
 ) {
-    init {
-        require(maxConnectionWindow > ByteCount.ZERO) { "maxConnectionWindow must be positive" }
-        require(maxStreamWindow > ByteCount.ZERO) { "maxStreamWindow must be positive" }
-    }
-
     /** These limits with [initialMaxData] set to [value]. */
     fun withInitialMaxData(value: ByteCount): FlowControl =
         FlowControl(
@@ -68,7 +63,7 @@ class FlowControl private constructor(
         )
 
     /** These limits with [maxConnectionWindow] set to [value]. */
-    fun withMaxConnectionWindow(value: ByteCount): FlowControl =
+    fun withMaxConnectionWindow(value: FlowWindow): FlowControl =
         FlowControl(
             initialMaxData,
             initialMaxStreamDataBidiLocal,
@@ -79,7 +74,7 @@ class FlowControl private constructor(
         )
 
     /** These limits with [maxStreamWindow] set to [value]. */
-    fun withMaxStreamWindow(value: ByteCount): FlowControl =
+    fun withMaxStreamWindow(value: FlowWindow): FlowControl =
         FlowControl(
             initialMaxData,
             initialMaxStreamDataBidiLocal,
@@ -91,10 +86,10 @@ class FlowControl private constructor(
 
     companion object {
         /** 128 MiB: twice the stream ceiling, so two streams can run at their full window together. */
-        val DEFAULT_MAX_CONNECTION_WINDOW: ByteCount = 128.MiB
+        val DEFAULT_MAX_CONNECTION_WINDOW: FlowWindow = FlowWindow.fixed(128.MiB)
 
         /** 64 MiB: half of it per round trip is 32 MiB, which fills 80 % of a 2.5 GbE link at 50 ms. */
-        val DEFAULT_MAX_STREAM_WINDOW: ByteCount = 64.MiB
+        val DEFAULT_MAX_STREAM_WINDOW: FlowWindow = FlowWindow.fixed(64.MiB)
 
         /** 10 MiB connection, 1 MiB per stream, auto-tuned up to [DEFAULT_MAX_CONNECTION_WINDOW] and [DEFAULT_MAX_STREAM_WINDOW]. */
         val Default: FlowControl =

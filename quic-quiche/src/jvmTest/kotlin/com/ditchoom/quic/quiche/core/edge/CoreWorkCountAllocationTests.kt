@@ -123,7 +123,7 @@ class CoreWorkCountAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
-                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+                    val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         val held = HeldTime(loadQuicheApi())
                         withCountedClient(server.port, on, SendRule.ByLoop, ClientTime.Held(held)) { client, _ ->
@@ -166,7 +166,7 @@ class CoreWorkCountAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
-                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+                    val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         withCountedClient(server.port, on, rule) { client, seams ->
                             DatagramEchoes(client.connection.datagramChannel(), PAYLOAD).use { echoes ->

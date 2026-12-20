@@ -263,17 +263,15 @@ internal fun TransportSetup.toOptions(alpn: String): QuicOptions =
                 ActiveMigration.Allowed -> MigrationPolicy.Manual
                 ActiveMigration.Disabled -> MigrationPolicy.Forbidden
             },
-    ).copy(
-        applicationProtocols = listOf(ApplicationProtocol(alpn)),
-        activeConnectionIdLimit = activeConnectionIdLimit,
-        flowControl =
+    ).withApplicationProtocols(listOf(ApplicationProtocol(alpn)))
+        .withActiveConnectionIdLimit(activeConnectionIdLimit)
+        .withFlowControl(
             FlowControl.Default
                 .withInitialMaxData(maxData.bytes)
                 .withInitialMaxStreamDataBidiLocal(maxStreamDataBidiLocal.bytes)
                 .withInitialMaxStreamDataBidiRemote(maxStreamDataBidiRemote.bytes)
                 .withInitialMaxStreamDataUni(maxStreamDataUni.bytes),
-        incomingStreams = IncomingStreams.Accept(QuicStreamLimit(maxStreamsBidi.toUInt()), QuicStreamLimit(maxStreamsUni.toUInt())),
-    )
+        ).withIncomingStreams(IncomingStreams.Accept(QuicStreamLimit(maxStreamsBidi.toUInt()), QuicStreamLimit(maxStreamsUni.toUInt())))
 
 private class CaptureReplay(
     private val pair: QuichePairByHand,

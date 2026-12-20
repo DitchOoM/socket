@@ -119,7 +119,7 @@ import java.io.File
 
 val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions.Default.withTrace(
-    Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> out.write(event.toString() + "\n") })),
+    Tracing.Captured(QuicTraceCapture.sharing(TraceSink { event -> out.write(event.toString() + "\n") })),
 )
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), opts) { /* … every packet is recorded … */ }
 ```

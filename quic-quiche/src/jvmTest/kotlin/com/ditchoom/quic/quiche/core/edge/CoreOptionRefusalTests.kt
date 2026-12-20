@@ -59,13 +59,10 @@ class CoreOptionRefusalTests {
     private fun tracing(
         target: QlogTarget = QlogTarget.Off,
         declaration: QlogDeclaration = QlogDeclaration.NotBudgeted,
-    ) = QuicTraceCapture(
-        captureFor = {
-            factoryThreads.add(Thread.currentThread())
-            QuicConnectionCapture(TraceSink { }, qlog = target)
-        },
-        qlog = declaration,
-    )
+    ) = QuicTraceCapture.minting({
+        factoryThreads.add(Thread.currentThread())
+        QuicConnectionCapture(TraceSink { }, qlog = target)
+    }, declaration)
 
     private suspend fun connectWith(options: QuicOptions) =
         coreConnect(
@@ -108,18 +105,18 @@ class CoreOptionRefusalTests {
             failure ?: throw AssertionError("skipped")
         }
 
-    private val traced get() = coreTestOptions.copy(trace = Tracing.Captured(tracing()))
+    private val traced get() = coreTestOptions.withTrace(Tracing.Captured(tracing()))
 
     @Test
     fun aConnectPinnedToARadioIsRefusedOnTheDesktopJvmWhichPinsNoRadio() {
-        val refusal = refusedConnect(traced.copy(migration = MigrationPolicy.Pinned(NetworkKind.Cellular)))
+        val refusal = refusedConnect(traced.withMigration(MigrationPolicy.Pinned(NetworkKind.Cellular)))
         assertEquals(QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Cellular, PinnedRadioRefusal.EngineCannotPin), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
 
     @Test
     fun aConnectAdvertisingAPayloadTheCoreCannotReceiveIsRefused() {
-        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = OVERSIZED.bytes))
+        val refusal = refusedConnect(traced.withMaxUdpPayloadSize(OVERSIZED.bytes))
         assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED.bytes, MAX_DATAGRAM.bytes), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
@@ -128,7 +125,7 @@ class CoreOptionRefusalTests {
     fun aServeAdvertisingAPayloadTheCoreCannotReceiveIsRefusedBeforeItBinds() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = OVERSIZED.bytes)) }
+                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.withMaxUdpPayloadSize(OVERSIZED.bytes)) }
                 assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED.bytes, MAX_DATAGRAM.bytes), e.refusal)
                 assertTrue(factoryThreads.isEmpty())
             }
@@ -136,7 +133,7 @@ class CoreOptionRefusalTests {
 
     @Test
     fun aConnectAdvertisingAPayloadBelowWhatEveryPathCarriesIsRefused() {
-        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = TINY.bytes))
+        val refusal = refusedConnect(traced.withMaxUdpPayloadSize(TINY.bytes))
         assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooSmall(TINY.bytes, MIN_UDP_PAYLOAD.bytes), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
@@ -145,7 +142,7 @@ class CoreOptionRefusalTests {
     fun aServeAdvertisingAPayloadBelowWhatEveryPathCarriesIsRefusedBeforeItBinds() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = TINY.bytes)) }
+                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.withMaxUdpPayloadSize(TINY.bytes)) }
                 assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooSmall(TINY.bytes, MIN_UDP_PAYLOAD.bytes), e.refusal)
                 assertTrue(factoryThreads.isEmpty())
             }
@@ -153,7 +150,7 @@ class CoreOptionRefusalTests {
 
     @Test
     fun aStandbyLinkIsRefusedBecauseTheCoreHoldsNone() {
-        val refusal = refusedConnect(traced.copy(standbyLink = StandbyLink.KeepCellularReady))
+        val refusal = refusedConnect(traced.withStandbyLink(StandbyLink.KeepCellularReady))
         assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
@@ -161,7 +158,7 @@ class CoreOptionRefusalTests {
     @Test
     fun aDeclaredBudgetedQlogIsHonouredWithoutAskingTheFactory() {
         assertIs<OptionVerdict.Honoured>(
-            verdictOn(coreTestOptions.copy(trace = Tracing.Captured(tracing(budgeted, QlogDeclaration.Budgeted)))),
+            verdictOn(coreTestOptions.withTrace(Tracing.Captured(tracing(budgeted, QlogDeclaration.Budgeted)))),
         )
         assertTrue(factoryThreads.isEmpty(), "a declared target is judged without minting a capture")
     }
@@ -172,7 +169,7 @@ class CoreOptionRefusalTests {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val caller = Thread.currentThread()
                 withCoreEchoServer { server ->
-                    val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(tracing())))
+                    val client = connectCore(server.port, options = coreTestOptions.withTrace(Tracing.Captured(tracing())))
                     client.connection.close(QuicError.NoError)
                 }
                 assertEquals(1, factoryThreads.size)
@@ -186,7 +183,7 @@ class CoreOptionRefusalTests {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
                 val e =
                     assertFailsWith<QuicRefusedException> {
-                        serveWith(traced.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)))
+                        serveWith(traced.withMigration(MigrationPolicy.Pinned(NetworkKind.Wifi)))
                     }
                 assertEquals<QuicRefusal>(
                     QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin),
@@ -203,7 +200,7 @@ class CoreOptionRefusalTests {
                 val e =
                     assertFailsWith<QuicRefusedException> {
                         serveWith(
-                            coreTestOptions.copy(standbyLink = StandbyLink.KeepCellularReady),
+                            coreTestOptions.withStandbyLink(StandbyLink.KeepCellularReady),
                         )
                     }
                 assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, e.refusal)
@@ -214,7 +211,7 @@ class CoreOptionRefusalTests {
     fun anIdleServeMintsNoCapture() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                serveWith(coreTestOptions.copy(trace = Tracing.Captured(tracing()))).close()
+                serveWith(coreTestOptions.withTrace(Tracing.Captured(tracing()))).close()
                 assertTrue(factoryThreads.isEmpty(), "a server asks the factory only as it accepts a connection")
             }
         }

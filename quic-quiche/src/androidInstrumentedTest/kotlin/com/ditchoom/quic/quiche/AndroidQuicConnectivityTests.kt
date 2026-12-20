@@ -57,11 +57,10 @@ class AndroidQuicConnectivityTests {
     private lateinit var server: HarnessEndpoint
 
     private val testQuicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
 
     /**
      * Resolve the harness address and prove something answers there, or record a typed skip.

@@ -153,7 +153,7 @@ class CoreEntryTests {
     fun anOptionTheCoreCannotHonourIsRefusedAsAValueBeforeAnythingOpens() =
         recordedBlocking {
             // Refused on every runtime: a standby link is held only by a connection that moves on its own.
-            val held = clientOptions.copy(standbyLink = StandbyLink.KeepCellularReady, migration = MigrationPolicy.Forbidden)
+            val held = clientOptions.withStandbyLink(StandbyLink.KeepCellularReady).withMigration(MigrationPolicy.Forbidden)
             var ran = 0
             val connect =
                 connectQuicOnCore(
@@ -215,7 +215,7 @@ class CoreEntryTests {
                             )
                         }
                     }
-                val accepting = clientOptions.copy(incomingStreams = IncomingStreams.Accept())
+                val accepting = clientOptions.withIncomingStreams(IncomingStreams.Accept())
                 val client = connect(listener.port.number, accepting).getOrElse { throw AssertionError("refused: $it") }
                 val got = CompletableDeferred<ByteArray>()
                 launch { client.handleStreams { got.complete(collect(receiveOf(this))) } }
@@ -229,7 +229,7 @@ class CoreEntryTests {
     @Test
     fun theApplicationsWriteCutCodeReachesThePeerWhenAWriteStopsPartWay() =
         recordedBlocking {
-            val narrow = serverOptions.copy(flowControl = FlowControl.Default.withInitialMaxStreamDataBidiRemote(WINDOW.toLong().bytes))
+            val narrow = serverOptions.withFlowControl(FlowControl.Default.withInitialMaxStreamDataBidiRemote(WINDOW.toLong().bytes))
             serving(narrow) { listener ->
                 val release = CompletableDeferred<Unit>()
                 val why = CompletableDeferred<ScopedRead.NoData>()
@@ -244,7 +244,7 @@ class CoreEntryTests {
                         }
                     }
                 val codes = QuicAbortCodes.Default.withWriteCut(QuicAppErrorCode(CUT_CODE))
-                val client = connect(listener.port.number, clientOptions.copy(abortCodes = codes)).getOrElse { throw AssertionError("$it") }
+                val client = connect(listener.port.number, clientOptions.withAbortCodes(codes)).getOrElse { throw AssertionError("$it") }
                 val (send, _) = client.open().orFail()
                 val cut = send.seam.writeAndFree(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, Deadline.Within(300.milliseconds))
                 assertIs<Gone.DeadlinePassed>(cut, "the peer's window holds a quarter of the bytes")
@@ -278,7 +278,7 @@ class CoreEntryTests {
                 val ran =
                     connectQuicOnCore(
                         candidatesDial(listOf(local(listener.port.number)), "localhost"),
-                        clientOptions.copy(abortCodes = codes),
+                        clientOptions.withAbortCodes(codes),
                         TransportConfig.Default.leaked(),
                         WAIT,
                     ) { client ->
@@ -340,7 +340,7 @@ class CoreEntryTests {
         recordedBlocking {
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { }) { port ->
-                    val client = connectCore(port, options = coreTestOptions.copy(serverCertificateHashes = listOf(served.hash)))
+                    val client = connectCore(port, options = coreTestOptions.withServerCertificateHashes(listOf(served.hash)))
                     val leaf =
                         assertIs<QuicPeerLeaf.Presented>(
                             client.connection
@@ -375,12 +375,12 @@ class CoreEntryTests {
                 assertSame(DatagramSend.Dropped.TooBig, client.datagrams.send(bytes(payload(16))))
                 client.close(Shutdown.Immediate)
             }
-            val withDatagrams = serverOptions.copy(datagrams = DatagramSupport.Enabled())
+            val withDatagrams = serverOptions.withDatagrams(DatagramSupport.Enabled())
             serving(withDatagrams) { listener ->
                 val client =
                     connect(
                         listener.port.number,
-                        clientOptions.copy(datagrams = DatagramSupport.Enabled()),
+                        clientOptions.withDatagrams(DatagramSupport.Enabled()),
                     ).getOrElse { throw AssertionError("$it") }
                 assertSame(DatagramSend.Sent, client.datagrams.send(bytes(payload(16))))
                 client.close(Shutdown.Immediate)
@@ -392,7 +392,7 @@ class CoreEntryTests {
     @Test
     fun aHandshakeThePeerRefusesIsAFailedValueWithTheEnd() =
         recordedBlocking {
-            serving(serverOptions.copy(applicationProtocols = listOf(ApplicationProtocol("other")))) { listener ->
+            serving(serverOptions.withApplicationProtocols(listOf(ApplicationProtocol("other")))) { listener ->
                 val failed = assertIs<QuicConnect.Failed>(connect(listener.port.number, clientOptions))
                 val end = assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(failed.end, "the server refused the protocol: ${failed.end}")
                 assertEquals<QuicError>(QuicError.CryptoError(ALERT_NO_APPLICATION_PROTOCOL), end.error)
@@ -401,7 +401,7 @@ class CoreEntryTests {
                 mint().use { served ->
                     withMintedCoreServer(served, onConnection = { }) { port ->
                         val failed =
-                            assertIs<QuicConnect.Failed>(connect(port, clientOptions.copy(serverCertificateHashes = listOf(pinned.hash))))
+                            assertIs<QuicConnect.Failed>(connect(port, clientOptions.withServerCertificateHashes(listOf(pinned.hash))))
                         val refused = assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "the check refused the server")
                         assertIs<CertificateHashPinningFailure.HashMismatch>(
                             assertIs<TrustFailure.Pin>(refused.refusal).failure,
@@ -535,11 +535,10 @@ class CoreEntryTests {
         const val ALERT_BAD_CERTIFICATE = 42
         val WAIT = 10.seconds
         val clientOptions =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(10.seconds),
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.seconds))
         val serverOptions = clientOptions
     }
 }

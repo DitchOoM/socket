@@ -138,7 +138,7 @@ class ListenerGivesBuffersBackTests {
         }
     }
 
-    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.copy(peerVerification = PeerVerification.Skipped)
+    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.withPeerVerification(PeerVerification.Skipped)
 
     private suspend fun <R> listening(block: suspend CoroutineScope.(QuicListener) -> R): R =
         coroutineScope {

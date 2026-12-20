@@ -40,7 +40,7 @@ class CoreDatagramAllocationTests {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreDatagramAllocationTests::class) {
-                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+                    val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         val client = connectCore(server.port, factory = BufferPool.io, options = on)
                         val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)

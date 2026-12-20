@@ -36,15 +36,14 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ZeroRttLimitsVirtualTests {
     private fun options(uni: Long) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            earlyData = ServerEarlyData.Accepted,
-            sessionStore = QuicSessionStore.NotKept,
-            incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withEarlyData(ServerEarlyData.Accepted)
+            .withSessionStore(QuicSessionStore.NotKept)
+            .withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())))
 
     private val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
 
@@ -76,7 +75,7 @@ class ZeroRttLimitsVirtualTests {
         val otherKeys = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial(seed = 11)))
         VirtualPair.with(options(1), tls = otherKeys) { pair ->
             val resumption = QuicResumption.ResumeWithEarlyData(checkNotNull(issued)) {}
-            val client = pair.reconnect(options(1).copy(resumption = resumption))
+            val client = pair.reconnect(options(1).withResumption(resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
             pair.runUntil(within = 5.seconds) { client.connection.state.value is ConnectionPhase.Established }
             pair.runFor(pair.oneWay * 4)
@@ -112,7 +111,7 @@ class ZeroRttLimitsVirtualTests {
                 QuicResumption.ResumeWithEarlyData(checkNotNull(issued)) {
                     openUni().orFail().sendAndFinish(bytes(), 1.hours)
                 }
-            val client = pair.reconnect(options(reachedUnder).copy(resumption = resumption))
+            val client = pair.reconnect(options(reachedUnder).withResumption(resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
             pair.runUntil(within = 5.seconds) { client.connection.state.value is ConnectionPhase.Established }
             outcome = client.connection.resumption

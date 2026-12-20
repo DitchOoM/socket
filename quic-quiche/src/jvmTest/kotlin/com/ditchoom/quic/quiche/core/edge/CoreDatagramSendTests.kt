@@ -49,13 +49,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreDatagramSendTests {
     private fun options(datagrams: DatagramOptions) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(datagrams),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withDatagrams(DatagramSupport.Enabled(datagrams))
 
     @Test
     fun everySendOutcomeIsAResultAndNoneIsAnException() =
@@ -117,7 +116,7 @@ class CoreDatagramSendTests {
 
     @Test
     fun aConnectionWithoutDatagramsAnswersNotNegotiated() =
-        VirtualPair.with(options(DatagramOptions.Default).copy(datagrams = DatagramSupport.Disabled)) { pair ->
+        VirtualPair.with(options(DatagramOptions.Default).withDatagrams(DatagramSupport.Disabled)) { pair ->
             pair.accept()
             val channel = pair.client.connection.coreDatagrams
             assertSame(DatagramAnswer.NotNegotiated, channel.offer(payloadOf(SMALL)))

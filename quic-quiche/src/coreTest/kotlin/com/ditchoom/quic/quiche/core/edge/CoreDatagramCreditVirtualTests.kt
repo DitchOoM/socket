@@ -61,13 +61,12 @@ class CoreDatagramCreditVirtualTests {
             DatagramSupport.Enabled(
                 DatagramOptions.Default.withRecvQueueLen(recvQueueLen).withSendQueueLen(SEND_QUEUE),
             ),
-    ) = QuicOptions(
-        applicationProtocols = listOf(ApplicationProtocol("test")),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(30.seconds),
-        pmtuDiscovery = PmtuDiscovery.Off,
-        datagrams = datagrams,
-    )
+    ) = QuicOptions.Default
+        .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+        .withPeerVerification(PeerVerification.Skipped)
+        .withIdleTimeout(IdleTimeout.After(30.seconds))
+        .withPmtuDiscovery(PmtuDiscovery.Off)
+        .withDatagrams(datagrams)
 
     @Test
     fun aReceiverHoldingItsBatchLosesNothingWhileArrivalsStayWithinTheQueue() =

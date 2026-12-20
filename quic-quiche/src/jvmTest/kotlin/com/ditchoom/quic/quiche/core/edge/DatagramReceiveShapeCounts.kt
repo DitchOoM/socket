@@ -403,7 +403,7 @@ class DatagramReceiveShapeCounts {
             .id
 
     private companion object {
-        val ON = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+        val ON = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
         const val ECHO_BYTES = 64
         const val FLOOD_BYTES = 1000
         const val ECHO_WARM_UP = 2_000

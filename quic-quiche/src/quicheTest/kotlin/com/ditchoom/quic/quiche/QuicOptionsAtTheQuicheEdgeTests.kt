@@ -23,24 +23,24 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Each case of the sealed [QuicOptions] choices, as the quiche config and the core's rules receive it. */
 class QuicOptionsAtTheQuicheEdgeTests {
-    private val base = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
+    private val base = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
 
     @Test
     fun aBoundedIdleTimeoutIsHandedToQuicheInMilliseconds() {
-        assertEquals(listOf("idle 12000"), handed(base.copy(idleTimeout = IdleTimeout.After(12.seconds))).filter { it.startsWith("idle") })
-        assertEquals(12.seconds.inWholeNanoseconds, probeCapOf(base.copy(idleTimeout = IdleTimeout.After(12.seconds))).nanos)
+        assertEquals(listOf("idle 12000"), handed(base.withIdleTimeout(IdleTimeout.After(12.seconds))).filter { it.startsWith("idle") })
+        assertEquals(12.seconds.inWholeNanoseconds, probeCapOf(base.withIdleTimeout(IdleTimeout.After(12.seconds))).nanos)
     }
 
     @Test
     fun anIdleTimeoutThatNeverFiresIsQuichesZero() {
-        assertEquals(listOf("idle 0"), handed(base.copy(idleTimeout = IdleTimeout.Never)).filter { it.startsWith("idle") })
-        assertEquals(PROBE_CAP_UNBOUNDED_IDLE, probeCapOf(base.copy(idleTimeout = IdleTimeout.Never)).nanos)
+        assertEquals(listOf("idle 0"), handed(base.withIdleTimeout(IdleTimeout.Never)).filter { it.startsWith("idle") })
+        assertEquals(PROBE_CAP_UNBOUNDED_IDLE, probeCapOf(base.withIdleTimeout(IdleTimeout.Never)).nanos)
     }
 
     @Test
     fun theEngineDefaultWindowSetsNothingAndAnExplicitOneIsHandedThrough() {
         assertEquals(emptyList(), handed(base).filter { it.startsWith("cwnd") })
-        val explicit = base.copy(initialCongestionWindow = InitialCongestionWindow.Packets(40))
+        val explicit = base.withInitialCongestionWindow(InitialCongestionWindow.Packets(40))
         assertEquals(listOf("cwnd 40"), handed(explicit).filter { it.startsWith("cwnd") })
     }
 
@@ -48,7 +48,7 @@ class QuicOptionsAtTheQuicheEdgeTests {
     fun disabledDatagramsEnableNothingAndEnabledOnesHandTheirQueueLengths() {
         assertEquals(emptyList(), handed(base).filter { it.startsWith("dgram") })
         assertIs<DatagramRule.Off>(datagramRuleOf(base))
-        val enabled = base.copy(datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(7).withSendQueueLen(5)))
+        val enabled = base.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(7).withSendQueueLen(5)))
         assertEquals(listOf("dgram 7 5"), handed(enabled).filter { it.startsWith("dgram") })
         val rule = assertIs<DatagramRule.On>(datagramRuleOf(enabled))
         assertEquals(7, rule.bound)
@@ -58,13 +58,13 @@ class QuicOptionsAtTheQuicheEdgeTests {
     @Test
     fun noKeepAliveIsTheOffRuleAndAnIntervalIsItsNanoseconds() {
         assertIs<KeepAliveRule.Off>(keepAliveRuleOf(base))
-        val every = assertIs<KeepAliveRule.Every>(keepAliveRuleOf(base.copy(keepAlive = KeepAlivePolicy.Every(5.seconds))))
+        val every = assertIs<KeepAliveRule.Every>(keepAliveRuleOf(base.withKeepAlive(KeepAlivePolicy.Every(5.seconds))))
         assertEquals(5.seconds.inWholeNanoseconds, every.intervalNanos)
     }
 
     @Test
     fun aCapturedTraceInstallsTheKeyLogAndNoTraceLeavesItToTheEnvironment() {
-        val captured = base.copy(trace = Tracing.Captured(QuicTraceCapture(TraceSink { })))
+        val captured = base.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { })))
         assertEquals(listOf("keylog"), handed(captured).filter { it == "keylog" })
         val offInstalls =
             when (keyLogDirectory()) {

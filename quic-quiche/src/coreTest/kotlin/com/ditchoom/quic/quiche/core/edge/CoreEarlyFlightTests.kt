@@ -59,7 +59,7 @@ class CoreEarlyFlightTests {
     fun everyStreamTheEarlyBlockWritesArrivesAsEarlyData() =
         recordedBlocking {
             val hold = HandshakeHoldApi(platformQuicheApi())
-            val serverOptions = options.copy(earlyData = ServerEarlyData.Accepted)
+            val serverOptions = options.withEarlyData(ServerEarlyData.Accepted)
             val listener =
                 CoreListener(
                     coreServe(
@@ -89,7 +89,7 @@ class CoreEarlyFlightTests {
                 val cache = FirstTicket()
                 connectQuicOnCore(
                     peer,
-                    options.copy(sessionStore = QuicSessionStore.Supplied(cache)),
+                    options.withSessionStore(QuicSessionStore.Supplied(cache)),
                     TransportConfig.Default.leaked(),
                     WAIT,
                 ) {
@@ -109,7 +109,7 @@ class CoreEarlyFlightTests {
                         }
                     }
                 val resumed =
-                    connectQuicOnCore(peer, options.copy(resumption = early), TransportConfig.Default.leaked(), WAIT) { connection ->
+                    connectQuicOnCore(peer, options.withResumption(early), TransportConfig.Default.leaked(), WAIT) { connection ->
                         val seen = ArrayList<ByteStreamOrigin>(STREAMS)
                         withTimeoutOrNull(WAIT) { repeat(STREAMS) { seen += origins.receive() } }
                         assertTrue(hold.holding, "the server's handshake was held while the streams arrived")
@@ -161,11 +161,10 @@ class CoreEarlyFlightTests {
         const val REQUEST = 300
         val WAIT = 10.seconds
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                peerVerification = PeerVerification.Skipped,
-                idleTimeout = IdleTimeout.After(10.seconds),
-                sessionStore = QuicSessionStore.NotKept,
-            )
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.seconds))
+                .withSessionStore(QuicSessionStore.NotKept)
     }
 }

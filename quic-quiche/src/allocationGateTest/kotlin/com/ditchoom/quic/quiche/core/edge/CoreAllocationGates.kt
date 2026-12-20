@@ -79,7 +79,7 @@ class CoreAllocationGates {
     @Test
     fun aDatagramEcho() =
         recordedBlocking {
-            val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+            val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
             withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                 val client = connectCore(server.port, factory = BufferPool.io, options = on)
                 val channel = client.connection.datagramChannel()

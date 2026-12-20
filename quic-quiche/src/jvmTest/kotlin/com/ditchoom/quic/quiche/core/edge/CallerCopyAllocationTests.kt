@@ -217,15 +217,14 @@ class CallerCopyAllocationTests {
          * the 128 a hold waits for, so the wait timed out; 131 to 950 KB on a Mac Studio, 298 to 801 KB on 4 Linux cores.
          */
         val senderOptions =
-            coreTestOptions.copy(
-                congestionControl = CongestionControl.Reno,
-                initialCongestionWindow = InitialCongestionWindow.Packets(SENDER_WINDOW_PACKETS),
-            )
+            coreTestOptions
+                .withCongestionControl(CongestionControl.Reno)
+                .withInitialCongestionWindow(InitialCongestionWindow.Packets(SENDER_WINDOW_PACKETS))
 
         /** Credit for every byte from the start: a held client owes no MAX_DATA or MAX_STREAM_DATA. */
         val creditedClientOptions =
-            acceptingClientOptions.copy(
-                flowControl = FlowControl.Default.withInitialMaxData(ALL_BYTES.bytes).withInitialMaxStreamDataBidiRemote(ALL_BYTES.bytes),
+            acceptingClientOptions.withFlowControl(
+                FlowControl.Default.withInitialMaxData(ALL_BYTES.bytes).withInitialMaxStreamDataBidiRemote(ALL_BYTES.bytes),
             )
 
         /** Twice the loop's own slots: past them every copy takes a slot made on use. */

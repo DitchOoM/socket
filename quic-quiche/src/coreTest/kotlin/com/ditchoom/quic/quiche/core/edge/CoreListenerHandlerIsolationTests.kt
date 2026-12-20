@@ -50,11 +50,10 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalAtomicApi::class)
 class CoreListenerHandlerIsolationTests {
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("isolation")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("isolation")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
 
     @Test
     fun aHandlerThatThrowsEndsOnlyItsOwnConnection() =

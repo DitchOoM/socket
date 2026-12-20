@@ -45,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
  * cellular, so each case finds out first and says so when it cannot run.
  */
 class AppleCorePinnedRadioTests {
-    private val pinnedOptions = { radio: NetworkKind.Radio -> coreTestOptions.copy(migration = MigrationPolicy.Pinned(radio)) }
+    private val pinnedOptions = { radio: NetworkKind.Radio -> coreTestOptions.withMigration(MigrationPolicy.Pinned(radio)) }
 
     @Test
     fun eachRadioRequiresItsOwnInterfaceType() =

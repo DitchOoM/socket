@@ -35,6 +35,7 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -402,8 +403,8 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             // window upward as the receiver consumes, and a window
                                             // that grew past the body would let the server finish
                                             // and put the race back.
-                                            .withMaxConnectionWindow(windowBytes.bytes)
-                                            .withMaxStreamWindow(windowBytes.bytes),
+                                            .withMaxConnectionWindow((FlowWindow.of(windowBytes.bytes) as FlowWindow.Made.Ok).window)
+                                            .withMaxStreamWindow((FlowWindow.of(windowBytes.bytes) as FlowWindow.Made.Ok).window),
                                     ),
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,

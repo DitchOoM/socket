@@ -40,10 +40,9 @@ class CoreImmediateCloseMidWriteTests {
         clients: Int,
     ) = recordedBlocking {
         val options =
-            coreTestOptions.copy(
-                idleTimeout = IdleTimeout.After(30.seconds),
-                datagrams = if (datagrams) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled,
-            )
+            coreTestOptions
+                .withIdleTimeout(IdleTimeout.After(30.seconds))
+                .withDatagrams(if (datagrams) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled)
         val ended = (0 until clients).map { CompletableDeferred<Unit>() }
         val arrived =
             java.util.concurrent.atomic

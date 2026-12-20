@@ -29,13 +29,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreDatagramCloseAccountingTests {
     private fun options(datagrams: DatagramOptions) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(datagrams),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withDatagrams(DatagramSupport.Enabled(datagrams))
 
     @Test
     fun aCloseWithQuichesQueueHeldByAFullWindowCountsEveryAcceptedDatagram() =

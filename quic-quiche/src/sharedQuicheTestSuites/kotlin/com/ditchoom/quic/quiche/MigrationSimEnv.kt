@@ -54,15 +54,14 @@ internal fun migrationSimOptions(
     networkMonitor: NetworkMonitorSource = NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable),
     trace: Tracing = Tracing.Off,
 ): QuicOptions =
-    QuicOptions(
-        applicationProtocols = listOf(ApplicationProtocol("migsim")),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = idleTimeout,
-        keepAlive = keepAlive,
-        migration = migration,
-        networkMonitor = networkMonitor,
-        trace = trace,
-    )
+    QuicOptions.Default
+        .withApplicationProtocols(listOf(ApplicationProtocol("migsim")))
+        .withPeerVerification(PeerVerification.Skipped)
+        .withIdleTimeout(idleTimeout)
+        .withMigration(migration)
+        .withNetworkMonitor(networkMonitor)
+        .withTrace(trace)
+        .withKeepAlive(keepAlive)
 
 /**
  * Whether this platform can make a simulated connection's quiche draw its own random bytes (packet-number skips,

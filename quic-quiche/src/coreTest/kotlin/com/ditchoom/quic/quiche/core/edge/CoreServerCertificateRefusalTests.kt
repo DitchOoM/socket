@@ -41,7 +41,7 @@ class CoreServerCertificateRefusalTests {
     @Test
     fun aWrongPinIsAnsweredAsTheHashMismatchItWas() =
         recordedBlocking {
-            val refusal = refusalOf(coreTestOptions.copy(serverCertificateHashes = listOf(zeroHash())))
+            val refusal = refusalOf(coreTestOptions.withServerCertificateHashes(listOf(zeroHash())))
             val pin = assertIs<TrustFailure.Pin>(refusal)
             assertIs<CertificateHashPinningFailure.HashMismatch>(pin.failure, "the pin's own reason: ${pin.failure}")
             Unit
@@ -51,9 +51,7 @@ class CoreServerCertificateRefusalTests {
     fun aVerifiersRejectionIsAnsweredWithTheVerifiersReason() =
         recordedBlocking {
             val rejecting =
-                coreTestOptions.copy(
-                    serverCertVerifiers = listOf(ServerCertVerifier { ServerCertVerdict.Rejected("not our key") }),
-                )
+                coreTestOptions.withServerCertVerifiers(listOf(ServerCertVerifier { ServerCertVerdict.Rejected("not our key") }))
             val chain = assertIs<TrustFailure.Chain>(refusalOf(rejecting))
             assertEquals<PeerCertificateRejection>(PeerCertificateRejection.RejectedByVerifier("not our key"), chain.rejection)
         }

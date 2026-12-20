@@ -27,7 +27,7 @@ import kotlin.time.TestTimeSource
 
 /** The library's ticket store: one use per ticket, newest wins, bounded in age and in servers, and lock-free. */
 class SessionMemoryTests {
-    private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
+    private val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
     private val key = QuicSessionKey.of(Host("example.test"), Port(443), options)
 
     @Test
@@ -80,18 +80,18 @@ class SessionMemoryTests {
 
     @Test
     fun aKeyIsTheServerItsProtocolsAndHowItsCertificateIsChecked() {
-        assertEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.copy(idleTimeout = IdleTimeout.After(1.minutes))))
+        assertEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withIdleTimeout(IdleTimeout.After(1.minutes))))
         assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(8443), options))
         assertNotEquals(key, QuicSessionKey.of(Host("other.test"), Port(443), options))
         assertNotEquals(
             key,
-            QuicSessionKey.of(Host("example.test"), Port(443), options.copy(applicationProtocols = listOf(ApplicationProtocol("h3")))),
+            QuicSessionKey.of(Host("example.test"), Port(443), options.withApplicationProtocols(listOf(ApplicationProtocol("h3")))),
         )
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
-        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.copy(peerVerification = PeerVerification.Skipped)))
+        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withPeerVerification(PeerVerification.Skipped)))
         val memory = QuicSessionMemory(Clocks.System)
         memory.keep(
-            QuicSessionKey.of(Host("example.test"), Port(443), options.copy(peerVerification = PeerVerification.Skipped)),
+            QuicSessionKey.of(Host("example.test"), Port(443), options.withPeerVerification(PeerVerification.Skipped)),
             ticket(1),
         )
         assertEquals(QuicSessionTicketState.NotIssued, memory.take(key))

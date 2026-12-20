@@ -51,13 +51,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class UniStreamVirtualTests {
     private fun options(uni: Long = 100) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            peerVerification = PeerVerification.Skipped,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            pmtuDiscovery = PmtuDiscovery.Off,
-            incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
-        )
+        QuicOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())))
 
     @Test
     fun aSendOnlyStreamArrivesAsReceiveOnlyWithItsBytesAndFinEachWay() =
@@ -201,19 +200,19 @@ class UniStreamVirtualTests {
     @Test
     fun aClientThatOpenedAUniStreamPastTheReachedServersLimitOfZeroEndsWithTheChangeAndSendsNothing() {
         val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
-        val early = options().copy(earlyData = ServerEarlyData.Accepted, sessionStore = QuicSessionStore.NotKept)
+        val early = options().withEarlyData(ServerEarlyData.Accepted).withSessionStore(QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
         VirtualPair.with(early, tls = tls) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }
         val ticket = checkNotNull(issued)
-        VirtualPair.with(early.copy(incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(0u))), tls = tls) { pair ->
+        VirtualPair.with(early.withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(0u))), tls = tls) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     openUni().orFail().sendAndFinish(bytes(PAYLOAD), 1.hours)
                 }
-            val client = pair.reconnect(early.copy(resumption = resumption))
+            val client = pair.reconnect(early.withResumption(resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
             pair.runUntil(within = 15.seconds) { client.connection.end() is EdgeEnd.Ended }
             assertEquals(2L, pair.server.counts.accepted, "the server accepted the first client and the resuming one")
@@ -227,7 +226,7 @@ class UniStreamVirtualTests {
     @Test
     fun theSameEarlyUniStreamToAServerThatAllowsOneIsAnswered() {
         val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
-        val early = options().copy(earlyData = ServerEarlyData.Accepted, sessionStore = QuicSessionStore.NotKept)
+        val early = options().withEarlyData(ServerEarlyData.Accepted).withSessionStore(QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
         VirtualPair.with(early, tls = tls) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
@@ -239,7 +238,7 @@ class UniStreamVirtualTests {
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     openUni().orFail().sendAndFinish(bytes(PAYLOAD), 1.hours)
                 }
-            val client = pair.reconnect(early.copy(resumption = resumption))
+            val client = pair.reconnect(early.withResumption(resumption))
             launch { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } }
             pair.runUntil(within = 5.seconds) { client.connection.state.value is ConnectionPhase.Established }
             assertIs<EdgeEnd.Open>(client.connection.end())
