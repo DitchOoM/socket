@@ -456,7 +456,7 @@ builder	com.ditchoom.socket.quic.QuicOptions(pacing = )	QuicOptions.Default.with
 builder	com.ditchoom.socket.quic.QuicOptions(idleTimeout = )	QuicOptions.Default.withIdleTimeout()
 builder	com.ditchoom.socket.quic.QuicOptions(keepAlive = )	QuicOptions.Default.withKeepAlive()
 builder	com.ditchoom.socket.quic.QuicOptions(persistentStreams = )	QuicOptions.Default.withStreamReadPolicy(ReadPolicy.UntilClosed) for true; false is the default
-builder	com.ditchoom.socket.quic.QuicOptions(streamOpenPolicy = )	QuicOptions.Default.withStreamOpenPolicy()
+builder	com.ditchoom.socket.quic.QuicOptions(streamOpenPolicy = )	the wait of each open: connection.open(wait = Deadline.Within(..)) and openUni(wait = ..)
 builder	com.ditchoom.socket.quic.QuicOptions(closeLinger = )	QuicOptions.Default.withCloseLinger()
 builder	com.ditchoom.socket.quic.QuicOptions(maxUdpPayloadSize = )	QuicOptions.Default.withMaxUdpPayloadSize()
 builder	com.ditchoom.socket.quic.QuicOptions(initialCongestionWindow = )	QuicOptions.Default.withInitialCongestionWindow()
@@ -906,7 +906,7 @@ type	com.ditchoom.socket.quic.QuicStreamClosedException	com.ditchoom.quic.QuicSt
 type	com.ditchoom.socket.quic.QuicStreamException	com.ditchoom.quic.QuicStreamException
 type	com.ditchoom.socket.quic.QuicStreamId	com.ditchoom.quic.QuicStreamId
 type	com.ditchoom.socket.quic.QuicStreamLimit	com.ditchoom.quic.QuicStreamLimit
-type	com.ditchoom.socket.quic.QuicStreamOrigin	com.ditchoom.quic.QuicStreamOrigin
+type	com.ditchoom.socket.quic.QuicStreamOrigin	com.ditchoom.io.Arrival (a stream the peer opened arrives through acceptEach as Arrival.Confirmed, or Arrival.Early when it came in 0-RTT)
 type	com.ditchoom.socket.quic.QuicStreamReadError	com.ditchoom.quic.QuicStreamReadError
 type	com.ditchoom.socket.quic.QuicStreamReadException	com.ditchoom.quic.QuicStreamReadException
 type	com.ditchoom.socket.quic.QuicStreamReceiver	com.ditchoom.quic.QuicStreamReceiver
@@ -929,8 +929,8 @@ type	com.ditchoom.socket.quic.SizedEncoder	com.ditchoom.quic.SizedEncoder
 type	com.ditchoom.socket.quic.StandbyLink	com.ditchoom.quic.StandbyLink
 type	com.ditchoom.socket.quic.StandbyLinkChange	com.ditchoom.quic.StandbyLinkChange
 type	com.ditchoom.socket.quic.StreamEnded	com.ditchoom.quic.StreamEnded
-type	com.ditchoom.socket.quic.StreamOpen	com.ditchoom.quic.StreamOpen
-type	com.ditchoom.socket.quic.StreamOpenPolicy	com.ditchoom.quic.StreamOpenPolicy
+type	com.ditchoom.socket.quic.StreamOpen	com.ditchoom.io.StreamOpen
+type	com.ditchoom.socket.quic.StreamOpenPolicy	com.ditchoom.io.Deadline (the open's own wait: open(wait = Deadline.Within(..)); there is no connection-wide default)
 type	com.ditchoom.socket.quic.StreamReceive	com.ditchoom.quic.StreamReceive
 type	com.ditchoom.socket.quic.StreamRoom	com.ditchoom.quic.StreamRoom
 type	com.ditchoom.socket.quic.StreamRoomWait	com.ditchoom.quic.StreamRoomWait
@@ -2016,3 +2016,12 @@ report	QuicTlsConfig(	QuicTlsConfig.of(certChainPath, privKeyPath), then .withSe
 report	DatagramOptions.copy(	the with functions of DatagramOptions: withRecvQueueLen, withSendQueueLen, withOverflow, withOutgoingMaxAge, withIncomingMaxAge
 report	QuicTlsConfig.copy(	QuicTlsConfig.withSessionTicketKeys()
 report	WebTransportOptions.copy(	WebTransportOptions.withAllowPooling() and withServerCertificateHashes()
+member	com.ditchoom.quic.QuicSendStream.finish	closeWrite (io SendStream)
+member	com.ditchoom.quic.QuicStream.finish	closeWrite (io SendStream)
+member	com.ditchoom.quic.QuicConnection.openStream()	QuicConnection.open(wait) (io BidiStreams); openStream { } keeps its block form
+member	com.ditchoom.quic.QuicConnection.openSendStream()	QuicConnection.openUni(wait) (io UniStreams); openSendStream { } keeps its block form
+member	com.ditchoom.quic.QuicReceiveStream.markReplaySafe	Arrival.Early.acceptReplay(ReplaySafe.Idempotent) on the arrival handed by acceptEach or acceptUniEach
+member	com.ditchoom.quic.QuicReceiveStream.origin	the Arrival the stream came in: Arrival.Early or Arrival.Confirmed
+report	StreamReceived.fin	StreamReceived.end: StreamEnd.Fin or StreamEnd.More (also StreamDelivered, StreamWritten, StreamSent)
+report	StreamAborted.code	StreamAborted.code is an AbortCode: AbortCode.Reported(code) or AbortCode.Unreported
+report	NotOpened.ConnectionEnded(end: QuicConnectionEnd)	com.ditchoom.io.StreamOpen.NotOpened.ConnectionEnded(end: End); the QuicConnectionEnd is connection.awaitEnd()
