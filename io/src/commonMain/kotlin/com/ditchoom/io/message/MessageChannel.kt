@@ -19,8 +19,8 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.datagram.DatagramDelivery
-import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.time.Duration

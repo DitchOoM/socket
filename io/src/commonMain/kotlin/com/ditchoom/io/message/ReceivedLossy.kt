@@ -13,6 +13,7 @@ import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.io.datagram.ConcurrentReceiveException
 import com.ditchoom.io.datagram.DatagramReceiveResult
 import com.ditchoom.io.datagram.ReceiveOnce
 import com.ditchoom.io.datagram.ReceiveStep
@@ -108,7 +109,7 @@ suspend inline fun <R : Any> LossyChannel.receive(crossinline block: (ReceivedLo
     return when (val step = receiveStep(handler)) {
         ReceiveStep.Delivered -> DatagramReceiveResult.Received(once.take())
         is DatagramReceiveResult.Closed -> step
-        ReceiveStep.Overlapped -> throw com.ditchoom.io.datagram.ConcurrentReceiveException()
+        ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
     }
 }
 
@@ -120,7 +121,7 @@ suspend inline fun LossyChannel.receiveEach(crossinline each: (ReceivedLossy) ->
         when (val step = receiveStep(handler)) {
             ReceiveStep.Delivered -> Unit
             is DatagramReceiveResult.Closed -> return step
-            ReceiveStep.Overlapped -> throw com.ditchoom.io.datagram.ConcurrentReceiveException()
+            ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
         }
     }
 }
