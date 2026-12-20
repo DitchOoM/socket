@@ -1037,6 +1037,20 @@ sealed interface com.ditchoom.quic.session/QuicSessionTicketState { // com.ditch
     }
 }
 
+sealed interface com.ditchoom.quic.trace/NetworkObservations { // com.ditchoom.quic.trace/NetworkObservations|null[0]
+    final object Omitted : com.ditchoom.quic.trace/NetworkObservations { // com.ditchoom.quic.trace/NetworkObservations.Omitted|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trace/NetworkObservations.Omitted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trace/NetworkObservations.Omitted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic.trace/NetworkObservations.Omitted.toString|toString(){}[0]
+    }
+
+    final object Recorded : com.ditchoom.quic.trace/NetworkObservations { // com.ditchoom.quic.trace/NetworkObservations.Recorded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trace/NetworkObservations.Recorded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trace/NetworkObservations.Recorded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic.trace/NetworkObservations.Recorded.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.quic.trace/QlogBudgetOrigin { // com.ditchoom.quic.trace/QlogBudgetOrigin|null[0]
     abstract val line // com.ditchoom.quic.trace/QlogBudgetOrigin.line|{}line[0]
         abstract fun <get-line>(): kotlin/String // com.ditchoom.quic.trace/QlogBudgetOrigin.line.<get-line>|<get-line>(){}[0]
@@ -4101,18 +4115,22 @@ final class com.ditchoom.quic.trace/QuicConnectionCapture { // com.ditchoom.quic
 }
 
 final class com.ditchoom.quic.trace/QuicTraceCapture { // com.ditchoom.quic.trace/QuicTraceCapture|null[0]
-    constructor <init>(com.ditchoom.trace/TraceSink, kotlin/Boolean = ...) // com.ditchoom.quic.trace/QuicTraceCapture.<init>|<init>(com.ditchoom.trace.TraceSink;kotlin.Boolean){}[0]
-    constructor <init>(kotlin/Function0<com.ditchoom.quic.trace/QuicConnectionCapture>, com.ditchoom.quic.trace/QlogDeclaration, kotlin/Boolean = ...) // com.ditchoom.quic.trace/QuicTraceCapture.<init>|<init>(kotlin.Function0<com.ditchoom.quic.trace.QuicConnectionCapture>;com.ditchoom.quic.trace.QlogDeclaration;kotlin.Boolean){}[0]
-
     final val captureFor // com.ditchoom.quic.trace/QuicTraceCapture.captureFor|{}captureFor[0]
         final fun <get-captureFor>(): kotlin/Function0<com.ditchoom.quic.trace/QuicConnectionCapture> // com.ditchoom.quic.trace/QuicTraceCapture.captureFor.<get-captureFor>|<get-captureFor>(){}[0]
+    final val networkObservations // com.ditchoom.quic.trace/QuicTraceCapture.networkObservations|{}networkObservations[0]
+        final fun <get-networkObservations>(): com.ditchoom.quic.trace/NetworkObservations // com.ditchoom.quic.trace/QuicTraceCapture.networkObservations.<get-networkObservations>|<get-networkObservations>(){}[0]
     final val qlog // com.ditchoom.quic.trace/QuicTraceCapture.qlog|{}qlog[0]
         final fun <get-qlog>(): com.ditchoom.quic.trace/QlogDeclaration // com.ditchoom.quic.trace/QuicTraceCapture.qlog.<get-qlog>|<get-qlog>(){}[0]
-    final val recordNetworkObservations // com.ditchoom.quic.trace/QuicTraceCapture.recordNetworkObservations|{}recordNetworkObservations[0]
-        final fun <get-recordNetworkObservations>(): kotlin/Boolean // com.ditchoom.quic.trace/QuicTraceCapture.recordNetworkObservations.<get-recordNetworkObservations>|<get-recordNetworkObservations>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trace/QuicTraceCapture.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic.trace/QuicTraceCapture.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic.trace/QuicTraceCapture.toString|toString(){}[0]
+    final fun withNetworkObservations(com.ditchoom.quic.trace/NetworkObservations): com.ditchoom.quic.trace/QuicTraceCapture // com.ditchoom.quic.trace/QuicTraceCapture.withNetworkObservations|withNetworkObservations(com.ditchoom.quic.trace.NetworkObservations){}[0]
 
     final object Companion { // com.ditchoom.quic.trace/QuicTraceCapture.Companion|null[0]
-        final fun invoke(kotlin/Function0<com.ditchoom.trace/TraceSink>, kotlin/Boolean = ...): com.ditchoom.quic.trace/QuicTraceCapture // com.ditchoom.quic.trace/QuicTraceCapture.Companion.invoke|invoke(kotlin.Function0<com.ditchoom.trace.TraceSink>;kotlin.Boolean){}[0]
+        final fun minting(kotlin/Function0<com.ditchoom.quic.trace/QuicConnectionCapture>, com.ditchoom.quic.trace/QlogDeclaration): com.ditchoom.quic.trace/QuicTraceCapture // com.ditchoom.quic.trace/QuicTraceCapture.Companion.minting|minting(kotlin.Function0<com.ditchoom.quic.trace.QuicConnectionCapture>;com.ditchoom.quic.trace.QlogDeclaration){}[0]
+        final fun perConnection(kotlin/Function0<com.ditchoom.trace/TraceSink>): com.ditchoom.quic.trace/QuicTraceCapture // com.ditchoom.quic.trace/QuicTraceCapture.Companion.perConnection|perConnection(kotlin.Function0<com.ditchoom.trace.TraceSink>){}[0]
+        final fun sharing(com.ditchoom.trace/TraceSink): com.ditchoom.quic.trace/QuicTraceCapture // com.ditchoom.quic.trace/QuicTraceCapture.Companion.sharing|sharing(com.ditchoom.trace.TraceSink){}[0]
     }
 }
 
@@ -4227,9 +4245,9 @@ final class com.ditchoom.quic.tuning/FlowControl { // com.ditchoom.quic.tuning/F
     final val initialMaxStreamDataUni // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataUni|{}initialMaxStreamDataUni[0]
         final fun <get-initialMaxStreamDataUni>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataUni.<get-initialMaxStreamDataUni>|<get-initialMaxStreamDataUni>(){}[0]
     final val maxConnectionWindow // com.ditchoom.quic.tuning/FlowControl.maxConnectionWindow|{}maxConnectionWindow[0]
-        final fun <get-maxConnectionWindow>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.maxConnectionWindow.<get-maxConnectionWindow>|<get-maxConnectionWindow>(){}[0]
+        final fun <get-maxConnectionWindow>(): com.ditchoom.quic.tuning/FlowWindow // com.ditchoom.quic.tuning/FlowControl.maxConnectionWindow.<get-maxConnectionWindow>|<get-maxConnectionWindow>(){}[0]
     final val maxStreamWindow // com.ditchoom.quic.tuning/FlowControl.maxStreamWindow|{}maxStreamWindow[0]
-        final fun <get-maxStreamWindow>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.maxStreamWindow.<get-maxStreamWindow>|<get-maxStreamWindow>(){}[0]
+        final fun <get-maxStreamWindow>(): com.ditchoom.quic.tuning/FlowWindow // com.ditchoom.quic.tuning/FlowControl.maxStreamWindow.<get-maxStreamWindow>|<get-maxStreamWindow>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/FlowControl.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/FlowControl.hashCode|hashCode(){}[0]
@@ -4238,14 +4256,14 @@ final class com.ditchoom.quic.tuning/FlowControl { // com.ditchoom.quic.tuning/F
     final fun withInitialMaxStreamDataBidiLocal(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withInitialMaxStreamDataBidiLocal|withInitialMaxStreamDataBidiLocal(com.ditchoom.buffer.ByteCount){}[0]
     final fun withInitialMaxStreamDataBidiRemote(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withInitialMaxStreamDataBidiRemote|withInitialMaxStreamDataBidiRemote(com.ditchoom.buffer.ByteCount){}[0]
     final fun withInitialMaxStreamDataUni(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withInitialMaxStreamDataUni|withInitialMaxStreamDataUni(com.ditchoom.buffer.ByteCount){}[0]
-    final fun withMaxConnectionWindow(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withMaxConnectionWindow|withMaxConnectionWindow(com.ditchoom.buffer.ByteCount){}[0]
-    final fun withMaxStreamWindow(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withMaxStreamWindow|withMaxStreamWindow(com.ditchoom.buffer.ByteCount){}[0]
+    final fun withMaxConnectionWindow(com.ditchoom.quic.tuning/FlowWindow): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withMaxConnectionWindow|withMaxConnectionWindow(com.ditchoom.quic.tuning.FlowWindow){}[0]
+    final fun withMaxStreamWindow(com.ditchoom.quic.tuning/FlowWindow): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.withMaxStreamWindow|withMaxStreamWindow(com.ditchoom.quic.tuning.FlowWindow){}[0]
 
     final object Companion { // com.ditchoom.quic.tuning/FlowControl.Companion|null[0]
         final val DEFAULT_MAX_CONNECTION_WINDOW // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_CONNECTION_WINDOW|{}DEFAULT_MAX_CONNECTION_WINDOW[0]
-            final fun <get-DEFAULT_MAX_CONNECTION_WINDOW>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_CONNECTION_WINDOW.<get-DEFAULT_MAX_CONNECTION_WINDOW>|<get-DEFAULT_MAX_CONNECTION_WINDOW>(){}[0]
+            final fun <get-DEFAULT_MAX_CONNECTION_WINDOW>(): com.ditchoom.quic.tuning/FlowWindow // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_CONNECTION_WINDOW.<get-DEFAULT_MAX_CONNECTION_WINDOW>|<get-DEFAULT_MAX_CONNECTION_WINDOW>(){}[0]
         final val DEFAULT_MAX_STREAM_WINDOW // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_STREAM_WINDOW|{}DEFAULT_MAX_STREAM_WINDOW[0]
-            final fun <get-DEFAULT_MAX_STREAM_WINDOW>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_STREAM_WINDOW.<get-DEFAULT_MAX_STREAM_WINDOW>|<get-DEFAULT_MAX_STREAM_WINDOW>(){}[0]
+            final fun <get-DEFAULT_MAX_STREAM_WINDOW>(): com.ditchoom.quic.tuning/FlowWindow // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_STREAM_WINDOW.<get-DEFAULT_MAX_STREAM_WINDOW>|<get-DEFAULT_MAX_STREAM_WINDOW>(){}[0]
         final val Default // com.ditchoom.quic.tuning/FlowControl.Companion.Default|{}Default[0]
             final fun <get-Default>(): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.Companion.Default.<get-Default>|<get-Default>(){}[0]
     }
@@ -5075,8 +5093,6 @@ final class com.ditchoom.quic/QuicNativeMemoryRequiredException : kotlin/Illegal
 }
 
 final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|null[0]
-    constructor <init>(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> = ..., com.ditchoom.quic.tuning/FlowControl = ..., com.ditchoom.quic.tuning/CongestionControl = ..., com.ditchoom.quic.tuning/Pacing = ..., com.ditchoom.quic/IdleTimeout = ..., com.ditchoom.quic/KeepAlivePolicy = ..., com.ditchoom.io/Deadline = ..., com.ditchoom.quic/QuicCloseLinger = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.quic.tuning/InitialCongestionWindow = ..., com.ditchoom.quic/MigrationPolicy = ..., com.ditchoom.quic/NetworkMonitorSource = ..., kotlin/Long = ..., com.ditchoom.quic/PeerVerification = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<com.ditchoom.quic.trust/CertificateHash> = ..., com.ditchoom.quic/CertificateHashVerification = ..., com.ditchoom.quic/PmtuDiscovery = ..., com.ditchoom.quic/ServerEarlyData = ..., com.ditchoom.quic/Grease = ..., com.ditchoom.quic/DatagramSupport = ..., com.ditchoom.quic/Tracing = ..., com.ditchoom.quic.session/QuicResumption = ..., com.ditchoom.quic/StandbyLink = ..., kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier> = ..., com.ditchoom.quic.trust/AppleTrustSource = ..., com.ditchoom.quic.tuning/HandshakePacing = ..., com.ditchoom.quic/HandshakePolicy = ..., com.ditchoom.quic.tuning/UdpBatching = ..., com.ditchoom.quic.session/QuicSessionStore = ..., com.ditchoom.quic/IncomingStreams = ..., com.ditchoom.quic/QuicAbortCodes = ...) // com.ditchoom.quic/QuicOptions.<init>|<init>(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>;com.ditchoom.quic.tuning.FlowControl;com.ditchoom.quic.tuning.CongestionControl;com.ditchoom.quic.tuning.Pacing;com.ditchoom.quic.IdleTimeout;com.ditchoom.quic.KeepAlivePolicy;com.ditchoom.io.Deadline;com.ditchoom.quic.QuicCloseLinger;com.ditchoom.buffer.ByteCount;com.ditchoom.quic.tuning.InitialCongestionWindow;com.ditchoom.quic.MigrationPolicy;com.ditchoom.quic.NetworkMonitorSource;kotlin.Long;com.ditchoom.quic.PeerVerification;kotlin.collections.List<kotlin.String>;kotlin.collections.List<com.ditchoom.quic.trust.CertificateHash>;com.ditchoom.quic.CertificateHashVerification;com.ditchoom.quic.PmtuDiscovery;com.ditchoom.quic.ServerEarlyData;com.ditchoom.quic.Grease;com.ditchoom.quic.DatagramSupport;com.ditchoom.quic.Tracing;com.ditchoom.quic.session.QuicResumption;com.ditchoom.quic.StandbyLink;kotlin.collections.List<com.ditchoom.quic.trust.ServerCertVerifier>;com.ditchoom.quic.trust.AppleTrustSource;com.ditchoom.quic.tuning.HandshakePacing;com.ditchoom.quic.HandshakePolicy;com.ditchoom.quic.tuning.UdpBatching;com.ditchoom.quic.session.QuicSessionStore;com.ditchoom.quic.IncomingStreams;com.ditchoom.quic.QuicAbortCodes){}[0]
-
     final val abortCodes // com.ditchoom.quic/QuicOptions.abortCodes|{}abortCodes[0]
         final fun <get-abortCodes>(): com.ditchoom.quic/QuicAbortCodes // com.ditchoom.quic/QuicOptions.abortCodes.<get-abortCodes>|<get-abortCodes>(){}[0]
     final val activeConnectionIdLimit // com.ditchoom.quic/QuicOptions.activeConnectionIdLimit|{}activeConnectionIdLimit[0]
@@ -5142,13 +5158,13 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
     final val udpBatching // com.ditchoom.quic/QuicOptions.udpBatching|{}udpBatching[0]
         final fun <get-udpBatching>(): com.ditchoom.quic.tuning/UdpBatching // com.ditchoom.quic/QuicOptions.udpBatching.<get-udpBatching>|<get-udpBatching>(){}[0]
 
-    final fun copy(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> = ..., com.ditchoom.quic.tuning/FlowControl = ..., com.ditchoom.quic.tuning/CongestionControl = ..., com.ditchoom.quic.tuning/Pacing = ..., com.ditchoom.quic/IdleTimeout = ..., com.ditchoom.quic/KeepAlivePolicy = ..., com.ditchoom.io/Deadline = ..., com.ditchoom.quic/QuicCloseLinger = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.quic.tuning/InitialCongestionWindow = ..., com.ditchoom.quic/MigrationPolicy = ..., com.ditchoom.quic/NetworkMonitorSource = ..., kotlin/Long = ..., com.ditchoom.quic/PeerVerification = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<com.ditchoom.quic.trust/CertificateHash> = ..., com.ditchoom.quic/CertificateHashVerification = ..., com.ditchoom.quic/PmtuDiscovery = ..., com.ditchoom.quic/ServerEarlyData = ..., com.ditchoom.quic/Grease = ..., com.ditchoom.quic/DatagramSupport = ..., com.ditchoom.quic/Tracing = ..., com.ditchoom.quic.session/QuicResumption = ..., com.ditchoom.quic/StandbyLink = ..., kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier> = ..., com.ditchoom.quic.trust/AppleTrustSource = ..., com.ditchoom.quic.tuning/HandshakePacing = ..., com.ditchoom.quic/HandshakePolicy = ..., com.ditchoom.quic.tuning/UdpBatching = ..., com.ditchoom.quic.session/QuicSessionStore = ..., com.ditchoom.quic/IncomingStreams = ..., com.ditchoom.quic/QuicAbortCodes = ...): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.copy|copy(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>;com.ditchoom.quic.tuning.FlowControl;com.ditchoom.quic.tuning.CongestionControl;com.ditchoom.quic.tuning.Pacing;com.ditchoom.quic.IdleTimeout;com.ditchoom.quic.KeepAlivePolicy;com.ditchoom.io.Deadline;com.ditchoom.quic.QuicCloseLinger;com.ditchoom.buffer.ByteCount;com.ditchoom.quic.tuning.InitialCongestionWindow;com.ditchoom.quic.MigrationPolicy;com.ditchoom.quic.NetworkMonitorSource;kotlin.Long;com.ditchoom.quic.PeerVerification;kotlin.collections.List<kotlin.String>;kotlin.collections.List<com.ditchoom.quic.trust.CertificateHash>;com.ditchoom.quic.CertificateHashVerification;com.ditchoom.quic.PmtuDiscovery;com.ditchoom.quic.ServerEarlyData;com.ditchoom.quic.Grease;com.ditchoom.quic.DatagramSupport;com.ditchoom.quic.Tracing;com.ditchoom.quic.session.QuicResumption;com.ditchoom.quic.StandbyLink;kotlin.collections.List<com.ditchoom.quic.trust.ServerCertVerifier>;com.ditchoom.quic.trust.AppleTrustSource;com.ditchoom.quic.tuning.HandshakePacing;com.ditchoom.quic.HandshakePolicy;com.ditchoom.quic.tuning.UdpBatching;com.ditchoom.quic.session.QuicSessionStore;com.ditchoom.quic.IncomingStreams;com.ditchoom.quic.QuicAbortCodes){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicOptions.toString|toString(){}[0]
     final fun withAbortCodes(com.ditchoom.quic/QuicAbortCodes): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withAbortCodes|withAbortCodes(com.ditchoom.quic.QuicAbortCodes){}[0]
     final fun withActiveConnectionIdLimit(kotlin/Long): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withActiveConnectionIdLimit|withActiveConnectionIdLimit(kotlin.Long){}[0]
     final fun withAppleTrustSource(com.ditchoom.quic.trust/AppleTrustSource): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withAppleTrustSource|withAppleTrustSource(com.ditchoom.quic.trust.AppleTrustSource){}[0]
+    final fun withApplicationProtocols(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol>): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withApplicationProtocols|withApplicationProtocols(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>){}[0]
     final fun withCertificateHashVerification(com.ditchoom.quic/CertificateHashVerification): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withCertificateHashVerification|withCertificateHashVerification(com.ditchoom.quic.CertificateHashVerification){}[0]
     final fun withCloseLinger(com.ditchoom.quic/QuicCloseLinger): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withCloseLinger|withCloseLinger(com.ditchoom.quic.QuicCloseLinger){}[0]
     final fun withCongestionControl(com.ditchoom.quic.tuning/CongestionControl): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withCongestionControl|withCongestionControl(com.ditchoom.quic.tuning.CongestionControl){}[0]
@@ -5793,6 +5809,43 @@ final value class <#A: out kotlin/Any?> com.ditchoom.quic/ScopedRead { // com.di
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ScopedRead.DeadlinePassed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/ScopedRead.DeadlinePassed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/ScopedRead.DeadlinePassed.toString|toString(){}[0]
+    }
+}
+
+final value class com.ditchoom.quic.tuning/FlowWindow { // com.ditchoom.quic.tuning/FlowWindow|null[0]
+    final val size // com.ditchoom.quic.tuning/FlowWindow.size|{}size[0]
+        final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowWindow.size.<get-size>|<get-size>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/FlowWindow.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/FlowWindow.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic.tuning/FlowWindow.toString|toString(){}[0]
+
+    sealed interface Made { // com.ditchoom.quic.tuning/FlowWindow.Made|null[0]
+        final class NotPositive : com.ditchoom.quic.tuning/FlowWindow.Made { // com.ditchoom.quic.tuning/FlowWindow.Made.NotPositive|null[0]
+            constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.quic.tuning/FlowWindow.Made.NotPositive.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+            final val given // com.ditchoom.quic.tuning/FlowWindow.Made.NotPositive.given|{}given[0]
+                final fun <get-given>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowWindow.Made.NotPositive.given.<get-given>|<get-given>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/FlowWindow.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/FlowWindow.Made.NotPositive.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic.tuning/FlowWindow.Made.NotPositive.toString|toString(){}[0]
+        }
+
+        final class Ok : com.ditchoom.quic.tuning/FlowWindow.Made { // com.ditchoom.quic.tuning/FlowWindow.Made.Ok|null[0]
+            constructor <init>(com.ditchoom.quic.tuning/FlowWindow) // com.ditchoom.quic.tuning/FlowWindow.Made.Ok.<init>|<init>(com.ditchoom.quic.tuning.FlowWindow){}[0]
+
+            final val window // com.ditchoom.quic.tuning/FlowWindow.Made.Ok.window|{}window[0]
+                final fun <get-window>(): com.ditchoom.quic.tuning/FlowWindow // com.ditchoom.quic.tuning/FlowWindow.Made.Ok.window.<get-window>|<get-window>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/FlowWindow.Made.Ok.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/FlowWindow.Made.Ok.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic.tuning/FlowWindow.Made.Ok.toString|toString(){}[0]
+        }
+    }
+
+    final object Companion { // com.ditchoom.quic.tuning/FlowWindow.Companion|null[0]
+        final fun of(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.tuning/FlowWindow.Made // com.ditchoom.quic.tuning/FlowWindow.Companion.of|of(com.ditchoom.buffer.ByteCount){}[0]
     }
 }
 
