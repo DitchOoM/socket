@@ -2,9 +2,9 @@ package com.ditchoom.io.testkit.contract
 
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.BidiStream
+import com.ditchoom.io.SendStream
 import com.ditchoom.io.StoppableReceiveStream
 import com.ditchoom.io.StreamCode
-import com.ditchoom.io.SendStream
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write

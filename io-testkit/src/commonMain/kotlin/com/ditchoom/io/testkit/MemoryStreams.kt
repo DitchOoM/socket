@@ -234,7 +234,14 @@ class MemoryConnection {
     }
 
     /** What [host] sees of the end: the closer's own close, or the peer's. */
-    internal fun endFor(host: MemoryStreamHost): End = if (host === local) End.WeClosed(EndCode.None) else End.PeerClosed(EndCode.None, PeerReason.None)
+    internal fun endFor(host: MemoryStreamHost): End =
+        if (host ===
+            local
+        ) {
+            End.WeClosed(EndCode.None)
+        } else {
+            End.PeerClosed(EndCode.None, PeerReason.None)
+        }
 
     internal fun ending(): Ending = if (closed) Ending.Ended(End.WeClosed(EndCode.None)) else Ending.Open
 
@@ -273,7 +280,8 @@ class MemoryStreamHost internal constructor(
         override fun acceptReplay(safe: ReplaySafe): S = stream
     }
 
-    private fun <S> arrival(stream: S): Arrival<S> = if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection, this)
+    private fun <S> arrival(stream: S): Arrival<S> =
+        if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection, this)
 
     override suspend fun open(wait: Deadline): StreamOpen<MemoryStream> {
         val over = connection.ending()

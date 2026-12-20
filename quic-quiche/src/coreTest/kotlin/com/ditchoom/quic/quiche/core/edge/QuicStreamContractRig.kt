@@ -49,8 +49,8 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.sansio.Watch
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
