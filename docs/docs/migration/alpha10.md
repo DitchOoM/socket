@@ -86,12 +86,11 @@ DatagramSendOptions(dscp = 46, dontFragment = true, hopLimit = 64, fromLocal = r
 
 ```kotlin skip="needs :udp, which the docs samples do not build against"
 // alpha10
-DatagramSendOptions(
-    dscp = Dscp.Code(46),
-    fragmentation = Fragmentation.DontFragment,
-    hopLimit = HopLimitPreference.Hops(64),
-    source = SourceAddress.From(reply),
-)
+DatagramSendOptions.Default
+    .withDscp(Dscp.Code(46))
+    .withFragmentation(Fragmentation.DontFragment)
+    .withHopLimit(HopLimitPreference.Hops(64))
+    .withSource(SourceAddress.From(reply))
 ```
 
 The multicast setters take the same kind of value: `setTimeToLive(HopLimitPreference.Hops(ttl))` replaces `setTimeToLive(ttl)`, and

@@ -141,22 +141,39 @@ sealed interface SourceAddress {
  * **correctness-critical** one it lacks ([fragmentation]) is advertised absent and never silently no-op'd (see §7.2).
  * Reuse a single instance across sends to stay zero-alloc; [Default] is the shared "everything OS default" value.
  */
+@Value
 @ExperimentalDatagramApi
-class DatagramSendOptions(
+class DatagramSendOptions private constructor(
     /** ECN request for the outgoing datagram; [EcnPreference.OsDefault] asks for no stamp. */
-    val ecn: EcnPreference = EcnPreference.OsDefault,
+    val ecn: EcnPreference,
     /** DiffServ request. Advisory. */
-    val dscp: Dscp = Dscp.OsDefault,
+    val dscp: Dscp,
     /** [Fragmentation.DontFragment] sets the IP Don't-Fragment bit. Correctness-critical. */
-    val fragmentation: Fragmentation = Fragmentation.Allowed,
+    val fragmentation: Fragmentation,
     /** TTL / hop limit request. Advisory. */
-    val hopLimit: HopLimitPreference = HopLimitPreference.OsDefault,
+    val hopLimit: HopLimitPreference,
     /** The source local IP (IP_PKTINFO) for a multi-homed reply, or [SourceAddress.Os]. */
-    val source: SourceAddress = SourceAddress.Os,
+    val source: SourceAddress,
 ) {
+    /** These options asking for [ecn] on the outgoing datagram. */
+    fun withEcn(ecn: EcnPreference): DatagramSendOptions = DatagramSendOptions(ecn, dscp, fragmentation, hopLimit, source)
+
+    /** These options asking for [dscp]. Advisory. */
+    fun withDscp(dscp: Dscp): DatagramSendOptions = DatagramSendOptions(ecn, dscp, fragmentation, hopLimit, source)
+
+    /** These options asking for [fragmentation]. Correctness-critical. */
+    fun withFragmentation(fragmentation: Fragmentation): DatagramSendOptions = DatagramSendOptions(ecn, dscp, fragmentation, hopLimit, source)
+
+    /** These options asking for [hopLimit]. Advisory. */
+    fun withHopLimit(hopLimit: HopLimitPreference): DatagramSendOptions = DatagramSendOptions(ecn, dscp, fragmentation, hopLimit, source)
+
+    /** These options sending from [source]. */
+    fun withSource(source: SourceAddress): DatagramSendOptions = DatagramSendOptions(ecn, dscp, fragmentation, hopLimit, source)
+
     @ExperimentalDatagramApi
     companion object {
         /** The shared "everything OS default" options: the zero-alloc default send path. */
-        val Default: DatagramSendOptions = DatagramSendOptions()
+        val Default: DatagramSendOptions =
+            DatagramSendOptions(EcnPreference.OsDefault, Dscp.OsDefault, Fragmentation.Allowed, HopLimitPreference.OsDefault, SourceAddress.Os)
     }
 }

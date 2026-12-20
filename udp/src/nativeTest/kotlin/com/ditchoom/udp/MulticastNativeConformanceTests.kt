@@ -122,7 +122,7 @@ class MulticastNativeConformanceTests {
             val group = UdpSocket.resolve(Host("239.60.60.60"), Port(9))
             // A missing named interface is resolved (getifaddrs) before the join syscall → NoSuchInterface.
             assertFailsWith<MulticastException.NoSuchInterface> {
-                ch.joinGroup(MulticastMembership(group, MulticastInterface.ByName("nonexistent-nic-xyz")))
+                ch.joinGroup(MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName("nonexistent-nic-xyz")))
             }
         }
 
@@ -205,7 +205,7 @@ class MulticastNativeConformanceTests {
         return try {
             val group = UdpSocket.resolve(Host(groupHost), Port(port))
             try {
-                receiver.joinGroup(MulticastMembership(group, iface))
+                receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface))
             } catch (_: MulticastException) {
                 return null // this interface cannot join (no route / blocked) — try the next candidate
             }

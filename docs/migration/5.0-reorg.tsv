@@ -2113,3 +2113,7 @@ member	com.ditchoom.udp.MultiplexedUdpSocket.datagrams	the other claims' handles
 member	com.ditchoom.udp.MultiplexedUdpSocket.dropped	com.ditchoom.udp.SharedPort.dropped() (alpha10 O9)
 member	com.ditchoom.udp.MultiplexedUdpSocket.send(to, payload)	the handle's own `send(to, payload)` (alpha10 O9: never waits; a send that finds the socket busy is queued in the handle and answers Sent, Full only when its outbox has no room: the false Full of the lock-contended QUIC branch is gone)
 member	com.ditchoom.udp.MultiplexedUdpSocket.close()	com.ditchoom.udp.SharedPort.close() (alpha10 O9; a handle's own `close()` detaches that handle only)
+report	DatagramSendOptions(	DatagramSendOptions.Default, then .withEcn(), .withDscp(), .withFragmentation(), .withHopLimit(), .withSource() (alpha10 options growth: the constructor is private, so a new setting never breaks a compiled caller)
+report	DatagramSendOptions.copy(	the with functions of DatagramSendOptions (alpha10: no copy, no componentN)
+report	MulticastMembership(	MulticastMembership.of(group), then .withNetworkInterface(interface) (alpha10 options growth: the constructor is private)
+report	MulticastMembership.copy(	MulticastMembership.withNetworkInterface() (alpha10: no copy, no componentN)

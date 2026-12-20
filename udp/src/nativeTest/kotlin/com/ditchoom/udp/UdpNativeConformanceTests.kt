@@ -198,11 +198,7 @@ class UdpNativeConformanceTests {
                 a.addr(),
                 payload("cp"),
                 options =
-                    DatagramSendOptions(
-                        ecn = EcnPreference.Ect0,
-                        hopLimit = HopLimitPreference.Hops(55),
-                        source = SourceAddress.From(b.addr()),
-                    ),
+                    DatagramSendOptions.Default.withEcn(EcnPreference.Ect0).withHopLimit(HopLimitPreference.Hops(55)).withSource(SourceAddress.From(b.addr())),
             )
             val caps = a.capabilities
             val d = assertIs<CopiedReceive.Received>(a.recv()).datagram
@@ -220,12 +216,7 @@ class UdpNativeConformanceTests {
                 a.addr(),
                 payload("opts"),
                 options =
-                    DatagramSendOptions(
-                        ecn = EcnPreference.Ect0,
-                        dscp = Dscp.Code(46),
-                        fragmentation = Fragmentation.DontFragment,
-                        hopLimit = HopLimitPreference.Hops(10),
-                    ),
+                    DatagramSendOptions.Default.withEcn(EcnPreference.Ect0).withDscp(Dscp.Code(46)).withFragmentation(Fragmentation.DontFragment).withHopLimit(HopLimitPreference.Hops(10)),
             )
             assertEquals("opts", a.recv().text())
         }

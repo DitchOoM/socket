@@ -60,7 +60,7 @@ class MulticastFabricTests {
     private fun membership(
         g: SocketAddress,
         iface: MulticastInterface = MulticastInterface.Default,
-    ) = MulticastMembership(g, iface)
+    ) = MulticastMembership.of(g).withNetworkInterface(iface)
 
     /** Send [text] to [to], then free the sent payload — the sink never takes ownership of it. */
     private suspend fun MulticastDatagramChannel.sendText(

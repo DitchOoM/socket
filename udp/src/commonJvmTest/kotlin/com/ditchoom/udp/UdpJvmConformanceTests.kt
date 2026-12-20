@@ -62,11 +62,7 @@ class UdpJvmConformanceTests {
                 a.localAddress,
                 BufferFactory.Default.wrap("cp".encodeToByteArray()),
                 options =
-                    DatagramSendOptions(
-                        ecn = EcnPreference.Ect0,
-                        hopLimit = HopLimitPreference.Hops(55),
-                        source = SourceAddress.From(b.localAddress),
-                    ),
+                    DatagramSendOptions.Default.withEcn(EcnPreference.Ect0).withHopLimit(HopLimitPreference.Hops(55)).withSource(SourceAddress.From(b.localAddress)),
             )
             val d = assertIs<CopiedReceive.Received>(withTimeout(5_000) { a.receiveCopied() }).datagram
             assertEquals(Ecn.Unknown, d.ecn)

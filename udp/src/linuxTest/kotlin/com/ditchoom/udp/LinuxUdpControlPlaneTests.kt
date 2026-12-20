@@ -95,7 +95,7 @@ class LinuxUdpControlPlaneTests {
             val a = bind()
             val b = bind()
             // b stamps ECT(0) via IP_TOS; loopback preserves the TOS octet, and a's IP_RECVTOS reports it.
-            b.send(a.localAddress, payload("ecn"), options = DatagramSendOptions(ecn = EcnPreference.Ect0))
+            b.send(a.localAddress, payload("ecn"), options = DatagramSendOptions.Default.withEcn(EcnPreference.Ect0))
             assertEquals(Ecn.Ect0, a.recvDatagram().ecn)
         }
 
@@ -105,7 +105,7 @@ class LinuxUdpControlPlaneTests {
             val a = bind()
             val b = bind()
             // Loopback does not decrement TTL, so the received hop limit equals what b set.
-            b.send(a.localAddress, payload("ttl"), options = DatagramSendOptions(hopLimit = HopLimitPreference.Hops(7)))
+            b.send(a.localAddress, payload("ttl"), options = DatagramSendOptions.Default.withHopLimit(HopLimitPreference.Hops(7)))
             assertEquals(HopLimit.of(7), a.recvDatagram().hopLimit)
         }
 
@@ -160,7 +160,7 @@ class LinuxUdpControlPlaneTests {
             sender.send(
                 receiver.localAddress,
                 payload("pinned"),
-                options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("127.0.0.2"), Port(1)))),
+                options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("127.0.0.2"), Port(1)))),
             )
             assertEquals(
                 "127.0.0.2",
@@ -194,7 +194,7 @@ class LinuxUdpControlPlaneTests {
                     sender.send(
                         receiver.localAddress,
                         payload("wrong family"),
-                        options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("::1"), Port(1)))),
+                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("::1"), Port(1)))),
                     )
                 }
             val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
@@ -226,7 +226,7 @@ class LinuxUdpControlPlaneTests {
                     sender.send(
                         receiver.localAddress,
                         payload("no such source"),
-                        options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("192.0.2.1"), Port(1)))),
+                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("192.0.2.1"), Port(1)))),
                     )
                 }
             val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
@@ -259,7 +259,7 @@ class LinuxUdpControlPlaneTests {
                         SocketAddress(IpAddress("255.255.255.255"), Port(9)),
                         payload("broadcast"),
                         // A source this host really does hold, so nothing about it is in question.
-                        options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("127.0.0.1"), Port(1)))),
+                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("127.0.0.1"), Port(1)))),
                     )
                 }
             assertIs<DatagramSendError.NotPermitted>(thrown.error)
@@ -299,7 +299,7 @@ class LinuxUdpControlPlaneTests {
             sender.send(
                 destination,
                 payload("pinned"),
-                options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("::ffff:127.0.0.2"), Port(1)))),
+                options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("::ffff:127.0.0.2"), Port(1)))),
             )
             assertEquals(
                 "127.0.0.2",
@@ -333,7 +333,7 @@ class LinuxUdpControlPlaneTests {
             sender.send(
                 receiver.localAddress,
                 payload("v4 wildcard"),
-                options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("0.0.0.0"), Port(1)))),
+                options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("0.0.0.0"), Port(1)))),
             )
             assertEquals(
                 "127.0.0.1",
@@ -348,7 +348,7 @@ class LinuxUdpControlPlaneTests {
             sender6.send(
                 receiver6.localAddress,
                 payload("v6 wildcard"),
-                options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("::"), Port(1)))),
+                options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("::"), Port(1)))),
             )
             assertEquals(
                 "::1",
@@ -374,7 +374,7 @@ class LinuxUdpControlPlaneTests {
             sender.send(
                 receiver.localAddress,
                 payload("mapped wildcard"),
-                options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("::ffff:0.0.0.0"), Port(1)))),
+                options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("::ffff:0.0.0.0"), Port(1)))),
             )
             assertEquals(
                 "::1",
@@ -409,7 +409,7 @@ class LinuxUdpControlPlaneTests {
                     sender.send(
                         receiver.localAddress,
                         payload("unscoped"),
-                        options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("fe80::1"), Port(1)))),
+                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("fe80::1"), Port(1)))),
                     )
                 }
             val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
@@ -446,7 +446,7 @@ class LinuxUdpControlPlaneTests {
                     sender.send(
                         receiver.localAddress,
                         payload("bogus scope"),
-                        options = DatagramSendOptions(source = SourceAddress.From(impossiblyScoped)),
+                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(impossiblyScoped)),
                     )
                 }
             assertEquals(ENODEV, assertIs<DatagramSendError.OsError>(thrown.error).errno)
@@ -490,7 +490,7 @@ class LinuxUdpControlPlaneTests {
                     sender.send(
                         receiver.localAddress,
                         payload("multicast source"),
-                        options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("ff02::1"), Port(1)))),
+                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("ff02::1"), Port(1)))),
                     )
                 }
             val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)
@@ -526,7 +526,7 @@ class LinuxUdpControlPlaneTests {
 
             sender.send(
                 payload("connected pinned"),
-                options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("127.0.0.2"), Port(1)))),
+                options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("127.0.0.2"), Port(1)))),
             )
             assertEquals(
                 "127.0.0.2",
@@ -559,7 +559,7 @@ class LinuxUdpControlPlaneTests {
                     sender.send(
                         receiver.localAddress,
                         payload("no such v6 source"),
-                        options = DatagramSendOptions(source = SourceAddress.From(SocketAddress(IpAddress("2001:db8::1"), Port(1)))),
+                        options = DatagramSendOptions.Default.withSource(SourceAddress.From(SocketAddress(IpAddress("2001:db8::1"), Port(1)))),
                     )
                 }
             val error = assertIs<DatagramSendError.SourceAddressUnavailable>(thrown.error)

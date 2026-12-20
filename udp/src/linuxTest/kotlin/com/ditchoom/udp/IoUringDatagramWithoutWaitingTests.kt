@@ -61,7 +61,7 @@ class IoUringDatagramWithoutWaitingTests {
                 val receiver = boundLoopbackIoUringChannel()
                 try {
                     // A send is not a suspend function: the answer is back when the call returns, with no hand-off to the ring.
-                    assertSame(DatagramSend.Sent, sender.channel.send(receiver.channel.localAddress, payload("now"), DatagramSendOptions()))
+                    assertSame(DatagramSend.Sent, sender.channel.send(receiver.channel.localAddress, payload("now"), DatagramSendOptions.Default))
                     assertEquals("now", receiver.channel.receiveCopied().text())
                 } finally {
                     sender.channel.close()
@@ -77,7 +77,7 @@ class IoUringDatagramWithoutWaitingTests {
                 val sender = boundLoopbackIoUringChannel()
                 val receiver = boundLoopbackIoUringChannel()
                 try {
-                    sender.channel.send(receiver.channel.localAddress, payload("queued"), DatagramSendOptions())
+                    sender.channel.send(receiver.channel.localAddress, payload("queued"), DatagramSendOptions.Default)
                     awaitReadable(receiver.fd)
                     val received = async(start = CoroutineStart.UNDISPATCHED) { receiver.channel.receiveCopied() }
                     assertTrue(received.isCompleted, "the receive suspended although a datagram was queued")
@@ -99,7 +99,7 @@ class IoUringDatagramWithoutWaitingTests {
                     val received = async(start = CoroutineStart.UNDISPATCHED) { receiver.channel.receiveCopied() }
                     // Undispatched: the receive is submitted and suspended when async returns, before the datagram is sent.
                     assertFalse(received.isCompleted, "a receive from an empty socket returned without a datagram")
-                    sender.channel.send(receiver.channel.localAddress, payload("later"), DatagramSendOptions())
+                    sender.channel.send(receiver.channel.localAddress, payload("later"), DatagramSendOptions.Default)
                     assertEquals("later", received.await().text())
                 } finally {
                     sender.channel.close()
@@ -121,7 +121,7 @@ class IoUringDatagramWithoutWaitingTests {
                 val receiver = boundLoopbackIoUringChannel()
                 try {
                     val expected = List(BACKLOG) { "datagram-$it" }
-                    expected.forEach { sender.channel.send(receiver.channel.localAddress, payload(it), DatagramSendOptions()) }
+                    expected.forEach { sender.channel.send(receiver.channel.localAddress, payload(it), DatagramSendOptions.Default) }
                     val received = List(BACKLOG) { receiver.channel.receiveCopied().text() }
                     assertEquals(expected.sorted(), received.sorted())
                 } finally {
@@ -138,7 +138,7 @@ class IoUringDatagramWithoutWaitingTests {
                 val sender = boundLoopbackIoUringChannel()
                 val receiver = boundLoopbackIoUringChannel()
                 try {
-                    sender.channel.send(receiver.channel.localAddress, payload("unread"), DatagramSendOptions())
+                    sender.channel.send(receiver.channel.localAddress, payload("unread"), DatagramSendOptions.Default)
                     receiver.channel.close()
                     val afterClose = receiver.channel.receiveCopied()
                     assertTrue(afterClose is CopiedReceive.Closed, "a closed channel delivered $afterClose")
