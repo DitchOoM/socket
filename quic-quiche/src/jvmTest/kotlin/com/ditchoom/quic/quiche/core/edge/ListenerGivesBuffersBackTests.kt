@@ -46,8 +46,10 @@ import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -98,6 +100,16 @@ class ListenerGivesBuffersBackTests {
      */
     private suspend fun awaitReleased(connectionsBefore: Int) {
         withTimeoutOrNull(HANG_GUARD) { LiveConns.unreleased.first { it <= connectionsBefore } }
+    }
+
+    /**
+     * Suspends until [channel], a channel the caller lent, is free of its claim: the library lets go of the claim once the io's
+     * pump ended and its slots were freed, which is after the connection was released (the pump's receiver ends on its own
+     * coroutine, once the caller's socket closed). The guard bounds a claim that never lets go, and the runs still out are then
+     * told by the scenario.
+     */
+    private suspend fun awaitChannelFree(channel: AnyPeerDatagramChannel) {
+        withTimeoutOrNull(HANG_GUARD) { LentChannels.claimed.first { held -> held.none { it === channel } } }
     }
 
     /** Runs [body], which reports what it did as steps; fails by step when the pool is not back to where it began. */
@@ -268,6 +280,7 @@ class ListenerGivesBuffersBackTests {
             } finally {
                 socket.close()
                 silent.close()
+                awaitChannelFree(socket)
                 step("closed")
             }
         }
@@ -286,6 +299,7 @@ class ListenerGivesBuffersBackTests {
             } finally {
                 socket.close()
                 silent.close()
+                awaitChannelFree(socket)
                 step("closed")
             }
         }
@@ -364,6 +378,7 @@ class ListenerGivesBuffersBackTests {
                 open.countDown()
                 silent.close()
                 socket.close()
+                awaitChannelFree(socket)
                 step("closed")
             }
         }
@@ -380,15 +395,57 @@ class ListenerGivesBuffersBackTests {
         scenario("half-open") { step ->
             listening { listener ->
                 val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+                val deaf = Deaf(socket)
                 try {
-                    val answer = dialOver(Deaf(socket), "127.0.0.1", listener.port.number, 1.seconds)
+                    val answer = dialOver(deaf, "127.0.0.1", listener.port.number, 1.seconds)
                     step("clientGaveUp=${answer.toString().take(60)}")
                 } finally {
                     socket.close()
+                    awaitChannelFree(deaf)
                 }
                 step("socketClosed")
             }
             step("listenerClosed")
+        }
+
+    /** A lent channel whose receive ignores a cancel until the test opens [gate]: the pump's receiver cannot end before. */
+    private class HeldReceive(
+        private val delegate: AnyPeerDatagramChannel,
+        private val gate: CompletableDeferred<Unit>,
+    ) : AnyPeerDatagramChannel by delegate {
+        override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
+            withContext(NonCancellable) { gate.await() }
+            return delegate.receiveStep(handler)
+        }
+    }
+
+    /**
+     * The order the scenarios above rely on, forced: a connect over a lent channel fails, its connection is released
+     * ([LiveConns]), and the io's slots are still out, because the pump ends only when its receiver does, on its own
+     * coroutine. They are back when the channel's claim lets go, and that is the event to await.
+     */
+    @Test
+    fun aLentChannelsSlotsAreBackOnlyWhenItsClaimLetsGo() =
+        scenario("lent-held-receive") { step ->
+            val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val gate = CompletableDeferred<Unit>()
+            val held = HeldReceive(socket, gate)
+            val connectionsBefore = LiveConns.count
+            try {
+                dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds)
+                val released = withTimeoutOrNull(HANG_GUARD) { LiveConns.unreleased.first { it <= connectionsBefore } }
+                step("connectionReleased")
+                assertTrue(released != null, "the connection was never released")
+                assertTrue(LentChannels.claimed.value.any { it === held }, "the claim let go before the pump's receiver ended")
+                assertTrue(out() > 0, "the io's slots were back before the pump's receiver ended")
+            } finally {
+                gate.complete(Unit)
+                socket.close()
+                silent.close()
+                awaitChannelFree(held)
+                step("closed")
+            }
         }
 
     /** Sends a probe; false when this host has no path there (Windows refuses loopback to an interface address). */

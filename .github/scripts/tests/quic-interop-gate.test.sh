@@ -1786,7 +1786,7 @@ rb="$here/fixtures/quic-interop-rebind-evidence"
 old='{"kind":"peer-old-path-data-never-resent"}'
 for t in rebind-port rebind-addr; do
   check_kind "stock quiche, $t: the bytes sent to the old address were never sent again" "$old" our-client "$(cat "$rb/quiche-$t.evidence.json")" Matched
-  expect "our-client quiche $t expects the old-path signature" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["quiche"][sys.argv[2]]["known-failure"]["signature"]; print(s["kind"] if s["kind"] != "any-of" else sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "$([ "$t" = rebind-port ] && echo "['peer-closed-on-an-address-we-had-left', 'peer-old-path-data-never-resent']" || echo peer-old-path-data-never-resent)"
+  expect "our-client quiche $t expects the old-path signature" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["quiche"][sys.argv[2]]["known-failure"]["signature"]; print(s["kind"] if s["kind"] != "any-of" else sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "['peer-closed-on-an-address-we-had-left', 'peer-old-path-data-never-resent']"
 done
 q="$rb/quiche-rebind-port.evidence.json"
 check_kind "a resend of the lost bytes after the challenge is another failure" "$old" our-client "$(sed 's/"peer_sends_after_that_challenge": 0/"peer_sends_after_that_challenge": 1/' "$q")" NotMatched
@@ -1806,6 +1806,14 @@ cl="$rb/quiche-rebind-port-closed.evidence.json"
 mut() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); exec(sys.argv[2]); print(json.dumps(t))' "$cl" "$1"; }
 check_kind "stock quiche, rebind-port: it closed the connection itself and sent the close to the address we had left" "$closed" our-client "$(cat "$cl")" Matched
 check_kind "the old-path signature does not match the form where the peer closed" "$old" our-client "$(cat "$cl")" NotMatched
+# Run 50608822340 (commit 9ac09a336), rebind-addr: the same close, at the third move.
+ca="$rb/quiche-rebind-addr-closed.evidence.json"
+check_kind "stock quiche, rebind-addr: it closed the connection itself and sent the close to the address we had left" "$closed" our-client "$(cat "$ca")" Matched
+check_kind "the old-path signature does not match the form where the peer closed, rebind-addr" "$old" our-client "$(cat "$ca")" NotMatched
+check_kind "a failed receive other than InvalidState in the rebind-addr form is another failure" "$closed" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["peer_recv_failures"][0]["error"]="InvalidFrame"; print(json.dumps(t))' "$ca")" NotMatched
+check_kind "a challenge of the rebind-addr form that went unanswered on the wire is ours" "$closed" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["wire_path_frames"]["our_responses"]=t["wire_path_frames"]["our_responses"][1:]; print(json.dumps(t))' "$ca")" NotMatched
+check_kind "a rebind-addr probe of ours that came late is ours" "$closed" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["connections"][0]["late_probes"]=1; print(json.dumps(t))' "$ca")" NotMatched
+check_kind "a rebind-addr close that reached us is not lost" "$closed" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["connections"][0]["peer_closes"]=[{"code":10}]; print(json.dumps(t))' "$ca")" NotMatched
 for t in rebind-port rebind-addr; do
   check_kind "the closed-on-an-old-address signature does not match the old-path form of $t" "$closed" our-client "$(cat "$rb/quiche-$t.evidence.json")" NotMatched
 done

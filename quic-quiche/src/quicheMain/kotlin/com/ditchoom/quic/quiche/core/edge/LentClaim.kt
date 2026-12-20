@@ -7,6 +7,9 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -17,12 +20,18 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @Published
 internal object LentChannels {
-    private val held = AtomicReference<List<AnyPeerDatagramChannel>>(emptyList())
+    private val held = MutableStateFlow<List<AnyPeerDatagramChannel>>(emptyList())
+
+    /**
+     * The channels held now, as a state a caller can await: a channel leaves it once its claim let go, which is after the io's
+     * pump ended and its slots were freed, so a caller that awaits a channel's leaving finds that memory back in its pool.
+     */
+    val claimed: StateFlow<List<AnyPeerDatagramChannel>> = held.asStateFlow()
 
     /** [channel] for one connect or serve, or [Claimed.InUse] while another holds it. */
     fun claim(channel: AnyPeerDatagramChannel): Claimed {
         while (true) {
-            val seen = held.load()
+            val seen = held.value
             if (seen.any { it === channel }) return Claimed.InUse
             if (held.compareAndSet(seen, seen + channel)) return Claimed.Lent(LentChannel(channel, LentClaim(channel)))
         }
@@ -31,7 +40,8 @@ internal object LentChannels {
     /** Lets go of [channel]: the next connect or serve may claim it. */
     fun release(channel: AnyPeerDatagramChannel) {
         while (true) {
-            val seen = held.load()
+            val seen = held.value
+            if (seen.none { it === channel }) return
             if (held.compareAndSet(seen, seen.filterNot { it === channel })) return
         }
     }
