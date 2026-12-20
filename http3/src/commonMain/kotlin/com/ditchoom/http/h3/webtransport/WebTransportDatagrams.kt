@@ -87,12 +87,12 @@ internal enum class DatagramHandoff {
  * endpoint only sends and a receive answers [DatagramReceipt.Closed] at once).
  *
  * A send never waits: it answers [DatagramSend.Sent], or [DatagramSend.Dropped] with the connection's reason (`Full`: the
- * connection's send queue; `TooBig`: past [maxPayload], also when the connection carries no datagrams; `Closed`: the session ended,
+ * connection's send queue; `TooBig`: past [maxPayload]; `Closed`: the session ended,
  * was refused, or this flow was closed). [close] ends the session's datagram flow only: the session and its streams go on.
  */
 sealed class SessionDatagrams(
     internal val core: WebTransportSessionCore,
-    private val link: QuicLink,
+    private val carried: LinkDatagrams.Negotiated,
 ) : Datagrams.OnePeer {
     /** The session's id on the wire: the CONNECT stream's id. */
     val sessionId: Long get() = core.id.id
@@ -104,14 +104,14 @@ sealed class SessionDatagrams(
     // The last value encoder's prefixed form, so a session that sends with one encoder makes it once; stateless, so shared.
     private val prefixedValue = AtomicReference<SessionPrefixed<*>>(prefixedBytes)
 
-    override val peer: SocketAddress get() = link.connection.datagrams.peer
+    override val peer: SocketAddress get() = carried.endpoint.peer
 
     override val delivery: DatagramDelivery get() = DatagramDelivery.Deduplicated
 
-    /** The connection's largest datagram less the session's id in front of it; zero while the connection carries none. */
+    /** The connection's largest datagram less the session's id in front of it; as the connection's datagrams say. */
     override val maxPayload: ByteCount
         get() {
-            val room = link.connection.datagrams.maxPayload
+            val room = carried.endpoint.maxPayload
             val prefix = prefixedBytes.prefixBytes.bytes
             return if (room > prefix) room - prefix else ByteCount.ZERO
         }
@@ -162,7 +162,7 @@ sealed class SessionDatagrams(
             is SessionState.Ended, SessionState.NotEstablished -> return DatagramSend.Dropped.Closed
             SessionState.Pending, SessionState.Open, is SessionState.Draining -> Unit
         }
-        return link.sendDatagram(value, prefixed)
+        return carried.sendDatagram(value, prefixed)
     }
 
     /** Whether the owner closed this flow, for the receive that finds the ring closed. */
@@ -185,10 +185,10 @@ sealed class SessionDatagrams(
     @Handle
     class Queued internal constructor(
         sessionCore: WebTransportSessionCore,
-        quicLink: QuicLink,
+        carried: LinkDatagrams.Negotiated,
         factory: BufferFactory,
         bound: DatagramQueueBound,
-    ) : SessionDatagrams(sessionCore, quicLink) {
+    ) : SessionDatagrams(sessionCore, carried) {
         private val ring = SessionDatagramRing(bound, factory)
         private val receiving = AtomicInt(FREE)
         private val lender = DatagramLender()
@@ -270,9 +270,9 @@ sealed class SessionDatagrams(
     @Handle
     class Direct internal constructor(
         sessionCore: WebTransportSessionCore,
-        quicLink: QuicLink,
+        carried: LinkDatagrams.Negotiated,
         private val receiver: WebTransportDatagramReceiver,
-    ) : SessionDatagrams(sessionCore, quicLink) {
+    ) : SessionDatagrams(sessionCore, carried) {
         /** The datagrams go to the receiver as they arrive, so there is nothing to wait for: the receive is over at once. */
         @InternalIoApi
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceipt.Closed()

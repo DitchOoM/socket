@@ -51,14 +51,16 @@ internal class WebTransportDatagramDemux(
     /** [core]'s datagrams, queued up to [bound] and read with `receive`. */
     fun registerQueued(
         core: WebTransportSessionCore,
+        carried: LinkDatagrams.Negotiated,
         bound: DatagramQueueBound = DatagramQueueBound.Default,
-    ): SessionDatagrams.Queued = add(SessionDatagrams.Queued(core, link, factory, bound), core)
+    ): SessionDatagrams.Queued = add(SessionDatagrams.Queued(core, carried, factory, bound), core)
 
     /** [core]'s datagrams, each lent to [receiver] on the demux coroutine: it must not suspend, block, or keep the bytes. */
     fun registerDirect(
         core: WebTransportSessionCore,
+        carried: LinkDatagrams.Negotiated,
         receiver: WebTransportDatagramReceiver,
-    ): SessionDatagrams.Direct = add(SessionDatagrams.Direct(core, link, receiver), core)
+    ): SessionDatagrams.Direct = add(SessionDatagrams.Direct(core, carried, receiver), core)
 
     private fun <S : SessionDatagrams> add(
         session: S,
