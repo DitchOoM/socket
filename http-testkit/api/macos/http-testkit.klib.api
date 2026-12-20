@@ -87,6 +87,8 @@ final class com.ditchoom.http.testkit/HttpField { // com.ditchoom.http.testkit/H
 }
 
 final class com.ditchoom.http.testkit/HttpPeer : com.ditchoom.testkit.app/AppPeer { // com.ditchoom.http.testkit/HttpPeer|null[0]
+    final fun claim(kotlin.collections/List<com.ditchoom.sansio/Where.Session>, kotlin.collections/List<kotlin/String>): kotlin.collections/List<com.ditchoom.sansio/RecordedConnection> // com.ditchoom.http.testkit/HttpPeer.claim|claim(kotlin.collections.List<com.ditchoom.sansio.Where.Session>;kotlin.collections.List<kotlin.String>){}[0]
+    final fun describe(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.buffer/BufferFactory): kotlin.collections/List<kotlin/String> // com.ditchoom.http.testkit/HttpPeer.describe|describe(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.buffer.BufferFactory){}[0]
     final fun plays(kotlin/String): kotlin/Boolean // com.ditchoom.http.testkit/HttpPeer.plays|plays(kotlin.String){}[0]
     final fun start(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.testkit.app/AppReplay) // com.ditchoom.http.testkit/HttpPeer.start|start(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.testkit.app.AppReplay){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.testkit/HttpPeer.toString|toString(){}[0]
@@ -95,6 +97,7 @@ final class com.ditchoom.http.testkit/HttpPeer : com.ditchoom.testkit.app/AppPee
     final fun withOrigin(kotlin/String, kotlin/Int): com.ditchoom.http.testkit/HttpPeer // com.ditchoom.http.testkit/HttpPeer.withOrigin|withOrigin(kotlin.String;kotlin.Int){}[0]
     final fun withRecordedOrder(): com.ditchoom.http.testkit/HttpPeer // com.ditchoom.http.testkit/HttpPeer.withRecordedOrder|withRecordedOrder(){}[0]
     final fun withRepeats(com.ditchoom.http.testkit/Repeats): com.ditchoom.http.testkit/HttpPeer // com.ditchoom.http.testkit/HttpPeer.withRepeats|withRepeats(com.ditchoom.http.testkit.Repeats){}[0]
+    final suspend fun scrub(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.sansio/Secrets, com.ditchoom.buffer/BufferFactory): com.ditchoom.testkit.app/PeerScrub // com.ditchoom.http.testkit/HttpPeer.scrub|scrub(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.sansio.Secrets;com.ditchoom.buffer.BufferFactory){}[0]
 
     final object Companion { // com.ditchoom.http.testkit/HttpPeer.Companion|null[0]
         final val Default // com.ditchoom.http.testkit/HttpPeer.Companion.Default|{}Default[0]
@@ -149,3 +152,6 @@ final class com.ditchoom.http.testkit/RecordedHttpResponse { // com.ditchoom.htt
     final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/RecordedHttpResponse.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.testkit/RecordedHttpResponse.toString|toString(){}[0]
 }
+
+final val com.ditchoom.http.testkit/httpSettings // com.ditchoom.http.testkit/httpSettings|@com.ditchoom.testkit.app.AppRun{}httpSettings[0]
+    final fun (com.ditchoom.testkit.app/AppRun).<get-httpSettings>(): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.testkit/httpSettings.<get-httpSettings>|<get-httpSettings>@com.ditchoom.testkit.app.AppRun(){}[0]
