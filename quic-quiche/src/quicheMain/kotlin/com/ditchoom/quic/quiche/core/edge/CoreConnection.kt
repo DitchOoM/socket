@@ -12,6 +12,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.decode.DecodePolicy
+import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAbortCodes
@@ -68,6 +69,7 @@ import kotlin.time.Duration
  * thread. A caller on a main dispatcher leaves its work for the loop; any other caller runs it in place when the
  * connection is free.
  */
+@Published
 internal class CoreConnection(
     internal val conn: Conn,
     internal val edge: EdgeState,
@@ -123,8 +125,8 @@ internal class CoreConnection(
         while (true) {
             when (val now = builds.load()) {
                 is Builds.Made -> return now.staging
-                Builds.NotMade -> Builds.Made(Staging(bufferFactory)).let { if (builds.compareAndSet(now, it)) return it.staging }
-                Builds.Ended -> Builds.Made(Staging.ended(bufferFactory)).let { if (builds.compareAndSet(now, it)) return it.staging }
+                is Builds.NotMade -> Builds.Made(Staging(bufferFactory)).let { if (builds.compareAndSet(now, it)) return it.staging }
+                is Builds.Ended -> Builds.Made(Staging.ended(bufferFactory)).let { if (builds.compareAndSet(now, it)) return it.staging }
             }
         }
     }
@@ -137,8 +139,8 @@ internal class CoreConnection(
                     now.staging.close()
                     return
                 }
-                Builds.NotMade -> if (builds.compareAndSet(now, Builds.Ended)) return
-                Builds.Ended -> return
+                is Builds.NotMade -> if (builds.compareAndSet(now, Builds.Ended)) return
+                is Builds.Ended -> return
             }
         }
     }

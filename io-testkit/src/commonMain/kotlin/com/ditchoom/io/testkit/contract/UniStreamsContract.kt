@@ -30,14 +30,20 @@ import kotlin.test.assertTrue
 abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     private val factory: ContractFactory<UniConnection<Out, In>>,
 ) {
-    /** What the accepter's handler saw of an inbound stream: its read, and whether it also had write verbs. */
+    /** The verbs an accepted uni stream has: the contract holds it to reading only. */
+    private enum class Verbs { ReadOnly, AlsoWrites }
+
+    /** What the accepter's handler saw of an inbound stream: its read, and its verbs. */
     private class Inbound(
         val read: ReadToEnd,
-        val hasWriteVerbs: Boolean,
+        val verbs: Verbs,
     )
 
+    /** When an early stream's `confirmed()` answered, against the test's own mark of completing the handshake. */
+    private enum class Answer { BeforeTheHandshake, AfterTheHandshake }
+
     private class Answered(
-        val afterTheHandshake: Boolean,
+        val answer: Answer,
         val text: String,
     )
 
@@ -51,7 +57,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
                 acceptingEach<In, Inbound>({ connection.remote.acceptUniEach(it) }) {
                     val inbound = assertIs<Arrival.Confirmed<In>>(it).stream
                     val receiver: Any = inbound
-                    Inbound(inbound.readToEnd(), receiver is SendStream)
+                    Inbound(inbound.readToEnd(), if (receiver is SendStream) Verbs.AlsoWrites else Verbs.ReadOnly)
                 }
             val out = assertIs<StreamOpen.Opened<Out>>(connection.local.openUni()).stream
             val sender: Any = out
@@ -59,7 +65,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
             out.write { writeText("one way") }.mustSucceed()
             out.closeWrite().mustSucceed()
             val seen = accepting.results.receive()
-            assertFalse(seen.hasWriteVerbs, "an accepted uni stream has write verbs")
+            assertSame(Verbs.ReadOnly, seen.verbs, "an accepted uni stream has write verbs")
             assertEquals("one way", seen.read.text)
             assertSame(End.PeerFinished, seen.read.end)
             connection.endConnection()
@@ -78,7 +84,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
                     val early = assertIs<Arrival.Early<In>>(arrival)
                     arrived.complete(Unit)
                     val inbound = early.confirmed().fold({ it }, { throw AssertionError("confirmed() failed with $it") })
-                    Answered(handshook.isCompleted, inbound.readToEnd().text)
+                    Answered(if (handshook.isCompleted) Answer.AfterTheHandshake else Answer.BeforeTheHandshake, inbound.readToEnd().text)
                 }
             val out = assertIs<StreamOpen.Opened<Out>>(connection.local.openUni()).stream
             out.write { writeText("early") }.mustSucceed()
@@ -88,7 +94,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
             handshook.complete(Unit)
             connection.completeHandshake()
             val answered = accepting.results.receive()
-            assertTrue(answered.afterTheHandshake, "confirmed() answered before the handshake completed")
+            assertSame(Answer.AfterTheHandshake, answered.answer, "confirmed() answered before the handshake completed")
             assertEquals("early", answered.text)
             connection.endConnection()
             accepting.ended.await()

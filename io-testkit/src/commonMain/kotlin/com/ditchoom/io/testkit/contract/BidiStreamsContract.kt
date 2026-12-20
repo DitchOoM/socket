@@ -34,9 +34,12 @@ import kotlin.test.assertTrue
 abstract class BidiStreamsContract<S : BidiStream>(
     private val factory: ContractFactory<BidiConnection<S>>,
 ) {
-    /** What an early stream's handler saw: the stream was answered after the test completed the handshake, and its text. */
+    /** When an early stream's `confirmed()` answered, against the test's own mark of completing the handshake. */
+    private enum class Answer { BeforeTheHandshake, AfterTheHandshake }
+
+    /** What an early stream's handler saw: when `confirmed()` answered, and the text read. */
     private class Answered(
-        val afterTheHandshake: Boolean,
+        val answer: Answer,
         val text: String,
     )
 
@@ -76,7 +79,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
                     val early = assertIs<Arrival.Early<S>>(arrival)
                     arrived.complete(Unit)
                     val stream = early.confirmed().fold({ it }, { throw AssertionError("confirmed() failed with $it") })
-                    Answered(handshook.isCompleted, stream.readToEnd().text)
+                    Answered(if (handshook.isCompleted) Answer.AfterTheHandshake else Answer.BeforeTheHandshake, stream.readToEnd().text)
                 }
             connection.openWritten("early")
             arrived.await()
@@ -84,7 +87,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
             handshook.complete(Unit)
             connection.completeHandshake()
             val answered = accepting.results.receive()
-            assertTrue(answered.afterTheHandshake, "confirmed() answered before the handshake completed")
+            assertSame(Answer.AfterTheHandshake, answered.answer, "confirmed() answered before the handshake completed")
             assertEquals("early", answered.text)
             connection.endConnection()
             accepting.ended.await()
