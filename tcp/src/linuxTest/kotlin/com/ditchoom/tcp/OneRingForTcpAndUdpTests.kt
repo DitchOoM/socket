@@ -78,7 +78,7 @@ class OneRingForTcpAndUdpTests {
                 serverScope.launch {
                     while (true) {
                         val got = udpServer.receiveCopied() as? CopiedReceive.Received ?: break
-                        udpServer.send(got.datagram.payload, to = got.datagram.peer)
+                        udpServer.send(got.datagram.peer, got.datagram.payload)
                         got.datagram.payload.freeIfNeeded()
                     }
                 }

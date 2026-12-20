@@ -144,7 +144,7 @@ private suspend fun <C : Datagrams> ConnectionScope.holdingChannel(
  * ```
  * connectionScope {
  *     val channel = bindUdp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { return it }
- *     channel.send(payload, to = peer)
+ *     channel.send(peer, payload)
  * }
  * ```
  */

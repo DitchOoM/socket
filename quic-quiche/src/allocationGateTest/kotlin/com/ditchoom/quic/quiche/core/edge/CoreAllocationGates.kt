@@ -45,7 +45,6 @@ import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.OnePeerDatagramChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -256,7 +255,7 @@ class CoreAllocationGates {
         }
     }
 
-    private suspend fun echoDatagrams(channel: OnePeerDatagramChannel) {
+    private suspend fun echoDatagrams(channel: CoreDatagramChannel) {
         // The block-scoped view is lent for the block only, so the echo copies into one buffer kept for the whole loop and sends after.
         val echo = BufferPool.io.allocate(ECHO_PAYLOAD.bytes)
         try {
@@ -380,7 +379,7 @@ private object WholeBuffer : Encoder<ReadBuffer> {
 }
 
 private suspend fun datagramRoundTrip(
-    channel: OnePeerDatagramChannel,
+    channel: CoreDatagramChannel,
     payload: PlatformBuffer,
 ) {
     payload.position(0)

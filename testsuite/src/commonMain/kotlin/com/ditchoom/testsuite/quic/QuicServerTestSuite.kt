@@ -303,7 +303,7 @@ abstract class QuicServerTestSuite {
                         mux.datagrams.collect { received ->
                             seen.send(received.protocol)
                             val reply = nativeText("pong")
-                            mux.send(reply, to = received.peer)
+                            mux.send(received.peer, reply)
                             received.payload.freeIfNeeded()
                         }
                     }

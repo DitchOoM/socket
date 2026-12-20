@@ -129,8 +129,8 @@ interface MultiplexedUdpSocket {
 
     /** Send [payload] to [to] over the shared socket, serialized against the QUIC branch's sends. */
     suspend fun send(
-        payload: ReadBuffer,
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions = DatagramSendOptions.Default,
     ): DatagramSend
 
@@ -292,8 +292,8 @@ private class DemultiplexingUdpSocket(
     }
 
     override suspend fun send(
-        payload: ReadBuffer,
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions,
     ): DatagramSend = sendLock.withLock { channel.send(to, payload, options) }
 
