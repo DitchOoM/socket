@@ -8,7 +8,6 @@ import com.ditchoom.io.read
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -32,7 +31,7 @@ abstract class BidiStreamContract(
     @Test
     @JupiterTest
     fun closeWriteLetsThePeerReadEverythingThenFinish() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.write { writeText("one ") }.mustSucceed()
             pair.left.write { writeText("two") }.mustSucceed()
@@ -45,7 +44,7 @@ abstract class BidiStreamContract(
     @Test
     @JupiterTest
     fun theSideThatClosedItsWriteKeepsReading() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.write { writeText("ping") }.mustSucceed()
             pair.left.closeWrite().mustSucceed()
@@ -60,7 +59,7 @@ abstract class BidiStreamContract(
     @Test
     @JupiterTest
     fun theSideThatWasClosedOnKeepsWriting() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.closeWrite().mustSucceed()
             assertSame(End.PeerFinished, pair.right.readToEnd().end)
@@ -72,7 +71,7 @@ abstract class BidiStreamContract(
     @Test
     @JupiterTest
     fun writesAfterCloseWriteFailWeFinished() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.closeWrite().mustSucceed()
             val failure = pair.left.write { writeText("late") }.failureOrFail()
@@ -82,7 +81,7 @@ abstract class BidiStreamContract(
     @Test
     @JupiterTest
     fun closeWriteTwiceIsHarmless() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.write { writeText("x") }.mustSucceed()
             pair.left.closeWrite().mustSucceed()
@@ -95,7 +94,7 @@ abstract class BidiStreamContract(
     @Test
     @JupiterTest
     fun afterTheEndEveryReadSaysSoAgain() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             pair.left.closeWrite().mustSucceed()
             assertSame(End.PeerFinished, pair.right.readToEnd().end)
@@ -106,7 +105,7 @@ abstract class BidiStreamContract(
     @Test
     @JupiterTest
     fun theCallersBufferIsBorrowedNotFreed() =
-        runTest {
+        runContractTest {
             val pair = factory.create()
             val buffer = BufferFactory.Default.allocate(5.bytes)
             buffer.writeText("hello")
