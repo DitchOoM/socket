@@ -35,7 +35,8 @@ class WebTransportOptions private constructor(
     fun withAllowPooling(allow: Boolean): WebTransportOptions = WebTransportOptions(allow, serverCertificateHashes)
 
     /** These options accepting a peer whose leaf certificate hashes to one of [hashes]. */
-    fun withServerCertificateHashes(hashes: List<WebTransportCertificateHash>): WebTransportOptions = WebTransportOptions(allowPooling, hashes)
+    fun withServerCertificateHashes(hashes: List<WebTransportCertificateHash>): WebTransportOptions =
+        WebTransportOptions(allowPooling, hashes)
 
     companion object {
         /** A dedicated connection, ordinary trust evaluation. */

@@ -116,13 +116,16 @@ class DatagramOptions private constructor(
     fun withSendQueueLen(length: Int): DatagramOptions = DatagramOptions(recvQueueLen, length, overflow, outgoingMaxAge, incomingMaxAge)
 
     /** These options doing [rule] when a send finds the send queue full. */
-    fun withOverflow(rule: DatagramOverflow): DatagramOptions = DatagramOptions(recvQueueLen, sendQueueLen, rule, outgoingMaxAge, incomingMaxAge)
+    fun withOverflow(rule: DatagramOverflow): DatagramOptions =
+        DatagramOptions(recvQueueLen, sendQueueLen, rule, outgoingMaxAge, incomingMaxAge)
 
     /** These options dropping a queued outgoing datagram older than [age]. */
-    fun withOutgoingMaxAge(age: DatagramMaxAge): DatagramOptions = DatagramOptions(recvQueueLen, sendQueueLen, overflow, age, incomingMaxAge)
+    fun withOutgoingMaxAge(age: DatagramMaxAge): DatagramOptions =
+        DatagramOptions(recvQueueLen, sendQueueLen, overflow, age, incomingMaxAge)
 
     /** These options dropping a received datagram older than [age] when it would be delivered. */
-    fun withIncomingMaxAge(age: DatagramMaxAge): DatagramOptions = DatagramOptions(recvQueueLen, sendQueueLen, overflow, outgoingMaxAge, age)
+    fun withIncomingMaxAge(age: DatagramMaxAge): DatagramOptions =
+        DatagramOptions(recvQueueLen, sendQueueLen, overflow, outgoingMaxAge, age)
 
     companion object {
         /** Receive queue 1024, send queue 128, new datagrams refused when it is full, no age limit. */
