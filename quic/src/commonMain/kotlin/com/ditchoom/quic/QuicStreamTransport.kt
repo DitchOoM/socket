@@ -64,10 +64,10 @@ private class QuicStreamTransport(
     override val memory: BufferFactory get() = connection.bufferFactory
 
     override suspend fun run(session: Driven): Failure =
-        connection.openStream().fold(
-            { stream -> drive(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes) },
-            { why -> why.asFailure(connection.handshake.applicationProtocol) },
-        )
+        when (val opened = connection.open()) {
+            is StreamOpen.Opened -> drive(QuicStreamLink(opened.stream), session, clock, Limits.Default, CHUNK_BYTES.bytes)
+            is StreamOpen.NotOpened -> opened.asFailure(connection.handshake.applicationProtocol)
+        }
 
     override fun toString(): String = "QuicStreamTransport(${connection.identity})"
 
