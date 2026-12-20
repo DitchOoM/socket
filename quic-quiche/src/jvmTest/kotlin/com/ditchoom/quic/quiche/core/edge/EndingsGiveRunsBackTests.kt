@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -31,7 +32,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse

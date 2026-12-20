@@ -17,6 +17,7 @@ import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
@@ -52,16 +53,15 @@ import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.StreamOnThrow
-import com.ditchoom.quic.asEnd
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -69,16 +69,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 
 // The 5.0 stream and connection fakes HTTP/3's unit tests drive the production seam (QuicLink, H3Stream) with. A

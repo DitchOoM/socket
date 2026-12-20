@@ -3,11 +3,11 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.read

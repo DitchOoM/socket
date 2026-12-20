@@ -43,15 +43,14 @@ import kotlin.time.Duration.Companion.seconds
  * a caller who then left is given back, not left open.
  */
 class CoreOpenAtLimitVirtualTests {
-    private fun options(
-        uni: Long = LIMIT,
-    ) = QuicOptions(
-        applicationProtocols = listOf(ApplicationProtocol("test")),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(30.seconds),
-        pmtuDiscovery = PmtuDiscovery.Off,
-        incomingStreams = IncomingStreams.Accept(QuicStreamLimit(LIMIT.toUInt()), QuicStreamLimit(uni.toUInt())),
-    )
+    private fun options(uni: Long = LIMIT) =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            peerVerification = PeerVerification.Skipped,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            pmtuDiscovery = PmtuDiscovery.Off,
+            incomingStreams = IncomingStreams.Accept(QuicStreamLimit(LIMIT.toUInt()), QuicStreamLimit(uni.toUInt())),
+        )
 
     @Test
     fun anOpenPastThePeersLimitWaitsAndCompletesWhenThePeerReleasesAStream() =

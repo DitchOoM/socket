@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic
 
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
@@ -14,6 +13,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End

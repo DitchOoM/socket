@@ -29,7 +29,6 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -44,9 +43,9 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -523,7 +522,16 @@ internal class H3Stream private constructor(
             config: TransportConfig,
             watch: H3Watch = H3Watch.Off,
         ): H3Stream =
-            H3Stream(stream.id, Sending.To(stream), Receiving.Absent, buffers, config.readPolicy, config.writePolicy, watch, H3Origin.Confirmed)
+            H3Stream(
+                stream.id,
+                Sending.To(stream),
+                Receiving.Absent,
+                buffers,
+                config.readPolicy,
+                config.writePolicy,
+                watch,
+                H3Origin.Confirmed,
+            )
 
         /**
          * A bidirectional stream the peer opened. One that arrived in 0-RTT is read at once, its replay accepted as HTTP/3 reads the
@@ -562,7 +570,14 @@ internal class H3Stream private constructor(
         ): H3Stream =
             when (arrival) {
                 is Arrival.Confirmed -> receiveOnly(arrival.stream, buffers, config, watch, H3Origin.Confirmed)
-                is Arrival.Early -> receiveOnly(arrival.acceptReplay(ReplaySafe.Idempotent), buffers, config, watch, H3Origin.Early(arrival))
+                is Arrival.Early ->
+                    receiveOnly(
+                        arrival.acceptReplay(ReplaySafe.Idempotent),
+                        buffers,
+                        config,
+                        watch,
+                        H3Origin.Early(arrival),
+                    )
             }
 
         private fun receiveOnly(

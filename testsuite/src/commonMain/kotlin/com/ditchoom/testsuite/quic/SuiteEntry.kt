@@ -14,6 +14,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
@@ -28,7 +29,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic

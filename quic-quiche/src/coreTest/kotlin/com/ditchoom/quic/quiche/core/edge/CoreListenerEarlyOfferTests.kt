@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -16,10 +15,9 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
-import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult

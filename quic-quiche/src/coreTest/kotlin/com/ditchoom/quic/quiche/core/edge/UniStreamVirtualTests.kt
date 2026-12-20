@@ -50,15 +50,14 @@ import kotlin.time.Duration.Companion.seconds
  * comes back with MAX_STREAMS, and an open at the limit waits as long as its policy says.
  */
 class UniStreamVirtualTests {
-    private fun options(
-        uni: Long = 100,
-    ) = QuicOptions(
-        applicationProtocols = listOf(ApplicationProtocol("test")),
-        peerVerification = PeerVerification.Skipped,
-        idleTimeout = IdleTimeout.After(30.seconds),
-        pmtuDiscovery = PmtuDiscovery.Off,
-        incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
-    )
+    private fun options(uni: Long = 100) =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            peerVerification = PeerVerification.Skipped,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            pmtuDiscovery = PmtuDiscovery.Off,
+            incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
+        )
 
     @Test
     fun aSendOnlyStreamArrivesAsReceiveOnlyWithItsBytesAndFinEachWay() =

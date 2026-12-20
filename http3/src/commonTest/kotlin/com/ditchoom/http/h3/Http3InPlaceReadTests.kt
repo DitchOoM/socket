@@ -256,6 +256,7 @@ class Http3InPlaceReadTests {
         private val received = FrameSlot()
         override val id = QuicStreamId(3)
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
+
         override suspend fun readNext(policy: Deadline): Any = readNextKeeping(policy, ReadAtLeast.Any)
 
         override fun readDone(bytes: ReadBuffer) {}

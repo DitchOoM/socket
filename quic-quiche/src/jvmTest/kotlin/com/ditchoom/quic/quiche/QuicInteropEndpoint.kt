@@ -7,12 +7,13 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.ReplaySafe
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
@@ -23,9 +24,6 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.forEach
-import com.ditchoom.io.Arrival
-import com.ditchoom.io.ReplaySafe
-import kotlinx.coroutines.coroutineScope
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QlogDeclaration

@@ -722,6 +722,7 @@ class WebTransportSessionStreamsTests {
     ) : SeamReceiveStream() {
         override val id = QuicStreamId(3)
         override val readPolicy: Deadline = Deadline.Within(1.seconds)
+
         override suspend fun readNext(policy: Deadline): Any = answer
 
         override fun readDone(bytes: ReadBuffer) = Unit

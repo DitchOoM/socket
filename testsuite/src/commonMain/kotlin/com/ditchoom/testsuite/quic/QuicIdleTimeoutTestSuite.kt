@@ -23,7 +23,6 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.read

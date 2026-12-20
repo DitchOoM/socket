@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.Gone
@@ -18,7 +19,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SizedEncoder
-import com.ditchoom.io.StreamOpen
 
 // The WebTransport half of the one place HTTP/3 touches QUIC (QuicSeam.kt is the other): a stream handed past HTTP/3's
 // framing, and the connection's datagrams.

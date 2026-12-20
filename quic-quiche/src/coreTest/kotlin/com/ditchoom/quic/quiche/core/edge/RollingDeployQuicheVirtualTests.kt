@@ -27,7 +27,6 @@ import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.listenedOn
-import com.ditchoom.quic.openStream
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos

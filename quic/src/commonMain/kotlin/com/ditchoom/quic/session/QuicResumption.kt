@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnection
@@ -14,8 +16,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**

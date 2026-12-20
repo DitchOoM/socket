@@ -1,21 +1,20 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ReplaySafe
-import com.ditchoom.io.Arrival as IoArrival
-import com.ditchoom.outcome.End
-import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicStream
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.OwnedStream
@@ -26,6 +25,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
+import com.ditchoom.io.Arrival as IoArrival
 
 /*
  * A white-box test reads and writes a core connection's streams through the core's own halves. These calls wrap those
@@ -34,7 +34,8 @@ import kotlin.time.Duration
  */
 
 /** Opens the next bidirectional stream, as both of its halves behind a [QuicByteStream]. */
-internal suspend fun CoreConnection.openStream(wait: Duration = Duration.INFINITE): QuicByteStream = byteStream(halves.openBidirectional(wait))
+internal suspend fun CoreConnection.openStream(wait: Duration = Duration.INFINITE): QuicByteStream =
+    byteStream(halves.openBidirectional(wait))
 
 /** Opens the next unidirectional stream, as its send half behind a [QuicByteStream]. */
 internal suspend fun CoreConnection.openUniStream(): QuicByteStream = byteStream(halves.openSendOnly())

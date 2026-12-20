@@ -6,7 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.loop.Published
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ManagedMemoryStaged
 import com.ditchoom.quic.ObservableQuicLink
@@ -23,22 +25,19 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicLayerAbove
 import com.ditchoom.quic.QuicLeft
 import com.ditchoom.quic.QuicName
+import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.QuicStreamUnfinished
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
-import com.ditchoom.io.Arrival as IoArrival
-import com.ditchoom.outcome.End
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.DrainUntil
@@ -70,6 +69,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import com.ditchoom.io.Arrival as IoArrival
 
 /**
  * This connection as the public [QuicConnection], once its handshake completed; a connection that ended since is handed
@@ -303,7 +303,12 @@ internal class CoreQuicConnection(
             }
         }
         return when (
-            val handled = core.handleStreams(HandlerResetCode(codes.handlerFailed), Handled.Both, streams::incoming) { handle(it, onThrow, confirming) }
+            val handled =
+                core.handleStreams(
+                    HandlerResetCode(codes.handlerFailed),
+                    Handled.Both,
+                    streams::incoming,
+                ) { handle(it, onThrow, confirming) }
         ) {
             is StreamsHandled.Ended -> publicEndOf(handled.end)
             is StreamsHandled.AlreadyHandling -> raise(Raised.StreamsHandled, QuicCloseCircumstance.Ended)
@@ -316,7 +321,14 @@ internal class CoreQuicConnection(
         onThrow: StreamOnThrow,
         each: suspend (CoreIncoming) -> Unit,
     ): End =
-        when (val handled = core.handleStreams(HandlerResetCode(codes.handlerFailed), kinds, streams::incoming) { handle(it, onThrow, each) }) {
+        when (
+            val handled =
+                core.handleStreams(
+                    HandlerResetCode(codes.handlerFailed),
+                    kinds,
+                    streams::incoming,
+                ) { handle(it, onThrow, each) }
+        ) {
             is StreamsHandled.Ended -> publicEndOf(handled.end).asEnd()
             is StreamsHandled.AlreadyHandling -> raise(Raised.StreamsHandled, QuicCloseCircumstance.Ended)
         }

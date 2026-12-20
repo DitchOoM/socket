@@ -1,6 +1,5 @@
 package com.ditchoom.quic
 
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
@@ -539,7 +538,6 @@ class QuicOptions
 
         /** This value with [streamReadPolicy]. */
         fun withStreamReadPolicy(streamReadPolicy: Deadline): QuicOptions = copy(streamReadPolicy = streamReadPolicy)
-
 
         /** This value with [closeLinger]. */
         fun withCloseLinger(closeLinger: QuicCloseLinger): QuicOptions = copy(closeLinger = closeLinger)

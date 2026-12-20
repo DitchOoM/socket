@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicAbortCodes
@@ -21,7 +22,6 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicStreamsAlreadyHandledException
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
@@ -289,7 +289,11 @@ class CorePublicSurfaceTests {
             withCoreServer(options = oneStream, onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = coreTestOptions).connection.public()
                 val (send, receive) = client.open().orFail()
-                val second = client.open(Deadline.Within(200.milliseconds)).fold({ throw AssertionError("opened past the peer's limit") }, { it })
+                val second =
+                    client
+                        .open(
+                            Deadline.Within(200.milliseconds),
+                        ).fold({ throw AssertionError("opened past the peer's limit") }, { it })
                 assertSame<StreamOpen.NotOpened>(StreamOpen.NotOpened.DeadlinePassed, second)
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(payload()), SendEnd.Finish))
                 assertContentEquals(payload(), collect(receive, ScopedRead.End.PeerFinished), "the open stream is unaffected")

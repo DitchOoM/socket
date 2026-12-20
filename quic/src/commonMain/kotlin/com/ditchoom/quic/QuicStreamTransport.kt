@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic
 
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -12,6 +11,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
 import com.ditchoom.io.write

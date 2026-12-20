@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -8,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -239,7 +239,9 @@ class CoreServerCheckVirtualTests {
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
         when (val opened = open()) {
-            is StreamOpen.Opened -> opened.stream.send.seam.write(text(REQUEST), SendEnd.Finish, Deadline.Within(REPLAY_DEADLINE))
+            is StreamOpen.Opened ->
+                opened.stream.send.seam
+                    .write(text(REQUEST), SendEnd.Finish, Deadline.Within(REPLAY_DEADLINE))
             is StreamOpen.NotOpened -> Unit
         }
     }

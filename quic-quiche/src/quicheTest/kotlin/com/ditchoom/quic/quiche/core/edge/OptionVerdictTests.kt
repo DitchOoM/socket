@@ -17,7 +17,6 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * What the core does with every value of each option it decides. Each option's values are listed by an exhaustive `when`,

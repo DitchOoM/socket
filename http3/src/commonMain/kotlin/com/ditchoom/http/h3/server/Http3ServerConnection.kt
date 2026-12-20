@@ -828,7 +828,10 @@ class Http3ServerConnection internal constructor(
                         config.readPolicy.toDuration(),
                     )
                 }
-                origin.handle.confirmed().fold({ }, { throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd())) })
+                origin.handle.confirmed().fold(
+                    { },
+                    { throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd())) },
+                )
             }
         }
     }
