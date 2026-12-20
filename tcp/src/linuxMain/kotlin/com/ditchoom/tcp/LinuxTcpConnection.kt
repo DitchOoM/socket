@@ -84,6 +84,7 @@ import platform.posix.EBADF
 import platform.posix.ECANCELED
 import platform.posix.ETIME
 import platform.posix.ETIMEDOUT
+import platform.posix.MSG_NOSIGNAL
 import platform.posix.POLLIN
 import platform.posix.POLLOUT
 import platform.posix.SOCK_STREAM
@@ -913,7 +914,8 @@ class LinuxTcpConnection internal constructor(
         timeout: Duration,
     ): Int =
         descriptor.submit(fd, SocketDescriptor.Lane.Write, timeout) { sqe, open ->
-            io_uring_prep_send(sqe, open, ptr, size.convert(), 0)
+            // MSG_NOSIGNAL: a send to a peer that is gone is EPIPE, never the SIGPIPE that ends the process.
+            io_uring_prep_send(sqe, open, ptr, size.convert(), MSG_NOSIGNAL.convert())
         }
 
     /**
