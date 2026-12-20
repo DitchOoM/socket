@@ -127,6 +127,9 @@ public class H2Client(
     // Settings: the server's arrived, ours acknowledged; until both, a deadline runs.
     private var peerSettings = Owed.No
     private var ourAcked = Owed.No
+
+    // RFC 8441 §3: the server's SETTINGS_ENABLE_CONNECT_PROTOCOL, unknown until its first SETTINGS frame has been read.
+    private var connectProtocol: H2ConnectProtocol = H2ConnectProtocol.Unknown
     private var settingsAt = 0L
     private var acksOwed = 0
     private var peerMaxStreams = Int.MAX_VALUE.toLong()
@@ -197,6 +200,53 @@ public class H2Client(
         if (request.method == Method.Connect) throw ConnectNotSupported()
         val declared = checkRequest(request.fields)
         if (content === RequestContent.None && declared > 0) throw ContentLengthMismatch(declared, 0)
+        return open(request, NoExtended, content, events, declared)
+    }
+
+    /**
+     * What the server's SETTINGS said of the extended CONNECT method (RFC 8441 §3): [H2ConnectProtocol.Unknown] until its first
+     * SETTINGS frame was read, then [H2ConnectProtocol.Enabled] or [H2ConnectProtocol.Disabled]. A client must not use [tunnel]
+     * before it is [H2ConnectProtocol.Enabled].
+     */
+    public fun connectProtocol(): H2ConnectProtocol = connectProtocol
+
+    /**
+     * Opens a stream that is a byte tunnel: an extended CONNECT request (RFC 8441 §4) with `:protocol`, `:scheme`, `:path` and
+     * `:authority` from [connect]. Its head is HEADERS without END_STREAM, its [content] is pulled as DATA as the windows allow
+     * and ends with END_STREAM when it finishes (the tunnel's closeWrite), and the answer goes to [events]: a 2xx head opens the
+     * tunnel and its DATA is the other direction (END_STREAM is the peer's end); any other head is a refusal the caller reads
+     * from [events]. [cancel] and [reset] end both directions with RST_STREAM.
+     *
+     * [H2TunnelOpen.NotYetKnown] before the server's SETTINGS were read and [H2TunnelOpen.NotEnabled] when it did not enable the
+     * method: nothing is sent either way (§3: a client MUST NOT use it then).
+     *
+     * @throws ConnectionSpecificField when [connect] has a field HTTP/2 does not carry.
+     */
+    public fun tunnel(
+        connect: ExtendedConnect,
+        content: RequestContent,
+        events: ResponseEvents<ReceivedHead>,
+    ): H2TunnelOpen {
+        when (connectProtocol) {
+            H2ConnectProtocol.Unknown -> return H2TunnelOpen.NotYetKnown
+            H2ConnectProtocol.Disabled -> return H2TunnelOpen.NotEnabled
+            H2ConnectProtocol.Enabled -> Unit
+        }
+        checkRequest(connect.fields)
+        return open(NoRequest.head, connect, content, events, -1L).fold(
+            { stream -> H2TunnelOpen.Opened(stream) },
+            { H2TunnelOpen.Busy },
+            { H2TunnelOpen.Closed },
+        )
+    }
+
+    private fun open(
+        request: RequestHead,
+        extended: ExtendedConnect,
+        content: RequestContent,
+        events: ResponseEvents<ReceivedHead>,
+        declared: Long,
+    ): H2Open {
         if (conn != Conn.Preface && conn != Conn.Open) return H2Open.Closed
         if (nextId > MAX_STREAM_ID) return H2Open.Closed
         if (active >= settings.maxConcurrentStreams || active >= peerMaxStreams) return H2Open.Busy
@@ -205,6 +255,7 @@ public class H2Client(
         nextId += 2
         slot.id = id
         slot.request = request
+        slot.extended = extended
         slot.content = content
         slot.events = events
         slot.send = Send.Head
@@ -229,7 +280,9 @@ public class H2Client(
         slot.received = 0
         slot.stalledAt = NOT_STALLED
         active++
-        watch.tell(Http2, Level.Info) { link -> H2StreamOpened(Where.Stream(link, id.toLong()), targetOf(request)) }
+        watch.tell(Http2, Level.Info) { link ->
+            H2StreamOpened(Where.Stream(link, id.toLong()), targetOf(if (extended === NoExtended) request else extended.asHead()))
+        }
         return H2Open.opened(id)
     }
 
@@ -248,6 +301,26 @@ public class H2Client(
             return
         }
         resetStream(slot, H2Code.Cancel, endCancelled)
+    }
+
+    /**
+     * Ends [stream] with RST_STREAM([code]) (RFC 9113 §6.4): both directions end, unsent content is dropped, and its events end
+     * with `End.WeReset(code)`. A tunnel's reset (RFC 8441 §4: RST_STREAM is the abrupt end of a tunnel). No-op for a stream that
+     * is already over. [cancel] is this with [H2Code.Cancel].
+     */
+    public fun reset(
+        stream: H2Stream,
+        code: H2Code,
+    ) {
+        val slot = find(stream.id)
+        if (slot === NoSlot || slot.reset == Owed.Yes) return
+        if (slot.send == Send.Head) {
+            slot.send = Send.Done
+            endExchange(slot, End.WeReset(code))
+            release(slot)
+            return
+        }
+        resetStream(slot, code, End.WeReset(code))
     }
 
     /** Closes the connection in order: GOAWAY now, no new streams, the link finished once the streams in flight end. */
@@ -738,10 +811,18 @@ public class H2Client(
                     if (value !in H2Settings.MIN_FRAME..H2Settings.MAX_FRAME) return fail(H2Violation.Settings.SettingValue)
                     peerMaxFrame = value.toInt()
                 }
+                SETTINGS_ENABLE_CONNECT_PROTOCOL -> {
+                    // RFC 8441 §3: 0 or 1; an endpoint MUST NOT send 0 after it sent 1.
+                    if (value > 1L) return fail(H2Violation.Settings.SettingValue)
+                    if (value == 0L && connectProtocol == H2ConnectProtocol.Enabled) return fail(H2Violation.Settings.SettingValue)
+                    connectProtocol = if (value == 1L) H2ConnectProtocol.Enabled else H2ConnectProtocol.Disabled
+                }
                 else -> Unit // SETTINGS_MAX_HEADER_LIST_SIZE is advisory; unknown ids are ignored (§6.5.2).
             }
         }
         peerSettings = Owed.Yes
+        // RFC 8441 §3: the parameter's initial value is 0, so the first SETTINGS without it says "not enabled".
+        if (connectProtocol == H2ConnectProtocol.Unknown) connectProtocol = H2ConnectProtocol.Disabled
         acksOwed++
         if (seen != null) watch.tell(Http2, Level.Info) { link -> H2SettingsSent(link, H2Side.Peer, seen) }
         return STEP_ON
@@ -1006,10 +1087,11 @@ public class H2Client(
         slot: Slot,
     ): Boolean {
         val request = slot.request
+        val extended = slot.extended
         val endStream = slot.content === RequestContent.None
-        if (!fitsBlock(out, requestBound(request))) return false
+        if (!fitsBlock(out, if (extended === NoExtended) requestBound(request) else extendedBound(extended))) return false
         encoder.begin()
-        encodeRequest(request)
+        if (extended === NoExtended) encodeRequest(request) else encodeExtended(extended)
         encoder.end()
         writeBlock(out, slot.id, if (endStream) END_STREAM else 0)
         slot.send = if (endStream) Send.Done else Send.Content
@@ -1043,6 +1125,21 @@ public class H2Client(
             }
         }
         val fields = request.fields
+        for (i in 0 until fields.size) {
+            if (fields.nameIs(i, FieldNames.Host)) continue
+            encoder.field(fields, i)
+        }
+    }
+
+    // RFC 8441 §4: :method CONNECT, :protocol, :scheme, :path and :authority, then the fields. No Host: :authority is the authority.
+    private fun encodeExtended(connect: ExtendedConnect) {
+        encoder.pseudo(HpackStatic.METHOD, 0, Method.Connect.token, true)
+        encoder.pseudoNamed(PROTOCOL_PSEUDO, connect.protocol.text)
+        encodeScheme(connect.scheme.text)
+        val path = connect.path.text
+        encoder.pseudo(HpackStatic.PATH, if (path == "/") HpackStatic.PATH_ROOT else 0, path, false)
+        encoder.pseudo(HpackStatic.AUTHORITY, 0, connect.authority.text, true)
+        val fields = connect.fields
         for (i in 0 until fields.size) {
             if (fields.nameIs(i, FieldNames.Host)) continue
             encoder.field(fields, i)
@@ -1367,6 +1464,7 @@ public class H2Client(
         slot.content = RequestContent.None
         slot.events = NoEvents
         slot.request = NoRequest.head
+        slot.extended = NoExtended
         dropPending(slot)
         active--
     }
@@ -1532,6 +1630,10 @@ public class H2Client(
         const val SETTINGS_MAX_FRAME_SIZE = 0x5
         const val SETTINGS_MAX_HEADER_LIST_SIZE = 0x6
 
+        /** RFC 8441 §3. */
+        const val SETTINGS_ENABLE_CONNECT_PROTOCOL = 0x8
+        const val PROTOCOL_PSEUDO = ":protocol"
+
         const val STEP_MORE = 0
         const val STEP_ON = 1
         const val STEP_FAILED = 2
@@ -1563,6 +1665,9 @@ public class H2Client(
         }
 
         // An upper bound on the HPACK block of [request]: every string raw, every integer at its longest.
+        fun extendedBound(connect: ExtendedConnect): Int =
+            96 + connect.protocol.text.length + connect.path.text.length + connect.authority.text.length + fieldsBound(connect.fields)
+
         fun requestBound(request: RequestHead): Int =
             64 + request.method.token.length + request.target.text.length + fieldsBound(request.fields)
 
@@ -1673,6 +1778,9 @@ private class Flow {
 private class Slot {
     var id = 0
     var request: RequestHead = NoRequest.head
+
+    // RFC 8441: set when the stream is an extended CONNECT tunnel; [NoExtended] for a request.
+    var extended: ExtendedConnect = NoExtended
     var content: RequestContent = RequestContent.None
     var events: ResponseEvents<ReceivedHead> = NoEvents
     var send = Send.Done

@@ -1,0 +1,239 @@
+@file:OptIn(
+    com.ditchoom.buffer.InternalBufferApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+)
+
+package com.ditchoom.http.tunnel
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.buffer.pool.releaseSegmentsRun
+import com.ditchoom.buffer.pool.segmentsRunTotal
+import com.ditchoom.buffer.pool.segmentsRunWindow
+import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.time.Duration
+
+/**
+ * What the lane hands the reader of a tunnel: the pieces of the peer's bytes, in order, and how the peer's direction ended. The lane
+ * is the only producer ([deliver], [ended]); the reader's [PieceSource] is the only consumer. A piece is a `ByteSegments` handle, so
+ * nothing is wrapped or boxed for it.
+ *
+ * When the reader leaves ([gone]) the pieces it never took are closed (their credit goes back to the peer) by whoever is there: the
+ * leaving caller, or the lane when a piece arrives after.
+ */
+internal class PieceInbox {
+    /** Whether the peer's direction ended, and how. */
+    sealed interface Peer {
+        data object Open : Peer
+
+        class Over(
+            val end: End,
+        ) : Peer
+    }
+
+    /** Who may take from the queue: one at a time, never waiting for each other. */
+    private sealed interface Gate {
+        data object Idle : Gate
+
+        data object Taking : Gate
+    }
+
+    private sealed interface Reader {
+        data object Here : Reader
+
+        data object Left : Reader
+    }
+
+    private val queue = PieceQueue()
+    private val peer = AtomicReference<Peer>(Peer.Open)
+    private val gate = AtomicReference<Gate>(Gate.Idle)
+    private val reader = AtomicReference<Reader>(Reader.Here)
+
+    /** A piece, or the end, arrived: wakes a reader that waits. */
+    val arrived = Signal()
+
+    /** The peer's direction ended: completed once, wakes whoever waits for that. */
+    private val over = CompletableDeferred<Unit>()
+
+    fun peer(): Peer = peer.load()
+
+    fun gone(): Boolean = reader.load() === Reader.Left
+
+    // ── the lane's side ──────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Bytes of the tunnel arrived. A piece nobody will read is closed here. */
+    fun deliver(piece: ByteSegments) {
+        if (gone()) {
+            piece.close()
+            return
+        }
+        queue.push(handleOf(piece))
+        arrived.raise()
+        if (gone()) drain()
+    }
+
+    /** The peer's direction ended with [end]: the first end stays. */
+    fun ended(end: End) {
+        peer.compareAndSet(Peer.Open, Peer.Over(end))
+        arrived.raise()
+        over.complete(Unit)
+    }
+
+    // ── the reader's side ────────────────────────────────────────────────────────────────────────────────────────
+
+    /** The oldest piece's handle, or [PieceQueue.NONE] when none waits (or somebody else is draining). */
+    fun pop(): Long {
+        if (!gate.compareAndSet(Gate.Idle, Gate.Taking)) return PieceQueue.NONE
+        val handle = queue.pop()
+        gate.store(Gate.Idle)
+        return handle
+    }
+
+    /** Waits until the peer's direction is over, or [bound] has passed: whether it is over. */
+    suspend fun awaitOver(bound: Duration): Boolean {
+        if (peer.load() is Peer.Over) return true
+        return withTimeoutOrNull(bound) { over.await() } != null || peer.load() is Peer.Over
+    }
+
+    /** The reader will not read again: what it never took is closed. */
+    fun leave() {
+        reader.store(Reader.Left)
+        drain()
+    }
+
+    private fun drain() {
+        while (true) {
+            if (!gate.compareAndSet(Gate.Idle, Gate.Taking)) return
+            while (true) {
+                val handle = queue.pop()
+                if (handle == PieceQueue.NONE) break
+                byteSegmentsOf(handle).close()
+            }
+            gate.store(Gate.Idle)
+            // A piece pushed while the gate was held is the pusher's to find: it sees the reader gone and drains too.
+            if (queue.isEmptyNow()) return
+        }
+    }
+}
+
+/**
+ * The reads of a tunnel's stream: the pieces of its [inbox], each run of each lent in place (the memory the connection received it
+ * in), and given back run by run as the reader reads past it, which is when the peer's flow-control credit goes back. Only a read that
+ * spans two pieces copies, as every scoped read does.
+ */
+internal class PieceSource(
+    private val inbox: PieceInbox,
+) : ChunkReads {
+    // The piece being served, run by run.
+    private var handle = 0L
+    private var run = 0
+    private var runs = 0
+
+    // The runs lent and not yet given back, oldest first.
+    private val lentViews = Array<ReadBuffer>(LENT) { ReadBuffer.EMPTY_BUFFER }
+    private val lentHandles = LongArray(LENT)
+    private val lentRuns = IntArray(LENT)
+    private var lentFirst = 0
+    private var lentCount = 0
+
+    override fun now(): Any = take()
+
+    override suspend fun next(deadline: Duration): Any {
+        while (true) {
+            // The end is read before the queue: a piece pushed before it is there to take.
+            val peer = inbox.peer()
+            val got = take()
+            if (got !== NotNow) return got
+            if (peer is PieceInbox.Peer.Over) return peer.end
+            if (inbox.gone()) return Closed
+            if (deadline.isInfinite()) {
+                inbox.arrived.await()
+            } else if (withTimeoutOrNull(deadline) { inbox.arrived.await() } == null) {
+                return DeadlinePassed(0)
+            }
+        }
+    }
+
+    override fun giveBack(bytes: ReadBuffer) {
+        var i = 0
+        while (i < lentCount) {
+            val at = (lentFirst + i) % LENT
+            if (lentViews[at] === bytes) {
+                releaseSegmentsRun(lentHandles[at], lentRuns[at])
+                lentViews[at] = ReadBuffer.EMPTY_BUFFER
+                // Given back in order: the oldest leaves the ring.
+                if (i == 0) {
+                    lentFirst = (lentFirst + 1) % LENT
+                    lentCount--
+                    compact()
+                }
+                return
+            }
+            i++
+        }
+    }
+
+    // Runs given back out of order leave holes at the front of the ring: skipped once they are first.
+    private fun compact() {
+        while (lentCount > 0 && lentViews[lentFirst] === ReadBuffer.EMPTY_BUFFER) {
+            lentFirst = (lentFirst + 1) % LENT
+            lentCount--
+        }
+    }
+
+    override fun handOver(bytes: ReadBuffer): ByteSegments? = null
+
+    private fun take(): Any {
+        while (true) {
+            if (inbox.gone()) {
+                leaveCursor()
+                return NotNow
+            }
+            if (handle == 0L) {
+                val next = inbox.pop()
+                if (next == PieceQueue.NONE) return NotNow
+                handle = next
+                run = 0
+                runs = segmentsRunTotal(next)
+                if (runs == 0) {
+                    byteSegmentsOf(next).close()
+                    handle = 0L
+                    continue
+                }
+            }
+            val view = segmentsRunWindow(handle, run, 0)
+            if (lentCount == LENT) return NotNow // more runs held than the reads ever hold: not reachable, and never lost
+            val at = (lentFirst + lentCount) % LENT
+            lentViews[at] = view
+            lentHandles[at] = handle
+            lentRuns[at] = run
+            lentCount++
+            if (++run == runs) handle = 0L
+            if (view.hasRemaining()) return view
+            giveBack(view)
+        }
+    }
+
+    // The reader is gone: the rest of the piece in hand is closed with the handle.
+    private fun leaveCursor() {
+        if (handle != 0L) {
+            byteSegmentsOf(handle).close()
+            handle = 0L
+        }
+    }
+
+    private companion object {
+        const val LENT = 4
+        val Closed: End = End.WeClosed(EndCode.None)
+    }
+}

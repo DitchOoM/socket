@@ -767,6 +767,8 @@ val evidenceModules =
         "http1",
         "http1-testkit",
         "http-testkit",
+        "http-tunnel",
+        "http-tunnel-testkit",
         "http2",
         "http3",
         "http-core",
@@ -1106,8 +1108,8 @@ project(":io") {
     }
 }
 
-// :file's positioned-read lend and :quic's guarded datagram lend, again with C2 off.
-listOf("file" to "com.ditchoom.file", "quic" to "com.ditchoom.quic").forEach { (module, pkg) ->
+// :file's positioned-read lend, :quic's guarded datagram lend and :http-tunnel's pipe (a piece read in place, a write lent as it is), again with C2 off.
+listOf("file" to "com.ditchoom.file", "quic" to "com.ditchoom.quic", "http-tunnel" to "com.ditchoom.http.tunnel").forEach { (module, pkg) ->
     project(":$module") {
         tasks.register<Test>("jvmAllocationC1Test") {
             description = "Runs the module allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
