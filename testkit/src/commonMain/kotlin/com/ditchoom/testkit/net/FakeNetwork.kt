@@ -173,11 +173,23 @@ class FakeNetwork(
      * The device moves to another network (Wi-Fi to cellular): the [monitor] names a new one, and every link ends
      * `Lost(NetworkGone)`, since a stream cannot outlive its address.
      */
-    fun changeNetwork() {
+    fun changeNetwork() = changeNetwork(NetworkKind.Wifi)
+
+    /** As [changeNetwork], to a network of [kind]: Wi-Fi to cellular is `changeNetwork(NetworkKind.Cellular)`. */
+    fun changeNetwork(kind: NetworkKind) {
         generation++
-        scripted.set(routable())
+        scripted.set(routable(kind))
         severAll()
     }
+
+    /**
+     * The [monitor] tells [state] now, and nothing else happens: no stream ends, no path changes. An operating system's network signal is
+     * a hint (it may be late or wrong), so what a recorded network change plays is this: a session waiting to dial again dials sooner, a
+     * connection that is open stays open until its own end.
+     *
+     * @throws IllegalArgumentException when the monitor's capability (route only) could not have produced [state].
+     */
+    fun announce(state: NetworkState) = scripted.set(state)
 
     /** Nothing crosses until [heal]: bytes held on a stream wait (a real stream retransmits), datagrams are lost, connects wait out their timeout. The monitor still says online. */
     fun partition() {
@@ -341,7 +353,8 @@ class FakeNetwork(
         update(linksUp) { it.filter { l -> l.isLive } }
     }
 
-    private fun routable(): NetworkState = NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, generation), InternetAccess.Unobserved)
+    private fun routable(kind: NetworkKind = NetworkKind.Wifi): NetworkState =
+        NetworkState.Routable(NetworkId.Link(kind, generation), InternetAccess.Unobserved)
 
     internal companion object {
         const val FIRST_EPHEMERAL = 49_152
