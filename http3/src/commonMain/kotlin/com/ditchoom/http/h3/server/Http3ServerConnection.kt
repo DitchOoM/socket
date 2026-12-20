@@ -46,6 +46,7 @@ import com.ditchoom.http.h3.QpackDecoderStream
 import com.ditchoom.http.h3.QpackEncoderDriver
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
+import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream

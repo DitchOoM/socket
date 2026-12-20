@@ -413,7 +413,7 @@ class Http3Connection private constructor(
     ) {
         stream.reprioritize(priority)
         val text = PriorityField.serialize(priority)
-        val value = pool.allocate(maxOf(text.length, 1))
+        val value = pool.allocate(maxOf(text.length, 1).bytes)
         try {
             value.writeText(text, Utf8.Strict)
             value.resetForRead()

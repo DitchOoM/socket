@@ -56,6 +56,15 @@ abstract class StreamPriorityTestSuite {
         }
 
     @Test
+    fun aStreamNeverPrioritizedHasQuichesOwnDefaultNotTheRfcOne() =
+        pair { pair ->
+            // quiche's default is incremental (urgency 127), where RFC 9218 says whole-first (urgency 3): a stream whose
+            // order matters is prioritized, and StreamPriority.Default is stated, not assumed.
+            val spans = pair.serveThroughBottleneck(listOf(S0, S1, S2))
+            assertTrue(spans.values.maxOf { it.first } < spans.values.minOf { it.last }, "unprioritized streams interleave: $spans")
+        }
+
+    @Test
     fun aStreamRaisedMidTransferOvertakesTheOnesAheadOfIt() =
         pair { pair ->
             for (stream in listOf(S0, S1, S2)) assertEquals(0, pair.streamPriority(pair.server, stream, 3, incremental = false))
@@ -125,12 +134,29 @@ abstract class StreamPriorityTestSuite {
         return streams.associateWith { first.getValue(it)..last.getValue(it) }
     }
 
+    /**
+     * quiche takes no more into a stream than the congestion window allows, so a fresh connection holds a few packets and the
+     * streams would never be queued together. A transfer on a stream of its own opens the window first.
+     */
+    private fun QuichePairByHand.growCongestionWindow() {
+        var sent = 0
+        var got = 0
+        repeat(WARM_ROUNDS) {
+            if (sent < WARM_BYTES) sent += streamSend(server, WARM, WARM_CHUNK, fin = false).coerceAtLeast(0)
+            exchange(DEFAULT_PATH_LATENCY) { true }
+            got += readAll(client, WARM).first
+        }
+        assertEquals(sent, got, "the warm-up transfer arrived whole")
+        assertTrue(got >= WARM_BYTES, "the window has been driven by $got bytes")
+    }
+
     private fun pair(run: (QuichePairByHand) -> Unit) {
         recordedTest {
             val pair = QuichePairByHand.open(simEnv(), migrationSimOptions())
             try {
                 pair.handshakeUpToTheClientsFinished()
                 pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                pair.growCongestionWindow()
                 run(pair)
             } finally {
                 pair.close()
@@ -144,6 +170,10 @@ abstract class StreamPriorityTestSuite {
         val S1 = QuicStreamId(7)
         val S2 = QuicStreamId(11)
         val S3 = QuicStreamId(15)
+        val WARM = QuicStreamId(19)
+        const val WARM_BYTES = 512 * 1024
+        const val WARM_ROUNDS = 60
+        val WARM_CHUNK = "w".repeat(64 * 1024)
         const val BYTES = 12 * 1024
         val PAYLOAD = "p".repeat(BYTES)
         const val ACK_EVERY = 4
