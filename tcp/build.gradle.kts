@@ -322,6 +322,8 @@ kotlin {
                     // Binds a loopback TCP listener and dials it: the BidiStream rules over a real socket, plain and under TLS.
                     "TcpBidiStreamContractTests",
                     "TcpTlsBidiStreamContractTests",
+                    // Starts a loopback TLS server and dials it: the half-close rules over a real socket.
+                    "TcpTlsHalfCloseContractTests",
                     // `@`-prefixed names are outside this module's package (com.ditchoom.tcp).
                 ).forEach {
                     // The package is named once, here: the split moved every suite to .tcp and a stale
