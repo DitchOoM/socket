@@ -34,6 +34,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
+import com.ditchoom.quic.quiche.QuicDatagramTooLarge
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.DATAGRAM_ROOM
@@ -61,6 +62,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.BufferMemory
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
+import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -176,6 +178,30 @@ internal class CoreDatagramChannel(
             val wait = RoomWait(caller)
             conn.submit(wait, place)
             caller.invokeOnCancellation { conn.submit(RoomWithdraw(wait), CallerPlace.HandToLoop) }
+        }
+    }
+
+    /**
+     * [send] in the exception form udp's channel had: a datagram that is not queued raises the typed refusal, and one past the close
+     * point or on an ended connection raises how the connection ended. The one-peer UDP channel's `send` before it answered
+     * `DatagramSend`; kept for the callers that want the raise (the core's own tests), until the QUIC datagram channel is reconciled
+     * with the shared one.
+     */
+    suspend fun sendRaising(
+        payload: ReadBuffer,
+        options: DatagramSendOptions = DatagramSendOptions.Default,
+    ) {
+        when (val sent = send(payload)) {
+            is DatagramSend.Queued -> Unit
+            is NotNow.QueueFull -> refused(QuicDatagramRefused(DatagramRefusal.QueueFull))
+            is NeverThis.TooLarge -> refused(QuicDatagramTooLarge(payload.remaining(), sent.maxBytes.toIntClamped()))
+            is Gone.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
+            is Gone.ConnectionEnded ->
+                when (val life = conn.life()) {
+                    // Past the close point nothing more is sent, datagrams included.
+                    is Life.Closing -> raise(Raised.PastClose(endOf(life)), QuicCloseCircumstance.Ended)
+                    is Life.Running, is Life.Over -> raiseEnded(sent.end, QuicCloseCircumstance.Ended)
+                }
         }
     }
 

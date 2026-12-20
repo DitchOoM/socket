@@ -121,6 +121,12 @@ class CoreResetOnAReusedAddressTests {
         private var last = ByteArray(0)
         private var to: SocketAddress? = null
 
+        // A delegating wrapper names the two-argument send too: delegation would hand it to [inner], past the three-argument one below.
+        override fun send(
+            to: SocketAddress,
+            payload: ReadBuffer,
+        ): DatagramSend = send(to, payload, DatagramSendOptions.Default)
+
         override fun send(
             to: SocketAddress,
             payload: ReadBuffer,

@@ -253,7 +253,7 @@ class CoreDatagramTests {
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         try {
-            channel.send(buffer)
+            channel.sendRaising(buffer)
         } finally {
             buffer.freeIfNeeded()
         }

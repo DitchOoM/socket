@@ -202,7 +202,7 @@ class CoreDatagramStatsTests {
         repeat(PAYLOAD) { buffer.writeByte(it.toByte()) }
         buffer.resetForRead()
         try {
-            channel.send(buffer)
+            channel.sendRaising(buffer)
         } finally {
             buffer.freeIfNeeded()
         }

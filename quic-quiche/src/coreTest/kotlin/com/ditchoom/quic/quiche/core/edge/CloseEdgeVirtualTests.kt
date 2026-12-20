@@ -89,7 +89,7 @@ class CloseEdgeVirtualTests {
                         .allocate(8.bytes)
                         .apply { writeLong(1L) }
                         .also { it.resetForRead() }
-                refusal = assertFailsWith<QuicCloseException> { channel.send(datagram) }.circumstance
+                refusal = assertFailsWith<QuicCloseException> { channel.sendRaising(datagram) }.circumstance
                 datagram.freeNativeMemory()
             }
             pair.runUntil { refusal != QuicCloseCircumstance.Unstated }

@@ -52,7 +52,7 @@ class CoreDatagramFullQueueTests {
             repeat(DEPTH) { assertSame(DatagramSend.Queued, channel.send(payload), "send $it") }
 
             val suspended =
-                async(start = CoroutineStart.UNDISPATCHED) { runCatching { (channel as CoreDatagramChannel).send(payload) } }
+                async(start = CoroutineStart.UNDISPATCHED) { runCatching { channel.sendRaising(payload) } }
             assertTrue(suspended.isCompleted, "the send did not park for a queue that cannot drain while it waits")
             val refusal = assertIs<QuicDatagramRefused>(suspended.await().exceptionOrNull())
             assertEquals(DatagramRefusal.QueueFull, refusal.refusal)
