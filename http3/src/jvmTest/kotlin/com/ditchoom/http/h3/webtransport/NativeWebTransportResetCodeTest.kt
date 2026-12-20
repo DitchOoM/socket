@@ -1,5 +1,8 @@
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.io.read
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportSession
 
@@ -11,7 +14,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
@@ -81,7 +84,7 @@ class NativeWebTransportResetCodeTest {
     ): End {
         val stream = session.openBidiStream()
         val out = text("hi")
-        stream.writeFully(out, stream.writePolicy.toDuration())
+        stream.write(out)
         out.freeIfNeeded()
         val read: Outcome<Int> = withTimeout(10.seconds) { stream.read { remaining } }
         return read.fold({ fail("expected the reset to end the read, got bytes for code $resetCode") }, { it as End })

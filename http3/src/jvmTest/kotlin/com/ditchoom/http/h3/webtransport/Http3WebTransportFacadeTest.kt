@@ -1,5 +1,10 @@
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.io.read
+import com.ditchoom.io.write
+import com.ditchoom.io.Arrival
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportRejected
@@ -14,7 +19,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
@@ -25,7 +30,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
@@ -100,7 +105,7 @@ class Http3WebTransportFacadeTest {
                 try {
                     val stream = session.openBidiStream()
                     val out = text("hello")
-                    stream.writeFully(out, stream.writePolicy.toDuration())
+                    stream.write(out)
                     out.freeIfNeeded()
                     val reply = withTimeout(10.seconds) { stream.read { readString() } }
                     assertEquals("echo:hello", reply.value())
@@ -151,7 +156,7 @@ class Http3WebTransportFacadeTest {
     private suspend fun WebTransportSession.echo(word: String): String {
         val stream = openBidiStream()
         val out = text(word)
-        stream.writeFully(out, stream.writePolicy.toDuration())
+        stream.write(out)
         out.freeIfNeeded()
         return withTimeout(10.seconds) { stream.read { readString() } }.value()
     }
@@ -198,9 +203,19 @@ class Http3WebTransportFacadeTest {
             echoServer(onSession = { launchedBy -> server(launchedBy) }) { port ->
                 val session = sessions.connect("https://localhost:$port/wt", client)
                 try {
-                    val incoming = withTimeout(10.seconds) { session.incomingUniStreams.first() }
-                    assertEquals("from-server", withTimeout(10.seconds) { incoming.read { readString() } }.value())
-                    assertEquals(End.PeerFinished, withTimeout(10.seconds) { incoming.read { } }.fold({ error("more bytes") }, { it }))
+                    val got = CompletableDeferred<Pair<String, End>>()
+                    val accepting =
+                        launch {
+                            session.acceptUniEach { arrival ->
+                                val incoming = (arrival as Arrival.Confirmed).stream
+                                val text = incoming.read { readString() }.value()
+                                got.complete(text to incoming.read { }.fold({ error("more bytes") }, { it as End }))
+                            }
+                        }
+                    val (text, end) = withTimeout(10.seconds) { got.await() }
+                    assertEquals("from-server", text)
+                    assertEquals(End.PeerFinished, end)
+                    accepting.cancel()
                 } finally {
                     session.close()
                 }

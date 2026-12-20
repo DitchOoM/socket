@@ -1,5 +1,10 @@
+@file:OptIn(ExperimentalIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.webtransport.WebTransportStream
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.webtransport.WebTransportSession
 
 import com.ditchoom.outcome.getOrElse
@@ -34,3 +39,10 @@ internal class SessionOwner {
         scope.cancel()
     }
 }
+
+/** The bidirectional stream this session opened, or the test fails with why none was. */
+internal suspend fun WebTransportSession.openBidiStream(): WebTransportStream =
+    when (val opened = open()) {
+        is StreamOpen.Opened -> opened.stream
+        is StreamOpen.NotOpened -> fail("no stream: $opened")
+    }

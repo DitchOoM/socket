@@ -1,5 +1,9 @@
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.webtransport.WebTransportStream as NeutralStream
+import com.ditchoom.io.read
 import com.ditchoom.webtransport.WebTransportBidi
 
 import com.ditchoom.address.BindTo
@@ -10,7 +14,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.io.writeFully
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.getOrElse
@@ -97,14 +101,14 @@ class NativeWebTransportStreamCutTest {
             onRequest = { },
         ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
-    private suspend fun WebTransportBidi.sendHi() {
+    private suspend fun NeutralStream.sendHi() {
         val out = text("hi")
-        writeFully(out, writePolicy.toDuration())
+        write(out)
         out.freeIfNeeded()
     }
 
     /** Reads to the stream's end: the text before it, and the end. */
-    private suspend fun WebTransportBidi.readToEnd(): Pair<String, End> {
+    private suspend fun NeutralStream.readToEnd(): Pair<String, End> {
         val got = StringBuilder()
         while (true) {
             val read = withTimeout(10.seconds) { read { readString() } }

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.webtransport.WebTransportFailure
