@@ -15,6 +15,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpClientConnection
@@ -181,6 +182,8 @@ internal class NetSocket private constructor(
     override suspend fun open(to: DialTo) {
         net.dial(this, currentHost(), to, config)
     }
+
+    override suspend fun closeWrite(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
 
     override suspend fun close() {
         super<FakeTcpConnection>.close()

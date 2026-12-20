@@ -96,7 +96,7 @@ internal class TlsCutProxy(
                             send(back, it)
                         }
                         note("client ended after $sent bytes up")
-                        back.shutdownWrite()
+                        back.closeWriteIfPossible()
                     }
                 down(front, back)
                 up.join()
@@ -125,7 +125,7 @@ internal class TlsCutProxy(
                     record = HEADER + body
                     note("the record, ${HEADER + body} bytes")
                     left = cutAfter
-                    if (left == 0) front.shutdownWrite()
+                    if (left == 0) front.closeWriteIfPossible()
                 } else if (held.size >= HEADER + body) {
                     send(front, held.copyOf(HEADER + body))
                     held = held.copyOfRange(HEADER + body, held.size)
@@ -140,11 +140,11 @@ internal class TlsCutProxy(
                 held = ByteArray(0)
                 val was = left
                 left -= some
-                if (was > 0 && left == 0) front.shutdownWrite()
+                if (was > 0 && left == 0) front.closeWriteIfPossible()
             }
         }
         note("upstream ended; $seen bytes of the record on, ${held.size} held, left=$left")
-        if (left != 0) front.shutdownWrite()
+        if (left != 0) front.closeWriteIfPossible()
     }
 
     private suspend fun eachChunk(

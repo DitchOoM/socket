@@ -10,7 +10,6 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import kotlinx.coroutines.async
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,7 +35,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             connection.completeHandshake()
             val accepting = accepting { each -> connection.remote.acceptEach(each) }
@@ -54,7 +53,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             val accepting = accepting { each -> connection.remote.acceptEach(each) }
             val opened = assertIs<StreamOpen.Opened<S>>(connection.local.open())
@@ -73,7 +72,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             val accepting = accepting { each -> connection.remote.acceptEach(each) }
             val opened = assertIs<StreamOpen.Opened<S>>(connection.local.open())
@@ -88,7 +87,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun confirmedAndAcceptReplayAnswerTheSameStream() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             val accepting = accepting { each -> connection.remote.acceptEach(each) }
             assertIs<StreamOpen.Opened<S>>(connection.local.open())
@@ -103,7 +102,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             val accepting = accepting { each -> connection.remote.acceptEach(each) }
             assertIs<StreamOpen.Opened<S>>(connection.local.open())
@@ -115,7 +114,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun afterTheConnectionEndedAnOpenFailsWithItsEnd() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             connection.endConnection(over)
             val result = connection.local.open()
@@ -126,7 +125,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun theAcceptLoopEndsWithTheConnectionsEnd() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             val loop = async { connection.remote.acceptEach { } }
             repeat(PATIENCE) { yield() }
@@ -138,7 +137,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun streamsArriveInTheOrderThePeerOpenedThem() =
-        runTest {
+        runContractTest {
             val connection = factory.create()
             connection.completeHandshake()
             val accepting = accepting { each -> connection.remote.acceptEach(each) }

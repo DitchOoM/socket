@@ -32,6 +32,14 @@ sealed interface ClosedFault : TransportFailure.Closed {
         override val retry: Retry get() = Retry.NotAsIs
     }
 
+    /** A write after this side ended its direction with `closeWrite` (a FIN): reads go on, writes are over. A write answers `End.WeFinished`. */
+    data object WriteFinished : ClosedFault {
+        override val description: String get() = "This side already ended its direction"
+        override val state: FailureFacts.State get() = TransportStates.endedNotSent
+        override val cause: Cause get() = Cause.Caller
+        override val retry: Retry get() = Retry.NotAsIs
+    }
+
     /** The socket closed while a [operation] was in flight. */
     @Value
     class ClosedDuring(

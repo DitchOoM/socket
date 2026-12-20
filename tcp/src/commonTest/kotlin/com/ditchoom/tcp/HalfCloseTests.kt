@@ -16,11 +16,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Half-close on real loopback TCP: a side that ends its direction ([shutdownWrite]) is read to its end by the peer,
+ * Half-close on real loopback TCP: a side that ends its direction ([TcpConnection.closeWrite]) is read to its end by the peer,
  * and still reads what the peer writes after that. Every platform with sockets (Node, not the browser).
  */
 class HalfCloseTests {
@@ -48,7 +49,7 @@ class HalfCloseTests {
             val client = TcpConnection.allocate()
             client.open(Dial(LOOPBACK, server.port()))
             client.writeFully(ascii("ping"))
-            assertEquals(WriteShutdown.Sent, client.shutdownWrite())
+            client.closeWriteOrFail()
             assertEquals("ping", withTimeout(10.seconds) { serverRead.await() })
             assertEquals("pong:ping", withTimeout(10.seconds) { readToEnd(client) })
             client.close()
@@ -67,7 +68,7 @@ class HalfCloseTests {
                     accepted.collect { socket ->
                         launch {
                             socket.writeFully(ascii("hello"))
-                            check(socket.shutdownWrite() == WriteShutdown.Sent) { "no half-close on $socket" }
+                            socket.closeWriteOrFail()
                             serverRead.complete(readToEnd(socket))
                             socket.close()
                         }
@@ -97,9 +98,13 @@ class HalfCloseTests {
                 ) {
                     val it = this
                     it.writeFully(ascii("ping"))
-                    val shutdown = it.shutdownWrite()
-                    assertEquals(tlsWriteShutdown, shutdown)
-                    if (shutdown == WriteShutdown.Unsupported) return@connectTcp
+                    if (tlsHalfClose == TlsHalfClose.NotOnTheWire) {
+                        it.closeWrite().fold({ error("closeWrite said it ended our direction, and nothing is on the wire") }, { why ->
+                            assertSame(HalfCloseNotOnTheWire, why)
+                        })
+                        return@connectTcp
+                    }
+                    it.closeWriteOrFail()
                     // The server echoes, and writes its trailer only once it read our close_notify.
                     assertEquals("ping$TLS_SERVER_TRAILER", withTimeout(10.seconds) { readToEnd(it) })
                 }.orReturn { error("no connection: $it") }

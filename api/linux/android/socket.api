@@ -397,6 +397,17 @@ public final class com/ditchoom/transport/ClosedFault$WriteCancelledInFlight : c
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/ClosedFault$WriteFinished : com/ditchoom/transport/ClosedFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/ClosedFault$WriteFinished;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/ConnectFailed : com/ditchoom/sansio/Fact, com/ditchoom/transport/ConnectSummary, com/ditchoom/transport/SocketObserved {
 	public fun <init> (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/transport/ConnectTiming;Lcom/ditchoom/sansio/Where;)V
 	public final fun component1 ()Lcom/ditchoom/outcome/Failure;

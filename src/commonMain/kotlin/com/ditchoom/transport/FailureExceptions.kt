@@ -37,6 +37,7 @@ internal fun TransportException.asFailure(ourSide: OurSide): Failure =
         is TransportFailure.Closed.LinkLost -> End.Lost(failure.kind)
         TransportFailure.Closed.EndOfStream -> End.PeerFinished
         is TransportFailure.Closed.ConnectionReset, is TransportFailure.Closed.BrokenPipe -> LinkFailures.peerReset
+        ClosedFault.WriteFinished -> End.WeFinished
         TransportFailure.Closed.EndUnconfirmed -> LinkFailures.unconfirmed
         is TransportFailure.Connect.NetworkUnreachable, is TransportFailure.Connect.HostUnreachable -> LinkFailures.networkGone
         else ->

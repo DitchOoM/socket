@@ -209,7 +209,7 @@ class NodeEarlyClientsTests {
         try {
             val client = bound.dial()
             client.write { writeText("bye") }.orThrow()
-            client.shutdownWrite()
+            client.closeWriteIfPossible()
             bound.spy.accepted(1)
             bound.collect()
             val connection = bound.next()

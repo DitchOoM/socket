@@ -295,7 +295,7 @@ class ServerTlsJvmTests {
         runUnit {
             serving(tls(), handler = {
                 write { writeText("bye") }.orThrow()
-                shutdownWrite()
+                closeWriteIfPossible()
             }) { port, _ ->
                 jsse(server).dial(port).use { socket ->
                     withContext(Dispatchers.IO) {

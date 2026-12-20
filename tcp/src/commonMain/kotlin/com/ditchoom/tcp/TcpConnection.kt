@@ -1,24 +1,36 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.io.ByteIn
-import com.ditchoom.io.ByteOut
+import com.ditchoom.io.BidiStream
+import com.ditchoom.io.ByteSink
+import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.Tls
 
 /**
- * A client socket that can connect to a remote server.
+ * A TCP connection: one [BidiStream] of ordered bytes, plus the facts of the socket (ports, [tls], [stats]).
+ *
+ * It ends in one of two ways. [close] is graceful: what was written is delivered, our direction ends with a FIN, and the
+ * peer's remaining bytes are drained until its end or the goodbye limit. [abort] is immediate: a reset (RST) that drops what
+ * is unsent. [closeWrite] is only our FIN, with reads still open. TCP has no single-direction reset and no way to tell the
+ * peer to stop sending, so there is no `reset` and no `stop` here (they exist only on [com.ditchoom.io.ResettableSendStream]
+ * and [com.ditchoom.io.StoppableReceiveStream]), and the compiler refuses a call to either.
  *
  * A [TcpConnection] reads through [read], [readEach], [receive] and [receiveEach], which lend the bytes, and
  * writes through [com.ditchoom.io.ByteSink]. Buffer allocation and read/write policy are injected once via [TransportConfig]
  * at [TcpClientConnection.open] time, not mutated on the socket.
  */
-@OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
+@OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class, ExperimentalIoApi::class)
 interface TcpConnection :
-    SocketController,
-    ByteIn,
-    ByteOut {
+    BidiStream,
+    ByteSink {
+    /** The local port this connection is bound to. */
+    suspend fun localPort(): Int
+
+    /** The port of the peer. */
+    suspend fun remotePort(): Int
+
     /** The TLS this connection carries: [Tls.Negotiated] once a handshake completed, else [Tls.None]. */
     val tls: Tls
 

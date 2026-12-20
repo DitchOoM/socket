@@ -11,6 +11,8 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
@@ -86,7 +88,7 @@ class MockTcpClientConnection(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
-        if (!open) throw TransportException(ClosedFault.Closed)
+        if (!open || writeFinished) throw TransportException(ClosedFault.Closed)
         val bytes = buffer.remaining()
         // Copy the buffer content so the original can be reused
         val copy = BufferFactory.Default.allocate(bytes.bytes)
@@ -94,6 +96,16 @@ class MockTcpClientConnection(
         copy.resetForRead()
         writtenBuffers.add(copy)
         return WriteResult.Wrote.of(bytes, 0)
+    }
+
+    /** Whether the code under test ended its direction ([closeWrite]); writes then fail. */
+    var writeFinished = false
+        private set
+
+    override suspend fun closeWrite(): Outcome<Unit> {
+        if (!open) return Outcome.failed(End.WeClosed(EndCode.None))
+        writeFinished = true
+        return Outcome.ok(Unit)
     }
 
     override suspend fun close() {

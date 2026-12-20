@@ -94,7 +94,7 @@ internal fun testServerTlsContext(): SSLContext {
     return SSLContext.getInstance("TLS").apply { init(keyManagers.keyManagers, null, null) }
 }
 
-internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
+internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.OnTheWire
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.Reported
 

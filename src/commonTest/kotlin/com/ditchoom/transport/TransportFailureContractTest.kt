@@ -114,6 +114,7 @@ private fun allLeaves(): List<TransportFailure> {
             ClosedFault.NotConnected,
             ClosedFault.LoopStopped,
             ClosedFault.WriteCancelledInFlight,
+            ClosedFault.WriteFinished,
             ClosedFault.Answered(End.PeerFinished),
             ClosedFault.Platform(DETAIL),
             TransportFailure.Connect.Refused(DIALED),
@@ -179,6 +180,7 @@ private fun leafName(leaf: TransportFailure): String =
         ClosedFault.NotConnected -> "NotConnected"
         ClosedFault.LoopStopped -> "LoopStopped"
         ClosedFault.WriteCancelledInFlight -> "WriteCancelledInFlight"
+        ClosedFault.WriteFinished -> "WriteFinished"
         is ClosedFault.Answered -> "Answered"
         is ClosedFault.Platform -> "ClosedPlatform"
         is TransportFailure.Connect.Refused -> "Refused"

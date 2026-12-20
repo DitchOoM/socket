@@ -112,7 +112,7 @@ internal suspend fun TcpConnection.echoUntilEnd() {
         writeAll(chunk)
         chunk.freeIfNeeded()
     }
-    shutdownWrite()
+    closeWriteIfPossible()
 }
 
 internal suspend fun TcpConnection.writeAll(buffer: ReadBuffer) {

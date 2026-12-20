@@ -13,9 +13,3 @@ internal actual fun TcpConnection.Companion.allocate(config: TcpConfig): TcpClie
  * Returns zero-copy socket wrappers for accepted connections.
  */
 internal actual fun PlatformTcpListener.Companion.allocate(config: TcpConfig): PlatformTcpListener = NWTcpListener(config)
-
-internal actual suspend fun TcpConnection.platformShutdownWrite(): WriteShutdown =
-    when (this) {
-        is NWSocketWrapper -> shutdownWrite()
-        else -> WriteShutdown.Unsupported
-    }
