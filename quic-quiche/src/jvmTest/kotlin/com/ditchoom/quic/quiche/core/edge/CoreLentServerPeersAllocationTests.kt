@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.unguarded
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -58,7 +60,7 @@ class CoreLentServerPeersAllocationTests {
                         launch(Dispatchers.Default) {
                             listener.serve {
                                 val c = this
-                                c.datagrams.receiveEach { c.datagrams.send(this) }
+                                c.datagrams.receiveEach { c.datagrams.send(it.unguarded()) }
                             }
                         }
                     val loops = LoopSet(1, stack = testNetStack)

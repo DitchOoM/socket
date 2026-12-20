@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -149,8 +151,8 @@ class CoreNativeCrossingTests {
                         val from = delivered.get()
                         var sent = 0
                         while (sent < datagrams) {
-                            when (channel.send(payload)) {
-                                is DatagramSend.Queued -> sent++
+                            when (channel.offer(payload)) {
+                                is DatagramAnswer.Queued -> sent++
                                 else -> delay(1)
                             }
                         }

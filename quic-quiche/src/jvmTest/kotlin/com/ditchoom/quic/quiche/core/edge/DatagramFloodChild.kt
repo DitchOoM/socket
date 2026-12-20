@@ -72,7 +72,7 @@ internal object DatagramFloodChild {
             when (channel.offer(payload)) {
                 is DatagramAnswer.Queued -> Unit
                 is DatagramAnswer.QueueFull -> channel.awaitRoom()
-                is DatagramSend.NotSent -> error("the flood's send was refused")
+                else -> error("the flood's send was refused")
             }
         }
         yield()

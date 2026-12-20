@@ -122,7 +122,7 @@ class CoreDatagramSendTests {
             pair.accept()
             val channel = pair.client.connection.coreDatagrams
             assertSame(DatagramAnswer.NotNegotiated, channel.offer(payloadOf(SMALL)))
-            assertSame(SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated, channel.receiveDatagram())
+            assertIs<SingleDatagramReceive.Closed>(channel.receiveDatagram())
         }
 
     /**

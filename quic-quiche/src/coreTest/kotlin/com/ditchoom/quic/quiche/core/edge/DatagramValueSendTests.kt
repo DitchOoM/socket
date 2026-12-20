@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
@@ -34,16 +38,16 @@ class DatagramValueSendTests {
         recordedBlocking {
             val got = Channel<String>(Channel.UNLIMITED)
             withCoreServer(options = on, onConnection = { core ->
-                core.public().datagrams.receiveEach(Framed) { got.trySend(it) }
+                core.public().datagrams.receiveEach { got.trySend(Framed.decode(it.payload)) }
             }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
-                val datagrams = client.connection.public().datagrams
+                val datagrams = client.connection.public().encodedDatagrams
                 // A datagram may be lost: it is sent again until one arrives.
                 val value =
                     withTimeout(ValueSendTests.WAIT) {
                         var arrived = got.tryReceive().getOrNull()
                         while (arrived == null) {
-                            assertSame<DatagramSend>(DatagramAnswer.Queued, datagrams.send("ping", Framed))
+                            assertSame<DatagramSend>(DatagramSend.Sent, datagrams.send("ping", Framed))
                             delay(RETRY)
                             arrived = got.tryReceive().getOrNull()
                         }
@@ -59,18 +63,18 @@ class DatagramValueSendTests {
         recordedBlocking {
             withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
-                val datagrams = client.connection.public().datagrams
+                val datagrams = client.connection.public().encodedDatagrams
                 val max =
                     client.connection.coreDatagrams.maxPayload
                         .toIntOrThrow()
-                assertEquals<DatagramSend>(DatagramAnswer.TooLarge((max + 1).bytes, max.bytes), datagrams.send(Unit, Filler(max + 1)))
+                assertEquals<DatagramSend>(DatagramSend.Dropped.TooBig, datagrams.send(Unit, Filler(max + 1)))
                 // A stated size over the room is answered before a slot is taken: the encoder is never run.
                 val stated =
                     Refusing(IllegalStateException("encoded although its stated size is over the room"), WireSize.exact((max + 1).bytes))
-                assertEquals<DatagramSend>(DatagramAnswer.TooLarge((max + 1).bytes, max.bytes), datagrams.send(Unit, stated))
+                assertEquals<DatagramSend>(DatagramSend.Dropped.TooBig, datagrams.send(Unit, stated))
                 val counted = Filler(max + EXTRA, WireSize.atLeast(ByteCount.ZERO))
-                assertEquals<DatagramSend>(DatagramAnswer.TooLarge((max + EXTRA).bytes, max.bytes), datagrams.send(Unit, counted))
-                assertSame<DatagramSend>(DatagramAnswer.Queued, datagrams.send(Unit, Filler(max, WireSize.atLeast(ByteCount.ZERO))))
+                assertEquals<DatagramSend>(DatagramSend.Dropped.TooBig, datagrams.send(Unit, counted))
+                assertSame<DatagramSend>(DatagramSend.Sent, datagrams.send(Unit, Filler(max, WireSize.atLeast(ByteCount.ZERO))))
                 val own = IllegalArgumentException("the encoder's own")
                 assertSame(own, assertFailsWith<IllegalArgumentException> { datagrams.send(Unit, Refusing(own)) })
                 client.connection.close(QuicError.NoError)

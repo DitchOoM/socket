@@ -111,23 +111,6 @@ class CoreEarlyEdgeTests {
             }
         }
 
-    @Test
-    fun aDatagramSentAs0RttReachesABatchReceiveOnlyOnceTheHandshakeCompleted() =
-        recordedBlocking {
-            earlyDatagramWaitsForTheHandshake { hold ->
-                val received =
-                    coreDatagrams.receiveBatch { batch ->
-                        val payload = StringBuilder()
-                        batch.forEach { payload.append(it.readText(it.remaining())) }
-                        SeenDatagram(payload.toString(), hold.holding, state.value)
-                    }
-                when (received) {
-                    is DatagramReceive.Batch -> received.value
-                    is DatagramReceive.NotReceived -> null
-                }
-            }
-        }
-
     /** A client sends a datagram as 0-RTT; a handler receiving it with [receive] gets it only after the handshake completed. */
     private suspend fun CoroutineScope.earlyDatagramWaitsForTheHandshake(receive: suspend CoreConnection.(HandshakeHold) -> SeenDatagram?) =
         withTimeout(60.seconds) {
