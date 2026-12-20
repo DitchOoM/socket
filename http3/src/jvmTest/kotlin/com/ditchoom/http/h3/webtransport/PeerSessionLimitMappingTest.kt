@@ -1,6 +1,7 @@
-package com.ditchoom.webtransport
+package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.http.h3.webtransport.WebTransportConnectFailure
+import com.ditchoom.webtransport.WebTransportFailure
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

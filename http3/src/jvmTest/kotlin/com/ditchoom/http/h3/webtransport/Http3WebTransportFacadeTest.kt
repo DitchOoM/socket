@@ -1,4 +1,8 @@
-package com.ditchoom.webtransport
+package com.ditchoom.http.h3.webtransport
+
+import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.WebTransportSession
+import com.ditchoom.webtransport.WebTransportRejected
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
@@ -10,10 +14,6 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.http.h3.webtransport.connectWebTransport
-import com.ditchoom.http.h3.webtransport.WebTransportStream
-import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome

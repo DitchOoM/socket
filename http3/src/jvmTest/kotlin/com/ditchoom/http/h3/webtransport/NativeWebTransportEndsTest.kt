@@ -1,4 +1,6 @@
-package com.ditchoom.webtransport
+package com.ditchoom.http.h3.webtransport
+
+import com.ditchoom.webtransport.WebTransportCloseInfo
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
@@ -7,11 +9,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.http.h3.webtransport.WebTransportClose
-import com.ditchoom.http.h3.webtransport.WebTransportCloseOf
-import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
-import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.http.h3.webtransport.WebTransportViolation
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.getOrElse

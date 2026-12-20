@@ -5,7 +5,6 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.client.Http3Connection
-import com.ditchoom.http.h3.client.connectWebTransport
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome

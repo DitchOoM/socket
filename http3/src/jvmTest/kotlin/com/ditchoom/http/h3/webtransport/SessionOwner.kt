@@ -1,6 +1,7 @@
-package com.ditchoom.webtransport
+package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.http.h3.webtransport.connectWebTransport
+import com.ditchoom.webtransport.WebTransportSession
+
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.Quiche
