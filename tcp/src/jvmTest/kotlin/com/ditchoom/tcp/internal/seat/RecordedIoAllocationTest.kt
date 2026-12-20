@@ -21,8 +21,8 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpReads
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.testshared.AllocationWindows
+import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress

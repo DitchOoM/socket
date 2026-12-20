@@ -106,9 +106,8 @@ public class RecordingNetwork private constructor(
         public fun over(
             network: SocketNetwork,
             recorder: Recorder<out Replayable>,
-        ): RecordingNetwork {
-            return RecordingNetwork(network, Replaying.of(recorder, clockOf(network.time()), BufferFactory.managed()) as Replaying.On, Book())
-        }
+        ): RecordingNetwork =
+            RecordingNetwork(network, Replaying.of(recorder, clockOf(network.time()), BufferFactory.managed()) as Replaying.On, Book())
 
         /** The clock the recording's times are read from: the network's own when it is simulated, else the process's. */
         private fun clockOf(
