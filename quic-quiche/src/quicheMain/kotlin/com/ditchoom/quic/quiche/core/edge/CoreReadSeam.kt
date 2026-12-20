@@ -113,7 +113,7 @@ internal class CoreReadSeam(
     private suspend fun next(
         policy: Deadline,
         want: ReadWant,
-    ): Any = parked(policy, want) { NoAsk }
+    ): Any = parked(policy, want) { NoQuestion }
 
     /** A receive's read: the loop may decode its frame while the read is parked, and the ask is let go when the read comes back. */
     private suspend fun nextFrame(
@@ -127,7 +127,7 @@ internal class CoreReadSeam(
     private suspend inline fun parked(
         policy: Deadline,
         want: ReadWant,
-        asking: (ReadInbox) -> AskHold,
+        asking: (ReadInbox) -> Question,
     ): Any {
         val inbox =
             when (val opened = stream.openedNow()) {
@@ -141,17 +141,9 @@ internal class CoreReadSeam(
             raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         }
         val place = stream.connection.placeOf(currentCoroutineContext())
-        val ask = asking(inbox)
-        val answered =
-            try {
-                inbox.next(deadlineOf(policy), place, want)
-            } finally {
-                when (ask) {
-                    is Asking -> ask.ask.disarm()
-                    is NoAsk -> Unit
-                }
-            }
-        return when (val next = inbox.took(answered)) {
+        // What the loop may do for this read is fixed here, and travels with the read: nothing the next read asks changes it.
+        val question = asking(inbox)
+        return when (val next = inbox.took(inbox.next(deadlineOf(policy), place, want, question))) {
             is ReadNext.Lent -> next.bytes
             is ReadNext.Held -> next.bytes
             is ReadNext.Ended -> stream.ended(next.end)
