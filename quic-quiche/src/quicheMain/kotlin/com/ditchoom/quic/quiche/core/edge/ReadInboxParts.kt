@@ -59,6 +59,12 @@ internal sealed interface ReadNext {
 /** What becomes of the bytes a read's block leaves unread. */
 internal enum class Unread { Dropped, Kept }
 
+/** What a parked read's watch asks of the stream's hold when its caller's job is cancelling. */
+internal fun interface ReadCancels {
+    /** The job of the caller of the [epoch]th read was cancelled, any thread. */
+    fun cancelledAt(epoch: Int)
+}
+
 /** Whether a receiver took a stream's reads over, or a read's block still has its bytes. */
 internal enum class Pass { Passed, InRead }
 
@@ -98,8 +104,10 @@ internal sealed interface ReadHold {
 
     /**
      * The loop has it; [caller] waits for what it [want]s, at most [bound], as the read [id], the [epoch]th of its stream.
-     * [watch] is the watch of the caller's job, made before the read was published: the job's cancellation names this
+     * [watching] is the watch of the caller's job, made before the read was published: the job's cancellation names this
      * read's [epoch], and whichever of an answer and the cancellation moves it off the hold resumes [caller], once.
+     * The read is the watch's handler itself ([cell] is the stream's hold it cancels in), so the watch costs the job's node and
+     * no lambda of its own: a read allocates this and that node, and the park's continuation.
      */
     class Waiting(
         val caller: Continuation<ReadNext>,
@@ -107,8 +115,19 @@ internal sealed interface ReadHold {
         private val id: OpId,
         val want: ReadWant,
         val epoch: Int,
-        private val watch: DisposableHandle,
-    ) : ReadHold {
+        private val cell: ReadCancels,
+    ) : ReadHold,
+        (Throwable?) -> Unit {
+        private lateinit var watch: DisposableHandle
+
+        /** The caller's job is watched by [handle]: set once, before the read is published. */
+        fun watching(handle: DisposableHandle) {
+            watch = handle
+        }
+
+        /** The caller's job is cancelling: this read is withdrawn when it still waits. */
+        override fun invoke(cause: Throwable?) = cell.cancelledAt(epoch)
+
         /** The read's mark, made where a stage is written. */
         val mark: OpMark get() = id.of(OpKind.ScopedRead)
 

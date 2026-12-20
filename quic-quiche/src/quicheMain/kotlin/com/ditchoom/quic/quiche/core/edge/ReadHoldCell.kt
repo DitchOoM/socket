@@ -16,7 +16,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * connection or a parked read is the subclass's. Any thread.
  */
 @Queue
-internal abstract class ReadHoldCell {
+internal abstract class ReadHoldCell : ReadCancels {
     private val hold = AtomicReference<ReadHold>(ReadHold.Idle)
 
     fun now(): ReadHold = hold.load()
@@ -72,7 +72,7 @@ internal abstract class ReadHoldCell {
      * its caller is answered [ReadNext.Cancelled]. A read an answer moved first is the caller's to take, and a later
      * read, which has an epoch of its own, is never touched.
      */
-    fun cancelledAt(epoch: Int) {
+    override fun cancelledAt(epoch: Int) {
         val now = hold.load()
         if (now !is ReadHold.Waiting || now.epoch != epoch || !hold.compareAndSet(now, ReadHold.Idle)) return
         toLoop()
