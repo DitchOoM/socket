@@ -1999,3 +1999,22 @@ type	com.ditchoom.transport.TlsIdentityException	com.ditchoom.transport.Transpor
 type	com.ditchoom.transport.LinkLost	com.ditchoom.transport.TransportFailure.Closed.LinkLost
 type	com.ditchoom.tcp.ListenerNotBound	com.ditchoom.tcp.TcpFailure.ListenerNotBound (thrown inside com.ditchoom.tcp.TcpException)
 type	com.ditchoom.socket.SocketConnectionException.Other	com.ditchoom.transport.TransportFailure.Connect.Unclassified (and the other Connect leaves: ResetWhileConnecting, AccessDenied, OutOfMemory, DescriptorsExhausted)
+builder	com.ditchoom.quic.QuicTlsConfig(certChainPath, privKeyPath)	QuicTlsConfig.of(certChainPath, privKeyPath)
+builder	com.ditchoom.quic.QuicTlsConfig(sessionTicketKeys = )	QuicTlsConfig.of(certChainPath, privKeyPath).withSessionTicketKeys()
+builder	com.ditchoom.quic.DatagramOptions()	DatagramOptions.Default
+builder	com.ditchoom.quic.DatagramOptions(recvQueueLen = )	DatagramOptions.Default.withRecvQueueLen()
+builder	com.ditchoom.quic.DatagramOptions(sendQueueLen = )	DatagramOptions.Default.withSendQueueLen()
+builder	com.ditchoom.quic.DatagramOptions(overflow = )	DatagramOptions.Default.withOverflow()
+builder	com.ditchoom.quic.DatagramOptions(outgoingMaxAge = )	DatagramOptions.Default.withOutgoingMaxAge()
+builder	com.ditchoom.quic.DatagramOptions(incomingMaxAge = )	DatagramOptions.Default.withIncomingMaxAge()
+builder	com.ditchoom.webtransport.WebTransportOptions()	WebTransportOptions.Default
+builder	com.ditchoom.webtransport.WebTransportOptions(allowPooling = )	WebTransportOptions.Default.withAllowPooling()
+builder	com.ditchoom.webtransport.WebTransportOptions(serverCertificateHashes = )	WebTransportOptions.Default.withServerCertificateHashes()
+member	com.ditchoom.quic.QuicTlsConfig.copy	QuicTlsConfig.withSessionTicketKeys() (the paths are fixed by of(); build a new one for other paths)
+member	com.ditchoom.quic.DatagramOptions.copy	the with functions: withRecvQueueLen, withSendQueueLen, withOverflow, withOutgoingMaxAge, withIncomingMaxAge
+member	com.ditchoom.webtransport.WebTransportOptions.copy	WebTransportOptions.withAllowPooling() and withServerCertificateHashes()
+member	com.ditchoom.tcp.TlsConfig.copy and componentN	internal (TlsConfig was a data class with a private constructor; use the with functions)
+member	com.ditchoom.tcp.TlsServerConfig.copy and componentN	internal (TlsServerConfig was a data class with a private constructor; use the with functions)
+member	any public sealed case that was a data class with fields: copy and component1..N	internal (the case is a final class with generated equals, hashCode and toString: read its properties by name and build a changed one with its constructor; a field added later is a new constructor, never a changed signature)
+member	com.ditchoom.http.h3.webtransport.WebTransportStream.component1 and component2	WebTransportStream.send and WebTransportStream.receive (a stream is a handle: equality is identity)
+member	com.ditchoom.http.h3.webtransport.WebTransportReceiveStream equality	identity (a stream is a handle)
