@@ -127,7 +127,7 @@ class LinuxQuicPassiveMigrationTests : QuicPassiveMigrationTestSuite() {
             val buf = bufferFactory.allocate(MAX_DATAGRAM.bytes)
             try {
                 while (true) {
-                    // -ETIMEDOUT (idle) or -ECANCELED (fd closed by rebind) → re-read the upstream fd.
+                    // Nothing within the one-second slice (idle, or the old fd was replaced by the rebind meanwhile) → re-read the upstream fd.
                     val n = IoUringUdpChannel(upstreamFd.value).receive(buf)
                     if (n <= 0) continue
                     val len = clientAddrLen.value

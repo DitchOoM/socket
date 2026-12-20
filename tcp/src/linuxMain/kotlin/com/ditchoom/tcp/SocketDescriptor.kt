@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_sqe
 import com.ditchoom.transport.ClosedFault
@@ -158,6 +159,8 @@ internal class SocketDescriptor(
      * run on the ring's thread with a positive result, before the caller is resumed. [declined] is asked on the ring's thread once the
      * operation is published to [inFlight]: true makes it a no-op that completes with 0, for a caller that asked to cancel it
      * before it was prepared (the asker cancels [inFlight] after raising its flag, so one of the two always sees the other).
+     * A [timeout] that passes ends the operation as [RingCompletion.DeadlineExpired]; the kernel's own result, `-ETIMEDOUT` included, is a
+     * [RingCompletion.Kernel] one.
      */
     suspend fun submit(
         fd: Int,
@@ -167,7 +170,7 @@ internal class SocketDescriptor(
         onCompleted: (result: Int) -> Unit = {},
         declined: () -> Boolean = NEVER,
         prepare: (sqe: CPointer<io_uring_sqe>, fd: Int) -> Unit,
-    ): Int {
+    ): RingCompletion {
         val slot = inFlight[lane.ordinal]
         val prepared = AtomicLong(NO_OPERATION)
         val refused = AtomicInt(0)

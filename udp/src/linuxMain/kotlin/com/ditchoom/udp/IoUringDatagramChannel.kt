@@ -29,6 +29,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_cancel64
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
@@ -83,8 +84,6 @@ import platform.posix.AF_INET
 import platform.posix.AF_INET6
 import platform.posix.EADDRNOTAVAIL
 import platform.posix.EAGAIN
-import platform.posix.ETIME
-import platform.posix.ETIMEDOUT
 import platform.posix.IPPROTO_IP
 import platform.posix.IPPROTO_IPV6
 import platform.posix.IPPROTO_UDP
@@ -416,7 +415,7 @@ internal abstract class IoUringDatagramChannelCore(
                             msg.msg_control = control
                             msg.msg_controllen = CONTROL_BUFFER_SIZE.convert()
 
-                            val n =
+                            val landed =
                                 when (val queued = receiveNow(msg.ptr)) {
                                     -EAGAIN ->
                                         submitOnRing(1.seconds, clocks.marks) { sqe, userData ->
@@ -430,33 +429,45 @@ internal abstract class IoUringDatagramChannelCore(
                                                 io_uring_prep_recvmsg(sqe, fd, msg.ptr, 0u)
                                             }
                                         }
-                                    else -> queued
+                                    else -> RingCompletion.Kernel(queued)
                                 }
                             inFlightReceive.value = NO_OP_IN_FLIGHT
-                            when {
-                                // Before the `n >= 0` arm on purpose: a nop completes with 0, which would
-                                // otherwise read as a valid empty datagram.
-                                handoff.closed -> closedResult
-                                // UDP has no EOF: n >= 0 is a whole datagram (n == 0 is a valid empty one).
-                                n >= 0 -> {
-                                    val peer =
-                                        if (connected) connectedPeer else sockaddrToLinuxSocketAddress(addr.ptr.reinterpret<sockaddr>())
-                                    // Unroutable/unknown source family (spurious CQE) — skip, keep waiting.
-                                    if (peer == null) {
-                                        null
-                                    } else {
-                                        val cp = parseControlPlane(msg.ptr)
-                                        payload.position(0)
-                                        payload.setLimit(n)
-                                        // The handler runs while this receiver is still admitted: a close from
-                                        // inside it waits for the leave below, as for any other party.
-                                        lender.lend(payload, peer, cp.ecn, cp.localAddress, cp.hopLimit, handler)
+                            // Before the result arms on purpose: a nop completes with 0, which would otherwise read as a valid
+                            // empty datagram.
+                            if (handoff.closed) {
+                                closedResult
+                            } else {
+                                when (landed) {
+                                    // Idle re-arm — our deadline passed with no data; loop and re-submit.
+                                    RingCompletion.DeadlineExpired -> null
+                                    is RingCompletion.Kernel -> {
+                                        val n = landed.result
+                                        when {
+                                            // UDP has no EOF: n >= 0 is a whole datagram (n == 0 is a valid empty one).
+                                            n >= 0 -> {
+                                                val peer =
+                                                    if (connected) {
+                                                        connectedPeer
+                                                    } else {
+                                                        sockaddrToLinuxSocketAddress(addr.ptr.reinterpret<sockaddr>())
+                                                    }
+                                                // Unroutable/unknown source family (spurious CQE) — skip, keep waiting.
+                                                if (peer == null) {
+                                                    null
+                                                } else {
+                                                    val cp = parseControlPlane(msg.ptr)
+                                                    payload.position(0)
+                                                    payload.setLimit(n)
+                                                    // The handler runs while this receiver is still admitted: a close from
+                                                    // inside it waits for the leave below, as for any other party.
+                                                    lender.lend(payload, peer, cp.ecn, cp.localAddress, cp.hopLimit, handler)
+                                                }
+                                            }
+                                            // Socket closed underneath us (EBADF / ECANCELED) or a hard error.
+                                            else -> DatagramReceipt.Closed(DatagramCloseReason.OsError(n))
+                                        }
                                     }
                                 }
-                                // Idle re-arm — the deadline fired with no data; loop and re-submit.
-                                n == -ETIMEDOUT || n == -ETIME -> null
-                                // Socket closed underneath us (EBADF / ECANCELED) or a hard error.
-                                else -> DatagramReceipt.Closed(DatagramCloseReason.OsError(n))
                             }
                         }
                     } finally {

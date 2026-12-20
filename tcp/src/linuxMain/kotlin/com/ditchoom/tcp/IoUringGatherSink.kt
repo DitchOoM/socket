@@ -12,6 +12,7 @@ import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.unboundedResult
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
@@ -268,9 +269,10 @@ private suspend fun sendGathered(
     callerGaveUp: () -> Boolean,
 ): Int =
     withVectors(first, count) { message ->
-        descriptor.submit(fd, SocketDescriptor.Lane.Write, null, declined = callerGaveUp) { sqe, open ->
-            io_uring_prep_sendmsg(sqe, open, message.ptr, MSG_NOSIGNAL.convert())
-        }
+        descriptor
+            .submit(fd, SocketDescriptor.Lane.Write, null, declined = callerGaveUp) { sqe, open ->
+                io_uring_prep_sendmsg(sqe, open, message.ptr, MSG_NOSIGNAL.convert())
+            }.unboundedResult()
     }
 
 /** Names the bytes of the [count] writes from [first] in place (pinned or staged for the call) as one `msghdr`. */

@@ -8,14 +8,20 @@ import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import platform.posix.ECANCELED
+import platform.posix.ECONNRESET
 import platform.posix.ETIMEDOUT
 import platform.posix.POLLIN
 import platform.posix.close
 import platform.posix.pipe
 import kotlin.test.Test
-import kotlin.test.assertNotEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
@@ -26,7 +32,7 @@ import kotlin.time.TestTimeSource
  */
 class IoUringDeadlineIsNotAKernelErrnoTests {
     @Test
-    fun anOperationOurDeadlineCancelledDoesNotReportTheKernelsTimedOut(): Unit =
+    fun anOperationOurDeadlineCancelledEndsAsTheDeadlineAndNotAsAnErrno(): Unit =
         runBlocking {
             memScoped {
                 val fds = allocArray<IntVar>(2)
@@ -36,21 +42,35 @@ class IoUringDeadlineIsNotAKernelErrnoTests {
                 try {
                     val virtual = TestTimeSource()
                     val parked =
-                        kotlinx.coroutines.async(
-                            kotlinx.coroutines.Dispatchers.Default,
-                            start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED,
-                        ) {
+                        async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
                             IoUringManager.submitAndWait(30.seconds, virtual) { sqe, _ ->
                                 io_uring_prep_poll_add(sqe, readEnd, POLLIN.convert())
                             }
                         }
                     virtual += 31.seconds
-                    val result = withTimeout(10.seconds) { parked.await() }
-                    assertNotEquals(-ETIMEDOUT, result, "our deadline reported the code the kernel uses when TCP itself gives up")
+                    assertEquals(RingCompletion.DeadlineExpired, withTimeout(10.seconds) { parked.await() })
                 } finally {
                     close(readEnd)
                     close(writeEnd)
                 }
             }
         }
+
+    @Test
+    fun theKernelsOwnTimedOutIsNotTheDeadlineWhetherOrNotACancelWasRequested() {
+        for (cancel in listOf(CancelState.NotRequested, CancelState.Requested)) {
+            val completion = assertIs<RingCompletion.Kernel>(completionOf(cancel, -ETIMEDOUT), "cancel=$cancel")
+            assertEquals(-ETIMEDOUT, completion.result)
+        }
+    }
+
+    @Test
+    fun onlyACancelledOperationsCancelledResultIsTheDeadline() {
+        assertEquals(RingCompletion.DeadlineExpired, completionOf(CancelState.Requested, -ECANCELED))
+        // Nobody cancelled it for a deadline: a cancelled result is the kernel's (a close's cancel, say).
+        assertEquals(-ECANCELED, assertIs<RingCompletion.Kernel>(completionOf(CancelState.NotRequested, -ECANCELED)).result)
+        // The operation failed or delivered before the cancel landed: what the kernel said stands.
+        assertEquals(-ECONNRESET, assertIs<RingCompletion.Kernel>(completionOf(CancelState.Requested, -ECONNRESET)).result)
+        assertEquals(7, assertIs<RingCompletion.Kernel>(completionOf(CancelState.Requested, 7)).result)
+    }
 }

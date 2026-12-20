@@ -14,7 +14,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import platform.posix.ETIMEDOUT
 import platform.posix.POLLIN
 import platform.posix.close
 import platform.posix.pipe
@@ -53,7 +52,7 @@ class IoUringExpiryFollowsTheClockTests {
                     assertTrue(parked.isActive, "the bound ran out while its clock stood still")
                     virtual += 31.seconds
                     val result = withTimeout(10.seconds) { parked.await() }
-                    assertEquals(-ETIMEDOUT, result, "the operation ended as timed out once its clock passed the bound")
+                    assertEquals(RingCompletion.DeadlineExpired, result, "the operation ended as expired once its clock passed the bound")
                     assertTrue(began.elapsedNow() < 20.seconds, "it ended on the virtual clock, long before 30 real seconds")
                 } finally {
                     close(readEnd)

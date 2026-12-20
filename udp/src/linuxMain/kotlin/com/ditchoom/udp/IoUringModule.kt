@@ -4,6 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.loop.uring.IoUringFailure
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.SqePreparer
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -43,7 +44,7 @@ internal suspend inline fun submitOnRing(
     marks: TimeSource,
     noinline abandoned: (result: Int) -> Unit = {},
     prepareOp: SqePreparer,
-): Int =
+): RingCompletion =
     try {
         IoUringManager.submitAndWait(timeout, marks, abandoned, prepareOp = prepareOp)
     } catch (e: IoUringFailure) {
