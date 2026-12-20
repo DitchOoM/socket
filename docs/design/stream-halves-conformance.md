@@ -18,7 +18,15 @@ package `com.ditchoom.io`, under `@ExperimentalIoApi`.
 
 Contract suites (O2) are in `:io-testkit`, package `com.ditchoom.io.testkit.contract`. Each takes a `ContractFactory`, so
 another engine runs the same suite: `BidiStreamContract`, `ResettableSendStreamContract`, `StoppableReceiveStreamContract`,
-`BidiStreamsContract` (0-RTT included), `UniStreamsContract`. The in-memory fake (`MemoryStream`, `MemoryConnection`) runs
-them in `MemoryStreamContractTests`.
+`BidiStreamsContract`, `UniStreamsContract`, and the 0-RTT suites `EarlyBidiStreamsContract` and `EarlyUniStreamsContract`. The
+0-RTT cases are suites of their own (A4): a carrier whose streams exist only after its handshake (a WebTransport session, whose
+CONNECT was answered) has no `Arrival.Early` and runs the other four. The in-memory fake (`MemoryStream`, `MemoryConnection`) runs
+them all in `MemoryStreamContractTests`; QUIC runs them all in `QuicStreamContractTests`.
+
+`:webtransport-testkit` (package `com.ditchoom.webtransport.testkit.contract`) binds the four to a WebTransport session
+(`WebTransportBidiStreamContract`, ..., each taking a `ContractFactory<WebTransportContractRig>`) and adds
+`WebTransportSessionContract`: the application error code across the whole 32-bit range (draft-ietf-webtrans-http3 section 4.3),
+a session's close and the streams it cuts, and a close reason past 1024 bytes. Its own tests run them against the real HTTP/3
+engine over quiche on the JVM and on macOS.
 
 Open point: `StreamOpen` still exists in `:quic`; A1 did not move it. A3 deletes quic's and adopts the io one.
