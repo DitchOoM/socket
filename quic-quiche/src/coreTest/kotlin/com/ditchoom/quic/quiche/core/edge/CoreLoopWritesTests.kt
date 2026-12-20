@@ -130,7 +130,7 @@ class CoreLoopWritesTests {
             resetForRead()
         }
 
-    private suspend fun QuicConnection.open(): QuicStream = openStream().getOrElse { fail("$it") }
+    private suspend fun QuicConnection.openOrFail(): QuicStream = open().getOrElse { fail("$it") }
 
     private suspend fun QuicStream.awaitEcho(size: Int) {
         var got = 0
@@ -151,7 +151,7 @@ class CoreLoopWritesTests {
             val c = client.connection.public()
             val log = logs.single()
             withContext(c.dispatcher) {
-                val streams = List(STREAMS) { c.open() }
+                val streams = List(STREAMS) { c.openOrFail() }
                 for (s in streams) {
                     s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE)
                     s.awaitEcho(MESSAGE)
@@ -181,7 +181,7 @@ class CoreLoopWritesTests {
                 val a = connectCore(port, loops = set, options = options).connection.public()
                 val other = connectCore(port, loops = set, options = options)
                 val b = other.connection.public()
-                val s = b.open()
+                val s = b.openOrFail()
                 s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE)
                 s.awaitEcho(MESSAGE)
                 withContext(a.dispatcher) {
@@ -203,7 +203,7 @@ class CoreLoopWritesTests {
             val large = bytes(LARGE)
             try {
                 withContext(c.dispatcher) {
-                    val s = c.open()
+                    val s = c.openOrFail()
                     coroutineScope {
                         launch { assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(large, policy = WRITE)) }
                         s.awaitEcho(LARGE)
@@ -219,7 +219,7 @@ class CoreLoopWritesTests {
         run { port ->
             val c = connectCore(port, loops = loops, options = options).connection.public()
             withContext(c.dispatcher) {
-                val s = c.open()
+                val s = c.openOrFail()
                 assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(20_000, COUNT), policy = WRITE))
                 s.send.finish()
                 c.close(Shutdown.Graceful())
@@ -232,7 +232,7 @@ class CoreLoopWritesTests {
         run { port ->
             val c = connectCore(port, loops = loops, options = options).connection.public()
             withContext(c.dispatcher) {
-                val s = c.open()
+                val s = c.openOrFail()
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(64, COUNT), policy = WRITE))
                     currentCoroutineContext().cancel()
@@ -247,10 +247,10 @@ class CoreLoopWritesTests {
         run { port ->
             val c = connectCore(port, loops = loops, options = options).connection.public()
             withContext(c.dispatcher) {
-                val reset = c.open()
+                val reset = c.openOrFail()
                 reset.send.seam.writeAndFree(bytes(64), policy = WRITE)
                 reset.send.reset(QuicAppErrorCode(7L))
-                val s = c.open()
+                val s = c.openOrFail()
                 s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE)
                 s.awaitEcho(MESSAGE)
             }
