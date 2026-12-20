@@ -18,7 +18,6 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -45,7 +44,6 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreOpenAtLimitVirtualTests {
     private fun options(
-        policy: StreamOpenPolicy = StreamOpenPolicy.UntilClosed,
         uni: Long = LIMIT,
     ) = QuicOptions(
         applicationProtocols = listOf(ApplicationProtocol("test")),
@@ -53,7 +51,6 @@ class CoreOpenAtLimitVirtualTests {
         idleTimeout = IdleTimeout.After(30.seconds),
         pmtuDiscovery = PmtuDiscovery.Off,
         incomingStreams = IncomingStreams.Accept(QuicStreamLimit(LIMIT.toUInt()), QuicStreamLimit(uni.toUInt())),
-        streamOpenPolicy = policy,
     )
 
     @Test
@@ -75,7 +72,7 @@ class CoreOpenAtLimitVirtualTests {
 
     @Test
     fun aBoundedOpenFailsAsAPassedDeadlineAndSpendsNoId() =
-        VirtualPair.with(options(StreamOpenPolicy.Bounded(BOUND))) { pair ->
+        VirtualPair.with(options()) { pair ->
             val server = pair.accept()
             val client = pair.client.connection
             val first = opened(pair) { client.openStream() }
@@ -84,7 +81,7 @@ class CoreOpenAtLimitVirtualTests {
             var failedAt = -1L
             var failure: Throwable? = null
             launch {
-                failure = runCatching { client.openStream() }.exceptionOrNull()
+                failure = runCatching { client.openStream(BOUND) }.exceptionOrNull()
                 failedAt = pair.now()
             }
             pair.runUntil(within = BOUND * 3) { failedAt >= 0 }
@@ -180,7 +177,7 @@ class CoreOpenAtLimitVirtualTests {
             val server = pair.accept()
             val client = pair.client.connection
             // The open runs and makes its stream while nobody waits on it; the caller then arrives already cancelled.
-            val open = client.opening(StreamKind.Bidirectional, coroutineContext)
+            val open = client.opening(StreamKind.Bidirectional, Duration.INFINITE, coroutineContext)
             pair.runFor(WAITING_PROOF)
             val left = launch(start = CoroutineStart.ATOMIC) { open.answer() }
             left.cancel()

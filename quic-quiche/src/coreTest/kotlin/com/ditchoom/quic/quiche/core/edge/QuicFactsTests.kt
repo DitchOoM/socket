@@ -28,6 +28,7 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamDelivered
+import com.ditchoom.quic.StreamEnd
 import com.ditchoom.quic.StreamOpened
 import com.ditchoom.quic.StreamReceived
 import com.ditchoom.quic.StreamWritten

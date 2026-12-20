@@ -18,7 +18,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.DrainUntil
@@ -53,14 +52,12 @@ import kotlin.time.Duration.Companion.seconds
 class UniStreamVirtualTests {
     private fun options(
         uni: Long = 100,
-        open: StreamOpenPolicy = StreamOpenPolicy.UntilClosed,
     ) = QuicOptions(
         applicationProtocols = listOf(ApplicationProtocol("test")),
         peerVerification = PeerVerification.Skipped,
         idleTimeout = IdleTimeout.After(30.seconds),
         pmtuDiscovery = PmtuDiscovery.Off,
         incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
-        streamOpenPolicy = open,
     )
 
     @Test
@@ -141,12 +138,12 @@ class UniStreamVirtualTests {
 
     @Test
     fun aBoundedOpenReturnsWhenCreditArrivesBeforeItsBound() =
-        VirtualPair.with(options(uni = 1, open = StreamOpenPolicy.Bounded(10.seconds))) { pair ->
+        VirtualPair.with(options(uni = 1)) { pair ->
             val server = pair.accept()
             val client = pair.client.connection
-            val first = opened(pair) { client.halves.openSendOnly() }
+            val first = opened(pair) { client.halves.openSendOnly(10.seconds) }
             var second: Result<SendHalf>? = null
-            launch { second = runCatching { client.halves.openSendOnly() } }
+            launch { second = runCatching { client.halves.openSendOnly(10.seconds) } }
             pair.runFor(500.milliseconds)
             assertEquals(null, second)
             launch { sendAll(first, PAYLOAD) }
@@ -157,15 +154,15 @@ class UniStreamVirtualTests {
 
     @Test
     fun aBoundedOpenEndsAsAPassedDeadlineAtItsBoundAndSpendsNoId() =
-        VirtualPair.with(options(uni = 1, open = StreamOpenPolicy.Bounded(BOUND))) { pair ->
+        VirtualPair.with(options(uni = 1)) { pair ->
             val server = pair.accept()
             val client = pair.client.connection
-            val first = opened(pair) { client.halves.openSendOnly() }
+            val first = opened(pair) { client.halves.openSendOnly(BOUND) }
             val asked = pair.now()
             var failedAt = -1L
             var failure: Throwable? = null
             launch {
-                failure = runCatching { client.halves.openSendOnly() }.exceptionOrNull()
+                failure = runCatching { client.halves.openSendOnly(BOUND) }.exceptionOrNull()
                 failedAt = pair.now()
             }
             pair.runUntil(within = BOUND * 3) { failedAt >= 0 }
@@ -175,18 +172,18 @@ class UniStreamVirtualTests {
 
             launch { sendAll(first, PAYLOAD) }
             launch { readToEnd(assertIs<IncomingStream.ReceiveOnly>(server.halves.accept()).receive) }
-            val third = opened(pair) { client.halves.openSendOnly() }
+            val third = opened(pair) { client.halves.openSendOnly(BOUND) }
             assertEquals(6L, third.id.id, "the open that passed its bound spent no id")
         }
 
     @Test
     fun aWaitingOpenIsRefusedAtTheClosePointAndALaterOneAtOnce() =
-        VirtualPair.with(options(uni = 1, open = StreamOpenPolicy.Bounded(1.hours))) { pair ->
+        VirtualPair.with(options(uni = 1)) { pair ->
             pair.accept()
             val client = pair.client.connection
-            opened(pair) { client.halves.openSendOnly() }
+            opened(pair) { client.halves.openSendOnly(1.hours) }
             var waiting: Throwable? = null
-            launch { waiting = runCatching { client.halves.openSendOnly() }.exceptionOrNull() }
+            launch { waiting = runCatching { client.halves.openSendOnly(1.hours) }.exceptionOrNull() }
             pair.runFor(200.milliseconds)
             val asked = pair.now()
             launch { client.close(CloseChoice.Graceful(10.seconds.inWholeNanoseconds, DrainUntil.Acknowledged)) }

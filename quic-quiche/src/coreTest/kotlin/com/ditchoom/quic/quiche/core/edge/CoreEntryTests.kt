@@ -42,7 +42,6 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.io.StreamOpen
-import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
@@ -178,15 +177,14 @@ class CoreEntryTests {
     @Test
     fun aClientThatRefusesStreamsAdvertisesZeroAndOneThatAcceptsTakesThem() =
         recordedBlocking {
-            val bounded = serverOptions.copy(streamOpenPolicy = StreamOpenPolicy.Bounded(300.milliseconds))
-            serving(bounded) { listener ->
+            serving(serverOptions) { listener ->
                 val opens = CompletableDeferred<List<StreamOpen.NotOpened>>()
                 val serving =
                     launch {
                         listener.serve {
                             val server = this
-                            val both = server.open().fold({ null }, { it })
-                            val send = server.openUni().fold({ null }, { it })
+                            val both = server.open(Deadline.Within(300.milliseconds)).fold({ null }, { it })
+                            val send = server.openUni(Deadline.Within(300.milliseconds)).fold({ null }, { it })
                             opens.complete(listOfNotNull(both, send))
                         }
                     }

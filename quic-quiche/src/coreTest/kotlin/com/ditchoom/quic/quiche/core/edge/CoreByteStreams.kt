@@ -1,14 +1,20 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.ReplaySafe
+import com.ditchoom.io.Arrival as IoArrival
+import com.ditchoom.outcome.End
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
@@ -29,7 +35,7 @@ import kotlin.time.Duration
  */
 
 /** Opens the next bidirectional stream, as both of its halves behind a [QuicByteStream]. */
-internal suspend fun CoreConnection.openStream(): QuicByteStream = byteStream(halves.openBidirectional())
+internal suspend fun CoreConnection.openStream(wait: Duration = Duration.INFINITE): QuicByteStream = byteStream(halves.openBidirectional(wait))
 
 /** Opens the next unidirectional stream, as its send half behind a [QuicByteStream]. */
 internal suspend fun CoreConnection.openUniStream(): QuicByteStream = byteStream(halves.openSendOnly())
@@ -48,17 +54,29 @@ internal val CoreConnection.applicationProtocol: ApplicationProtocol
             HandshakeRecord.Pending -> error("the handshake has not completed")
         }
 
+/**
+ * Every bidirectional stream the peer opens, each accepted as replay-safe the moment it arrives (an early one is not held for
+ * the handshake), with how it arrived.
+ */
+internal suspend fun QuicConnection.acceptReplaySafe(each: suspend (QuicStream, ByteStreamOrigin) -> Unit): End =
+    acceptEach { arrival ->
+        when (arrival) {
+            is IoArrival.Confirmed -> each(arrival.stream, ByteStreamOrigin.Confirmed)
+            is IoArrival.Early -> each(arrival.acceptReplay(ReplaySafe.Idempotent), ByteStreamOrigin.Early { arrival.confirmed() })
+        }
+    }
+
 /** [handleStreams] handing each stream to [handler] as a [QuicByteStream]. */
 internal suspend fun CoreConnection.handleStreams(
     resetCode: HandlerResetCode = HandlerResetCode.Default,
     handler: suspend (QuicByteStream) -> Unit,
-): StreamsHandled = handleStreams(resetCode, ::byteStream, handler)
+): StreamsHandled = handleStreams(resetCode, Handled.Both, ::byteStream, handler)
 
 internal fun CoreConnection.byteStream(stream: BidiStream): QuicByteStream =
-    QuicByteStream(stream.id, CoreStream(stream), QuicStreamOrigin.Confirmed)
+    QuicByteStream(stream.id, CoreStream(stream), ByteStreamOrigin.Confirmed)
 
 internal fun CoreConnection.byteStream(send: SendHalf): QuicByteStream =
-    QuicByteStream(send.id, CoreSendOnlyStream(send, readPolicy), QuicStreamOrigin.Confirmed)
+    QuicByteStream(send.id, CoreSendOnlyStream(send, readPolicy), ByteStreamOrigin.Confirmed)
 
 /** A stream that arrived in 0-RTT is read only once the handshake completes, unless it is marked replay-safe. */
 internal fun CoreConnection.byteStream(incoming: IncomingStream): QuicByteStream =
@@ -68,10 +86,10 @@ internal fun CoreConnection.byteStream(incoming: IncomingStream): QuicByteStream
             QuicByteStream(incoming.receive.id, ReceiveOnlyByteStream(incoming.receive, writePolicy), originOf(incoming.arrival))
     }
 
-private fun CoreConnection.originOf(arrival: Arrival): QuicStreamOrigin =
+private fun CoreConnection.originOf(arrival: Arrival): ByteStreamOrigin =
     when (arrival) {
-        Arrival.Confirmed -> QuicStreamOrigin.Confirmed
-        Arrival.Early -> QuicStreamOrigin.Early(::established)
+        Arrival.Confirmed -> ByteStreamOrigin.Confirmed
+        Arrival.Early -> ByteStreamOrigin.Early(::established)
     }
 
 /** A bidirectional stream of a [CoreConnection] as the public [OwnedStream] contract sees it: both of its halves. */

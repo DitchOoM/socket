@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -237,7 +238,10 @@ class CoreServerCheckVirtualTests {
         also: () -> Unit,
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
-        open().fold({ it.send.seam.write(text(REQUEST), SendEnd.Finish, Deadline.Within(REPLAY_DEADLINE)) }, { })
+        when (val opened = open()) {
+            is StreamOpen.Opened -> opened.stream.send.seam.write(text(REQUEST), SendEnd.Finish, Deadline.Within(REPLAY_DEADLINE))
+            is StreamOpen.NotOpened -> Unit
+        }
     }
 
     /** What every connection the server offers received on its streams. */

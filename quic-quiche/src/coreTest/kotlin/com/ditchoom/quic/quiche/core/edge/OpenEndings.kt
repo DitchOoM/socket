@@ -302,11 +302,11 @@ internal object OpenEndings {
             acceptor =
                 OpenServing.Public { incoming ->
                     toEnd(incoming as QuicReceiveStream)
-                    val reply = server().openSendStream().getOrElse { fail("a reply stream was not opened: $it") }
+                    val reply = server().openUni().getOrElse { fail("a reply stream was not opened: $it") }
                     put(reply, SendEnd.Finish)
                 },
             opener = {
-                val s = client.openSendStream().getOrElse { fail("a send stream was not opened: $it") }
+                val s = client.openUni().getOrElse { fail("a send stream was not opened: $it") }
                 put(s, SendEnd.Finish)
             },
             clientAcceptor = { incoming -> toEnd(incoming as QuicReceiveStream) },

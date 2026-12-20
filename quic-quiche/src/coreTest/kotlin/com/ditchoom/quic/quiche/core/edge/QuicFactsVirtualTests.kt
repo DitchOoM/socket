@@ -29,6 +29,7 @@ import com.ditchoom.quic.StopSkipped
 import com.ditchoom.quic.StopSkippedWhy
 import com.ditchoom.quic.StreamAborted
 import com.ditchoom.quic.StreamDelivered
+import com.ditchoom.quic.StreamEnd
 import com.ditchoom.quic.StreamReceived
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
@@ -144,8 +145,8 @@ class QuicFactsVirtualTests {
         val facts = told { it is StopSkipped }.filter { it.at.toString().contains("/s") }
         println("FIN TAKEN, STOP SKIPPED\n" + facts.joinToString("\n"))
         val received = facts.filterIsInstance<StreamReceived>().single()
-        assertTrue(received.fin, "the FIN came with the bytes")
-        assertTrue(facts.filterIsInstance<StreamDelivered>().single().fin, "and went to the app with them")
+        assertTrue(received.end == StreamEnd.Fin, "the FIN came with the bytes")
+        assertTrue(facts.filterIsInstance<StreamDelivered>().single().end == StreamEnd.Fin, "and went to the app with them")
         val skipped = facts.filterIsInstance<StopSkipped>().single()
         assertEquals(StopSkippedWhy.EndAlreadyGiven, skipped.why)
         assertTrue(

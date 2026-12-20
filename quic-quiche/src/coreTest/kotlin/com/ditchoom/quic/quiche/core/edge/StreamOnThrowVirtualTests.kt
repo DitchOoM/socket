@@ -123,7 +123,7 @@ class StreamOnThrowVirtualTests {
         var thrown: Throwable? = null
         scope.launch {
             try {
-                client.openStream(onThrow) {
+                client.openStream(onThrow = onThrow) {
                     assertIs<StreamWrite.Written>(send.seam.writeAndFree(payload()))
                     throw Boom()
                 }

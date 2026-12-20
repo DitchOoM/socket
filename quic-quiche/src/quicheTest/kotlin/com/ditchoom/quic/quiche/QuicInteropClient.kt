@@ -506,7 +506,7 @@ internal suspend fun QuicConnection.downloadAll(
 
 /**
  * One request on a stream of its own. At the peer's stream limit the open waits for its MAX_STREAMS
- * ([QuicOptions.streamOpenPolicy] defaults to UntilClosed): the multiplexing test asks for far more files than a peer
+ * (an open's `wait` defaults to UntilClosed): the multiplexing test asks for far more files than a peer
  * allows streams at once (msquic grants 100), and credit for a finished stream returns only once the peer has seen it
  * finish.
  */

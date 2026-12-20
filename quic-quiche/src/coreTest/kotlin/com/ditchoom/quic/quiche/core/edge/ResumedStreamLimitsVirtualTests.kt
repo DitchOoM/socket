@@ -8,7 +8,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
@@ -34,7 +33,6 @@ class ResumedStreamLimitsVirtualTests {
             idleTimeout = IdleTimeout.After(30.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,
             incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
-            streamOpenPolicy = StreamOpenPolicy.Bounded(1.hours),
             // The process's own memory, which the default store keeps tickets in: the pair keeps tickets of its own
             // only for the default store itself.
             sessionStore = QuicSessionStore.InMemory(QuicSessionMemory.Process),

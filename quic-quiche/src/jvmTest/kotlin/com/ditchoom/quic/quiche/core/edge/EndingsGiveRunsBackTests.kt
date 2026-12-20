@@ -437,13 +437,7 @@ class EndingsGiveRunsBackTests {
 
         val echo: suspend QuicConnection.() -> Unit = {
             unread(this)
-            handleStreams {
-                val s = this
-                if (s is QuicStream) {
-                    s.receive.markReplaySafe()
-                    s.readEach { s.write(this).let { } }
-                }
-            }.let { }
+            acceptReplaySafe { s, _ -> s.readEach { s.write(this).let { } } }.let { }
         }
 
         val leaves: suspend QuicConnection.() -> Unit = { unread(this) }

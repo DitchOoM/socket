@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -16,7 +17,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.handleStreams
@@ -76,18 +76,16 @@ class CoreListenerEarlyOfferTests {
             withTimeout(60.seconds) {
                 val hold = HandshakeHoldApi(platformQuicheApi())
                 val listener = CoreListener(heldServer(hold))
-                val handled = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
+                val handled = Channel<ByteStreamOrigin>(Channel.UNLIMITED)
                 val serving =
                     launch {
                         listener.serve {
                             val connection = this
-                            connection.handleStreams {
-                                val (send, receive) = assertIs<QuicStream>(this)
-                                receive.markReplaySafe()
+                            connection.acceptReplaySafe { stream, origin ->
                                 val payload = StringBuilder()
-                                receive.seam.readEach { payload.append(it.readText(it.remaining())) }
-                                handled.send(receive.origin)
-                                send.seam.write(text("ack:$payload"), SendEnd.Finish)
+                                stream.receive.seam.readEach { payload.append(it.readText(it.remaining())) }
+                                handled.send(origin)
+                                stream.send.seam.write(text("ack:$payload"), SendEnd.Finish)
                             }
                         }
                     }
@@ -106,7 +104,7 @@ class CoreListenerEarlyOfferTests {
                             hold.release()
                             reply
                         }
-                    assertIs<QuicStreamOrigin.Early>(withTimeout(STEP) { handled.receive() }, "the request travelled as 0-RTT")
+                    assertIs<ByteStreamOrigin.Early>(withTimeout(STEP) { handled.receive() }, "the request travelled as 0-RTT")
                     assertEquals("ack:$EARLY_PAYLOAD", reply)
                 } finally {
                     serving.cancel()
