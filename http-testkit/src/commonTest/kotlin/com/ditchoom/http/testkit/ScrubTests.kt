@@ -261,6 +261,17 @@ class ScrubTests {
         }
 
     @Test
+    fun aRecordingNoPeerClaimsIsHeldBackByNameAndTheProjectGetsNothing() =
+        runTest {
+            val files = MemoryFiles()
+            val held =
+                assertIs<AppRecorded.Held>(recordAppOn(cannedNetwork(canned()), "p.rec", ClaimsNothing, files = files) { shop() })
+            val why = assertIs<HeldBack.Unclaimed>(held.why)
+            assertEquals(2, why.sessions.size)
+            assertEquals(listOf("scratch/raw/p.rec"), files.written.keys.toList())
+        }
+
+    @Test
     fun nothingRecordedHoldsTheRecordingBack() =
         runTest {
             val files = MemoryFiles()
@@ -293,4 +304,14 @@ private object NoScrubPeer : com.ditchoom.testkit.app.AppPeer {
         sessions: List<com.ditchoom.sansio.Where.Session>,
         dialed: List<String>,
     ) = HttpPeer.Default.claim(sessions, dialed)
+}
+
+/** A peer that records nothing of what `Http` kept. */
+private object ClaimsNothing : com.ditchoom.testkit.app.AppPeer {
+    override fun plays(protocol: String): Boolean = false
+
+    override fun start(
+        file: ReadBack.Replayable,
+        run: com.ditchoom.testkit.app.AppReplay,
+    ) = Unit
 }
