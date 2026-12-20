@@ -164,7 +164,9 @@ class BrowserStreamRejectionWasmTest {
     private fun readEndOf(read: Outcome<Unit>): End = read.fold({ error("expected an end, read bytes") }, { it as End })
 
     private suspend fun writeEndOf(reason: JsAny): End =
-        BrowserSendStream(rejectingWriter(reason)).write("x".toReadBuffer(), Deadline.Within(50.milliseconds)).fold({ error("wrote") }, { it as End })
+        BrowserSendStream(rejectingWriter(reason)).write("x".toReadBuffer(), Deadline.Within(50.milliseconds)).fold({
+            error("wrote")
+        }, { it as End })
 
     private suspend fun readRejectedWith(reason: JsAny): Outcome<Unit> = BrowserReceiveStream(rejectingReader(reason)).read { }
 }

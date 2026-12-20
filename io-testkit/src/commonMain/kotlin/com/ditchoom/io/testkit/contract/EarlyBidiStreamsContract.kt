@@ -71,7 +71,6 @@ abstract class EarlyBidiStreamsContract<S : BidiStream>(
             accepting.ended.await()
         }
 
-
     @Test
     @JupiterTest
     fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes() =
@@ -86,7 +85,6 @@ abstract class EarlyBidiStreamsContract<S : BidiStream>(
             connection.endConnection()
             accepting.ended.await()
         }
-
 
     @Test
     @JupiterTest
@@ -109,7 +107,6 @@ abstract class EarlyBidiStreamsContract<S : BidiStream>(
             connection.endConnection()
             accepting.ended.await()
         }
-
 
     @Test
     @JupiterTest

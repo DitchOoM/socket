@@ -3,15 +3,14 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.webtransport.WebTransportStream
 import com.ditchoom.io.StreamOpen
-import com.ditchoom.webtransport.WebTransportSession
-
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.webtransport.WebTransportSession
+import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel

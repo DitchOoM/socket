@@ -1,12 +1,12 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.io.Deadline
-import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.CancellationException
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
@@ -79,7 +79,8 @@ class WebTransportSession internal constructor(
 
     /** Opens a stream this side only sends on; the caller owns it, as with [openStream]. */
     @InternalQuicApi
-    suspend fun openSendStream(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportSendStream> = control.openSendStream(wait)
+    suspend fun openSendStream(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportSendStream> =
+        control.openSendStream(wait)
 
     /** Opens a stream this side only sends on and runs [block] on it, as [openStream] does for both directions. */
     @OptIn(ExperimentalContracts::class, InternalQuicApi::class)

@@ -1,4 +1,9 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class, ExperimentalWasmJsInterop::class)
+@file:OptIn(
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.io.ExperimentalIoApi::class,
+    ExperimentalWasmJsInterop::class,
+)
 
 package com.ditchoom.webtransport
 
@@ -14,7 +19,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.await
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlin.js.ExperimentalWasmJsInterop

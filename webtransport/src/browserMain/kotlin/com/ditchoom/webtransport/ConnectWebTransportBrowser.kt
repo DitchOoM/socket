@@ -72,8 +72,7 @@ suspend fun ConnectionScope.connectWebTransport(
     options: WebTransportOptions = WebTransportOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<WebTransportSession> =
-    dialBrowser(url, options).fold({ dialed -> Outcome.ok(dialed.session) }, { Outcome.failed(it) })
+): Outcome<WebTransportSession> = dialBrowser(url, options).fold({ dialed -> Outcome.ok(dialed.session) }, { Outcome.failed(it) })
 
 /**
  * [connectWebTransport] on this owner, then [block] with the session as its receiver. When [block] ends the session is closed
@@ -96,7 +95,6 @@ suspend fun <R> connectWebTransport(
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend WebTransportSession.() -> R,
 ): Outcome<R> = connectionScope(config, onThrow) { connectWebTransport(url, options, config, onThrow, block) }
-
 
 /** A browser session as its owner holds it: ending it closes the `WebTransport`, which the browser answers with the peer's own end. */
 private class OwnedBrowserSession(

@@ -104,7 +104,8 @@ abstract class WebTransportSessionContract(
                 // A reset drops what the stream has not sent yet, header included: the peer must have the stream before it.
                 withTimeout(WAIT) { reading.arrived.receive() }
                 stream.reset(WebTransportAppErrorCode(code))
-                val cut = withTimeoutOrNull(WAIT) { reading.cuts.receive() } ?: fail("the peer's read never ended after the reset with $code")
+                val cut =
+                    withTimeoutOrNull(WAIT) { reading.cuts.receive() } ?: fail("the peer's read never ended after the reset with $code")
                 val reset = assertIs<End.PeerReset>(cut.end, "the end the peer read after the reset with $code")
                 assertEquals(RawCode(code.toLong()), reset.code, "the code the peer read after the reset with $code")
             }

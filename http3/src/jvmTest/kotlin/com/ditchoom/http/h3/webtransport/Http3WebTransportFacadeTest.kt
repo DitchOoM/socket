@@ -2,13 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.io.read
-import com.ditchoom.io.write
-import com.ditchoom.io.Arrival
-import com.ditchoom.webtransport.WebTransportFailure
-import com.ditchoom.webtransport.WebTransportSession
-import com.ditchoom.webtransport.WebTransportRejected
-
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -19,6 +12,8 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -30,6 +25,9 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.WebTransportRejected
+import com.ditchoom.webtransport.WebTransportSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -174,7 +172,10 @@ class Http3WebTransportFacadeTest {
     @Test
     fun anUnreachableServerIsASessionFailureNotAHang() =
         recordedBlocking {
-            val failed = withTimeout(30.seconds) { sessions.owner.connectWebTransport(Quiche, Url.Https("https://localhost:1/wt"), quicOptions = client) }
+            val failed =
+                withTimeout(
+                    30.seconds,
+                ) { sessions.owner.connectWebTransport(Quiche, Url.Https("https://localhost:1/wt"), quicOptions = client) }
             failed.fold({ fail("an unreachable server made a session") }, { it })
             Unit
         }

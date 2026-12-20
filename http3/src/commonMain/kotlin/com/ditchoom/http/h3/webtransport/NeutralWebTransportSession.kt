@@ -3,10 +3,6 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.http.h3.webtransport.WebTransportReceiveStream as RichReceive
-import com.ditchoom.http.h3.webtransport.WebTransportSendStream as RichSend
-import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
-import com.ditchoom.http.h3.webtransport.WebTransportStream as RichBidi
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
@@ -52,6 +48,10 @@ import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
+import com.ditchoom.http.h3.webtransport.WebTransportReceiveStream as RichReceive
+import com.ditchoom.http.h3.webtransport.WebTransportSendStream as RichSend
+import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
+import com.ditchoom.http.h3.webtransport.WebTransportStream as RichBidi
 
 /**
  * The neutral [WebTransportSession] over an http3 session: its streams are the io stream halves, opened and accepted through
@@ -307,7 +307,11 @@ private class NeutralSendStream(
             is WebTransportGone.SessionEnded -> over(written.end.toEnd())
             is WebTransportGone.DeadlinePassed -> DeadlinePassed(written.bytesTaken)
             WebTransportNotNow.SenderBusy -> Busy(BusyKind.Sender)
-            is WebTransportNeverThis.TooLarge -> TooLarge(written.neededBytes.toIntOrThrow().toLong(), written.maxBytes.toIntOrThrow().toLong())
+            is WebTransportNeverThis.TooLarge ->
+                TooLarge(
+                    written.neededBytes.toIntOrThrow().toLong(),
+                    written.maxBytes.toIntOrThrow().toLong(),
+                )
         }
 
     override suspend fun closeWrite(): Outcome<Unit> {

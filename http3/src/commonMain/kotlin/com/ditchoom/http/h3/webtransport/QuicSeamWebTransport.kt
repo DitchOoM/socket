@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.io.Deadline
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -8,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
@@ -72,7 +72,8 @@ internal sealed interface StreamHandOver {
 internal suspend fun QuicLink.openRawStream(wait: Deadline = Deadline.UntilClosed): StreamOpen<QuicStream> = connection.open(wait)
 
 /** Opens a stream this side only sends on, for a WebTransport session, as [openRawStream] does. */
-internal suspend fun QuicLink.openRawSendStream(wait: Deadline = Deadline.UntilClosed): StreamOpen<QuicSendStream> = connection.openUni(wait)
+internal suspend fun QuicLink.openRawSendStream(wait: Deadline = Deadline.UntilClosed): StreamOpen<QuicSendStream> =
+    connection.openUni(wait)
 
 /**
  * Queues [value] as one datagram behind its session's Quarter Stream ID, [prefixed], encoded straight into the core's

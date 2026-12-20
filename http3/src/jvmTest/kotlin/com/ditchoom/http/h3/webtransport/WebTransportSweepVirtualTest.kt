@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
@@ -23,6 +22,7 @@ import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

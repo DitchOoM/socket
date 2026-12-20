@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.webtransport.WebTransportStreamCode
-import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3MessageRules
@@ -18,6 +16,8 @@ import com.ditchoom.sansio.testkit.conformance.Split
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
+import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportStreamCode
 
 // WebTransport over HTTP/3's constants, codepoints, error-code mapping, SETTINGS and HTTP Datagram framing, as values: the
 // rules that need no stream. A row computes a string from the code under test and holds it to the text the spec gives.

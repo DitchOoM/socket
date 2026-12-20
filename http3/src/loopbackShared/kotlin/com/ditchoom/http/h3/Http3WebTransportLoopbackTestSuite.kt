@@ -11,7 +11,6 @@ import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.webtransport.DrainBy
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
 import com.ditchoom.http.h3.webtransport.WebTransportAnswer
-import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.webtransport.WebTransportClose
 import com.ditchoom.http.h3.webtransport.WebTransportCloseOf
 import com.ditchoom.http.h3.webtransport.WebTransportCloseOutcome
@@ -36,7 +35,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportSendStream
 import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
 import com.ditchoom.http.h3.webtransport.WebTransportStream
-import com.ditchoom.webtransport.WebTransportStreamCode
 import com.ditchoom.http.h3.webtransport.WebTransportStreamOpen
 import com.ditchoom.http.h3.webtransport.WebTransportSubprotocol
 import com.ditchoom.http.h3.webtransport.WebTransportTransport
@@ -64,6 +62,8 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportStreamCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

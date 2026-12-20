@@ -2,8 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.webtransport.WebTransportCloseInfo
-
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -20,6 +18,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.webtransport.WebTransportCloseInfo
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test

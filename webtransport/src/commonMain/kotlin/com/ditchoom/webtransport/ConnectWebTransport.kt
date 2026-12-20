@@ -2,16 +2,12 @@
 
 package com.ditchoom.webtransport
 
-import com.ditchoom.http.Url
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
-import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
-import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
