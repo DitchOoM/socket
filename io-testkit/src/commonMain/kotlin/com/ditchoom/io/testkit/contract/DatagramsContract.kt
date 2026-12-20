@@ -42,6 +42,13 @@ sealed interface FullQueue {
      * contract asserts the weaker rule that a flood is only ever answered [DatagramSend.Sent] or [DatagramSend.Dropped.Full].
      */
     data object HostDecides : FullQueue
+
+    /**
+     * A flood is certain to find the room full, as for [CanBeForced], but this rig cannot see the engine's room event: its queue is
+     * the one another rig's endpoint type shares and proves. The contract asserts that a send answers [DatagramSend.Dropped.Full]
+     * and nothing about when room is back.
+     */
+    data object CanBeForcedRoomIsAnotherRigs : FullQueue
 }
 
 /** A pair of datagram endpoints under test: [sender] sends, [receiver] receives what [send] sends. */
@@ -61,6 +68,13 @@ interface DatagramsRig {
 
     /** Sends [payload] from [sender], addressed to [receiver] (for a one-peer sender it is the fixed peer). */
     fun send(payload: ReadBuffer): DatagramSend
+
+    /**
+     * Suspends until the sender's engine has room again after it answered [DatagramSend.Dropped.Full], by the engine's own event
+     * (a send queue's low-water wake), never by a delay or a retry. A rig whose room is the receiver's mailbox returns at once: the
+     * receive that came before this call was the event. Called only for [FullQueue.CanBeForced].
+     */
+    suspend fun awaitRoom() = Unit
 
     /** Ends the rig: closes every endpoint it made. */
     fun close()
@@ -168,12 +182,13 @@ abstract class DatagramsContract {
                 when (rig.fullQueue) {
                     FullQueue.CanBeForced -> {
                         assertTrue(sawFull, "$FLOOD sends never found the room full")
-                        // Room comes back as the receiver takes a datagram: Full is a state of the moment, not an end. An engine
-                        // frees a datagram's place before the datagram can reach its peer, so one receive is the point after
-                        // which a send is guaranteed room, and it is asserted once.
+                        // Room comes back as the receiver takes a datagram, and as the engine drains its own queue: Full is a state
+                        // of the moment, not an end. The rig names the engine's event, awaited once; then one send is asserted.
                         receiveOne(rig) { it.copy() }.freeIfNeeded()
+                        withContext(kotlinx.coroutines.Dispatchers.Default) { rig.awaitRoom() }
                         assertSame(DatagramSend.Sent, sendWithoutSuspending(rig, payload), "a send after room was made")
                     }
+                    FullQueue.CanBeForcedRoomIsAnotherRigs -> assertTrue(sawFull, "$FLOOD sends never found the room full")
                     FullQueue.HostDecides -> Unit
                 }
             }

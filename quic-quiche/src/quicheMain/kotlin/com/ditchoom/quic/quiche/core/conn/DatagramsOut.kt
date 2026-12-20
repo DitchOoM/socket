@@ -120,13 +120,9 @@ internal class DatagramSender(
             is Head.Empty -> if (queue.size() > inQuiche) Backlog.Waiting else Backlog.None
         }
 
-    /**
-     * quiche wrote a packet, which may have carried datagrams out of its queue: their places are free now, before the
-     * packet leaves the host, so a peer that received a datagram finds the room it left already counted.
-     */
+    /** quiche wrote a packet, which may have carried datagrams out of its queue. */
     fun quicheWrote() {
         quiche = QuicheQueue.Wrote
-        settle()
     }
 
     /**
