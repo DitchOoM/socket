@@ -4,7 +4,6 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.webtransport.WebTransportStream as NeutralStream
 import com.ditchoom.io.read
-import com.ditchoom.webtransport.WebTransportBidi
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
