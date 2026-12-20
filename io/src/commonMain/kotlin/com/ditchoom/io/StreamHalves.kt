@@ -29,8 +29,8 @@ interface SendStream : ByteOut {
 @ExperimentalIoApi
 interface ResettableSendStream<in C : StreamCode> : SendStream {
     /**
-     * Abandons our direction with [code]: unsent bytes are dropped, the peer's reads of it end `End.PeerReset(code.end)` at
-     * once, and our writes fail `End.WeReset`. Never suspends. Idempotent: the first end of the half wins. The other
+     * Abandons our direction with [code]: unsent bytes are dropped, the peer's reads of it end `End.PeerReset(code.end)` once
+     * the reset reaches it (bytes that arrived before it may be read first, never bytes sent after it), and our writes fail `End.WeReset`. Never suspends. Idempotent: the first end of the half wins. The other
      * direction, where the stream has one, is not touched.
      */
     fun reset(code: C)
@@ -41,7 +41,7 @@ interface ResettableSendStream<in C : StreamCode> : SendStream {
  * [receiveEach]), scoped: what a block is lent is valid only while it runs.
  *
  * What ends the half, as a read answers it: the peer's [SendStream.closeWrite] is `End.PeerFinished` after every byte it
- * sent; the peer's reset is `End.PeerReset(code)`, at once and without the bytes it had not yet delivered.
+ * sent; the peer's reset is `End.PeerReset(code)`, after at most the bytes that reached us before it and never with bytes sent after it.
  */
 @ExperimentalIoApi
 interface ReceiveStream : ByteIn
@@ -53,7 +53,7 @@ interface ReceiveStream : ByteIn
 @ExperimentalIoApi
 interface StoppableReceiveStream<in C : StreamCode> : ReceiveStream {
     /**
-     * Asks the peer to stop sending, with [code]: the peer's writes fail `End.PeerReset(code.end)`, and our reads fail
+     * Asks the peer to stop sending, with [code]: the peer's writes fail `End.PeerReset(code.end)` once the stop reaches it, and our reads fail
      * `End.WeClosed(code.end)` from now on. Never suspends. Idempotent, and a no-op once the peer's direction already ended.
      * Our send half, where the stream has one, is not touched.
      */
