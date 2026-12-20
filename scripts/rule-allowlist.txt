@@ -207,6 +207,7 @@ quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/PeerTransportParams.k
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/PinnedLeafFieldsDer.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicCoreEntry.kt|N|1|(b) listener.closeAll() closes every connection immediately and the socket: no peer wait
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEntry.kt|N|1|(b) waits for the lent claim to let go: the failed connection closes its io, whose close cancels the pump receiver (a suspended receive ends at once) and its sender within DRAIN_BOUND, and the third leaver completes the claim
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicCoreEntry.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicheApi.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicheHandles.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
