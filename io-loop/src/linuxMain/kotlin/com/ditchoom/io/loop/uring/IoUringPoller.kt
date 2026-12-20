@@ -98,7 +98,7 @@ internal fun IoUringManager.drainEventfd(buf: CPointer<eventfd_tVar>) {
  */
 internal inline fun IoUringManager.endLife(
     life: PollerState.Running,
-    fail: (CompletableDeferred<Int>) -> Unit,
+    fail: (CompletableDeferred<RingCompletion>) -> Unit,
 ) {
     closeLife(life)
     while (true) {
@@ -142,7 +142,7 @@ internal fun IoUringManager.handOnIdle(
             PollerState.Idle
         }
     if (!state.compareAndSet(life, next)) {
-        leftover.forEach { it.deferred.complete(-ECANCELED) }
+        leftover.forEach { it.deferred.complete(RingCompletion.Kernel(-ECANCELED)) }
         // The request was taken off the slot, so only this answers it; the life ends either way.
         answer.complete(IdleRelease.Released)
         return LoopExit.Stopped
@@ -160,7 +160,7 @@ internal fun IoUringManager.handOnIdle(
 internal fun IoUringManager.eventLoop(life: PollerState.Running) {
     // Stopped before this life reached the thread: nothing to set up.
     if (state.value !== life) {
-        endLife(life) { it.complete(-ECANCELED) }
+        endLife(life) { it.complete(RingCompletion.Kernel(-ECANCELED)) }
         return
     }
     val ring =
@@ -264,12 +264,12 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
 
                 val op = pendingOps.remove(userData)
                 if (op != null && !op.deferred.isCompleted) {
-                    // A timeout-cancelled op reports -ETIMEDOUT, unless data arrived before the
-                    // cancel landed (result >= 0). The deferred completes only now, on the CQE,
-                    // so the caller frees its buffer only after the kernel is done with it.
-                    val toComplete = if (op.cancel is CancelState.Requested && result < 0) -ETIMEDOUT else result
-                    if (toComplete > 0) op.onCompleted(toComplete)
-                    op.deferred.complete(toComplete)
+                    // An op our deadline cancelled completes as the deadline's, a result of its own kind: -ETIMEDOUT is the kernel's
+                    // word for TCP giving up, and stays the kernel's. Unless data arrived before the cancel landed (result >= 0).
+                    // The deferred completes only now, on the CQE, so the caller frees its buffer only after the kernel is done with it.
+                    val completion = completionOf(op.cancel, result)
+                    if (result > 0) op.onCompleted(result)
+                    op.deferred.complete(completion)
                 }
             } while (io_uring_peek_cqe(ring, cqePtr.ptr) >= 0)
         }
@@ -280,7 +280,7 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
         nativeHeap.free(cqePtr)
 
         // Empty on an idle exit: the release was granted only with nothing in flight.
-        pendingOps.values.forEach { it.deferred.complete(-ECANCELED) }
+        pendingOps.values.forEach { it.deferred.complete(RingCompletion.Kernel(-ECANCELED)) }
         pendingOps.clear()
 
         // The eventfd and the ring are torn down on this thread, never under a concurrent
@@ -298,7 +298,7 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
         }
 
         when (val ended = exit.value) {
-            LoopExit.Stopped -> endLife(life) { it.complete(-ECANCELED) }
+            LoopExit.Stopped -> endLife(life) { it.complete(RingCompletion.Kernel(-ECANCELED)) }
             is LoopExit.Idle -> {
                 closeLife(life)
                 ended.answer.complete(IdleRelease.Released)
@@ -400,7 +400,7 @@ internal fun IoUringManager.drainSubmissionChannel(
         val sqe = io_uring_get_sqe(ring)
         if (sqe == null) {
             // Ring full: the caller sees a failure.
-            request.deferred.complete(-EBUSY)
+            request.deferred.complete(RingCompletion.Kernel(-EBUSY))
             pendingOps.remove(request.userData)
             continue
         }

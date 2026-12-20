@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
@@ -64,12 +65,16 @@ internal class CloseDrain(
             while (true) {
                 val remaining = limit - began.elapsedNow()
                 if (remaining <= Duration.ZERO || aborted.value != 0) break
-                val received =
+                val completion =
                     IoUringManager.submitAndWait(remaining, marks) { sqe, _ ->
                         io_uring_prep_recv(sqe, fd, DropSink.address, DropSink.SIZE.convert(), 0)
                     }
-                // The peer's end (0), an error, or the receive cancelled at the limit: the drain is over.
-                if (received <= 0) break
+                when (completion) {
+                    // The peer's end (0) or an error: the drain is over.
+                    is RingCompletion.Kernel -> if (completion.result <= 0) break
+                    // The receive was cancelled at the limit: the drain is over.
+                    RingCompletion.DeadlineExpired -> break
+                }
             }
         } catch (_: Throwable) {
             // Cancelled by an abort, or the ring failed: either way the descriptor closes now.

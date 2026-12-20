@@ -55,10 +55,19 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import platform.Network.nw_connection_t
 import platform.posix.ECONNABORTED
+import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
+import platform.posix.EHOSTDOWN
+import platform.posix.EHOSTUNREACH
 import platform.posix.EMFILE
+import platform.posix.ENETRESET
+import platform.posix.ENETUNREACH
 import platform.posix.ENFILE
+import platform.posix.ENOMEM
+import platform.posix.ENOTCONN
 import platform.posix.EPIPE
+import platform.posix.ETIME
+import platform.posix.ETIMEDOUT
 import kotlin.concurrent.AtomicReference
 import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
@@ -510,23 +519,8 @@ internal open class NWSocketWrapper(
             errorCode: Int = 0,
         ): TransportException {
             val message = errorString ?: "Socket error"
-            val msgLower = message.lowercase()
-            // The errno decides when NW gave one; the message text is the fallback below.
-            if (errorDomain == SocketErrorTypePosix) {
-                when (errorCode) {
-                    ECONNRESET, ECONNABORTED -> return TransportException(
-                        TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)),
-                    )
-                    EPIPE -> return TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)))
-                    EMFILE, ENFILE -> {
-                        val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
-                        val detail = PlatformDetail.Text(message)
-                        return reasonFailure(context, TransportFailure.Resource.DescriptorsExhausted(exhaustion, detail)) {
-                            TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail))
-                        }
-                    }
-                }
-            }
+            // The code decides, never the words of the text: the shim writes "POSIX error %d: strerror", "DNS error %d" and
+            // "TLS error %d" (NWHelpers.def), and Darwin's strerror texts name none of the words a text match would look for.
             return when (errorDomain) {
                 SocketErrorTypeDns -> unknownHostOf(context, message, ResolveFailure.Os(errorCode))
                 SocketErrorTypeTls -> {
@@ -542,94 +536,57 @@ internal open class NWSocketWrapper(
                                     ),
                                 ),
                             )
-                        // A certificate rejection is a distinct typed reason from a generic handshake
-                        // failure — pick TlsBadCertificate when the NW/Sec error names a cert.
-                        msgLower.contains("certificate") ||
-                            msgLower.contains("cert") ||
-                            msgLower.contains("trust") ->
-                            TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text(message)))
-                        msgLower.contains("handshake") ->
+                        errorCode == ERR_SSL_PEER_HANDSHAKE_FAIL || errorCode == ERR_SSL_PEER_PROTOCOL_VERSION ->
                             TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(message)))
                         else -> TransportException(TlsFault.Platform(PlatformDetail.Text(message)))
                     }
                 }
-                SocketErrorTypePosix -> {
-                    when {
-                        // DNS failures can arrive as POSIX errors on macOS
-                        // (e.g., EAI_NONAME = "nodename nor servname provided")
-                        msgLower.contains("nodename") ||
-                            msgLower.contains("servname") ||
-                            msgLower.contains("name or service not known") ||
-                            msgLower.contains("host not found") ->
-                            unknownHostOf(context, message, ResolveFailure.NotFound)
-                        // ENOMEM during establishment — a typed connect failure.
-                        msgLower.contains("cannot allocate memory") || msgLower.contains("out of memory") ->
-                            reasonFailure(
-                                context,
-                                TransportFailure.Resource.OutOfMemory(PlatformDetail.Text(message)),
-                            ) {
-                                TransportException(
-                                    TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)),
-                                )
-                            }
-                        msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->
-                            connectFailure(
-                                context,
-                                PlatformDetail.Text(message),
-                            ) {
-                                TransportException(
-                                    TransportFailure.Connect.Refused(it, PlatformDetail.of(message)),
-                                )
-                            }
-                        msgLower.contains("timed out") || msgLower.contains("timeout") ->
-                            TransportException(
-                                TransportFailure.Timeout.Platform(PlatformDetail.Text(message), LocalStall.Unsupported),
-                            )
-                        msgLower.contains("reset") || msgLower.contains("connection abort") ->
-                            TransportException(
-                                TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)),
-                            )
-                        msgLower.contains("broken pipe") ->
-                            TransportException(
-                                TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)),
-                            )
-                        msgLower.contains("not connected") || msgLower.contains("socket is not connected") ->
-                            TransportException(
-                                TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)),
-                            )
-                        msgLower.contains("network") && msgLower.contains("unreachable") ->
-                            connectFailure(
-                                context,
-                                PlatformDetail.Text(message),
-                            ) {
-                                TransportException(
-                                    TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
-                                )
-                            }
-                        msgLower.contains("host") && msgLower.contains("unreachable") ->
-                            connectFailure(
-                                context,
-                                PlatformDetail.Text(message),
-                            ) {
-                                TransportException(
-                                    TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(message)),
-                                )
-                            }
-                        msgLower.contains("unreachable") ->
-                            connectFailure(
-                                context,
-                                PlatformDetail.Text(message),
-                            ) {
-                                TransportException(
-                                    TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)),
-                                )
-                            }
-                        else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
-                    }
-                }
+                SocketErrorTypePosix -> mapPosixError(errorCode, message, context)
                 else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
             }
         }
+
+        /** A POSIX failure by its Darwin errno. A code with no row here is [IoFault.Platform]. */
+        @OptIn(InternalSocketApi::class)
+        private fun mapPosixError(
+            errorCode: Int,
+            message: String,
+            context: WhileDialing,
+        ): TransportException =
+            when (errorCode) {
+                ECONNRESET, ECONNABORTED, ENETRESET ->
+                    TransportException(TransportFailure.Closed.ConnectionReset(PlatformDetail.Text(message)))
+                EPIPE, ENOTCONN -> TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)))
+                EMFILE, ENFILE -> {
+                    val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
+                    val detail = PlatformDetail.Text(message)
+                    reasonFailure(context, TransportFailure.Resource.DescriptorsExhausted(exhaustion, detail)) {
+                        TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail))
+                    }
+                }
+                // ENOMEM during establishment: a typed connect failure.
+                ENOMEM ->
+                    reasonFailure(context, TransportFailure.Resource.OutOfMemory(PlatformDetail.Text(message))) {
+                        TransportException(TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)))
+                    }
+                ECONNREFUSED ->
+                    connectFailure(context, PlatformDetail.Text(message)) {
+                        TransportException(TransportFailure.Connect.Refused(it, PlatformDetail.of(message)))
+                    }
+                // ETIME (101, a STREAM ioctl timeout) is the other code Darwin's text called a timeout, and stays with it.
+                ETIMEDOUT, ETIME ->
+                    TransportException(TransportFailure.Timeout.Platform(PlatformDetail.Text(message), LocalStall.Unsupported))
+                ENETUNREACH ->
+                    connectFailure(context, PlatformDetail.Text(message)) {
+                        TransportException(TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.Text(message)))
+                    }
+                // Darwin's EHOSTUNREACH reads "No route to host", and EHOSTDOWN "Host is down".
+                EHOSTUNREACH, EHOSTDOWN ->
+                    connectFailure(context, PlatformDetail.Text(message)) {
+                        TransportException(TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(message)))
+                    }
+                else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
+            }
 
         /** The failure of a name that has no address: a name answers it; a literal has no lookup to fail. */
         private fun unknownHostOf(
@@ -677,6 +634,8 @@ internal fun chainFaultOf(status: Int): ChainFault =
         else -> ChainFault.Other
     }
 
+private const val ERR_SSL_PEER_HANDSHAKE_FAIL = -9824
+private const val ERR_SSL_PEER_PROTOCOL_VERSION = -9836
 private const val ERR_SSL_X_CERT_CHAIN_INVALID = -9807
 private const val ERR_SSL_BAD_CERT = -9808
 private const val ERR_SSL_UNKNOWN_ROOT_CERT = -9812

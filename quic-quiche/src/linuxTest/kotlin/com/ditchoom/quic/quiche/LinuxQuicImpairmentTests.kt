@@ -219,7 +219,7 @@ class LinuxQuicImpairmentTests : QuicImpairmentTestSuite() {
             try {
                 while (running.value == 1) {
                     try {
-                        // -ETIMEDOUT (idle) or -ECANCELED/-EBADF (fd closed on teardown) → re-check/re-read.
+                        // Nothing within the one-second slice (idle, or the channel closed on teardown) → re-check/re-read.
                         val n = upstreamChannel.receive(buf)
                         if (running.value == 0) break
                         if (n <= 0) continue

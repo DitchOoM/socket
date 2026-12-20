@@ -76,7 +76,7 @@ class IoUringIdleReleaseTests {
                     one.value = 1
                     check(write(writeFd, one.ptr, 1uL) == 1L) { "write() to the pipe failed" }
 
-                    val result = withTimeout(10.seconds) { poll.await() }
+                    val result = assertIs<RingCompletion.Kernel>(withTimeout(10.seconds) { poll.await() }).result
                     assertTrue(
                         result > 0 && (result and POLLIN) != 0,
                         "the poll must complete readable after the last socket's close, but returned $result " +
@@ -103,7 +103,7 @@ class IoUringIdleReleaseTests {
             assertEquals(0, IoUringManager.activeSockets, "a socket another test opened is still counted")
             withTimeout(10.seconds) { IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) } }
             val idle = assertIs<PollerState.Running>(IoUringManager.pollerState)
-            val late = CompletableDeferred<Int>()
+            val late = CompletableDeferred<RingCompletion>()
             IoUringManager.idleReleaseGranted.value = { life ->
                 life.queue.trySend(
                     SubmissionRequest(IoUringManager.nextUserData(), late, Expiry.Never, SubmissionKind.Awaited) { sqe, _ ->
@@ -118,7 +118,7 @@ class IoUringIdleReleaseTests {
             }
             assertEquals(
                 0,
-                withTimeout(10.seconds) { late.await() },
+                assertIs<RingCompletion.Kernel>(withTimeout(10.seconds) { late.await() }).result,
                 "an operation sent into an idle-released life must run on the next life (-ECANCELED is ${-ECANCELED})",
             )
             assertNotSame<PollerState>(idle, IoUringManager.pollerState, "the operation must have started a new life")
@@ -153,7 +153,7 @@ class IoUringIdleReleaseTests {
                 try {
                     withTimeout(10.seconds) { IoUringManager.submitAndWait { sqe, _ -> io_uring_prep_nop(sqe) } }
                     val idle = assertIs<PollerState.Running>(IoUringManager.pollerState)
-                    val parked = CompletableDeferred<Int>()
+                    val parked = CompletableDeferred<RingCompletion>()
                     val parkedUserData = IoUringManager.nextUserData()
                     IoUringManager.idleReleaseGranted.value = { life ->
                         life.queue.trySend(
@@ -170,7 +170,7 @@ class IoUringIdleReleaseTests {
                     } finally {
                         IoUringManager.idleReleaseGranted.value = { }
                     }
-                    val result = withTimeout(10.seconds) { parked.await() }
+                    val result = assertIs<RingCompletion.Kernel>(withTimeout(10.seconds) { parked.await() }).result
                     assertEquals(
                         -ECANCELED,
                         result,

@@ -12,10 +12,12 @@ import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.sockaddr_storage
 import com.ditchoom.io.loop.uring.linux.socklen_t
 import com.ditchoom.io.loop.uring.linux.socklen_tVar
+import com.ditchoom.io.loop.uring.unboundedResult
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.linux.*
+import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
@@ -23,6 +25,7 @@ import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.acceptEnd
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -36,10 +39,15 @@ import platform.posix.AF_INET6
 import platform.posix.EAGAIN
 import platform.posix.EBADF
 import platform.posix.ECANCELED
+import platform.posix.ECONNABORTED
+import platform.posix.EHOSTDOWN
 import platform.posix.EINTR
 import platform.posix.EINVAL
 import platform.posix.EMFILE
+import platform.posix.ENETDOWN
 import platform.posix.ENFILE
+import platform.posix.ENONET
+import platform.posix.EPROTO
 import platform.posix.EWOULDBLOCK
 import platform.posix.SOCK_STREAM
 import platform.posix.SOMAXCONN
@@ -339,15 +347,16 @@ class LinuxTcpListener internal constructor(
 
             // A close cancels this accept once the poller has prepared it, and refuses it before then.
             val result =
-                descriptor.submit(
-                    serverFd,
-                    SocketDescriptor.Lane.Read,
-                    timeout = null,
-                    // Accepted for a caller cancelled meanwhile, which will never adopt it.
-                    abandoned = { accepted -> closeSocket(accepted) },
-                ) { sqe, open ->
-                    io_uring_prep_accept(sqe, open, addrPtr, addrLenPtr, 0)
-                }
+                descriptor
+                    .submit(
+                        serverFd,
+                        SocketDescriptor.Lane.Read,
+                        timeout = null,
+                        // Accepted for a caller cancelled meanwhile, which will never adopt it.
+                        abandoned = { accepted -> closeSocket(accepted) },
+                    ) { sqe, open ->
+                        io_uring_prep_accept(sqe, open, addrPtr, addrLenPtr, 0)
+                    }.unboundedResult()
 
             return when {
                 result >= 0 -> result
@@ -370,6 +379,12 @@ class LinuxTcpListener internal constructor(
                         }
                         // No descriptor for the connection: named, not "none ready", which asked again at once.
                         EMFILE, ENFILE -> throw mapErrnoToException(err, "accept")
+                        // The connection that was queued is gone, or the network under it reported an error (accept(2): pending
+                        // network errors on the new socket). Not the listener's failure: it keeps accepting, and says so.
+                        in DROPPED_ACCEPTS -> {
+                            config.watch.tell { droppedAcceptFact(err, boundPort) }
+                            null
+                        }
                         else -> {
                             // Other error - could throw or return null
                             null
@@ -400,3 +415,22 @@ class LinuxTcpListener internal constructor(
         const val MAX_PENDING_HANDSHAKES = 1024
     }
 }
+
+/**
+ * The accept errnos that mean one queued connection was dropped, not that the listener failed: accept(2) lists them as pending errors
+ * on the new socket (ECONNABORTED is the one TCP produces; the others come from the man page's generic list).
+ */
+internal val DROPPED_ACCEPTS = setOf(ECONNABORTED, EPROTO, ENETDOWN, EHOSTDOWN, ENONET)
+
+/**
+ * What the observer is told when an accept dropped a connection with [errno]: the connection from a peer whose port is not known (the
+ * accept gave no address), failed as the errno's own leaf, with the code in its text. The listener keeps accepting.
+ */
+@OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+internal fun droppedAcceptFact(
+    errno: Int,
+    serverPort: Int,
+): AcceptFailed = AcceptFailed(NO_REMOTE_PORT, acceptEnd(mapErrnoToException(errno, "accept")), Where.Server(serverPort))
+
+/** The peer's port of a connection that was dropped before accept could read its address. */
+private const val NO_REMOTE_PORT = 0

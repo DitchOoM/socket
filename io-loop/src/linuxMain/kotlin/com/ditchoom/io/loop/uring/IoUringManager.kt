@@ -375,12 +375,14 @@ object IoUringManager {
     suspend fun submitAndWait(
         abandoned: (result: Int) -> Unit = {},
         prepareOp: SqePreparer,
-    ): Int = submit(Expiry.Never, abandoned, NoCompletion, prepareOp)
+    ): Int = submit(Expiry.Never, abandoned, NoCompletion, prepareOp).unboundedResult()
 
     /**
      * As [submitAndWait] with no bound, but the operation is cancelled once [timeout] has passed on [marks]: the clock the
      * caller's configuration holds, which the kernel does not read (see [expiryAfter]). [onCompleted] runs on the event loop's
-     * thread with the result, before the caller is resumed, when the operation completed with a result above zero.
+     * thread with the result, before the caller is resumed, when the operation completed with a result above zero. A
+     * deadline that passes ends it as [RingCompletion.DeadlineExpired], never as an errno: the kernel's own `-ETIMEDOUT` stays
+     * a [RingCompletion.Kernel] result.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun submitAndWait(
@@ -389,7 +391,7 @@ object IoUringManager {
         abandoned: (result: Int) -> Unit = {},
         onCompleted: (result: Int) -> Unit = NoCompletion,
         prepareOp: SqePreparer,
-    ): Int = submit(expiryAfter(timeout, marks), abandoned, onCompleted, prepareOp)
+    ): RingCompletion = submit(expiryAfter(timeout, marks), abandoned, onCompleted, prepareOp)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun submit(
@@ -397,9 +399,9 @@ object IoUringManager {
         abandoned: (result: Int) -> Unit,
         onCompleted: (result: Int) -> Unit,
         prepareOp: SqePreparer,
-    ): Int {
+    ): RingCompletion {
         val userData = nextUserData()
-        val deferred = CompletableDeferred<Int>()
+        val deferred = CompletableDeferred<RingCompletion>()
         enqueue(SubmissionRequest(userData, deferred, expiry, SubmissionKind.Awaited, onCompleted, prepareOp))
         return awaitCompletion(userData, deferred, abandoned)
     }
@@ -408,7 +410,7 @@ object IoUringManager {
      * A user_data value and its deferred for an operation submitted later with [submitRegistered], so
      * the caller knows the user_data (to cancel it) before the submission. Starts the loop.
      */
-    fun registerOperation(): Pair<Long, CompletableDeferred<Int>> {
+    fun registerOperation(): Pair<Long, CompletableDeferred<RingCompletion>> {
         running()
         return nextUserData() to CompletableDeferred()
     }
@@ -417,11 +419,11 @@ object IoUringManager {
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun submitRegistered(
         userData: Long,
-        deferred: CompletableDeferred<Int>,
+        deferred: CompletableDeferred<RingCompletion>,
         timeout: Duration,
         marks: TimeSource,
         prepareOp: (sqe: CPointer<io_uring_sqe>) -> Unit,
-    ): Int {
+    ): RingCompletion {
         enqueue(
             SubmissionRequest(
                 userData,
@@ -446,9 +448,9 @@ object IoUringManager {
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun awaitCompletion(
         userData: Long,
-        deferred: CompletableDeferred<Int>,
+        deferred: CompletableDeferred<RingCompletion>,
         abandoned: (result: Int) -> Unit,
-    ): Int {
+    ): RingCompletion {
         try {
             return deferred.await()
         } catch (e: CancellationException) {
@@ -468,7 +470,13 @@ object IoUringManager {
                 }
             }
             // A deferred failed by an ended life carries no result.
-            if (deferred.getCompletionExceptionOrNull() == null) abandoned(deferred.getCompleted())
+            if (deferred.getCompletionExceptionOrNull() == null) {
+                when (val ended = deferred.getCompleted()) {
+                    is RingCompletion.Kernel -> abandoned(ended.result)
+                    // Cancelled by its deadline: it did nothing, so nothing is left for the caller to release.
+                    RingCompletion.DeadlineExpired -> Unit
+                }
+            }
             throw e
         }
     }

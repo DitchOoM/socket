@@ -79,8 +79,9 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun ecanceled_producesSocketClosed() {
-        // io_uring completes in-flight SQEs with -ECANCELED when their fd is closed (a deliberate
-        // close, not coroutine cancellation — that path rethrows CancellationException upstream).
+        // io_uring completes an in-flight SQE with -ECANCELED when a cancel request ends it (our close cancels what a lane
+        // has parked; closing the fd alone does not, the request holds its own file reference). Coroutine cancellation is
+        // another path: it rethrows CancellationException upstream.
         val ex = mapErrnoToException(ECANCELED, "recv")
         assertIs<TransportFailure.Closed>(assertIs<TransportException>(ex).failure)
     }
@@ -99,8 +100,9 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun etimedout_producesSocketTimeoutException() {
+        // The kernel's: TCP gave up on the peer. Our own deadlines never arrive as an errno (RingCompletion.DeadlineExpired).
         val ex = mapErrnoToException(ETIMEDOUT, "read")
-        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(ex).failure)
+        assertIs<TransportFailure.Timeout.Platform>(assertIs<TransportException>(ex).failure)
     }
 
     @Test

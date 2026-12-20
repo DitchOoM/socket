@@ -25,6 +25,7 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
+import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_connect
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
@@ -80,8 +81,6 @@ import kotlinx.coroutines.yield
 import platform.posix.AF_UNSPEC
 import platform.posix.EBADF
 import platform.posix.ECANCELED
-import platform.posix.ETIME
-import platform.posix.ETIMEDOUT
 import platform.posix.MSG_NOSIGNAL
 import platform.posix.POLLIN
 import platform.posix.POLLOUT
@@ -295,14 +294,19 @@ class LinuxTcpConnection internal constructor(
         addr: CPointer<sockaddr>,
         addrLen: socklen_t,
         timeout: Duration,
-        context: WhileDialing,
+        context: WhileDialing.To,
     ) {
-        val result =
-            submitOnRing(timeout, config.clocks.marks) { sqe, _ ->
-                io_uring_prep_connect(sqe, fd, addr, addrLen)
-            }
-
-        throwUnlessConnected(fd, result, context)
+        when (
+            val completion =
+                submitOnRing(timeout, config.clocks.marks) { sqe, _ ->
+                    io_uring_prep_connect(sqe, fd, addr, addrLen)
+                }
+        ) {
+            is RingCompletion.Kernel -> throwUnlessConnected(fd, completion.result, context)
+            // Our deadline for the handshake; the kernel's ETIMEDOUT (SYN retransmissions ran out) is a result above.
+            RingCompletion.DeadlineExpired ->
+                throw TransportException(TransportFailure.Timeout.Connect(timeout, context.dialed, LocalStall.Unsupported))
+        }
     }
 
     private suspend fun initTls(
@@ -662,13 +666,18 @@ class LinuxTcpConnection internal constructor(
         timeout: Duration,
     ): Waited {
         val result =
-            descriptor.submit(fd, lane, timeout) { sqe, open ->
-                io_uring_prep_poll_add(sqe, open, events.toUInt())
+            when (
+                val completion =
+                    descriptor.submit(fd, lane, timeout) { sqe, open ->
+                        io_uring_prep_poll_add(sqe, open, events.toUInt())
+                    }
+            ) {
+                is RingCompletion.Kernel -> completion.result
+                RingCompletion.DeadlineExpired -> return Waited.TimedOut
             }
 
         if (result >= 0) return Waited.Ready
         val errorCode = -result
-        if (errorCode == ETIME || errorCode == ETIMEDOUT) return Waited.TimedOut
         // A close cancels a parked poll: the socket is closed, not its handshake failed.
         if (errorCode == ECANCELED || errorCode == EBADF) throw TransportException(ClosedFault.Closed)
         throw TransportException(
@@ -810,15 +819,22 @@ class LinuxTcpConnection internal constructor(
         timeout: Duration,
         buffer: PlatformBuffer,
     ): Int =
-        descriptor.submit(
-            fd,
-            SocketDescriptor.Lane.Read,
-            timeout,
-            abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
-            // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
-            onCompleted = { received -> chunks.arrivedIn(buffer, received) },
-        ) { sqe, open ->
-            io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
+        when (
+            val completion =
+                descriptor.submit(
+                    fd,
+                    SocketDescriptor.Lane.Read,
+                    timeout,
+                    abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
+                    // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
+                    onCompleted = { received -> chunks.arrivedIn(buffer, received) },
+                ) { sqe, open ->
+                    io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
+                }
+        ) {
+            is RingCompletion.Kernel -> completion.result
+            // Our deadline, not the kernel's ETIMEDOUT (TCP giving up on the peer, which is an errno result below): the read's own leaf.
+            RingCompletion.DeadlineExpired -> throw readTimeout(timeout)
         }
 
     private fun readTimeout(deadline: Duration) = TransportException(TransportFailure.Timeout.Read(deadline, LocalStall.Unsupported))
@@ -917,32 +933,22 @@ class LinuxTcpConnection internal constructor(
                 } else {
                     writeWithIoUring(fd, ptr, remaining, deadline).toLong()
                 }
-            WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent, deadline), buffer.remaining())
+            WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent), buffer.remaining())
         }
     }
 
     private fun handleWriteResult(
         buffer: ReadBuffer,
         bytesSent: Long,
-        deadline: Duration,
     ): Int =
         when {
             bytesSent >= 0 -> {
                 buffer.position(buffer.position() + bytesSent.toInt())
                 bytesSent.toInt()
             }
-            else -> {
-                val errorCode = (-bytesSent).toInt()
-                if (errorCode == ETIME || errorCode == ETIMEDOUT) {
-                    // An opt-in Bounded(d) write blew its io_uring linked-timeout. DESTRUCTIVE
-                    // (RFC_WRITE_TIMEOUT_CONTRACT §4): the send buffer is wedged, so close, then surface
-                    // the uniform typed Write timeout. An UntilClosed write submits with no linked
-                    // timeout and never lands here.
-                    closeInternal()
-                    throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-                }
-                handleWriteError(errorCode)
-            }
+            // Any errno here is the kernel's, ETIMEDOUT included (TCP gave up on the peer): our own deadline ended the send as
+            // [RingCompletion.DeadlineExpired], which writeWithIoUring has already answered.
+            else -> handleWriteError((-bytesSent).toInt())
         }
 
     private suspend fun writeWithIoUring(
@@ -951,9 +957,21 @@ class LinuxTcpConnection internal constructor(
         size: Int,
         timeout: Duration,
     ): Int =
-        descriptor.submit(fd, SocketDescriptor.Lane.Write, timeout) { sqe, open ->
-            // MSG_NOSIGNAL: a send to a peer that is gone is EPIPE, never the SIGPIPE that ends the process.
-            io_uring_prep_send(sqe, open, ptr, size.convert(), MSG_NOSIGNAL.convert())
+        when (
+            val completion =
+                descriptor.submit(fd, SocketDescriptor.Lane.Write, timeout) { sqe, open ->
+                    // MSG_NOSIGNAL: a send to a peer that is gone is EPIPE, never the SIGPIPE that ends the process.
+                    io_uring_prep_send(sqe, open, ptr, size.convert(), MSG_NOSIGNAL.convert())
+                }
+        ) {
+            is RingCompletion.Kernel -> completion.result
+            RingCompletion.DeadlineExpired -> {
+                // An opt-in Bounded(d) write passed its deadline and the ring cancelled the send. DESTRUCTIVE
+                // (RFC_WRITE_TIMEOUT_CONTRACT §4): the send buffer is wedged, so close, then surface the uniform typed
+                // Write timeout. An UntilClosed write submits with no deadline and never lands here.
+                closeInternal()
+                throw writeTimeout(timeout)
+            }
         }
 
     /**

@@ -18,6 +18,7 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
+import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
@@ -195,15 +196,22 @@ open class LinuxSocketWrapper(
         timeout: Duration,
         buffer: PlatformBuffer,
     ): Int =
-        descriptor.submit(
-            fd,
-            SocketDescriptor.Lane.Read,
-            timeout,
-            abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
-            // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
-            onCompleted = { received -> chunks.arrivedIn(buffer, received) },
-        ) { sqe, open ->
-            io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
+        when (
+            val completion =
+                descriptor.submit(
+                    fd,
+                    SocketDescriptor.Lane.Read,
+                    timeout,
+                    abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
+                    // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
+                    onCompleted = { received -> chunks.arrivedIn(buffer, received) },
+                ) { sqe, open ->
+                    io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
+                }
+        ) {
+            is RingCompletion.Kernel -> completion.result
+            // Our deadline, not the kernel's ETIMEDOUT: the read's own timeout leaf.
+            RingCompletion.DeadlineExpired -> throw TransportException(TransportFailure.Timeout.Read(timeout, LocalStall.Unsupported))
         }
 
     private fun handleReadError(errorCode: Int): Nothing {

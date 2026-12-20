@@ -414,6 +414,15 @@ class LinuxDirectTcpTests {
             }
         }
 
+    /** The read deadline is the read's own timeout leaf, never the platform's: the ring's cancel is not a kernel `ETIMEDOUT`. */
+    @Test
+    fun aReadDeadlineIsTheReadTimeoutLeaf() =
+        runTestNoTimeSkipping(timeout = 30.seconds) {
+            withPair { client, _ ->
+                assertFailsWithFailure<TransportFailure.Timeout.Read> { client.readBuffer(50.milliseconds) }
+            }
+        }
+
     /** The fast path never finds data: the deadline still fires (the ring's timeout), repeatedly. */
     @Test
     fun deadlinesFireWhenTheFastPathNeverFindsData() =

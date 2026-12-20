@@ -152,9 +152,10 @@ internal class IoUringUdpServerChannel(
         platform.posix.memset(recvAddr.ptr, 0, sizeOf<sockaddr_storage>().convert())
 
         val bytesReceived =
-            IoUringManager.submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
-                io_uring_prep_recvmsg(sqe, fd, recvMsg.ptr, 0u)
-            }
+            IoUringManager
+                .submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
+                    io_uring_prep_recvmsg(sqe, fd, recvMsg.ptr, 0u)
+                }.sliceResult()
         if (bytesReceived <= 0) {
             return RecvFromResult(
                 bytesReceived = bytesReceived,
@@ -209,9 +210,10 @@ internal class IoUringUdpServerChannel(
             msg.msg_control = null
             msg.msg_controllen = 0u.convert()
 
-            IoUringManager.submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
-                io_uring_prep_sendmsg(sqe, fd, msg.ptr, 0u)
-            }
+            IoUringManager
+                .submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
+                    io_uring_prep_sendmsg(sqe, fd, msg.ptr, 0u)
+                }.sliceResult()
         } finally {
             nativeHeap.free(msg)
             nativeHeap.free(iov)
@@ -221,8 +223,8 @@ internal class IoUringUdpServerChannel(
     /**
      * Close the socket FD only. The caller must subsequently:
      *   1. Join the receive-loop coroutine (so any suspended recvFrom returns from
-     *      submitAndWait — the kernel will deliver -ECANCELED / -EBADF for in-flight
-     *      io_uring recvmsg SQEs once the fd is closed).
+     *      submitAndWait). Closing the fd does NOT end an in-flight recvmsg: the request holds its own
+     *      file reference, so it ends only when its one-second slice does (see [sliceResult]).
      *   2. Call [freeBuffers].
      * Freeing the pre-allocated recv structures inside this same call is a use-after-
      * free trap (kernel may still be writing into them after fd close but before the

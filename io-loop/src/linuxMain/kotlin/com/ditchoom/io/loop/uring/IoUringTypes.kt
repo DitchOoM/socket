@@ -9,6 +9,7 @@ import kotlinx.coroutines.CloseableCoroutineDispatcher
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import platform.posix.ECANCELED
 import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.TimeMark
@@ -28,6 +29,50 @@ class IoUringFailure(
 ) : RuntimeException(message)
 
 /**
+ * How an operation ended, as its caller reads it. The kernel's own result is one thing and our deadline passing is another, and no
+ * errno stands for the second: `ETIMEDOUT` is the code the kernel gives a TCP receive or send when its retransmission, probe or
+ * keepalive timer gave up on the peer, so a deadline reported as that code could not be told from the peer being gone.
+ */
+@InternalIoApi
+sealed interface RingCompletion {
+    /** The kernel completed the operation: `>= 0` is its success (bytes, a descriptor), `-errno` its failure. */
+    class Kernel(
+        val result: Int,
+    ) : RingCompletion
+
+    /**
+     * The operation's deadline passed on its caller's clock and the cancel the poller submitted for it took effect: the kernel
+     * did none of it. Only an operation submitted with a deadline can end this way.
+     */
+    data object DeadlineExpired : RingCompletion
+}
+
+/**
+ * The completion of an operation the kernel ended with [result], given whether the poller had cancelled it for its deadline. A
+ * cancelled operation the kernel ended with `-ECANCELED` is the deadline's; one that ended any other way (data that arrived first,
+ * or a failure of its own) keeps what the kernel said, whatever errno that is.
+ */
+internal fun completionOf(
+    cancel: CancelState,
+    result: Int,
+): RingCompletion =
+    when {
+        cancel is CancelState.Requested && result == -ECANCELED -> RingCompletion.DeadlineExpired
+        else -> RingCompletion.Kernel(result)
+    }
+
+/**
+ * The kernel's result of an operation that had no deadline, so none could expire it. The expired arm is the sealed type's, not a
+ * path an unbounded operation takes: whatever cancels it is its caller, which reads `-ECANCELED`.
+ */
+@InternalIoApi
+fun RingCompletion.unboundedResult(): Int =
+    when (this) {
+        is RingCompletion.Kernel -> result
+        RingCompletion.DeadlineExpired -> -ECANCELED
+    }
+
+/**
  * An operation the kernel holds, and when it expires.
  *
  * [cancelRequested] is set once the deadline has passed and an `io_uring_prep_cancel64` has been
@@ -37,7 +82,7 @@ class IoUringFailure(
  */
 internal class PendingOperation(
     val userData: Long,
-    val deferred: CompletableDeferred<Int>,
+    val deferred: CompletableDeferred<RingCompletion>,
     val expiry: Expiry,
     val onCompleted: (result: Int) -> Unit = NoCompletion,
 ) {
@@ -106,7 +151,7 @@ internal enum class SubmissionKind {
 @OptIn(ExperimentalForeignApi::class)
 internal class SubmissionRequest(
     val userData: Long,
-    val deferred: CompletableDeferred<Int>,
+    val deferred: CompletableDeferred<RingCompletion>,
     val expiry: Expiry,
     val kind: SubmissionKind,
     val onCompleted: (result: Int) -> Unit = NoCompletion,

@@ -5,10 +5,21 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.posix.ECONNABORTED
+import platform.posix.ECONNREFUSED
+import platform.posix.ECONNRESET
+import platform.posix.EHOSTDOWN
+import platform.posix.EHOSTUNREACH
+import platform.posix.ENETUNREACH
+import platform.posix.ENOMEM
+import platform.posix.ENOTCONN
+import platform.posix.EPIPE
+import platform.posix.ETIMEDOUT
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -16,7 +27,9 @@ import kotlin.test.assertTrue
 /**
  * Unit tests for Apple NWSocketWrapper.mapSocketException().
  *
- * Tests the pure mapping logic from SocketErrorType + errorString → sealed SocketException subtypes.
+ * Tests the pure mapping logic from SocketErrorType + errno/status code → sealed SocketException subtypes. The shim formats a
+ * POSIX failure as "POSIX error %d: strerror", a DNS one as "DNS error %d" and a TLS one as "TLS error %d" (`NWHelpers.def`), and
+ * the code decides: each row here passes a text that names nothing, so only the code can pick the leaf.
  */
 @OptIn(ExperimentalForeignApi::class)
 class AppleExceptionMappingTests {
@@ -38,87 +51,112 @@ class AppleExceptionMappingTests {
         assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(result).failure)
     }
 
-    // ==================== TLS errors ====================
+    // ==================== TLS errors: by OSStatus, never by words in the text ====================
+
+    private fun tls(
+        status: Int,
+        context: WhileDialing = WhileDialing.Not,
+    ) = assertIs<TransportException>(NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "TLS error $status", context, status)).failure
 
     @Test
-    fun tlsError_handshake_mapsToSSLHandshakeFailedException() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "errSSLXCertChainInvalid: Invalid certificate chain")
-        assertIs<TransportFailure.Tls>(assertIs<TransportException>(result).failure)
-        assertTrue(result.message.contains("certificate"))
+    fun tlsError_peerHandshakeFail_mapsToHandshakeFailed() {
+        assertIs<TlsFault.HandshakeFailed>(tls(-9824))
     }
 
     @Test
-    fun tlsError_protocol_mapsToSSLProtocolException() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "errSSLProtocol: SSL protocol error")
-        assertIs<TlsFault>(assertIs<TransportException>(result).failure)
+    fun tlsError_peerProtocolVersion_mapsToHandshakeFailed() {
+        assertIs<TlsFault.HandshakeFailed>(tls(-9836))
     }
 
     @Test
-    fun tlsError_withNullMessage_mapsToSSLProtocolException() {
+    fun tlsError_anyOtherStatus_mapsToPlatform() {
+        assertIs<TlsFault.Platform>(tls(-9806))
+    }
+
+    @Test
+    fun tlsError_withNullMessage_mapsToPlatform() {
         val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, null)
-        assertIs<TlsFault>(assertIs<TransportException>(result).failure)
-    }
-
-    // ==================== POSIX errors ====================
-
-    @Test
-    fun posixError_connectionRefused_mapsToSocketConnectionRefusedException() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 111: Connection refused", dialing)
-        assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(result).failure)
+        assertIs<TlsFault.Platform>(assertIs<TransportException>(result).failure)
     }
 
     @Test
-    fun posixError_timedOut_mapsToSocketTimeoutException() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 110: Connection timed out")
-        assertIs<TransportFailure.Timeout>(assertIs<TransportException>(result).failure)
+    fun tlsError_aWordInTheTextDecidesNothing() {
+        // Dead before: the text arms for "certificate" and "handshake" never matched the shim's "TLS error %d".
+        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "certificate handshake trust", WhileDialing.Not, -9806)
+        assertIs<TlsFault.Platform>(assertIs<TransportException>(result).failure)
+    }
+
+    // ==================== POSIX errors: by Darwin errno ====================
+
+    private fun posix(
+        code: Int,
+        context: WhileDialing = WhileDialing.Not,
+    ) = assertIs<TransportException>(
+        NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error $code: x", context, code),
+    ).failure
+
+    @Test
+    fun posixError_connectionRefused_mapsToRefused() {
+        assertIs<TransportFailure.Connect.Refused>(posix(ECONNREFUSED, dialing))
     }
 
     @Test
-    fun posixError_connectionReset_mapsToSocketClosedConnectionReset() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 104: Connection reset by peer")
-        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(result).failure)
+    fun posixError_timedOut_mapsToTimeoutPlatform() {
+        assertIs<TransportFailure.Timeout.Platform>(posix(ETIMEDOUT))
     }
 
     @Test
-    fun posixError_brokenPipe_mapsToSocketClosedBrokenPipe() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 32: Broken pipe")
-        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(result).failure)
+    fun posixError_connectionReset_mapsToConnectionReset() {
+        assertIs<TransportFailure.Closed.ConnectionReset>(posix(ECONNRESET))
+    }
+
+    @Test
+    fun posixError_connectionAborted_mapsToConnectionReset() {
+        assertIs<TransportFailure.Closed.ConnectionReset>(posix(ECONNABORTED))
+    }
+
+    @Test
+    fun posixError_brokenPipe_mapsToBrokenPipe() {
+        assertIs<TransportFailure.Closed.BrokenPipe>(posix(EPIPE))
+    }
+
+    @Test
+    fun posixError_notConnected_mapsToBrokenPipe() {
+        assertIs<TransportFailure.Closed.BrokenPipe>(posix(ENOTCONN))
     }
 
     @Test
     fun posixError_networkUnreachable_mapsToNetworkUnreachable() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 101: Network is unreachable", dialing)
-        assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<TransportException>(result).failure)
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(posix(ENETUNREACH, dialing))
     }
 
     @Test
-    fun posixError_hostUnreachable_mapsToHostUnreachable() {
+    fun posixError_noRouteToHost_mapsToHostUnreachable() {
+        // Darwin's EHOSTUNREACH reads "No route to host": the old text arm looked for "host" and "unreachable" and fell to IoFault.Platform.
+        assertIs<TransportFailure.Connect.HostUnreachable>(posix(EHOSTUNREACH, dialing))
+    }
+
+    @Test
+    fun posixError_hostDown_mapsToHostUnreachable() {
+        assertIs<TransportFailure.Connect.HostUnreachable>(posix(EHOSTDOWN, dialing))
+    }
+
+    @Test
+    fun posixError_outOfMemory_whileDialing_mapsToConnectOutOfMemory() {
+        assertIs<TransportFailure.Connect.OutOfMemory>(posix(ENOMEM, dialing))
+    }
+
+    @Test
+    fun posixError_unlisted_mapsToIoPlatform() {
+        assertIs<IoFault.Platform>(posix(99))
+    }
+
+    @Test
+    fun posixError_nodenameTextDecidesNothing() {
+        // Dead before: no Darwin strerror text says "nodename"; names fail in the DNS domain.
         val result =
-            NWSocketWrapper.mapSocketException(
-                SocketErrorTypePosix,
-                "POSIX error 113: No route to host (Host is unreachable)",
-                dialing,
-            )
-        assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<TransportException>(result).failure)
-    }
-
-    @Test
-    fun posixError_generic_mapsToSocketIOException() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 99: Something else")
-        assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
-    }
-
-    // ==================== POSIX DNS errors (macOS reports DNS failures as POSIX) ====================
-
-    @Test
-    fun posixError_nodename_mapsToSocketUnknownHostException() {
-        val result =
-            NWSocketWrapper.mapSocketException(
-                SocketErrorTypePosix,
-                "POSIX error 8: nodename nor servname provided, or not known",
-                dialing,
-            )
-        assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(result).failure)
+            NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 8: nodename nor servname provided", dialing, 8)
+        assertIs<IoFault.Platform>(assertIs<TransportException>(result).failure)
     }
 
     // ==================== Unknown errors ====================
@@ -127,45 +165,5 @@ class AppleExceptionMappingTests {
     fun unknownErrorType_mapsToSocketIOException() {
         val result = NWSocketWrapper.mapSocketException(99, "some unknown error")
         assertIs<TransportFailure.Io>(assertIs<TransportException>(result).failure)
-    }
-
-    // ==================== General ====================
-
-    @Test
-    fun posixError_notConnected_mapsToSocketClosedBrokenPipe() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 57: Socket is not connected")
-        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(result).failure)
-    }
-
-    // ==================== Fallback unreachable ====================
-
-    @Test
-    fun posixError_bareUnreachable_mapsToNetworkUnreachable() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 65: Destination unreachable", dialing)
-        assertIs<TransportFailure.Connect.NetworkUnreachable>(assertIs<TransportException>(result).failure)
-    }
-
-    // ==================== Send error mapping (uses same mapSocketException path) ====================
-
-    @Test
-    fun posixError_epipe_mapsToSocketClosedBrokenPipe() {
-        // Send errors now go through describe_nw_error → mapSocketException,
-        // producing "POSIX error 32: Broken pipe" instead of raw domain/code.
-        val result =
-            NWSocketWrapper.mapSocketException(
-                SocketErrorTypePosix,
-                "POSIX error 32: Broken pipe",
-            )
-        assertIs<TransportFailure.Closed.BrokenPipe>(assertIs<TransportException>(result).failure)
-    }
-
-    @Test
-    fun posixError_econnreset_macOS_mapsToConnectionReset() {
-        val result =
-            NWSocketWrapper.mapSocketException(
-                SocketErrorTypePosix,
-                "POSIX error 54: Connection reset by peer",
-            )
-        assertIs<TransportFailure.Closed.ConnectionReset>(assertIs<TransportException>(result).failure)
     }
 }

@@ -100,12 +100,15 @@ internal fun mapErrnoToException(
         ENOTCONN, EPIPE, ESHUTDOWN -> TransportException(TransportFailure.Closed.BrokenPipe(PlatformDetail.Text(message)))
         // The socket's fd is gone underneath an in-flight op — the connection is closed.
         // EBADF: the read path won the peer-close race, ran closeInternal() (fd → -1), and a
-        //   concurrent send/recv then hit the closed fd. ECANCELED: io_uring cancels in-flight
-        //   SQEs when their fd is closed (coroutine cancellation is handled separately in
-        //   submitAndWait, which rethrows CancellationException before reaching here). Both mean
-        //   "socket closed", so they must surface as SocketClosedException — not the generic
-        //   SocketIOException — to honour the read/write contract regardless of which errno the
-        //   kernel happens to deliver. See LinuxConcurrentCloseTests + LinuxExceptionMappingTests.
+        //   concurrent send/recv then hit the closed fd; io_uring finds the number closed when it picks the
+        //   request up. ECANCELED: a cancel request ended the op. Closing an fd does NOT cancel a request that
+        //   io_uring already holds: the request keeps its own file reference (io_uring.c io_file_get_normal),
+        //   so only a cancel (SocketDescriptor.cancelParked, on close) or the ring's teardown ends it. Our
+        //   deadline's cancel is not reported here: it is RingCompletion.DeadlineExpired, answered by the caller.
+        //   (Coroutine cancellation is handled separately in submitAndWait, which rethrows CancellationException
+        //   before reaching here.) Both mean "socket closed", so they must surface as a closed link — not the
+        //   generic IoFault — to honour the read/write contract regardless of which errno the kernel happens to
+        //   deliver. See LinuxConcurrentCloseTests + LinuxExceptionMappingTests.
         EBADF, ECANCELED -> TransportException(ClosedFault.Platform(PlatformDetail.Text(message)))
         ENETUNREACH ->
             connectFailure(context, PlatformDetail.Text(message)) {
@@ -119,6 +122,8 @@ internal fun mapErrnoToException(
                     TransportFailure.Connect.HostUnreachable(it, PlatformDetail.Text(message)),
                 )
             }
+        // The kernel's own: TCP gave up (its retransmission, zero-window probe or keepalive timer), or a connect's SYNs went unanswered.
+        // Our deadlines never arrive as an errno: they are RingCompletion.DeadlineExpired.
         ETIMEDOUT, ETIME ->
             TransportException(
                 TransportFailure.Timeout.Platform(PlatformDetail.Text("$operation timed out"), LocalStall.Unsupported),
