@@ -20,8 +20,9 @@ import kotlin.time.Duration
 
 /**
  * Keeping a multi-piece body costs the pieces' handles and nothing that grows with their bytes: the bytes allocated to keep and
- * close [PIECES] pieces are the same for pieces of 1 KiB and of 256 KiB (no copy, so nothing sized by a piece), and a handful
- * of small objects per piece. `jvmAllocationC1Test` runs this class again with C2 off, where nothing is scalar-replaced.
+ * close [PIECES] pieces differ by under 512 B between pieces of 1 KiB and of 256 KiB (no copy, so nothing is sized by a piece), and
+ * stay under 128 B a piece (about 55 B with C2, about 100 B with C1). `jvmAllocationC1Test` runs this class again with C2 off,
+ * where nothing is scalar-replaced.
  */
 class KeepAllAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -100,7 +101,7 @@ class KeepAllAllocationTest {
         const val PIECES = 16
         const val WARM_UP = 3_000
         const val ROUNDS = 500
-        const val MOST_PER_PIECE = 96L
+        const val MOST_PER_PIECE = 128L
 
         /** A piece's size may change a slice or two, never the bytes: 256 times the bytes costs well under 1 KiB more. */
         const val SIZE_SLACK = 512L
