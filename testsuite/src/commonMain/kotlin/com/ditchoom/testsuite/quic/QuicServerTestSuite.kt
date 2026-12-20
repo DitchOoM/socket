@@ -547,7 +547,7 @@ abstract class QuicServerTestSuite {
         val sender = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
         try {
             try {
-                sender.send(probePayload(), UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))
+                sender.send(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)), probePayload())
             } catch (e: Exception) {
                 return PairProbe.NotCarried("the send to $dialled failed: $e")
             }
@@ -555,7 +555,7 @@ abstract class QuicServerTestSuite {
                 server.receiveWithin() ?: return PairProbe.NotCarried("a datagram sent to $dialled never arrived there")
             request.payload.freeIfNeeded()
             try {
-                server.send(probePayload(), request.peer)
+                server.send(request.peer, probePayload())
             } catch (e: Exception) {
                 return PairProbe.NotCarried("the reply to ${request.peer.ip} failed: $e")
             }

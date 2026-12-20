@@ -745,11 +745,11 @@ internal abstract class IoUringDatagramChannelCore(
         attempted: ByteCount,
         pin: SourcePin,
     ): DatagramSendError {
-        if (pin !is SourcePin.Pinned) return sendErrnoToError(errnoCode, attempted = attempted, limit = maxWritableSize)
+        if (pin !is SourcePin.Pinned) return sendErrnoToError(errnoCode, attempted = attempted, limit = maxPayload)
         return when (val locality = localityOf(pin.address)) {
             // The host has the address, so whatever went wrong is not that it lacks it: the send's own
             // errno is the answer, exactly as it would be for an unpinned send.
-            AddressLocality.Holds -> sendErrnoToError(errnoCode, attempted = attempted, limit = maxWritableSize)
+            AddressLocality.Holds -> sendErrnoToError(errnoCode, attempted = attempted, limit = maxPayload)
             AddressLocality.DoesNotHold ->
                 DatagramSendError.SourceAddressUnavailable(
                     pin.address.ip.toString(),

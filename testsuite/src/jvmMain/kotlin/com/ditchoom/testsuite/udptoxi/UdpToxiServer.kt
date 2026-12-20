@@ -416,7 +416,7 @@ private class Relay private constructor(
         channel: AnyPeerDatagramChannel,
     ) {
         for (out in mailbox) {
-            runCatching { channel.send(out.payload, to = out.peer) }
+            runCatching { channel.send(out.peer, out.payload) }
         }
     }
 

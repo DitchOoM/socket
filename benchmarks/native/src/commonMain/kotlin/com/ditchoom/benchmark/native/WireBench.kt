@@ -436,7 +436,7 @@ internal suspend fun serveWire(
             while (true) {
                 val got = echo.receiveCopied() as? CopiedReceive.Received ?: break
                 val d = got.datagram
-                echo.send(d.payload, to = d.peer)
+                echo.send(d.peer, d.payload)
                 d.payload.freeIfNeeded()
             }
         }

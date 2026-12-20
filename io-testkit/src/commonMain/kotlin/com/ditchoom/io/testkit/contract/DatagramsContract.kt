@@ -1,0 +1,239 @@
+@file:OptIn(InternalIoApi::class)
+
+package com.ditchoom.io.testkit.contract
+
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LentAfterScope
+import com.ditchoom.io.datagram.DatagramReceiveResult
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.ReceivedDatagram
+import com.ditchoom.io.datagram.receive
+import com.ditchoom.io.testkit.JupiterTest
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** Whether a test can make an endpoint's send room run out. The engine says which; the contract asserts what that allows. */
+@ExperimentalIoApi
+sealed interface FullQueue {
+    /**
+     * A flood of sends is certain to find the room full (a send queue with a fixed bound the sender can outrun): the contract
+     * asserts that one send answers [DatagramSend.Dropped.Full].
+     */
+    data object CanBeForced : FullQueue
+
+    /**
+     * The room is the host's (a kernel socket buffer on loopback never fills, because the receiver's drops are silent): the
+     * contract asserts the weaker rule that a flood is only ever answered [DatagramSend.Sent] or [DatagramSend.Dropped.Full].
+     */
+    data object HostDecides : FullQueue
+}
+
+/** A pair of datagram endpoints under test: [sender] sends, [receiver] receives what [send] sends. */
+@ExperimentalIoApi
+interface DatagramsRig {
+    /** The endpoint whose sends are under test. */
+    val sender: Datagrams
+
+    /** The endpoint that receives what [send] sends. */
+    val receiver: Datagrams
+
+    /** The peer the [receiver] must see on a datagram from [sender]. */
+    val senderAsSeenByReceiver: SocketAddress
+
+    /** Whether a flood of sends can be made to find the room full. */
+    val fullQueue: FullQueue
+
+    /** Sends [payload] from [sender], addressed to [receiver] (for a one-peer sender it is the fixed peer). */
+    fun send(payload: ReadBuffer): DatagramSend
+
+    /** Ends the rig: closes every endpoint it made. */
+    fun close()
+}
+
+/**
+ * What every [Datagrams] does, whatever carries it: a connected UDP socket, a bound one, in memory. Each engine subclasses it
+ * once, saying how to make a [DatagramsRig] ([rig]), and inherits one test per rule:
+ *
+ * - a send never suspends (it is not a `suspend` function, and a thousand in a row, from code that cannot suspend, answer);
+ * - a send borrows the buffer: it leaves the caller's position where it was, so the same buffer can be sent again;
+ * - when the room is full the answer is [DatagramSend.Dropped.Full], never a wait and never an exception;
+ * - a payload past [Datagrams.maxPayload] is [DatagramSend.Dropped.TooBig], and one at the limit is not;
+ * - a send on a closed endpoint is [DatagramSend.Dropped.Closed];
+ * - every received datagram carries its peer;
+ * - a received datagram is lent to the block that received it: using it after the block throws [LentAfterScope], and `copy()`
+ *   keeps the bytes.
+ *
+ * The checks run under JUnit 4 and JUnit 5 alike: each test carries both frameworks' annotation.
+ */
+@ExperimentalIoApi
+abstract class DatagramsContract {
+    /** A fresh pair of endpoints for every test. */
+    protected abstract suspend fun rig(): DatagramsRig
+
+    private suspend fun withRig(body: suspend (DatagramsRig) -> Unit) {
+        val rig = rig()
+        try {
+            body(rig)
+        } finally {
+            rig.close()
+        }
+    }
+
+    private fun payloadOf(
+        size: Int,
+        fill: Byte,
+    ): ReadBuffer {
+        val buffer = BufferFactory.Default.allocate(size.bytes)
+        repeat(size) { buffer.writeByte(fill) }
+        buffer.resetForRead()
+        return buffer
+    }
+
+    /** From a function that cannot suspend: if `send` could, this would not compile. */
+    private fun sendWithoutSuspending(
+        rig: DatagramsRig,
+        payload: ReadBuffer,
+    ): DatagramSend = rig.send(payload)
+
+    @Test
+    @JupiterTest
+    fun aSendNeverSuspendsAndAlwaysAnswers() =
+        runTest {
+            withRig { rig ->
+                repeat(1_000) {
+                    val answer = sendWithoutSuspending(rig, payloadOf(32, 1))
+                    assertTrue(answer === DatagramSend.Sent || answer === DatagramSend.Dropped.Full, "a send answered $answer")
+                }
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun aSendBorrowsTheBufferAndLeavesItsPosition() =
+        runTest {
+            withRig { rig ->
+                val payload = payloadOf(16, 7)
+                val before = payload.position()
+                val first = sendWithoutSuspending(rig, payload)
+                assertEquals(before, payload.position(), "a send moved the caller's position")
+                assertEquals(16, payload.remaining(), "a send consumed the caller's bytes")
+                val second = sendWithoutSuspending(rig, payload)
+                assertEquals(before, payload.position(), "a second send moved the caller's position")
+                assertTrue(first === DatagramSend.Sent || first === DatagramSend.Dropped.Full)
+                assertTrue(second === DatagramSend.Sent || second === DatagramSend.Dropped.Full)
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun aFullQueueAnswersFullAndNeverWaits() =
+        runTest {
+            withRig { rig ->
+                var sawFull = false
+                var sends = 0
+                // A bound, not a race: every answer is read, and the loop ends at the first Full or after the bound.
+                while (sends < FLOOD && !sawFull) {
+                    when (val answer = sendWithoutSuspending(rig, payloadOf(64, 2))) {
+                        DatagramSend.Sent -> Unit
+                        DatagramSend.Dropped.Full -> sawFull = true
+                        else -> error("a flood answered $answer: only Sent and Full are the room running out")
+                    }
+                    sends++
+                }
+                when (rig.fullQueue) {
+                    FullQueue.CanBeForced -> assertTrue(sawFull, "$FLOOD sends never found the room full")
+                    FullQueue.HostDecides -> Unit
+                }
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun aPayloadPastTheLimitIsTooBig() =
+        runTest {
+            withRig { rig ->
+                val limit = rig.sender.maxPayload.toIntOrThrow()
+                assertSame(DatagramSend.Dropped.TooBig, sendWithoutSuspending(rig, payloadOf(limit + 1, 3)))
+                assertSame(DatagramSend.Dropped.TooBig, sendWithoutSuspending(rig, payloadOf(limit + 1000, 3)))
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun aSendOnAClosedEndpointIsClosed() =
+        runTest {
+            withRig { rig ->
+                rig.sender.close()
+                assertSame(DatagramSend.Dropped.Closed, sendWithoutSuspending(rig, payloadOf(8, 4)))
+                rig.sender.close() // closing again is harmless
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun everyReceivedDatagramCarriesItsPeer() =
+        runTest {
+            withRig { rig ->
+                assertSame(DatagramSend.Sent, sendWithoutSuspending(rig, payloadOf(5, 9)))
+                val received = receiveOne(rig) { datagram -> Seen(datagram.peer, datagram.payload.remaining) }
+                assertEquals(rig.senderAsSeenByReceiver, received.peer)
+                assertEquals(5, received.size)
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun aReceivedDatagramIsLentToItsBlockOnly() =
+        runTest {
+            withRig { rig ->
+                assertSame(DatagramSend.Sent, sendWithoutSuspending(rig, payloadOf(4, 5)))
+                var escaped: ReceivedDatagram? = null
+                val kept =
+                    receiveOne(rig) { datagram ->
+                        escaped = datagram
+                        datagram.copy()
+                    }
+                assertEquals(4, kept.remaining(), "copy() keeps the bytes past the block")
+                val leaked = escaped ?: error("the block never ran")
+                assertFailsWith<LentAfterScope> { leaked.payload.remaining }
+                assertFailsWith<LentAfterScope> { leaked.peer }
+            }
+        }
+
+    private data class Seen(
+        val peer: SocketAddress,
+        val size: Int,
+    )
+
+    private suspend fun <R : Any> receiveOne(
+        rig: DatagramsRig,
+        block: (ReceivedDatagram) -> R,
+    ): R =
+        withContext(kotlinx.coroutines.Dispatchers.Default) {
+            withTimeout(RECEIVE_TIMEOUT_MS) {
+                when (val result = rig.receiver.receive { block(it) }) {
+                    is DatagramReceiveResult.Received -> result.value
+                    is DatagramReceiveResult.Closed -> error("the receiver closed before the datagram arrived: ${result.reason}")
+                }
+            }
+        }
+
+    private companion object {
+        const val FLOOD = 100_000
+        const val RECEIVE_TIMEOUT_MS = 10_000L
+    }
+}
