@@ -1200,19 +1200,19 @@ sealed interface com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEven
     }
 
     final class PathState : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.PathState|null[0]
-        constructor <init>(kotlin.time/Duration, kotlin/String, com.ditchoom.transport/LocalAddress) // com.ditchoom.trace/TraceEvent.PathState.<init>|<init>(kotlin.time.Duration;kotlin.String;com.ditchoom.transport.LocalAddress){}[0]
+        constructor <init>(kotlin.time/Duration, kotlin/String, com.ditchoom.io.datagram/LocalAddress) // com.ditchoom.trace/TraceEvent.PathState.<init>|<init>(kotlin.time.Duration;kotlin.String;com.ditchoom.io.datagram.LocalAddress){}[0]
 
         final val at // com.ditchoom.trace/TraceEvent.PathState.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.trace/TraceEvent.PathState.at.<get-at>|<get-at>(){}[0]
         final val local // com.ditchoom.trace/TraceEvent.PathState.local|{}local[0]
-            final fun <get-local>(): com.ditchoom.transport/LocalAddress // com.ditchoom.trace/TraceEvent.PathState.local.<get-local>|<get-local>(){}[0]
+            final fun <get-local>(): com.ditchoom.io.datagram/LocalAddress // com.ditchoom.trace/TraceEvent.PathState.local.<get-local>|<get-local>(){}[0]
         final val phase // com.ditchoom.trace/TraceEvent.PathState.phase|{}phase[0]
             final fun <get-phase>(): kotlin/String // com.ditchoom.trace/TraceEvent.PathState.phase.<get-phase>|<get-phase>(){}[0]
 
         final fun component1(): kotlin.time/Duration // com.ditchoom.trace/TraceEvent.PathState.component1|component1(){}[0]
         final fun component2(): kotlin/String // com.ditchoom.trace/TraceEvent.PathState.component2|component2(){}[0]
-        final fun component3(): com.ditchoom.transport/LocalAddress // com.ditchoom.trace/TraceEvent.PathState.component3|component3(){}[0]
-        final fun copy(kotlin.time/Duration = ..., kotlin/String = ..., com.ditchoom.transport/LocalAddress = ...): com.ditchoom.trace/TraceEvent.PathState // com.ditchoom.trace/TraceEvent.PathState.copy|copy(kotlin.time.Duration;kotlin.String;com.ditchoom.transport.LocalAddress){}[0]
+        final fun component3(): com.ditchoom.io.datagram/LocalAddress // com.ditchoom.trace/TraceEvent.PathState.component3|component3(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/String = ..., com.ditchoom.io.datagram/LocalAddress = ...): com.ditchoom.trace/TraceEvent.PathState // com.ditchoom.trace/TraceEvent.PathState.copy|copy(kotlin.time.Duration;kotlin.String;com.ditchoom.io.datagram.LocalAddress){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/TraceEvent.PathState.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.trace/TraceEvent.PathState.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.trace/TraceEvent.PathState.toString|toString(){}[0]

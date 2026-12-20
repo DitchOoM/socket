@@ -1,24 +1,12 @@
-public abstract interface class com/ditchoom/udp/AddressedDatagramChannel : com/ditchoom/udp/AddressedDatagramSink, com/ditchoom/udp/AddressedDatagramSource, com/ditchoom/udp/DatagramChannel {
-}
-
-public final class com/ditchoom/udp/AddressedDatagramChannel$DefaultImpls {
-	public static fun sendBatch (Lcom/ditchoom/udp/AddressedDatagramChannel;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/udp/AddressedDatagramSink : com/ditchoom/udp/DatagramSink {
-	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun send$default (Lcom/ditchoom/udp/AddressedDatagramSink;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public fun sendBatch (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/udp/AddressedDatagramSink$DefaultImpls {
-	public static fun close (Lcom/ditchoom/udp/AddressedDatagramSink;)V
-	public static synthetic fun send$default (Lcom/ditchoom/udp/AddressedDatagramSink;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static fun sendBatch (Lcom/ditchoom/udp/AddressedDatagramSink;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/udp/AddressedDatagramSource : com/ditchoom/udp/DatagramSource {
+public abstract interface class com/ditchoom/udp/AnyPeerDatagramChannel : com/ditchoom/io/datagram/Datagrams$AnyPeer {
+	public abstract fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
 	public abstract fun getLocalAddress ()Lcom/ditchoom/address/SocketAddress;
+	public fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public abstract fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public final class com/ditchoom/udp/AnyPeerDatagramChannel$DefaultImpls {
+	public static fun send (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
 }
 
 public abstract interface class com/ditchoom/udp/Beside {
@@ -73,37 +61,6 @@ public final class com/ditchoom/udp/BufferMemory : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/BufferMemory;
 	public static fun values ()[Lcom/ditchoom/udp/BufferMemory;
-}
-
-public final class com/ditchoom/udp/ConcurrentReceiveException : java/lang/IllegalStateException {
-	public fun <init> ()V
-}
-
-public abstract interface class com/ditchoom/udp/ConnectedDatagramChannel : com/ditchoom/udp/ConnectedDatagramSink, com/ditchoom/udp/ConnectedDatagramSource, com/ditchoom/udp/DatagramChannel {
-}
-
-public final class com/ditchoom/udp/ConnectedDatagramChannel$DefaultImpls {
-	public static fun sendBatch (Lcom/ditchoom/udp/ConnectedDatagramChannel;Ljava/util/List;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/udp/ConnectedDatagramSink : com/ditchoom/udp/DatagramSink {
-	public abstract fun getPeer ()Lcom/ditchoom/address/SocketAddress;
-	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun send$default (Lcom/ditchoom/udp/ConnectedDatagramSink;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public fun sendBatch (Ljava/util/List;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun sendBatch$default (Lcom/ditchoom/udp/ConnectedDatagramSink;Ljava/util/List;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/udp/ConnectedDatagramSink$DefaultImpls {
-	public static fun close (Lcom/ditchoom/udp/ConnectedDatagramSink;)V
-	public static synthetic fun send$default (Lcom/ditchoom/udp/ConnectedDatagramSink;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static fun sendBatch (Lcom/ditchoom/udp/ConnectedDatagramSink;Ljava/util/List;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun sendBatch$default (Lcom/ditchoom/udp/ConnectedDatagramSink;Ljava/util/List;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/udp/ConnectedDatagramSource : com/ditchoom/udp/DatagramSource {
-	public abstract fun getLocalAddress-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
-	public abstract fun getPeer ()Lcom/ditchoom/address/SocketAddress;
 }
 
 public final class com/ditchoom/udp/DatagramCapabilities {
@@ -199,29 +156,8 @@ public final class com/ditchoom/udp/DatagramCapability$SourceAddressSelect : com
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/udp/DatagramChannel : com/ditchoom/udp/DatagramSink, com/ditchoom/udp/DatagramSource {
-	public abstract fun close ()V
-}
-
 public abstract interface class com/ditchoom/udp/DatagramEngine {
 	public abstract fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
-}
-
-public abstract interface class com/ditchoom/udp/DatagramHandler {
-	public abstract fun handle (Lcom/ditchoom/udp/ReceivedDatagram;)V
-}
-
-public final class com/ditchoom/udp/DatagramLender {
-	public fun <init> ()V
-	public final fun lend-RPhJftw (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/io/datagram/Ecn;Lcom/ditchoom/address/SocketAddress;ILcom/ditchoom/udp/DatagramHandler;)Lcom/ditchoom/udp/ReceiveStep;
-}
-
-public final class com/ditchoom/udp/DatagramSendAttempt : java/lang/Enum {
-	public static final field Sent Lcom/ditchoom/udp/DatagramSendAttempt;
-	public static final field WouldWait Lcom/ditchoom/udp/DatagramSendAttempt;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/DatagramSendAttempt;
-	public static fun values ()[Lcom/ditchoom/udp/DatagramSendAttempt;
 }
 
 public abstract interface class com/ditchoom/udp/DatagramSendError {
@@ -363,25 +299,8 @@ public final class com/ditchoom/udp/DatagramSendOptions$Companion {
 	public final fun getDefault ()Lcom/ditchoom/udp/DatagramSendOptions;
 }
 
-public abstract interface class com/ditchoom/udp/DatagramSink {
-	public fun close ()V
-	public abstract fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
-	public abstract fun getMaxWritableSize-6dmygjs ()J
-	public abstract fun isOpen ()Z
-}
-
-public final class com/ditchoom/udp/DatagramSink$DefaultImpls {
-	public static fun close (Lcom/ditchoom/udp/DatagramSink;)V
-}
-
 public abstract interface class com/ditchoom/udp/DatagramSocketPin {
 	public abstract fun pin (Ljava/net/DatagramSocket;)V
-}
-
-public abstract interface class com/ditchoom/udp/DatagramSource {
-	public abstract fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
-	public abstract fun isOpen ()Z
-	public abstract fun receiveStep (Lcom/ditchoom/udp/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/udp/DeniedAccess : java/lang/Enum {
@@ -505,7 +424,7 @@ public final class com/ditchoom/udp/LinkSpec {
 	public final fun getWatch ()Lcom/ditchoom/sansio/Watch;
 }
 
-public abstract interface class com/ditchoom/udp/MulticastDatagramChannel : com/ditchoom/udp/AddressedDatagramChannel {
+public abstract interface class com/ditchoom/udp/MulticastDatagramChannel : com/ditchoom/udp/AnyPeerDatagramChannel {
 	public abstract fun joinGroup (Lcom/ditchoom/udp/MulticastMembership;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun leaveGroup (Lcom/ditchoom/udp/MulticastMembership;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setLoopback (Lcom/ditchoom/udp/MulticastLoopback;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -514,7 +433,7 @@ public abstract interface class com/ditchoom/udp/MulticastDatagramChannel : com/
 }
 
 public final class com/ditchoom/udp/MulticastDatagramChannel$DefaultImpls {
-	public static fun sendBatch (Lcom/ditchoom/udp/MulticastDatagramChannel;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun send (Lcom/ditchoom/udp/MulticastDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
 }
 
 public abstract class com/ditchoom/udp/MulticastException : java/lang/RuntimeException {
@@ -675,7 +594,7 @@ public final class com/ditchoom/udp/MulticastOperation : java/lang/Enum {
 public final class com/ditchoom/udp/MultiplexedDatagram {
 	public final fun getEcn ()Lcom/ditchoom/io/datagram/Ecn;
 	public final fun getHopLimit-2fd_xt8 ()I
-	public final fun getLocalAddress-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
+	public final fun getLocalAddress-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getPayload ()Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun getPeer ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getProtocol ()Lcom/ditchoom/udp/MultiplexedProtocol$NonQuic;
@@ -763,26 +682,29 @@ public abstract interface class com/ditchoom/udp/MultiplexedUdpSocket {
 	public abstract fun getDatagrams ()Lkotlinx/coroutines/flow/Flow;
 	public abstract fun getDropped ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getLocalAddress ()Lcom/ditchoom/address/SocketAddress;
-	public abstract fun getQuic ()Lcom/ditchoom/udp/AddressedDatagramChannel;
-	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun send$default (Lcom/ditchoom/udp/MultiplexedUdpSocket;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun getQuic ()Lcom/ditchoom/udp/AnyPeerDatagramChannel;
+	public abstract fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun send$default (Lcom/ditchoom/udp/MultiplexedUdpSocket;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/udp/MultiplexedUdpSocket$DefaultImpls {
-	public static synthetic fun send$default (Lcom/ditchoom/udp/MultiplexedUdpSocket;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun send$default (Lcom/ditchoom/udp/MultiplexedUdpSocket;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/udp/MultiplexedUdpSocketKt {
-	public static final fun demultiplex-W-mSpw4 (Lcom/ditchoom/udp/AddressedDatagramChannel;Lkotlinx/coroutines/CoroutineScope;Ljava/util/Set;ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/udp/MultiplexedUdpSocket;
-	public static synthetic fun demultiplex-W-mSpw4$default (Lcom/ditchoom/udp/AddressedDatagramChannel;Lkotlinx/coroutines/CoroutineScope;Ljava/util/Set;ILcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/udp/MultiplexedUdpSocket;
+	public static final fun demultiplex-W-mSpw4 (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lkotlinx/coroutines/CoroutineScope;Ljava/util/Set;ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/udp/MultiplexedUdpSocket;
+	public static synthetic fun demultiplex-W-mSpw4$default (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lkotlinx/coroutines/CoroutineScope;Ljava/util/Set;ILcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/udp/MultiplexedUdpSocket;
 }
 
-public abstract interface class com/ditchoom/udp/NonSuspendingAddressedSend {
-	public abstract fun trySendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;)Lcom/ditchoom/udp/DatagramSendAttempt;
+public abstract interface class com/ditchoom/udp/OnePeerDatagramChannel : com/ditchoom/io/datagram/Datagrams$OnePeer {
+	public abstract fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
+	public abstract fun getLocalAddress-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
+	public fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
 }
 
-public abstract interface class com/ditchoom/udp/NonSuspendingConnectedSend {
-	public abstract fun trySendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;)Lcom/ditchoom/udp/DatagramSendAttempt;
+public final class com/ditchoom/udp/OnePeerDatagramChannel$DefaultImpls {
+	public static fun send (Lcom/ditchoom/udp/OnePeerDatagramChannel;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
 }
 
 public abstract interface class com/ditchoom/udp/Opened {
@@ -816,31 +738,23 @@ public final class com/ditchoom/udp/Opened$Refused : com/ditchoom/udp/Opened {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/OutboundDatagram {
-	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;)V
-	public synthetic fun <init> (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getOptions ()Lcom/ditchoom/udp/DatagramSendOptions;
-	public final fun getPayload ()Lcom/ditchoom/buffer/ReadBuffer;
-	public final fun getTo ()Lcom/ditchoom/address/SocketAddress;
-}
-
 public abstract interface class com/ditchoom/udp/Peering {
 }
 
-public final class com/ditchoom/udp/Peering$Connected : com/ditchoom/udp/Peering {
-	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;)V
-	public final fun component1 ()Lcom/ditchoom/io/datagram/PeerKey;
-	public final fun copy (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/udp/Peering$Connected;
-	public static synthetic fun copy$default (Lcom/ditchoom/udp/Peering$Connected;Lcom/ditchoom/io/datagram/PeerKey;ILjava/lang/Object;)Lcom/ditchoom/udp/Peering$Connected;
+public final class com/ditchoom/udp/Peering$AnyPeer : com/ditchoom/udp/Peering {
+	public static final field INSTANCE Lcom/ditchoom/udp/Peering$AnyPeer;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/Peering$Unconnected : com/ditchoom/udp/Peering {
-	public static final field INSTANCE Lcom/ditchoom/udp/Peering$Unconnected;
+public final class com/ditchoom/udp/Peering$OnePeer : com/ditchoom/udp/Peering {
+	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;)V
+	public final fun component1 ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun copy (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/udp/Peering$OnePeer;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/Peering$OnePeer;Lcom/ditchoom/io/datagram/PeerKey;ILjava/lang/Object;)Lcom/ditchoom/udp/Peering$OnePeer;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -899,49 +813,6 @@ public final class com/ditchoom/udp/Queued : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/Queued;
 	public static fun values ()[Lcom/ditchoom/udp/Queued;
-}
-
-public final class com/ditchoom/udp/ReceiveOnce {
-	public fun <init> ()V
-	public final fun put (Ljava/lang/Object;)V
-	public final fun take ()Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/udp/ReceiveStep {
-}
-
-public final class com/ditchoom/udp/ReceiveStep$Delivered : com/ditchoom/udp/ReceiveStep {
-	public static final field INSTANCE Lcom/ditchoom/udp/ReceiveStep$Delivered;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/ReceiveStep$Overlapped : com/ditchoom/udp/ReceiveStep {
-	public static final field INSTANCE Lcom/ditchoom/udp/ReceiveStep$Overlapped;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/ReceivedDatagram {
-	public fun <init> ()V
-	public final fun copy (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
-	public static synthetic fun copy$default (Lcom/ditchoom/udp/ReceivedDatagram;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
-	public final fun end ()V
-	public final fun getEcn ()Lcom/ditchoom/io/datagram/Ecn;
-	public final fun getHopLimit-2fd_xt8 ()I
-	public final fun getLocalAddress-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
-	public final fun getPayload-Qf91F-g ()J
-	public final fun getPeer ()Lcom/ditchoom/address/SocketAddress;
-	public final fun lend-kuHCDfo (JLcom/ditchoom/address/SocketAddress;Lcom/ditchoom/io/datagram/Ecn;Lcom/ditchoom/address/SocketAddress;I)V
-	public final fun retain-ttxrByg ()J
-	public final fun unguarded ()Lcom/ditchoom/buffer/ReadBuffer;
-}
-
-public final class com/ditchoom/udp/ReceivedDatagramKt {
-	public static final fun receive (Lcom/ditchoom/udp/DatagramSource;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun receiveEach (Lcom/ditchoom/udp/DatagramSource;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/udp/Reopened {
@@ -1437,40 +1308,13 @@ public final class com/ditchoom/udp/UdpOpenKt {
 	public static synthetic fun bindUdpMulticast-h58C850$default (Lcom/ditchoom/transport/ConnectionScope;ILcom/ditchoom/address/IpFamily;JLcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun bindUdpMulticast-v-8l6i8 (Lcom/ditchoom/transport/ConnectionScope;ILcom/ditchoom/address/IpFamily;JLcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun bindUdpMulticast-v-8l6i8$default (Lcom/ditchoom/transport/ConnectionScope;ILcom/ditchoom/address/IpFamily;JLcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun close (Lcom/ditchoom/udp/DatagramChannel;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun close (Lcom/ditchoom/io/datagram/Datagrams;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun connectUdp-FIk9R4g (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun connectUdp-FIk9R4g$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun connectUdp-KzVgARM (Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun connectUdp-KzVgARM$default (Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun connectUdp-sjKbkaM (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun connectUdp-sjKbkaM$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial$HostPort;Lcom/ditchoom/address/BindTo;JLcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/udp/UdpReceive {
-}
-
-public final class com/ditchoom/udp/UdpReceive$Closed : com/ditchoom/udp/ReceiveStep, com/ditchoom/udp/UdpReceive {
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;)V
-	public synthetic fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/transport/DatagramCloseReason;
-	public final fun copy (Lcom/ditchoom/transport/DatagramCloseReason;)Lcom/ditchoom/udp/UdpReceive$Closed;
-	public static synthetic fun copy$default (Lcom/ditchoom/udp/UdpReceive$Closed;Lcom/ditchoom/transport/DatagramCloseReason;ILjava/lang/Object;)Lcom/ditchoom/udp/UdpReceive$Closed;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getReason ()Lcom/ditchoom/transport/DatagramCloseReason;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/UdpReceive$Received : com/ditchoom/udp/UdpReceive {
-	public fun <init> (Ljava/lang/Object;)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun copy (Ljava/lang/Object;)Lcom/ditchoom/udp/UdpReceive$Received;
-	public static synthetic fun copy$default (Lcom/ditchoom/udp/UdpReceive$Received;Ljava/lang/Object;ILjava/lang/Object;)Lcom/ditchoom/udp/UdpReceive$Received;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/Object;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/UdpSocket {

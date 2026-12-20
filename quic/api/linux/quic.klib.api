@@ -2926,7 +2926,7 @@ sealed interface com.ditchoom.quic/QuicDatagramDelivery : com.ditchoom.outcome/D
     }
 }
 
-sealed interface com.ditchoom.quic/QuicError : com.ditchoom.transport/DatagramCloseReason { // com.ditchoom.quic/QuicError|null[0]
+sealed interface com.ditchoom.quic/QuicError : com.ditchoom.io.datagram/DatagramCloseReason { // com.ditchoom.quic/QuicError|null[0]
     abstract val code // com.ditchoom.quic/QuicError.code|{}code[0]
         abstract fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicError.code.<get-code>|<get-code>(){}[0]
 

@@ -861,12 +861,12 @@ public final class com/ditchoom/trace/TraceEvent$PathState : com/ditchoom/trace/
 	public synthetic fun <init> (JLjava/lang/String;Lcom/ditchoom/address/SocketAddress;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J
 	public final fun component2 ()Ljava/lang/String;
-	public final fun component3-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
-	public final fun copy-pYr3MhA (JLjava/lang/String;Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/trace/TraceEvent$PathState;
-	public static synthetic fun copy-pYr3MhA$default (Lcom/ditchoom/trace/TraceEvent$PathState;JLjava/lang/String;Lcom/ditchoom/transport/LocalAddress;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$PathState;
+	public final fun component3-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
+	public final fun copy-oWxkhr4 (JLjava/lang/String;Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/trace/TraceEvent$PathState;
+	public static synthetic fun copy-oWxkhr4$default (Lcom/ditchoom/trace/TraceEvent$PathState;JLjava/lang/String;Lcom/ditchoom/io/datagram/LocalAddress;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$PathState;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
-	public final fun getLocal-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
+	public final fun getLocal-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getPhase ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun isInput ()Z
