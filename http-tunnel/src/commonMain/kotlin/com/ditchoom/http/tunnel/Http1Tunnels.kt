@@ -77,7 +77,12 @@ public class Http1Tunnels(
             scope.launch {
                 val closed = session.runOn(transport)
                 // The link is over: whoever still waits is answered, and the stream's ends are told.
-                pipe.readsEnded(closed.last as? End ?: End.Lost(com.ditchoom.outcome.LossKind.Other))
+                pipe.readsEnded(
+                    when (val last = closed.last) {
+                        is End -> last
+                        else -> End.Lost(com.ditchoom.outcome.LossKind.Other)
+                    },
+                )
                 answer.complete(TunnelOpen.Refused(TunnelRefusal.Unavailable(closed.last)))
                 pipe.release()
             }

@@ -14,6 +14,7 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.LinkInfo
 import kotlinx.coroutines.channels.Channel
 
@@ -26,15 +27,16 @@ public class ScriptedLink : ByteLink {
     /** What the session did on its side of the link. */
     public sealed interface Written {
         /** Bytes the session wrote, copied. */
+        @Value
         public class Bytes(
             public val bytes: ReadBuffer,
         ) : Written
 
         /** The session finished its direction (a FIN). */
-        public object Finished : Written
+        public data object Finished : Written
 
         /** The session tore the link down. */
-        public object Aborted : Written
+        public data object Aborted : Written
     }
 
     private sealed interface Arrival {

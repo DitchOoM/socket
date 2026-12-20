@@ -6,6 +6,7 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.tunnel.testkit.ConnectSetting
 import com.ditchoom.http.tunnel.testkit.Http2TunnelRigs
 import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.readEach
@@ -23,7 +24,7 @@ class Http2TunnelTests {
     @Test
     fun aServerThatDidNotEnableExtendedConnectIsARefusalAndNothingWasSent() =
         runBlocking {
-            val rigs = Http2TunnelRigs(enableConnect = false)
+            val rigs = Http2TunnelRigs(ConnectSetting.Withheld)
             val rig = rigs.create()
             val refused = assertIs<TunnelOpen.Refused>(rig.opener.open(rig.request))
             assertEquals(TunnelRefusal.ExtendedConnectNotEnabled, refused.why)

@@ -29,8 +29,6 @@ public class Http1Peer(
     override var request: String = ""
         private set
 
-    private var tunnel: MemoryStream? = null
-
     private suspend fun readHead(): String {
         val head = StringBuilder()
         while (!head.contains("\r\n\r\n")) {
@@ -62,7 +60,6 @@ public class Http1Peer(
             },
         )
         val (ours, theirs) = memoryStreamPair()
-        tunnel = ours
         // Bytes that followed the head in the same read are the tunnel's: this peer reads whole heads only, so none did.
         scope.launch { intoTunnel(ours) }
         scope.launch { outOfTunnel(ours) }

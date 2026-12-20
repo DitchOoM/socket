@@ -9,6 +9,7 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Fields
 
 /**
@@ -48,6 +49,7 @@ public sealed interface TunnelRequest {
      * HTTP/2 sends an extended CONNECT with `:protocol` (RFC 8441 section 4) and takes a 2xx. [fields] are sent as given (no
      * `Host`, `Connection` or `Upgrade`: the opener writes those).
      */
+    @Value
     public class Upgrade(
         override val authority: Authority,
         public val path: RequestTarget,
@@ -62,6 +64,7 @@ public sealed interface TunnelRequest {
      * A plain CONNECT tunnel to [authority], which must carry a port (RFC 9110 section 9.3.6): HTTP/1.1 only. HTTP/2 answers
      * [TunnelRefusal.NotSupported]: its plain CONNECT is not tunnelled here.
      */
+    @Value
     public class Connect(
         override val authority: Authority,
     ) : TunnelRequest {
@@ -74,6 +77,7 @@ public sealed interface TunnelRequest {
 @ExperimentalIoApi
 public sealed interface TunnelOpen {
     /** The tunnel is open: [stream] carries its bytes. */
+    @Value
     public class Opened(
         public val stream: TunnelStream,
     ) : TunnelOpen {
@@ -81,6 +85,7 @@ public sealed interface TunnelOpen {
     }
 
     /** No tunnel, and [why]. */
+    @Value
     public class Refused(
         public val why: TunnelRefusal,
     ) : TunnelOpen {
@@ -92,6 +97,7 @@ public sealed interface TunnelOpen {
 @ExperimentalHttpApi
 public sealed interface TunnelRefusal {
     /** The server answered the request without switching: its status and fields, as the answer's own head (a 426, a 404, a 403). */
+    @Value
     public class Declined(
         public val head: ResponseHead,
     ) : TunnelRefusal {
@@ -102,6 +108,7 @@ public sealed interface TunnelRefusal {
      * The server switched, but not to the protocol asked for: its `Upgrade` field names another or none (RFC 9110 section 7.8
      * requires the client to check). The connection was closed.
      */
+    @Value
     public class WrongProtocol(
         public val head: ResponseHead,
     ) : TunnelRefusal {
@@ -121,6 +128,7 @@ public sealed interface TunnelRefusal {
     public data object Busy : TunnelRefusal
 
     /** No answer came: the connection could not be made, or ended first, as [failure] says (an `End`, or why no link was made). */
+    @Value
     public class Unavailable(
         public val failure: Failure,
     ) : TunnelRefusal {

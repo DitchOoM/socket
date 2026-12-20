@@ -17,9 +17,8 @@ import com.ditchoom.sansio.Transport
 public class ScriptedTransport(
     private val link: ScriptedLink,
     override val memory: BufferFactory = BufferFactory.managed(),
+    override val clock: Clock = MonotonicClock,
 ) : Transport {
-    override val clock: Clock get() = MonotonicClock
-
     override suspend fun run(session: Driven): Failure = drive(link, session, clock, Limits.Default, READ_BYTES.bytes, memory)
 
     private companion object {

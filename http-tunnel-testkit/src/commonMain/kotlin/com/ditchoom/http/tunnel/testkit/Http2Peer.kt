@@ -16,12 +16,13 @@ import com.ditchoom.io.testkit.memoryStreamPair
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
  * An HTTP/2 server on a [ScriptedLink] (RFC 9113 and RFC 8441): its SETTINGS go out at once, with SETTINGS_ENABLE_CONNECT_PROTOCOL
- * when [enableConnect] (RFC 8441 section 3); it acknowledges the client's SETTINGS, answers the first request stream (RFC 8441
+ * when [connect] is [ConnectSetting.Advertised] (RFC 8441 section 3); it acknowledges the client's SETTINGS, answers the first request stream (RFC 8441
  * section 4: 200 opens the tunnel) and then carries the stream's DATA both ways, END_STREAM as each side's finish and RST_STREAM as
  * a reset. Header blocks are not decoded: the client's HPACK is checked by `:http2`'s own tests, and the request the peer reports is
  * the stream id and the flags of its HEADERS.
@@ -29,18 +30,18 @@ import kotlinx.coroutines.launch
 public class Http2Peer(
     private val link: ScriptedLink,
     private val scope: CoroutineScope,
-    enableConnect: Boolean = true,
+    connect: ConnectSetting = ConnectSetting.Advertised,
 ) : TunnelPeer {
     override var request: String = ""
         private set
 
     private var streamId = 0
-    private var tunnel: MemoryStream? = null
+    private val tunnel = CompletableDeferred<MemoryStream>()
     private val pending = Frames()
 
     init {
         // The server's preface: SETTINGS, with the extended CONNECT parameter when it enables the method.
-        link.peerSends(if (enableConnect) frame(SETTINGS, 0, 0, setting(SETTINGS_ENABLE_CONNECT_PROTOCOL, 1)) else frame(SETTINGS, 0, 0))
+        link.peerSends(if (connect === ConnectSetting.Advertised) frame(SETTINGS, 0, 0, setting(SETTINGS_ENABLE_CONNECT_PROTOCOL, 1)) else frame(SETTINGS, 0, 0))
     }
 
     // Reads client frames until its first request stream's HEADERS, acknowledging SETTINGS on the way.
@@ -78,7 +79,7 @@ public class Http2Peer(
         // :status 200 is the static table's index 8 (RFC 7541 Appendix A): 0x88.
         link.peerSends(frame(HEADERS, END_HEADERS, streamId, status200))
         val (ours, theirs) = memoryStreamPair()
-        tunnel = ours
+        tunnel.complete(ours)
         scope.launch { intoTunnel(ours) }
         scope.launch { outOfTunnel(ours) }
         return theirs
@@ -122,7 +123,7 @@ public class Http2Peer(
 
     override fun reset() {
         link.peerSends(frame(RST_STREAM, 0, streamId, CANCEL_CODE))
-        tunnel?.reset(MemoryStreamCode(CANCEL))
+        if (tunnel.isCompleted) tunnel.getCompleted().reset(MemoryStreamCode(CANCEL))
     }
 
     override fun lose() = link.peerLoses(LossKind.Other)
@@ -169,10 +170,8 @@ internal class Frames {
         val need = held.position() + bytes.remaining()
         if (need > held.capacity) {
             val bigger = BufferFactory.managed().allocate(maxOf(need, held.capacity * 2).bytes)
-            val used = held.position()
             held.resetForRead()
             bigger.write(held)
-            check(bigger.position() == used)
             held = bigger
         }
         held.write(bytes)
@@ -293,4 +292,13 @@ private fun statusLiteral(status: Int): ReadBuffer {
     for (c in text) out.writeByte(c.code.toByte())
     out.resetForRead()
     return out
+}
+
+/** Whether the scripted HTTP/2 server's SETTINGS carry SETTINGS_ENABLE_CONNECT_PROTOCOL (RFC 8441 section 3). */
+public sealed interface ConnectSetting {
+    /** SETTINGS_ENABLE_CONNECT_PROTOCOL = 1: extended CONNECT is allowed. */
+    public data object Advertised : ConnectSetting
+
+    /** The parameter is absent: extended CONNECT is not allowed. */
+    public data object Withheld : ConnectSetting
 }

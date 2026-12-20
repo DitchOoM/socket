@@ -17,13 +17,13 @@ import com.ditchoom.sansio.Fields
 @ExperimentalHttpApi
 public sealed interface H2ConnectProtocol {
     /** The server's first SETTINGS frame has not been read: a client MUST NOT use the method yet (RFC 8441 §3). */
-    public data object Unknown : H2ConnectProtocol
+    public object Unknown : H2ConnectProtocol
 
     /** The server's SETTINGS carried SETTINGS_ENABLE_CONNECT_PROTOCOL = 1. */
-    public data object Enabled : H2ConnectProtocol
+    public object Enabled : H2ConnectProtocol
 
     /** The server's SETTINGS carried no such parameter, or 0. */
-    public data object Disabled : H2ConnectProtocol
+    public object Disabled : H2ConnectProtocol
 }
 
 /**
@@ -64,14 +64,14 @@ public sealed interface H2TunnelOpen {
     }
 
     /** The server's SETTINGS have not been read: wait for them ([H2Client.connectProtocol]) and ask again. Nothing was sent. */
-    public data object NotYetKnown : H2TunnelOpen
+    public object NotYetKnown : H2TunnelOpen
 
     /** The server did not enable the extended CONNECT method (RFC 8441 §3). Nothing was sent. */
-    public data object NotEnabled : H2TunnelOpen
+    public object NotEnabled : H2TunnelOpen
 
     /** As [H2Open.Busy]: every stream the connection may run is running. */
-    public data object Busy : H2TunnelOpen
+    public object Busy : H2TunnelOpen
 
     /** As [H2Open.Closed]: the connection opens no more streams. */
-    public data object Closed : H2TunnelOpen
+    public object Closed : H2TunnelOpen
 }

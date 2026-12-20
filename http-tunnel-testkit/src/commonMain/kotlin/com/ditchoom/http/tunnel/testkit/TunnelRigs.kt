@@ -53,7 +53,7 @@ public class Http1TunnelRigs : ContractFactory<TunnelRig> {
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public class Http2TunnelRigs(
-    private val enableConnect: Boolean = true,
+    private val connect: ConnectSetting = ConnectSetting.Advertised,
 ) : ContractFactory<TunnelRig> {
     private val scopes = ArrayList<Job>()
 
@@ -61,7 +61,7 @@ public class Http2TunnelRigs(
         val link = ScriptedLink()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scopes += scope.coroutineContext[Job]!!
-        return TunnelRig(Http2Tunnels(ScriptedTransport(link), scope), Http2Peer(link, scope, enableConnect), ChatRequest)
+        return TunnelRig(Http2Tunnels(ScriptedTransport(link), scope), Http2Peer(link, scope, connect), ChatRequest)
     }
 
     override suspend fun dispose() {
