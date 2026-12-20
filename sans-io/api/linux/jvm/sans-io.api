@@ -25,6 +25,22 @@ public final class com/ditchoom/sansio/Arrived : com/ditchoom/sansio/ReplayInput
 	public final fun writeTo (Lcom/ditchoom/buffer/WriteBuffer;)V
 }
 
+public abstract interface class com/ditchoom/sansio/Began {
+}
+
+public final class com/ditchoom/sansio/Began$At : com/ditchoom/sansio/Began {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEpochMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/Began$Unknown : com/ditchoom/sansio/Began {
+	public static final field INSTANCE Lcom/ditchoom/sansio/Began$Unknown;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/BudgetOutOfRange : java/lang/IllegalArgumentException {
 	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getDials ()I
@@ -199,6 +215,34 @@ public abstract interface class com/ditchoom/sansio/Conformance {
 public final class com/ditchoom/sansio/Conformance$DefaultImpls {
 	public static fun getTolerable (Lcom/ditchoom/sansio/Conformance;)Ljava/util/List;
 	public static fun provoke (Lcom/ditchoom/sansio/Conformance;Lcom/ditchoom/sansio/Violation;)Lcom/ditchoom/sansio/Provocation;
+}
+
+public final class com/ditchoom/sansio/ConnectionInvalid : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getWhat ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ConnectionMissing : java/lang/IllegalArgumentException {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Session;)V
+	public final fun getSession ()Lcom/ditchoom/sansio/Where$Session;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/Connections {
+	public static final field Companion Lcom/ditchoom/sansio/Connections$Companion;
+	public final fun get (I)Lcom/ditchoom/sansio/RecordedConnection;
+	public final fun getSize ()I
+	public final fun of (Lcom/ditchoom/sansio/Where$Session;)Lcom/ditchoom/sansio/RecordedConnection;
+	public final fun protocols ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/Connections$Companion {
+	public final fun getNone ()Lcom/ditchoom/sansio/Connections;
+	public final fun of (Ljava/util/List;)Lcom/ditchoom/sansio/Connections;
+	public final fun of ([Lcom/ditchoom/sansio/RecordedConnection;)Lcom/ditchoom/sansio/Connections;
+	public final fun speaking (Lcom/ditchoom/sansio/Recording;Ljava/lang/String;)Lcom/ditchoom/sansio/Connections;
 }
 
 public final class com/ditchoom/sansio/Credit {
@@ -545,6 +589,14 @@ public abstract class com/ditchoom/sansio/Layer {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/LayerEvent : com/ditchoom/sansio/ReplayInput, com/ditchoom/sansio/HoldsBytes {
+	public final fun getCall ()Lcom/ditchoom/sansio/CallParts;
+	public fun getHeld-6dmygjs ()J
+	public final fun getLayer ()Ljava/lang/String;
+	public fun release ()V
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/sansio/Level : java/lang/Comparable {
 	public static final field Companion Lcom/ditchoom/sansio/Level$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/sansio/Level;
@@ -675,12 +727,6 @@ public abstract interface class com/ditchoom/sansio/Machine {
 public abstract interface class com/ditchoom/sansio/MachineFactory {
 	public abstract fun machine (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/LinkAttempt;)Lcom/ditchoom/sansio/Machine;
 	public abstract fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
-}
-
-public final class com/ditchoom/sansio/MachineNameInvalid : java/lang/IllegalArgumentException {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun getName ()Ljava/lang/String;
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/Mark {
@@ -872,6 +918,28 @@ public final class com/ditchoom/sansio/OrderedRing$Companion {
 
 public final class com/ditchoom/sansio/OrderedRingKt {
 	public static final fun settleAfter-jFNurhU (Lcom/ditchoom/sansio/OrderedRing;JLkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/sansio/Origin {
+	public static final field Companion Lcom/ditchoom/sansio/Origin$Companion;
+	public static final field MAX_ADDRESS I
+}
+
+public final class com/ditchoom/sansio/Origin$At : com/ditchoom/sansio/Origin {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/Origin$Companion {
+	public static final field MAX_ADDRESS I
+}
+
+public final class com/ditchoom/sansio/Origin$Unknown : com/ditchoom/sansio/Origin {
+	public static final field INSTANCE Lcom/ditchoom/sansio/Origin$Unknown;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/sansio/Outlet {
@@ -1078,8 +1146,9 @@ public final class com/ditchoom/sansio/ReadBack$ForReading : com/ditchoom/sansio
 }
 
 public final class com/ditchoom/sansio/ReadBack$Replayable : com/ditchoom/sansio/ReadBack {
+	public final fun getBegan ()Lcom/ditchoom/sansio/Began;
+	public final fun getConnections ()Lcom/ditchoom/sansio/Connections;
 	public final fun getLabel-mzooJw4 ()Ljava/lang/String;
-	public final fun getMachine ()Ljava/lang/String;
 	public final fun getRecorder ()Lcom/ditchoom/sansio/Recorder;
 	public final fun release ()V
 	public fun toString ()Ljava/lang/String;
@@ -1214,6 +1283,19 @@ public final class com/ditchoom/sansio/Recorded {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/RecordedConnection {
+	public static final field Companion Lcom/ditchoom/sansio/RecordedConnection$Companion;
+	public static final field MAX_PROTOCOL I
+	public fun <init> (Lcom/ditchoom/sansio/Where$Session;Ljava/lang/String;Lcom/ditchoom/sansio/Origin;)V
+	public final fun getOrigin ()Lcom/ditchoom/sansio/Origin;
+	public final fun getProtocol ()Ljava/lang/String;
+	public final fun getSession ()Lcom/ditchoom/sansio/Where$Session;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/RecordedConnection$Companion {
+}
+
 public final class com/ditchoom/sansio/RecordedUpload : com/ditchoom/sansio/UploadSource {
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Session;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close ()V
@@ -1320,7 +1402,7 @@ public final class com/ditchoom/sansio/RecordingEdit$ShortenGap : com/ditchoom/s
 public final class com/ditchoom/sansio/RecordingEditKt {
 	public static final fun edit (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RecordingEdit;)Lcom/ditchoom/sansio/Edited;
 	public static final fun shape (Lcom/ditchoom/sansio/Recording;)Lcom/ditchoom/sansio/Shape;
-	public static final fun toReadBack-XDd3rp8 (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/sansio/ReadBack$Replayable;
+	public static final fun toReadBack-Z5QhbSE (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Connections;Lcom/ditchoom/sansio/Began;Ljava/lang/String;)Lcom/ditchoom/sansio/ReadBack$Replayable;
 }
 
 public final class com/ditchoom/sansio/RecordingFile {
@@ -1334,6 +1416,8 @@ public final class com/ditchoom/sansio/RecordingFile {
 public final class com/ditchoom/sansio/RecordingFileKt {
 	public static final fun encode-FQsx8Lk (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;I)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static synthetic fun encode-FQsx8Lk$default (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;IILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static final fun encode-lLJp260 (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Connections;Lcom/ditchoom/sansio/Began;I)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static synthetic fun encode-lLJp260$default (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Connections;Lcom/ditchoom/sansio/Began;IILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static final fun encode-sT-d-bo (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;I)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static synthetic fun encode-sT-d-bo$default (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static final fun encodeFacts (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
