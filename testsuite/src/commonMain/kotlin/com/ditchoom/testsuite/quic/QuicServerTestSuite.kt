@@ -312,7 +312,7 @@ abstract class QuicServerTestSuite {
                 val media =
                     launch {
                         stunHandle.receiveEach { received ->
-                            seen.trySend(received.payload.remaining())
+                            seen.trySend(received.payload.remaining)
                             val reply = nativeText("pong")
                             stunHandle.send(received.peer, reply)
                         }
@@ -402,7 +402,7 @@ abstract class QuicServerTestSuite {
                             }.getOrElse { throw AssertionError("the port was not shared: $it") }
                     val (quicHandle, stunHandle) = shared.handles
                     val seen = Channel<Int>(Channel.UNLIMITED)
-                    val media = launch { stunHandle.receiveEach { received -> seen.trySend(received.payload.remaining()) } }
+                    val media = launch { stunHandle.receiveEach { received -> seen.trySend(received.payload.remaining) } }
                     try {
                         // 127.0.0.1 rather than "localhost": the shared adapter matches each datagram's source against
                         // the peer, and a name that resolved to ::1 while the server bound 127.0.0.1 would look like a

@@ -42,6 +42,7 @@ import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.Unclaimed
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.share
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.quic.quiche.link.QuicClaim
@@ -110,6 +111,71 @@ class CoreSharedPortTests {
             }
         }
 
+    /**
+     * RFC 9443 over real sockets: STUN, ZRTP, DTLS, TURN ChannelData and RTP/RTCP claimed beside QUIC on one port, a real QUIC
+     * handshake and stream echo from a client on another shared port, and a prober sending each family's first bytes meanwhile.
+     * Every datagram reaches its own handle: QUIC's long header (the handshake) and short header (the echo) reach QUIC,
+     * 64..79 from the prober (the relay here) reaches TURN while the same bytes from the QUIC client reach QUIC, and 4..15, which
+     * RFC 9443 leaves unassigned, reaches nobody and is counted.
+     */
+    @Test
+    fun theRfc9443FamilyAndQuicShareOnePortEndToEnd() =
+        recordedBlocking {
+            val prober = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
+            val relays = setOf(prober.localAddress)
+            val shared =
+                UdpSocket
+                    .bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
+                    .share(this, bufferFactory = leakedMemory()) {
+                        val quic = claim(QuicClaim.besideTurn(relays))
+                        val family =
+                            listOf(
+                                claim(Rfc9443Claims.Stun),
+                                claim(Rfc9443Claims.Zrtp),
+                                claim(Rfc9443Claims.Dtls),
+                                claim(Rfc9443Claims.turnChannel(relays)),
+                                claim(Rfc9443Claims.RtpRtcp),
+                            )
+                        unclaimed(Unclaimed.Drop)
+                        quic to family
+                    }.outcomeGetOrElse { throw AssertionError("the RFC 9443 family was refused: $it") }
+            val (quicHandle, family) = shared.handles
+            val names = listOf("STUN", "ZRTP", "DTLS", "TURN", "RTP")
+            val arrived = names.associateWith { Channel<Int>(Channel.UNLIMITED) }
+            family.forEachIndexed { i, handle ->
+                launch { handle.receiveEach { arrived.getValue(names[i]).trySend(it.payload.readByte().toInt() and 0xFF) } }
+            }
+            val server = SharedPorts(SharedQuic(quicHandle, shared), family[0], arrived.getValue("STUN"))
+            val client = sharedPort()
+            try {
+                val listener = serving(server)
+                val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
+                val connection = dial(client, server)
+                val at = shared.localAddress
+                // One datagram of each family, from the prober, while the QUIC connection is up.
+                val probes = listOf("STUN" to 0x01, "ZRTP" to 0x11, "DTLS" to 0x16, "TURN" to 0x45, "RTP" to 0x80)
+                probes.forEach { (_, first) -> assertEquals(DatagramSend.Sent, prober.send(at, bytes(byteArrayOf(first.toByte(), 1, 2, 3)))) }
+                assertEquals(DatagramSend.Sent, prober.send(at, bytes(byteArrayOf(0x08, 1, 2, 3))))
+                assertSharedPortEchoes(connection, 0)
+                probes.forEach { (name, first) ->
+                    assertEquals(first, withTimeout(WAIT) { arrived.getValue(name).receive() }, "$name got its own datagram")
+                }
+                assertTrue(
+                    eventually(LENT_WAIT) { shared.dropped().unclaimed == 1L },
+                    "4..15 is claimed by nobody: ${shared.dropped()}",
+                )
+                names.forEach { assertTrue(arrived.getValue(it).tryReceive().isFailure, "$it got only its own datagram") }
+                assertSharedPortEchoes(connection, 1)
+                connection.close(Shutdown.Immediate)
+                handlers.cancel()
+                listener.closeAll()
+            } finally {
+                client.socket.close()
+                shared.close()
+                prober.close()
+            }
+        }
+
     /** One shared socket: QUIC's handle, STUN's handle, and the STUN datagrams (as copied lengths) the STUN handle received. */
     private class SharedPorts(
         val socket: SharedQuic,
@@ -140,7 +206,7 @@ class CoreSharedPortTests {
                     quic to stun
                 }.outcomeGetOrElse { throw AssertionError("the shared port was refused: $it") }
         val stun = Channel<Int>(Channel.UNLIMITED)
-        launch { shared.handles.second.receiveEach { stun.trySend(it.payload.remaining()) } }
+        launch { shared.handles.second.receiveEach { stun.trySend(it.payload.remaining) } }
         return SharedPorts(SharedQuic(shared.handles.first, shared), shared.handles.second, stun)
     }
 
