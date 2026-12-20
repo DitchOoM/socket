@@ -188,13 +188,13 @@ Http(TcpConnection.transport("example.com", 443, config), Authority("example.com
 // alpha09
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.webtransport.connectWebTransport
+import com.ditchoom.http.h3.webtransport.connectWebTransport
 
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) { /* this: QuicConnection */ }
 bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of("cert.pem", "key.pem")) { serve { } }
 connectHttp3(Quiche, Origin.Https("example.com", 443)) { /* this: Http3Connection */ }
 bindHttp3(Quiche, QuicTlsConfig.of("cert.pem", "key.pem"), at = BindTo.Ephemeral, onRequest = { }) { awaitCancellation() }
-connectWebTransport(Url.Https("https://example.com/wt")) { /* this: WebTransportSession */ }
+connectWebTransport(Quiche, Url.Https("https://example.com/wt")) { /* this: WebTransportSession */ }
 ```
 
 HTTP/1.1 and HTTP/2 clients live on an owner and take an `Origin`:
@@ -314,15 +314,15 @@ connectWebTransport("https://example.com:4433/wt") { ... }    // a bad URL faile
 ```kotlin
 // alpha09
 import com.ditchoom.http.UrlParse
-import com.ditchoom.webtransport.connectWebTransport
+import com.ditchoom.http.h3.webtransport.connectWebTransport
 
-connectWebTransport(Url.Https("https://example.com:4433/wt")) { /* this: WebTransportSession */ }
+connectWebTransport(Quiche, Url.Https("https://example.com:4433/wt")) { /* this: WebTransportSession */ }
 
 suspend fun fromUserInput(input: String): Outcome<Unit> {
     when (val parsed = Url.parse(input)) {
         is UrlParse.Parsed ->
             when (val url = parsed.url) {
-                is Url.Https -> connectWebTransport(url) { }.orReturn { return Outcome.failed(it) }
+                is Url.Https -> connectWebTransport(Quiche, url) { }.orReturn { return Outcome.failed(it) }
                 is Url.Http -> println("WebTransport needs https")
             }
         is UrlParse.Invalid -> println(parsed.problem)
@@ -519,7 +519,7 @@ reply.freeIfNeeded()
 val datagram: ReadBuffer = session.datagrams.first()
 ```
 
-```kotlin given="session: com.ditchoom.webtransport.WebTransportSession"
+```kotlin skip="alpha09 API: the session's streams are the io stream halves since alpha10 (open(), acceptEach { }; see the WebTransport page)"
 import com.ditchoom.webtransport.receiveEachDatagram
 
 val stream = session.openBidiStream()
