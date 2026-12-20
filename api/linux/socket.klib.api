@@ -817,6 +817,21 @@ sealed interface com.ditchoom.transport/ClosedFault : com.ditchoom.transport/Tra
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ClosedFault.WriteCancelledInFlight.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ClosedFault.WriteCancelledInFlight.toString|toString(){}[0]
     }
+
+    final object WriteFinished : com.ditchoom.transport/ClosedFault { // com.ditchoom.transport/ClosedFault.WriteFinished|null[0]
+        final val cause // com.ditchoom.transport/ClosedFault.WriteFinished.cause|{}cause[0]
+            final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.transport/ClosedFault.WriteFinished.cause.<get-cause>|<get-cause>(){}[0]
+        final val description // com.ditchoom.transport/ClosedFault.WriteFinished.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.transport/ClosedFault.WriteFinished.description.<get-description>|<get-description>(){}[0]
+        final val retry // com.ditchoom.transport/ClosedFault.WriteFinished.retry|{}retry[0]
+            final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.transport/ClosedFault.WriteFinished.retry.<get-retry>|<get-retry>(){}[0]
+        final val state // com.ditchoom.transport/ClosedFault.WriteFinished.state|{}state[0]
+            final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/ClosedFault.WriteFinished.state.<get-state>|<get-state>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ClosedFault.WriteFinished.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/ClosedFault.WriteFinished.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/ClosedFault.WriteFinished.toString|toString(){}[0]
+    }
 }
 
 sealed interface com.ditchoom.transport/ConnectPacing { // com.ditchoom.transport/ConnectPacing|null[0]

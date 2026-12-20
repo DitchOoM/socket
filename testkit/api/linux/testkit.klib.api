@@ -1796,6 +1796,7 @@ open class com.ditchoom.testkit/FakeTcpConnection : com.ditchoom.tcp/TcpConnecti
     final fun stallSends(com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.testkit/FakeTcpConnection.stallSends|stallSends(com.ditchoom.buffer.ByteCount){}[0]
     open fun abort() // com.ditchoom.testkit/FakeTcpConnection.abort|abort(){}[0]
     open suspend fun close() // com.ditchoom.testkit/FakeTcpConnection.close|close(){}[0]
+    open suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.testkit/FakeTcpConnection.closeWrite|closeWrite(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.testkit/FakeTcpConnection.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.testkit/FakeTcpConnection.remotePort|remotePort(){}[0]
     open suspend fun writeAvailable(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.testkit/FakeTcpConnection.writeAvailable|writeAvailable(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]

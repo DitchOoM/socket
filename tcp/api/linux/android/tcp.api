@@ -302,6 +302,7 @@ public final class com/ditchoom/tcp/MemoryLink {
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
+	public final fun finishSends ()V
 	public final fun getLinkReads ()Lcom/ditchoom/tcp/TcpReads;
 	public final fun getMaxFrameBytes-6dmygjs ()J
 	public final fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
@@ -486,18 +487,6 @@ public final class com/ditchoom/tcp/ServerTls$Plaintext : com/ditchoom/tcp/Serve
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/tcp/SocketController : com/ditchoom/io/ByteSink {
-	public abstract fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/tcp/SocketController$DefaultImpls {
-	public static fun close (Lcom/ditchoom/tcp/SocketController;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeAvailable (Lcom/ditchoom/tcp/SocketController;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/tcp/SocketController;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/tcp/SocketController;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public final class com/ditchoom/tcp/SocketDataRead {
 	public fun <init> (Ljava/lang/Object;I)V
 	public final fun component1 ()Ljava/lang/Object;
@@ -599,10 +588,12 @@ public final class com/ditchoom/tcp/TcpConfig$Companion {
 	public static synthetic fun server$default (Lcom/ditchoom/tcp/TcpConfig$Companion;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/tcp/TcpOptions;ILjava/lang/Object;)Lcom/ditchoom/tcp/TcpConfig;
 }
 
-public abstract interface class com/ditchoom/tcp/TcpConnection : com/ditchoom/io/ByteIn, com/ditchoom/io/ByteOut, com/ditchoom/tcp/SocketController {
+public abstract interface class com/ditchoom/tcp/TcpConnection : com/ditchoom/io/BidiStream, com/ditchoom/io/ByteSink {
 	public static final field Companion Lcom/ditchoom/tcp/TcpConnection$Companion;
 	public abstract fun abort ()V
 	public abstract fun getTls ()Lcom/ditchoom/transport/tls/Tls;
+	public abstract fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stats ()Lcom/ditchoom/tcp/LinkStats;
 }
 
@@ -951,6 +942,7 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferTcpConnection : com/ditchoo
 	public fun abort ()V
 	protected final fun applySocketOptions (Lcom/ditchoom/tcp/TcpOptions;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun getConfig ()Lcom/ditchoom/tcp/TcpConfig;
 	public fun getMaxFrameBytes-6dmygjs ()J
 	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
