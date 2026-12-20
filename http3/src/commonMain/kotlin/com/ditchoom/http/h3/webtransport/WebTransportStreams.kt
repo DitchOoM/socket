@@ -29,6 +29,7 @@ import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.QuicSendSeam
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ReceivedFrame
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
@@ -38,6 +39,8 @@ import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Where
 import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportStreamCode
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -462,14 +465,47 @@ class WebTransportReceiveStream internal constructor(
      * [WebTransportRead.NoData] that says why none came, answered as a plain reference so no read allocates for it.
      */
     @PublishedApi
-    internal suspend fun readNext(policy: Deadline): Any {
+    internal suspend fun readNext(policy: Deadline): Any = looking(policy) { quic.readNext(it) }
+
+    /**
+     * [readNext] that keeps what the block leaves: the next bytes once the stream has [atLeast] of them in one piece, held until
+     * [readKept], or the [WebTransportRead.NoData] that says why none came. A reset with `WT_SESSION_GONE` says the session
+     * ended and its end may still be on its way (the CONNECT stream's capsule): the read answers the session's end, waiting
+     * for it within [policy]; none by then, the reset itself.
+     */
+    internal suspend fun readNextKeeping(
+        policy: Deadline,
+        atLeast: ReadAtLeast,
+    ): Any {
+        val got = looking(policy) { quic.readNextKeeping(it, atLeast) }
+        return if (got is WebTransportRead.End.PeerReset && got.code === WebTransportStreamCode.SessionGone) {
+            sessionEndOr(got, policy)
+        } else {
+            got
+        }
+    }
+
+    private suspend fun sessionEndOr(
+        reset: WebTransportRead.End.PeerReset,
+        policy: Deadline,
+    ): WebTransportRead.NoData =
+        when (val ended = withTimeoutOrNull(policy.toDuration()) { live.session.awaitEnd() }) {
+            null -> reset
+            else -> WebTransportRead.End.SessionEnded(ended)
+        }
+
+    /** [readNext]'s steps around [next], the quic stream's read of the policy it is told. */
+    private suspend inline fun looking(
+        policy: Deadline,
+        next: (Deadline) -> Any,
+    ): Any {
         live.readBegan()
         try {
             val ended = live.session.state() as? SessionState.Ended
             // After the session's end what QUIC already holds is still read: the stream's bytes and its end come before the session's.
             val got =
                 try {
-                    quic.readNext(if (ended == null) policy else NOW)
+                    next(if (ended == null) policy else NOW)
                 } catch (closed: QuicStreamClosedException) {
                     live.left(LiveStream.RECEIVE)
                     return WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
@@ -482,6 +518,9 @@ class WebTransportReceiveStream internal constructor(
             live.readEnded()
         }
     }
+
+    /** [readNextKeeping]'s block is done with [bytes]: the stream keeps what is left after their position. */
+    internal fun readKept(bytes: ReadBuffer) = quic.readKept(bytes)
 
     /** The session ended and the stream holds nothing more: it is stopped with `WT_SESSION_GONE`, and the read answers the end. */
     @PublishedApi
