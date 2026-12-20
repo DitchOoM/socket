@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.forEach
 import platform.posix.F_OK
 import platform.posix.access
 import platform.posix.unlink

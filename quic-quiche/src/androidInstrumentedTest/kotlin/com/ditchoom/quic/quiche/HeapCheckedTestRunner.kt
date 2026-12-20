@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche
 import android.os.Bundle
 import android.util.Log
 import androidx.test.runner.AndroidJUnitRunner
-import com.ditchoom.quic.forEach
 
 /**
  * Reports the test process's heap before any test runs. When the heap is [TestProcessHeap.Clamped], only

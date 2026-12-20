@@ -8,7 +8,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.provider.Settings
 import com.ditchoom.quic.read
-import com.ditchoom.quic.receive
 import com.ditchoom.quic.trySend
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
