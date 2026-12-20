@@ -164,7 +164,7 @@ from it when you read it. To handle one, read the fact; do not parse the text. A
 
 | Exception | alpha09 | alpha10 |
 |---|---|---|
-| `SocketClosedException.General` | `General("Socket is closed")` | `General(fault = ClosedFault.Closed)`; the fault is `Closed`, `ClosedDuring(operation)`, `NotConnected`, `LoopStopped`, `WriteCancelledInFlight`, `ClosedAfterTransmissionError`, `Answered(failure)` or `Platform(detail)` |
+| `SocketClosedException.General` | `General("Socket is closed")` | `General(fault = ClosedFault.Closed)`; the fault is `Closed`, `ClosedDuring(operation)`, `NotConnected`, `LoopStopped`, `WriteCancelledInFlight`, `WriteFinished`, `ClosedAfterTransmissionError`, `Answered(failure)` or `Platform(detail)` |
 | `SocketClosedException.ConnectionReset`, `BrokenPipe` | `ConnectionReset("reset by peer")` | `ConnectionReset(platform = PlatformDetail.of(text))`; the default is `PlatformDetail.None` |
 | `SocketConnectionException` (`Refused`, `NetworkUnreachable`, `HostUnreachable`, `Other`) | `Other("text")` | `Other(...)` with `platform: PlatformDetail`; the text is `platform`, the reason is the subclass |
 | `SocketTimeoutException` | `SocketTimeoutException("text", localStall)` | `SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.of("text")), localStall)`; read `context` |
