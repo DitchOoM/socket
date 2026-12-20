@@ -162,12 +162,12 @@ class UdpNodeConformanceTests {
         }
 
     @Test
-    fun sendAfterCloseThrows() =
+    fun sendAfterCloseIsDroppedAsClosed() =
         udpTest {
             val a = bind()
             val b = bind()
             a.close()
-            assertFailsWith<IllegalStateException> { a.send(b.addr(), payload("x")) }
+            assertEquals(DatagramSend.Dropped.Closed, a.send(b.addr(), payload("x")))
         }
 
     @Test
