@@ -29,7 +29,6 @@ import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.SocketOption
-import java.nio.ByteBuffer
 import java.nio.channels.ClosedChannelException
 import java.util.concurrent.atomic.AtomicReference
 import java.nio.channels.DatagramChannel as NioChannel
@@ -209,14 +208,16 @@ internal abstract class NioDatagramChannelCore(
      * safe on the Android main thread as anywhere: there, where even a non-blocking `sendto` is a violation, the answer is
      * [DatagramSend.Dropped.Full] without touching the socket.
      *
-     * The caller's buffer is borrowed: the write goes through a java.nio slice over its readable window (the JDK's write advances
-     * the slice's cursor, never the payload's, so a send does not consume), deliberately not `ReadBuffer.slice()`, which on a pooled
-     * payload would pin a chunk out of the pool per send. A reason that is not a drop throws the typed [DatagramSendException].
+     * The caller's buffer is borrowed: the JDK's write advances the cursor of the java.nio buffer it is given, so the cursor is put
+     * back where it was after the write and a send does not consume. It writes the buffer itself rather than a slice of it: a slice
+     * is an object per send, and `ReadBuffer.slice()` on a pooled payload would pin a chunk out of the pool as well. [to] is the
+     * destination of an any-peer send; null writes to the peer the channel is connected to. A reason that is not a drop throws the
+     * typed [DatagramSendException].
      */
     protected fun transmit(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-        write: (ByteBuffer) -> Int,
+        to: InetSocketAddress?,
     ): DatagramSend {
         if (closed) return DatagramSend.Dropped.Closed
         if (Thread.currentThread() === androidMainThread) return DatagramSend.Dropped.Full
@@ -226,14 +227,17 @@ internal abstract class NioDatagramChannelCore(
         // does, without a syscall to find out.
         if (length.bytes > maxPayload) return DatagramSend.Dropped.TooBig
         applyControlPlane(options)
-        val view = (payload.unwrapFully() as BaseJvmBuffer).byteBuffer.slice()
+        val bytes = (payload.unwrapFully() as BaseJvmBuffer).byteBuffer
+        val start = bytes.position()
         val written =
             try {
-                socketCalls.during { write(view) }
+                socketCalls.during { if (to == null) channel.write(bytes) else channel.send(bytes, to) }
             } catch (_: ClosedChannelException) {
                 return DatagramSend.Dropped.Closed
             } catch (e: IOException) {
                 return jvmSendErrorOf(e, attempted = length.bytes, limit = maxPayload).dropOrThrow()
+            } finally {
+                bytes.position(start)
             }
         // A zero return is a socket with no room right now: nothing was sent and the payload is untouched.
         return if (written > 0) DatagramSend.Sent else DatagramSend.Dropped.Full
@@ -287,7 +291,7 @@ internal class OnePeerNioDatagramChannel(
     override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ): DatagramSend = transmit(payload, options) { channel.write(it) }
+    ): DatagramSend = transmit(payload, options, to = null)
 }
 
 /**
@@ -307,7 +311,6 @@ internal class AnyPeerNioDatagramChannel(
         payload: ReadBuffer,
         options: DatagramSendOptions,
     ): DatagramSend {
-        val dest = to.toInetSocketAddress()
-        return transmit(payload, options) { channel.send(it, dest) }
+        return transmit(payload, options, to.toInetSocketAddress())
     }
 }
