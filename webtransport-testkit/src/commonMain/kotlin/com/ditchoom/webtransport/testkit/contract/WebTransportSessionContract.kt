@@ -108,6 +108,9 @@ abstract class WebTransportSessionContract(
                 val reset = assertIs<End.PeerReset>(cut.end, "the end the peer read after the reset with $code")
                 assertEquals(RawCode(code.toLong()), reset.code, "the code the peer read after the reset with $code")
             }
+            // The accept loop is a child of this test: it ends with the session.
+            sessions.client.close(0u, "")
+            reading.accepted.await()
         }
 
     @Test
