@@ -2,10 +2,13 @@ package com.ditchoom.udp
 
 import android.os.Looper
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.datagram.DatagramSend
@@ -64,7 +67,7 @@ private class MainThreadAnyPeerRig(
 internal class MainThreadOnePeerDatagramsContractTests : DatagramsContract() {
     override suspend fun rig(): DatagramsRig {
         val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-        val sender = UdpSocket.connect(SocketAddress.loopback(receiver.localAddress.port), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+        val sender = UdpSocket.connect(Dial.loopback(receiver.localAddress.port), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val seen = sender.localAddress.fold({ it }, { error("the connected socket has no local address") })
         return MainThreadOnePeerRig(sender, receiver, seen)
     }
@@ -99,7 +102,7 @@ class MainThreadSendTests {
             } finally {
                 sender.close()
                 receiver.close()
-                payload.freeNativeMemory()
+                payload.freeIfNeeded()
             }
         }
 }
