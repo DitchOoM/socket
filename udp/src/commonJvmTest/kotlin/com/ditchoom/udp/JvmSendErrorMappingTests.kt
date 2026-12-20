@@ -7,6 +7,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -268,11 +269,11 @@ class JvmSendErrorRealSocketTests {
 
     /**
      * The NIO channel closed underneath this library's own `closed` flag — the race `close()` and an
-     * in-flight send can run — reports the JDK's type as the detail, as the readiness-wait arm already
-     * does, so the two shutdown paths agree.
+     * in-flight send can run — is dropped as Closed, the answer a send after `close()` gives, so the
+     * two shutdown paths agree.
      */
     @Test
-    fun nioChannelClosedUnderTheSend_reportsTransportWithClosedChannelException() =
+    fun nioChannelClosedUnderTheSend_isDroppedAsClosed() =
         runBlocking(Dispatchers.IO) {
             val nio = NioChannel.open()
             nio.configureBlocking(false)
@@ -280,8 +281,7 @@ class JvmSendErrorRealSocketTests {
             val local = InternedJvmSocketAddress(nio.localAddress as InetSocketAddress)
             val channel = AnyPeerNioDatagramChannel(channel = nio, localAddress = local)
             nio.close()
-            val thrown = assertFailsWith<DatagramSendException> { channel.send(local, payload()) }
-            assertIs<ClosedChannelException>(assertIs<DatagramSendError.Transport>(thrown.error).cause)
+            assertEquals(DatagramSend.Dropped.Closed, channel.send(local, payload()))
             channel.close()
         }
 

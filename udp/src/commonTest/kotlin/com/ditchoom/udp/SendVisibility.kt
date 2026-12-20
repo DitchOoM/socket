@@ -5,6 +5,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -46,7 +47,7 @@ import kotlin.test.fail
  * lands, so the green path never approaches the timeout and only a genuine non-delivery spends it.
  *
  * Sizes are relative to the sink's own advertised ceiling, so this stays fix-agnostic: whether a
- * backend is fixed by raising `SO_SNDBUF` to honor `maxWritableSize` or by lowering `maxWritableSize`
+ * backend is fixed by raising `SO_SNDBUF` to honor `maxPayload` or by lowering `maxPayload`
  * to the truth, "everything you advertise, you can actually send" holds either way.
  *
  * ## Differential against the host
@@ -84,13 +85,13 @@ internal suspend fun assertSendNeverSilentlyDrops(
             when {
                 outcome.reported == null && outcome.delivered == null ->
                     fail(
-                        "[$mode] send of $size bytes (maxWritableSize=$ceiling) returned normally but " +
+                        "[$mode] send of $size bytes (maxPayload=$ceiling) returned normally but " +
                             "nothing was delivered — a silent drop. A send must either deliver or report.",
                     )
                 outcome.reported != null ->
                     fail(
                         "[$mode] send of $size bytes failed with ${outcome.reported}, but $size is within " +
-                            "the advertised maxWritableSize=$ceiling — everything advertised must be sendable.",
+                            "the advertised maxPayload=$ceiling — everything advertised must be sendable.",
                     )
                 outcome.delivered != size ->
                     fail("[$mode] send of $size bytes delivered ${outcome.delivered} bytes")
@@ -130,7 +131,7 @@ private class MeasuredHostLoopback(
  * typed reason on every platform.
  *
  * Parity is the point, not merely "it throws". A consumer branching on the error — ICE marking a
- * candidate pair unusable on [DatagramSendError.TooLarge] — is only able to do so if every backend
+ * candidate pair unusable on [DatagramDrop.TooBig] — is only able to do so if every backend
  * agrees on the reason. The backends derive their errors from different sources (`errno`, a
  * Network.framework `(domain, code)`, a Node error `code`, a JVM `IOException` that carries no errno at
  * all), so without an explicit contract they would each report something different for the same
@@ -142,12 +143,9 @@ internal suspend fun assertOversizedSendReportsTooLarge(scope: CoroutineScope) {
         val ceiling = ceilingFor(mode)
         val outcome = probeSend(scope, ceiling + 1, mode)
         val reported = outcome.reported ?: fail("[$mode] a payload of ${ceiling + 1} bytes must not be accepted silently")
-        val error =
-            (reported as? DatagramSendException)?.error
-                ?: fail("[$mode] expected a DatagramSendException, got $reported")
         assertTrue(
-            error is DatagramSendError.TooLarge,
-            "[$mode] a payload past maxWritableSize=$ceiling must report TooLarge on every platform, got $error",
+            reported === DatagramSend.Dropped.TooBig,
+            "[$mode] a payload past maxPayload=$ceiling must be dropped as TooBig on every platform, got $reported",
         )
         assertTrue(outcome.delivered == null, "[$mode] an oversized payload must not be delivered")
     }
@@ -185,7 +183,7 @@ private suspend fun ceilingFor(mode: SendMode): Int =
     }
 
 private class SendOutcomeProbe(
-    val reported: Throwable?,
+    val reported: Any?,
     val delivered: Int?,
 )
 
@@ -218,17 +216,17 @@ private suspend fun probeSend(
         }
 
     val payload = filled(size)
-    val reported: Throwable?
+    val reported: Any?
     val sender: AutoCloseableChannel =
         when (mode) {
             SendMode.Addressed -> {
                 val s = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-                reported = runCatching { s.send(receiver.localAddress, payload) }.exceptionOrNull()
+                reported = runCatching { s.send(receiver.localAddress, payload) }.let { it.exceptionOrNull() ?: it.getOrNull().takeIf { sent -> sent is DatagramSend.Dropped } }
                 AutoCloseableChannel { s.close() }
             }
             SendMode.Connected -> {
                 val s = UdpSocket.connect(Dial("127.0.0.1", receiver.localAddress.port.number))
-                reported = runCatching { s.send(payload) }.exceptionOrNull()
+                reported = runCatching { s.send(payload) }.let { it.exceptionOrNull() ?: it.getOrNull().takeIf { sent -> sent is DatagramSend.Dropped } }
                 AutoCloseableChannel { s.close() }
             }
         }

@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.address.BindTo
@@ -163,12 +164,12 @@ class UdpConformanceTests {
         }
 
     @Test
-    fun sendAfterCloseThrows() =
+    fun sendAfterCloseIsDroppedAsClosed() =
         udpTest {
             val a = bind()
             val b = bind()
             a.close()
-            assertFailsWith<IllegalStateException> { a.send(b.addr(), payload("x")) }
+            assertEquals(DatagramSend.Dropped.Closed, a.send(b.addr(), payload("x")))
         }
 
     @Test
