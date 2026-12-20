@@ -18,9 +18,11 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Began
 import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
+import com.ditchoom.sansio.Connections
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -227,7 +229,8 @@ class Http2ScrubTest {
         before.release()
         val edited = read.recorder.recording().edit(memory, RecordingEdit.Scrub(Secrets.None, ScrubContents.Overwrite(player)))
         assertEquals("private-body-text".count { it != 'x' }.toLong(), edited.overwritten.inWholeBytes)
-        val back = edited.recording.toReadBack(memory, "http2-client/1", RecordingLabel.Scrubbed)
+        val speaking = Connections.speaking(edited.recording, "http2-client/1")
+        val back = edited.recording.toReadBack(memory, speaking, Began.Unknown, RecordingLabel.Scrubbed)
         val out = back.encode(memory)
         assertTrue(!contains(out, "private-bo") && !contains(out, "dy-text"), "the body is gone from the file")
         assertTrue(contains(out, "/items/7"), "what is not content stays")

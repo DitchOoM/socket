@@ -2755,11 +2755,13 @@ val checkNoRealBytesRecordings =
     tasks.register<Exec>("checkNoRealBytesRecordings") {
         group = "verification"
         description = "Fails if a recording file of real bytes (first line REAL-BYTES) is in the repository, tracked or new"
-        val guard = layout.projectDirectory.file(".github/scripts/real-bytes-guard.sh").asFile
-        workingDir = layout.projectDirectory.asFile
-        commandLine("bash", guard.path, layout.projectDirectory.asFile.path)
+        val repository = layout.projectDirectory.asFile
+        val guard = File(repository, ".github/scripts/real-bytes-guard.sh")
+        workingDir = repository
+        commandLine("bash", guard.path, repository.path)
         outputs.upToDateWhen { false }
-        onlyIf { !org.gradle.internal.os.OperatingSystem.current().isWindows }
+        val onWindows = System.getProperty("os.name").startsWith("Windows")
+        onlyIf { !onWindows }
     }
 tasks.matching { it.name == "check" }.configureEach { dependsOn(checkNoRealBytesRecordings) }
 
