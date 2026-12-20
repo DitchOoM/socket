@@ -17,7 +17,8 @@ import kotlin.coroutines.coroutineContext
 
 /**
  * Sends every remaining byte of [bytes], waiting while the peer takes none. They are borrowed until this returns, so the caller
- * still frees them, and their position moves past what was sent. Safe from any number of coroutines: each call's bytes go out whole.
+ * still frees them, and their position moves past what was sent. That holds for every outcome, sent, refused, past [policy]'s bound or
+ * cancelled: the link never frees [bytes], never gives them back to a pool, and keeps no reference to them once the call has returned or thrown. Safe from any number of coroutines: each call's bytes go out whole.
  *
  * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
  * bound passed. A bound that passes before any byte of [bytes] left leaves the link as it was (nothing of the message is out);

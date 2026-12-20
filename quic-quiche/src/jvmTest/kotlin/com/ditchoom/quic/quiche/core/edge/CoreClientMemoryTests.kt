@@ -8,6 +8,7 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.loop.LoopPlacing
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
@@ -16,6 +17,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -26,7 +28,8 @@ import kotlin.time.Duration.Companion.seconds
  * Android a direct buffer lives on the Java heap, so this decides how many connections a process holds.
  */
 class CoreClientMemoryTests {
-    private val loops = LoopSet(LOOPS, stack = testNetStack)
+    /** Spread: each of the first connections starts a loop of its own. Darwin's dense placement fills one loop until it is busy. */
+    private val loops = LoopSet(LOOPS, stack = testNetStack, placing = LoopPlacing.Spread)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -40,6 +43,11 @@ class CoreClientMemoryTests {
                 try {
                     repeat(LOOPS) { clients += connectedAndEchoed(server.port, factory) }
                     settle()
+                    assertEquals(
+                        LOOPS,
+                        loops.countsOfStarted().size,
+                        "every loop is started before the count, or the loop a later connection starts counts as its memory",
+                    )
                     val before = factory.heldBytes()
                     val beforeByPlace = factory.heldByPlace()
                     repeat(CONNECTIONS) { clients += connectedAndEchoed(server.port, factory) }

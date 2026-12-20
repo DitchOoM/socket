@@ -275,7 +275,8 @@ sealed interface StandbyLinkChange {
 interface QuicDatagramSender {
     /**
      * Queues [payload]'s remaining bytes as one datagram. [payload] is read and never moved, so one buffer may be sent by
-     * several threads at once.
+     * several threads at once. The bytes are copied into the send queue: [payload] is borrowed for the call and never freed or kept,
+     * so the caller frees it, whatever the answer ([DatagramSend.Queued] or any refusal).
      */
     fun send(payload: ReadBuffer): DatagramSend
 

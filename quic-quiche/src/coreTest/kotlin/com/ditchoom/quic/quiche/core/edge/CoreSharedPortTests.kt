@@ -9,9 +9,9 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.leakkit.leakedMemory
@@ -213,7 +213,7 @@ internal suspend fun sharedPortEcho(incoming: QuicIncomingStream) {
 }
 
 private fun bytes(content: ByteArray): ReadBuffer =
-    BufferFactory.Default.allocate(content.size.bytes).apply {
+    BufferFactory.deterministic().allocate(content.size.bytes).apply {
         writeBytes(content)
         resetForRead()
     }
