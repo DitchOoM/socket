@@ -48,7 +48,13 @@ class MainThreadSendInstrumentedTest {
         var result: Result<T>? = null
         instrumentation.runOnMainSync {
             val before = StrictMode.getThreadPolicy()
-            StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectNetwork().penaltyDeathOnNetwork().build())
+            val throwing =
+                StrictMode.ThreadPolicy
+                    .Builder()
+                    .detectNetwork()
+                    .penaltyDeathOnNetwork()
+                    .build()
+            StrictMode.setThreadPolicy(throwing)
             try {
                 result = runCatching(block)
             } finally {
@@ -107,7 +113,11 @@ class MainThreadSendInstrumentedTest {
     fun aConnectedSendFromTheMainThreadIsSentAndDelivered() =
         runBlocking {
             val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-            val sender = UdpSocket.connect(Dial.loopback(receiver.localAddress.port), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val sender =
+                UdpSocket.connect(
+                    Dial.loopback(receiver.localAddress.port),
+                    BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                )
             val data = payload(9)
             try {
                 assertSame(DatagramSend.Sent, onMain { sender.send(data) })
@@ -242,7 +252,10 @@ class MainThreadSendInstrumentedTest {
                 val onMain = onMain { bytesPerSend(rounds) }
                 println("AMS-ALLOC bytes/send background=$elsewhere main=$onMain")
                 assertEquals("a send off the main thread allocates nothing", 0L, elsewhere)
-                assertTrue("a main-thread send builds nothing but the platform's snapshot: $onMain B", onMain <= PLATFORM_POLICY_SNAPSHOT_BYTES)
+                assertTrue(
+                    "a main-thread send builds nothing but the platform's snapshot: $onMain B",
+                    onMain <= PLATFORM_POLICY_SNAPSHOT_BYTES,
+                )
             } finally {
                 sender.close()
                 receiver.close()
