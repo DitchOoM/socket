@@ -13,6 +13,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeSend
+import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.HandwrittenHttp3FrameCodec
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Frame
@@ -52,7 +53,10 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
+import com.ditchoom.quic.Interleaving
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.StreamPriority
+import com.ditchoom.quic.Urgency
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -1651,5 +1655,140 @@ class Http3ServerConnectionTests {
                     "verdict",
             )
             assertEquals(Http3ErrorCode.CLOSED_CRITICAL_STREAM, scope.awaitCloseCode())
+        }
+
+    // === Priority (RFC 9218) ================================================
+
+    private fun requestWith(extra: List<QpackHeaderField>): FakeStream {
+        val fields =
+            listOf(
+                QpackHeaderField(":method", "GET"),
+                QpackHeaderField(":scheme", "https"),
+                QpackHeaderField(":authority", "h.test"),
+                QpackHeaderField(":path", "/"),
+            ) + extra
+        val head = Http3Frame.Headers(encodedFieldSection(fields))
+        return peerStream(0, RecordingByteStream(listOf(dataChunk(frameBytes(head)), Outcome.failed(End.PeerFinished)))) as FakeStream
+    }
+
+    private fun FakeStream.scheduled(): List<StreamPriority> = send.priorities
+
+    private fun priorityOf(
+        level: Int,
+        interleaving: Interleaving,
+    ): StreamPriority =
+        StreamPriority.Default
+            .withUrgency((Urgency.of(level) as Urgency.Made.Ok).urgency)
+            .withInterleaving(interleaving)
+
+    private fun updateBytes(
+        id: Long,
+        value: String,
+    ): List<Int> = frameBytes(Http3Frame.PriorityUpdateRequest(id, asciiBuffer(value)))
+
+    @Test
+    fun priority_theRequestsHeaderSchedulesItsResponse(): TestResult {
+        val request = requestWith(listOf(QpackHeaderField("priority", "u=1, i")))
+        return runServer(listOf(openClientControl(frameBytes(clientSettings())), request)) { scope ->
+            assertFalse(scope.closeErrorCode.isCompleted)
+            assertEquals(listOf(priorityOf(1, Interleaving.Incremental)), request.scheduled())
+        }
+    }
+
+    @Test
+    fun priority_aRequestWithNoHeaderIsScheduledAsTheRfcDefault(): TestResult {
+        // quiche's own default is incremental urgency 127: the server states the RFC's, so a response never rides it by accident.
+        val request = requestWith(emptyList())
+        return runServer(listOf(openClientControl(frameBytes(clientSettings())), request)) {
+            assertEquals(listOf(StreamPriority.Default), request.scheduled())
+        }
+    }
+
+    @Test
+    fun priority_aMalformedHeaderIsTheDefaultNotAnError(): TestResult {
+        val request = requestWith(listOf(QpackHeaderField("priority", "u=,")))
+        return runServer(listOf(openClientControl(frameBytes(clientSettings())), request)) { scope ->
+            assertFalse(scope.closeErrorCode.isCompleted)
+            assertEquals(listOf(StreamPriority.Default), request.scheduled())
+        }
+    }
+
+    @Test
+    fun priority_anUpdateThatArrivedBeforeTheRequestReplacesItsHeader(): TestResult {
+        val request = requestWith(listOf(QpackHeaderField("priority", "u=5")))
+        val control = openClientControl(frameBytes(clientSettings()) + updateBytes(0, "u=0, i"))
+        val incoming =
+            flow {
+                emit(control)
+                delay(100.milliseconds) // the PRIORITY_UPDATE is read before the request stream arrives
+                emit(request)
+            }
+        return runServer(incoming) { scope ->
+            assertFalse(scope.closeErrorCode.isCompleted)
+            assertEquals(listOf(priorityOf(0, Interleaving.Incremental)), request.scheduled())
+        }
+    }
+
+    @Test
+    fun priority_anUpdateForARunningRequestReschedulesItAndTheHeaderDoesNotUndoIt(): TestResult =
+        recordedTest {
+            val request = requestWith(listOf(QpackHeaderField("priority", "u=5")))
+            val gate = CompletableDeferred<Unit>()
+            val control = openClientControl(frameBytes(clientSettings()) + updateBytes(0, "u=2"))
+            val incoming =
+                flow {
+                    emit(request)
+                    delay(100.milliseconds) // the request is running, held at the gate, when the update is read
+                    emit(control)
+                    delay(100.milliseconds)
+                    gate.complete(Unit)
+                }
+            lateinit var scope: FakeQuicConnection
+            coroutineScope {
+                scope = FakeQuicConnection(serverOutgoing(), incoming)
+                serverOver(this, scope, TransportConfig.Default.leaked(), 0L) { gate.await() }.serve()
+            }
+            assertEquals(listOf(priorityOf(5, Interleaving.WholeFirst), priorityOf(2, Interleaving.WholeFirst)), request.scheduled())
+        }
+
+    @Test
+    fun priority_aMalformedUpdateIsIgnored(): TestResult {
+        val request = requestWith(listOf(QpackHeaderField("priority", "u=4")))
+        val control = openClientControl(frameBytes(clientSettings()) + updateBytes(0, "u=oops,,"))
+        val incoming =
+            flow {
+                emit(control)
+                delay(100.milliseconds)
+                emit(request)
+            }
+        return runServer(incoming) { scope ->
+            assertFalse(scope.closeErrorCode.isCompleted)
+            assertEquals(listOf(priorityOf(4, Interleaving.WholeFirst)), request.scheduled())
+        }
+    }
+
+    @Test
+    fun priority_anUpdateForAStreamThatIsNoRequestIsAnIdError(): TestResult =
+        runServer(listOf(clientControl(frameBytes(clientSettings()) + updateBytes(1, "u=1")))) { scope ->
+            assertEquals(Http3ErrorCode.ID_ERROR, scope.awaitCloseCode())
+        }
+
+    @Test
+    fun priority_anUpdateForAPushTheServerNeverMadeIsAnIdError(): TestResult =
+        runServer(
+            listOf(clientControl(frameBytes(clientSettings()) + frameBytes(Http3Frame.PriorityUpdatePush(3, asciiBuffer("u=1"))))),
+        ) { scope ->
+            assertEquals(Http3ErrorCode.ID_ERROR, scope.awaitCloseCode())
+        }
+
+    @Test
+    fun priority_anUpdateOnARequestStreamIsFrameUnexpected(): TestResult =
+        runServer(
+            listOf(
+                openClientControl(frameBytes(clientSettings())),
+                clientRequest(frameBytes(Http3Frame.PriorityUpdateRequest(0, asciiBuffer("u=1")))),
+            ),
+        ) { scope ->
+            assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
         }
 }
