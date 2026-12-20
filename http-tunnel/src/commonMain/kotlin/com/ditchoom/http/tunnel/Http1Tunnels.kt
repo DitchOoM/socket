@@ -9,6 +9,7 @@ package com.ditchoom.http.tunnel
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
@@ -24,6 +25,7 @@ import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.h1.ReceivedResponse
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.valueText
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -66,9 +68,9 @@ public class Http1Tunnels(
 ) : TunnelOpener {
     override suspend fun open(request: TunnelRequest): TunnelOpen {
         val answer = CompletableDeferred<TunnelOpen>()
-        val pipe = TunnelPipe(transport.memory)
+        val pipe = TunnelPipe(transport.memory, transport.clock, Int.MAX_VALUE)
         val head = headOf(request)
-        val machines = Http1Machines(settings, head, request, pipe, answer, transport.memory)
+        val machines = Http1Machines(settings, head, request, pipe, answer, transport.memory, scope)
         val session = Session(machines, Limits.Default, Reconnect.Never)
         machines.session = session
         val running =
@@ -81,8 +83,10 @@ public class Http1Tunnels(
                         else -> End.Lost(com.ditchoom.outcome.LossKind.Other)
                     },
                 )
+                val opened = answer.isCompleted && answer.getCompleted() is TunnelOpen.Opened
                 answer.complete(TunnelOpen.Refused(TunnelRefusal.Unavailable(closed.last)))
-                pipe.release()
+                // An opened stream's reader still has what arrived to read: it is the stream's to release.
+                if (!opened) pipe.release()
             }
         return try {
             answer.await()
@@ -123,6 +127,7 @@ internal class Http1Machines(
     private val pipe: TunnelPipe,
     private val answer: CompletableDeferred<TunnelOpen>,
     private val memory: BufferFactory,
+    private val scope: CoroutineScope,
 ) : MachineFactory {
     lateinit var session: Session
 
@@ -131,7 +136,7 @@ internal class Http1Machines(
         link: LinkAttempt,
     ): Machine {
         pipe.wakeWith(session.laneWake)
-        return Http1TunnelMachine(settings, head, request, pipe, answer, memory, session)
+        return Http1TunnelMachine(settings, head, request, pipe, answer, memory, session, scope)
     }
 
     override fun verdict(end: Failure): Failure = end
@@ -151,6 +156,7 @@ internal class Http1TunnelMachine(
     private val answer: CompletableDeferred<TunnelOpen>,
     private val memory: BufferFactory,
     private val session: Session,
+    private val scope: CoroutineScope,
 ) : Machine {
     private val client = H1Client(settings)
     private val above = Tunnelled(pipe)
@@ -179,7 +185,7 @@ internal class Http1TunnelMachine(
                     abortOwed = true
                     return
                 }
-                answer.complete(TunnelOpen.Opened(PipeStream(pipe, Http1Ender(session))))
+                answer.complete(TunnelOpen.Opened(PipeStream(pipe, Http1Ender(session), scope, Deadline.UntilClosed)))
             }
 
             override fun piece(content: ByteSegments) = content.close()
@@ -232,8 +238,8 @@ internal class Http1TunnelMachine(
 internal class Tunnelled(
     private val pipe: TunnelPipe,
 ) : Machine {
-    // The piece the link had no room for, offered again at the next flush.
-    private var held: TunnelPipe.Outbound = TunnelPipe.Outbound.None
+    // The lent segments the link had no room for (their handle), offered again at the next flush.
+    private var held = TunnelPipe.NONE
     private var finished = false
 
     override fun onBytes(
@@ -252,19 +258,19 @@ internal class Tunnelled(
         now: Nanos,
     ): Next {
         while (!finished) {
-            val step = if (held !== TunnelPipe.Outbound.None) held else pipe.takeOutbound()
-            held = TunnelPipe.Outbound.None
+            val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
+            held = TunnelPipe.NONE
             when (step) {
-                is TunnelPipe.Outbound.Piece ->
-                    if (out.link(step.bytes, Mark.None) == Put.Full) {
-                        held = step
-                        return Next.Idle
-                    }
-                TunnelPipe.Outbound.Finish -> {
+                TunnelPipe.NONE -> return Next.Idle
+                TunnelPipe.FINISH -> {
                     out.cut(Mark.Finished)
                     finished = true
                 }
-                TunnelPipe.Outbound.None -> return Next.Idle
+                else ->
+                    if (out.link(byteSegmentsOf(step), Mark.None) == Put.Full) {
+                        held = step
+                        return Next.Idle
+                    }
             }
         }
         return Next.Idle
@@ -274,6 +280,8 @@ internal class Tunnelled(
         end: Failure,
         now: Nanos,
     ) {
+        if (held != TunnelPipe.NONE) byteSegmentsOf(held).close()
+        held = TunnelPipe.NONE
         pipe.readsEnded(if (end is End) end else End.Lost(com.ditchoom.outcome.LossKind.Other))
         pipe.endWrites(if (end is End) end else End.Lost(com.ditchoom.outcome.LossKind.Other))
     }

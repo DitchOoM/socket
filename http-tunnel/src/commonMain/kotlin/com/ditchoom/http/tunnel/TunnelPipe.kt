@@ -9,62 +9,52 @@ package com.ditchoom.http.tunnel
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.RunRelease
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.byteSegmentsOfRun
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
-import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.LaneWake
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ClosedSendChannelException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Where a tunnel's lane and its caller meet. The lane (the session's machine) hands bytes in with [deliver] and its end with
- * [readsEnded]; the caller's stream reads them from [inbound]. The caller's writes wait in [outbound] (a bounded queue, so a slow
- * peer holds a writer back) and the lane takes them in its flush, woken by [wake].
+ * [readsEnded]; the caller's stream reads them in place (the memory the connection received them in, lent for the block of a read,
+ * `copy()` to keep) from [reads]. The caller's writes are lent to the lane as they are: a write hands the caller's own buffer to the
+ * connection's framing and returns when the connection has let go of it, which is when the peer's flow-control window took it (HTTP/2,
+ * RFC 9113 sections 5.2 and 6.9) and the link wrote it. So a writer never has more than one piece in flight, nothing is queued past
+ * what the peer allows, and no byte is copied.
  *
- * One producer and one consumer on each queue, no lock: the queues are channels, the one shared word is [writeEnd].
+ * One producer and one consumer on each side, no lock: the words they share are atomics, and no piece is wrapped or boxed.
+ *
+ * [piece] is the most bytes one handover carries: a protocol that frames (HTTP/2) names its default frame size, so a large write goes
+ * out as frames that are views of the caller's buffer; HTTP/1.1 carries any size.
  */
 internal class TunnelPipe(
     private val memory: BufferFactory,
+    clock: Clock,
+    private val piece: Int,
 ) {
-    /** What the lane hands the reader. */
-    sealed interface Inbound {
-        class Piece(
-            val bytes: ByteSegments,
-        ) : Inbound
-
-        class Over(
-            val end: End,
-        ) : Inbound
-    }
-
-    /** What the writer hands the lane. */
-    sealed interface Outbound {
-        class Piece(
-            val bytes: ByteSegments,
-        ) : Outbound
-
-        object Finish : Outbound
-
-        /** Nothing is waiting (or the queue is closed and empty). */
-        object None : Outbound
-    }
-
     /** Whether our direction is still writable. */
     private sealed interface WriteEnd {
         object Open : WriteEnd
@@ -74,12 +64,18 @@ internal class TunnelPipe(
         ) : WriteEnd
     }
 
-    val inbound = Channel<Inbound>(Channel.UNLIMITED)
-    val outbound =
-        Channel<Outbound>(OUTBOUND_PIECES, onUndeliveredElement = { if (it is Outbound.Piece) it.bytes.close() })
+    private val inbox = PieceInbox()
+
+    /** The one write in flight: the handle of the lent segments, or 0. */
+    private val slot = AtomicLong(0L)
+
+    /** The lent segments were let go of: the connection wrote them, or dropped them. */
+    private val letGo = Channel<Unit>(Channel.CONFLATED)
+    private val lent = RunRelease { letGo.trySend(Unit) }
 
     private val writeEnd = AtomicReference<WriteEnd>(WriteEnd.Open)
     private val laneWake = AtomicReference<LaneWake>(NoWake)
+    private val ender = AtomicReference<StreamEnder>(NoEnder)
 
     /** The lane's wake, once its machine exists. */
     fun wakeWith(wake: LaneWake) {
@@ -88,12 +84,15 @@ internal class TunnelPipe(
 
     fun wake() = laneWake.load().wake()
 
+    /** What a write that cannot be taken back does: the stream is reset, which makes the connection let go of what it holds. */
+    fun endWith(stream: StreamEnder) {
+        ender.store(stream)
+    }
+
     // ── the lane's side ──────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Bytes of the tunnel arrived: held for the reader (a piece the reader never takes is closed when the stream ends). */
-    fun deliver(piece: ByteSegments) {
-        if (inbound.trySend(Inbound.Piece(piece)).isFailure) piece.close()
-    }
+    /** Bytes of the tunnel arrived: held for the reader (a piece the reader never takes is closed when it leaves). */
+    fun deliver(piece: ByteSegments) = inbox.deliver(piece)
 
     /**
      * The peer's direction ended with [end] ([End.PeerFinished] for a finish, anything else for a reset or a loss). A reset or a
@@ -101,71 +100,107 @@ internal class TunnelPipe(
      */
     fun readsEnded(end: End) {
         if (end !== End.PeerFinished) endWrites(end)
-        val unused = inbound.trySend(Inbound.Over(end))
-        inbound.close()
+        inbox.ended(end)
     }
 
-    /** Our direction cannot be written any more: [end] says why; writers waiting are woken with it. */
+    /** Our direction cannot be written any more: [end] says why; a writer waiting is woken with it. */
     fun endWrites(end: End) {
         writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(end))
-        outbound.close()
+        val lent = slot.exchange(0L)
+        if (lent != NONE) byteSegmentsOf(lent).close()
     }
 
-    /** The next thing the writer handed over, or [Outbound.None]: the lane's flush takes them one at a time. */
-    fun takeOutbound(): Outbound {
-        val taken = outbound.tryReceive()
-        return if (taken.isSuccess) taken.getOrThrow() else Outbound.None
+    /**
+     * The next thing the writer handed over: the handle of the lent segments, [FINISH] once our direction is finished in order (after
+     * every piece written), or [NONE]. The lane takes what it can frame and offers the same again when it has no room.
+     */
+    fun takeOutbound(): Long {
+        val lent = slot.exchange(0L)
+        if (lent != NONE) return lent
+        val now = writeEnd.load()
+        return if (now is WriteEnd.Ended && now.end === End.WeFinished) FINISH else NONE
     }
 
-    /** Whether nothing further will ever be asked of the lane for this tunnel. */
-    fun writesOpen(): Boolean = writeEnd.load() === WriteEnd.Open
+    /** The stream's ends were told and its reader is not there: what is left unread is closed. */
+    fun release() {
+        inbox.leave()
+        endWrites(LocalClose)
+    }
 
     // ── the caller's side ────────────────────────────────────────────────────────────────────────────────────────
 
-    /** The reads of the stream: what [inbound] holds, copied out of the connection's pieces as they are read (the piece's credit goes back then). */
-    val reads: ScopedReads =
-        ChunkedReads(
-            object : ChunkReads {
-                // The end the reads came to, once they did: every later read answers it again.
-                private var over: End = NotOver
+    /** The reads of the stream: the connection's pieces, lent in place, given back as they are read (the peer's credit goes back then). */
+    val reads: ScopedReads = ChunkedReads(PieceSource(inbox), memory = memory, clock = clock)
 
-                override suspend fun next(deadline: Duration): Any {
-                    if (over !== NotOver) return over
-                    val taken =
-                        if (deadline.isInfinite()) {
-                            inbound.receiveCatching()
-                        } else {
-                            withTimeoutOrNull(deadline) { inbound.receiveCatching() } ?: return DeadlinePassed(0)
-                        }
-                    if (taken.isClosed) return LocalClose.also { over = it }
-                    return when (val step = taken.getOrThrow()) {
-                        is Inbound.Piece -> copyOut(step.bytes)
-                        is Inbound.Over -> step.end.also { over = it }
-                    }
-                }
-            },
-            memory = memory,
-        )
+    /** The writes of the stream: each call's bytes are lent to the lane as they are, and the call returns once the connection let go of them. */
+    val sends: ScopedSends = ScopedSends({ memory }) { bytes, wait -> write(bytes, wait) }
 
-    /** The writes of the stream: each call's bytes are copied (the stream queues, so it copies) and handed to the lane. */
-    val sends: ScopedSends = ScopedSends({ memory }) { bytes, _ -> write(bytes) }
+    /** The reader leaves: what is unread is closed. */
+    fun leave() = inbox.leave()
 
-    private suspend fun write(bytes: ReadBuffer): Outcome<Unit> {
-        val now = writeEnd.load()
-        if (now is WriteEnd.Ended) return Outcome.failed(now.end)
-        val n = bytes.remaining()
-        if (n == 0) return Outcome.Ok
-        val copy = memory.allocate(n.bytes)
-        copy.write(bytes)
-        copy.resetForRead()
-        val piece = Outbound.Piece(byteSegmentsOfRun(copy, FreedOnClose))
-        try {
-            outbound.send(piece)
-        } catch (_: ClosedSendChannelException) {
-            return Outcome.failed(endedWith())
+    /** Waits until the peer's direction is over, or [bound] has passed: whether it is. */
+    suspend fun awaitReadsOver(bound: Duration): Boolean = inbox.awaitOver(bound)
+
+    private suspend fun write(
+        bytes: ReadBuffer,
+        wait: Duration,
+    ): Outcome<Unit> {
+        while (bytes.hasRemaining()) {
+            val now = writeEnd.load()
+            if (now is WriteEnd.Ended) return Outcome.failed(now.end)
+            val first = bytes.position()
+            val last = bytes.limit()
+            val n = minOf(last - first, piece)
+            bytes.setLimit(first + n)
+            val answer = lend(bytes, wait)
+            bytes.setLimit(last)
+            bytes.position(first + n)
+            if (answer is com.ditchoom.outcome.Failure) return Outcome.failed(answer)
         }
-        wake()
         return Outcome.Ok
+    }
+
+    /** Lends [bytes] to the lane and waits until it let go of them: [Unit], or the failure the write ended with. */
+    private suspend fun lend(
+        bytes: ReadBuffer,
+        wait: Duration,
+    ): Any {
+        slot.store(handleOf(byteSegmentsOfRun(bytes, lent)))
+        wake()
+        // Our direction ended while the bytes were being handed over: the lane may never look.
+        val ended = writeEnd.load()
+        if (ended is WriteEnd.Ended && takeBack()) return ended.end
+        try {
+            if (wait.isInfinite()) {
+                letGo.receive()
+            } else if (withTimeoutOrNull(wait) { letGo.receive() } == null) {
+                if (!takeBack()) cut()
+                return DeadlinePassed(0)
+            }
+        } catch (cancelled: CancellationException) {
+            if (!takeBack()) cut()
+            throw cancelled
+        }
+        val after = writeEnd.load()
+        return if (after is WriteEnd.Ended && after.end !== End.WeFinished) after.end else Unit
+    }
+
+    /** The lent bytes, if the lane never took them: closed here, and whether they were. */
+    private fun takeBack(): Boolean {
+        val back = slot.exchange(0L)
+        if (back == NONE) return false
+        byteSegmentsOf(back).close()
+        letGo.tryReceive()
+        return true
+    }
+
+    /**
+     * The lane holds bytes of a write that gave up (cancelled, or past its bound), and the caller is about to use that memory again:
+     * the stream is reset, which makes the connection let go, and the caller waits for that (a bounded moment) before it goes on.
+     */
+    private suspend fun cut() {
+        ender.load().aborted()
+        withContext(NonCancellable) { withTimeoutOrNull(CUT_WAIT) { letGo.receive() } }
     }
 
     /** [SendStream.closeWrite]: our direction ends in order, after everything written. */
@@ -173,74 +208,50 @@ internal class TunnelPipe(
         val now = writeEnd.load()
         if (now is WriteEnd.Ended) return if (now.end === End.WeFinished) Outcome.Ok else Outcome.failed(now.end)
         if (!writeEnd.compareAndSet(WriteEnd.Open, WriteEnd.Ended(End.WeFinished))) return closeWrite()
-        // The queue is still open for the lane to drain: the finish goes behind every piece written.
-        try {
-            outbound.send(Outbound.Finish)
-        } catch (_: ClosedSendChannelException) {
-            return Outcome.Ok
-        }
         wake()
-        outbound.close()
         return Outcome.Ok
     }
 
-    private fun endedWith(): End =
-        when (val now = writeEnd.load()) {
-            is WriteEnd.Ended -> now.end
-            WriteEnd.Open -> LocalClose
-        }
+    companion object {
+        /** No piece waits. */
+        const val NONE = 0L
 
-    private fun copyOut(piece: ByteSegments): ReadBuffer {
-        val copy =
-            memory.allocate(
-                piece.size.inWholeBytes
-                    .toInt()
-                    .coerceAtLeast(1)
-                    .bytes,
-            )
-        piece.forEachRun { copy.write(it) }
-        piece.close()
-        copy.resetForRead()
-        return copy
-    }
+        /** The finish of our direction, in place of a piece's handle. */
+        const val FINISH = -1L
 
-    /** What is left unread or unsent is released: the stream is over. */
-    fun release() {
-        inbound.close()
-        outbound.close()
-        while (true) {
-            val taken = inbound.tryReceive()
-            if (!taken.isSuccess) break
-            val step = taken.getOrThrow()
-            if (step is Inbound.Piece) step.bytes.close()
-        }
-        while (true) {
-            val taken = outbound.tryReceive()
-            if (!taken.isSuccess) break
-            val step = taken.getOrThrow()
-            if (step is Outbound.Piece) step.bytes.close()
-        }
-    }
+        /** How long a write that gave up waits for the connection to let go of its bytes, once the stream was reset. */
+        private val CUT_WAIT = 5.seconds
 
-    private companion object {
-        /** How many written pieces wait for the lane before a writer waits. */
-        const val OUTBOUND_PIECES = 16
-        val FreedOnClose = RunRelease { it.freeIfNeeded() }
-        val LocalClose: End = End.WeClosed(EndCode.None)
-        val NotOver: End = End.WeClosed(EndCode.None)
-        val NoWake = LaneWake { }
+        private val LocalClose: End = End.WeClosed(com.ditchoom.outcome.EndCode.None)
+        private val NoWake = LaneWake { }
+        private val NoEnder: StreamEnder =
+            object : StreamEnder {
+                override fun closed() = Unit
+
+                override fun aborted() = Unit
+            }
     }
 }
 
-/** The stream of a tunnel: its reads and sends are the pipe's, its ends are the carrier's. */
+/**
+ * The stream of a tunnel: its reads and sends are the pipe's, its ends are the carrier's. A graceful [close] says our finish and
+ * returns; the goodbye then runs in [scope], bounded by [goodbye]: the peer's end ends it, and an end that does not come in time is
+ * [StreamEnder.unanswered] (the stream is reset and its reads end typed). Whatever the reader left unread is closed then.
+ */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 internal open class PipeStream(
     private val pipe: TunnelPipe,
     private val ender: StreamEnder,
+    private val scope: CoroutineScope,
+    private val policy: Deadline,
 ) : TunnelStream {
+    init {
+        pipe.endWith(ender)
+    }
+
     override val readPolicy: Deadline = Deadline.UntilClosed
-    override val writePolicy: Deadline = Deadline.UntilClosed
+    override val writePolicy: Deadline = policy
 
     @com.ditchoom.io.InternalIoApi
     override val scopedReads: ScopedReads get() = pipe.reads
@@ -253,15 +264,35 @@ internal open class PipeStream(
     override suspend fun close() {
         pipe.closeWrite().fold({ }, { })
         ender.closed()
+        val bound = goodbyeLimit(policy)
+        scope.launch {
+            if (!pipe.awaitReadsOver(bound)) ender.unanswered()
+            pipe.leave()
+        }
     }
 
-    override fun abort() = ender.aborted()
+    override fun abort() {
+        ender.aborted()
+        pipe.leave()
+    }
 }
+
+/**
+ * How long the goodbye of a graceful close may take once everything written is on its way: the stream's write policy, at most
+ * [GOODBYE_LIMIT], so a peer that never answers our finish never keeps a closed tunnel's memory or its stream. The same bound the
+ * TCP connection's goodbye takes (its policy, at most five seconds).
+ */
+internal fun goodbyeLimit(policy: Deadline): Duration = minOf(policy.toDuration(), GOODBYE_LIMIT)
+
+internal val GOODBYE_LIMIT = 5.seconds
 
 /** What a carrier does when its tunnel's stream is closed or aborted. */
 internal interface StreamEnder {
     /** [TunnelStream.close] wrote our finish: the carrier ends the tunnel once the peer's end is read. */
     fun closed()
+
+    /** The peer did not end its direction within the goodbye: the carrier resets the tunnel and its reads end typed. */
+    fun unanswered() = aborted()
 
     /** [TunnelStream.abort]: both directions end at once. */
     fun aborted()

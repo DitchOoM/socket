@@ -9,6 +9,7 @@ package com.ditchoom.http.tunnel
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.ReceivedHead
@@ -22,6 +23,7 @@ import com.ditchoom.http.h2.H2ConnectProtocol
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2TunnelOpen
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.StreamCode
@@ -83,6 +85,12 @@ public class Http2Tunnels(
     private val transport: Transport,
     private val scope: CoroutineScope,
     settings: H2Settings = H2Settings.Default,
+    /**
+     * How long a tunnel's writes wait for the peer's flow-control window, and the bound of a graceful close's goodbye (at most five
+     * seconds): a write that waits longer answers [com.ditchoom.outcome.DeadlinePassed], and a peer that does not end its direction
+     * within the goodbye has its stream reset and the reads end `End.Lost(LossKind.EndUnconfirmed)`.
+     */
+    private val policy: Deadline = Deadline.UntilClosed,
 ) : TunnelOpener {
     private val asks = Channel<Ask>(Channel.UNLIMITED)
     private val session = Session(Http2Machines(settings, asks, transport.memory), Limits.Default, Reconnect.Never)
@@ -101,9 +109,9 @@ public class Http2Tunnels(
         if (request !is TunnelRequest.Upgrade) return TunnelOpen.Refused(TunnelRefusal.NotSupported)
         start()
         val answer = CompletableDeferred<TunnelOpen>()
-        val pipe = TunnelPipe(transport.memory)
+        val pipe = TunnelPipe(transport.memory, transport.clock, H2_FRAME_BYTES)
         pipe.wakeWith(session.laneWake)
-        val tunnel = H2Tunnel(pipe, answer, transport.memory)
+        val tunnel = H2Tunnel(pipe, answer, transport.memory, scope, policy)
         val connect = ExtendedConnect(request.protocol, request.scheme, request.authority, request.path, request.fields)
         if (asks.trySend(Ask.Open(connect, tunnel)).isFailure) return TunnelOpen.Refused(TunnelRefusal.Unavailable(endOfConnection()))
         session.laneWake.wake()
@@ -144,6 +152,9 @@ public class Http2Tunnels(
 
     private companion object {
         val GOODBYE = 1.seconds
+
+        /** RFC 9113 section 4.2: no peer asks for less than this, so a piece of this size is never split by a frame. */
+        const val H2_FRAME_BYTES = 16384
     }
 }
 
@@ -290,6 +301,8 @@ internal class H2Tunnel(
     private val pipe: TunnelPipe,
     private val answer: CompletableDeferred<TunnelOpen>,
     private val memory: BufferFactory,
+    private val scope: CoroutineScope,
+    private val policy: Deadline,
 ) : ResponseEvents<ReceivedHead>,
     RequestContent {
     var stream: H2Stream = H2Stream(0)
@@ -299,7 +312,8 @@ internal class H2Tunnel(
         private set
 
     private val reset = AtomicReference<ResetAsk>(ResetAsk.None)
-    private var held: TunnelPipe.Outbound = TunnelPipe.Outbound.None
+    // The lent segments the connection had no room for (their handle), offered again at the next flush.
+    private var held = TunnelPipe.NONE
     private var finished = false
 
     fun resetAsked(): ResetAsk = reset.load()
@@ -318,13 +332,26 @@ internal class H2Tunnel(
 
     fun connectionEnded(why: Failure) {
         over = true
+        dropHeld()
         val end = if (why is End) why else End.Lost(LossKind.Other)
         pipe.readsEnded(end)
         answer.complete(TunnelOpen.Refused(TunnelRefusal.Unavailable(why)))
     }
 
     /** The stream the caller holds. */
-    fun streamFor(): H2PipeStream = H2PipeStream(PipeStream(pipe, H2Ender(this)), this)
+    fun streamFor(): H2PipeStream = H2PipeStream(PipeStream(pipe, H2Ender(this), scope, policy), this)
+
+    /** The peer never ended its direction after our goodbye: RST_STREAM(CANCEL), and the reads end typed. */
+    fun unanswered() {
+        askReset(H2Code.Cancel)
+        pipe.readsEnded(End.Lost(LossKind.EndUnconfirmed))
+    }
+
+    // What the connection never took is the writer's again: closed, which lets the writer go.
+    private fun dropHeld() {
+        if (held > TunnelPipe.NONE) byteSegmentsOf(held).close()
+        held = TunnelPipe.NONE
+    }
 
     fun askReset(code: H2Code) {
         reset.compareAndSet(ResetAsk.None, ResetAsk.Asked(code))
@@ -354,6 +381,7 @@ internal class H2Tunnel(
         trailers: Fields,
     ) {
         over = true
+        dropHeld()
         // Ended before an answer (reset, or an end with no head): nothing opened.
         answer.complete(TunnelOpen.Refused(TunnelRefusal.Unavailable(end)))
         pipe.readsEnded(end)
@@ -363,22 +391,23 @@ internal class H2Tunnel(
 
     override fun writeTo(out: ContentOutlet) {
         while (!finished) {
-            val step = if (held !== TunnelPipe.Outbound.None) held else pipe.takeOutbound()
-            held = TunnelPipe.Outbound.None
+            val step = if (held != TunnelPipe.NONE) held else pipe.takeOutbound()
+            held = TunnelPipe.NONE
             when (step) {
-                is TunnelPipe.Outbound.Piece ->
-                    if (out.piece(step.bytes) == Put.Full) {
-                        held = step
-                        return
-                    }
-                TunnelPipe.Outbound.Finish ->
+                TunnelPipe.NONE -> return
+                TunnelPipe.FINISH ->
                     if (out.finish(Fields.Empty) == Put.Full) {
                         held = step
                         return
                     } else {
                         finished = true
                     }
-                TunnelPipe.Outbound.None -> return
+                // The caller's own bytes, framed where they lie: the connection lets go of them once the windows took them.
+                else ->
+                    if (out.piece(byteSegmentsOf(step)) == Put.Full) {
+                        held = step
+                        return
+                    }
             }
         }
     }
@@ -402,6 +431,8 @@ internal class H2Ender(
     private val tunnel: H2Tunnel,
 ) : StreamEnder {
     override fun closed() = Unit
+
+    override fun unanswered() = tunnel.unanswered()
 
     override fun aborted() = tunnel.askReset(H2Code.Cancel)
 }
