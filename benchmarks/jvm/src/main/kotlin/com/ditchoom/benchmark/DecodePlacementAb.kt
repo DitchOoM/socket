@@ -414,6 +414,6 @@ private fun quicClient(
             lat[i] = System.nanoTime() - t
         }
         report(arm, lat, cpuNs() - c0, ctl(host, port) - s0)
-        stream.send.finish()
+        stream.send.closeWrite()
     }.getOrElse { error("quic client: $it") }
 }

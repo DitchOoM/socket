@@ -154,7 +154,7 @@ class MainActivity : Activity() {
                             } finally {
                                 small.freeIfNeeded()
                                 large.freeIfNeeded()
-                                stream.send.finish()
+                                stream.send.closeWrite()
                             }
                         }.getOrElse { error("the QUIC connection was not made: $it") }
                     } finally {

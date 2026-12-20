@@ -141,7 +141,7 @@ abstract class QuicIdleTimeoutTestSuite {
         channel: DeafenableChannel,
         confirmLive: () -> Unit,
     ) {
-        val (send, receive) = connection.openStream().orFail()
+        val (send, receive) = connection.open().orFail()
         // Warmup round-trip proves the connection isn't wedged; the idle-out assertion can only
         // surface after confirmLive() and is never retried.
         echoOnce(send, receive, "warmup").let { if (it != "warmup") retryConnection(it) }

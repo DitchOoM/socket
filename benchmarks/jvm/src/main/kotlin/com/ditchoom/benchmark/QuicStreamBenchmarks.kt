@@ -66,7 +66,7 @@ open class QuicLongLivedStreamRoundTrip {
 
     @TearDown(Level.Trial)
     fun tearDown() {
-        runBlocking { stream.send.finish() }
+        runBlocking { stream.send.closeWrite() }
         request.freeIfNeeded()
         loopback.close()
     }
@@ -104,7 +104,7 @@ open class QuicBuilderWriteRoundTrip {
 
     @TearDown(Level.Trial)
     fun tearDown() {
-        runBlocking { stream.send.finish() }
+        runBlocking { stream.send.closeWrite() }
         loopback.close()
     }
 
@@ -207,7 +207,7 @@ open class QuicBulkThroughput {
                         chunk.setLimit(CHUNK)
                         send.writeBounded(chunk)
                     }
-                    send.finish()
+                    send.closeWrite()
                     receive.readToEnd()
                 }.getOrElse { error("no stream was opened: $it") }
         }
@@ -219,7 +219,7 @@ open class QuicBulkThroughput {
 }
 
 /** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
-internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
+internal suspend fun QuicConnection.openBenchStream(): QuicStream = open().getOrElse { error("no stream was opened: $it") }
 
 /** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
 internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = write(buffer, Deadline.Within(IO_TIMEOUT))

@@ -83,7 +83,7 @@ class QuicBenchmarks {
                                 chunk.setLimit(CHUNK)
                                 send.writeBounded(chunk)
                             }
-                            send.finish()
+                            send.closeWrite()
                             receive.readToEnd()
                         }.getOrElse { error("no stream was opened: $it") }
                 }
@@ -111,7 +111,7 @@ class QuicBenchmarks {
             }
         } finally {
             request.freeIfNeeded()
-            runBlocking { stream.send.finish() }
+            runBlocking { stream.send.closeWrite() }
         }
     }
 

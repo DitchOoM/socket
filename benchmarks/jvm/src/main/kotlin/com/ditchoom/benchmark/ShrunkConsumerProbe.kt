@@ -39,7 +39,7 @@ fun main(args: Array<String>) {
                     LongArray(ROUNDS) { once() }.sorted()
                 } finally {
                     request.freeIfNeeded()
-                    stream.send.finish()
+                    stream.send.closeWrite()
                 }
             }
         }

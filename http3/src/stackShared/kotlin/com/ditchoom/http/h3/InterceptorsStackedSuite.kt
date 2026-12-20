@@ -193,7 +193,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                             clientQuicOptions,
                             config.withConnectTimeout(15.seconds.scaled),
                         ) {
-                            openStream()
+                            open()
                         }.orReturn { fail("not connected: $it") }
                     val why = opened.fold({ fail("a stream opened") }, { it })
                     assertEquals(BusyKind.Queue, assertIs<Busy>(assertIs<StreamOpen.NotOpened.Intercepted>(why).failure).what)
