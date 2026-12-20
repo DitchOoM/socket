@@ -156,6 +156,7 @@ final enum class com.ditchoom.http/SyntaxKind : kotlin/Enum<com.ditchoom.http/Sy
     enum entry FieldName // com.ditchoom.http/SyntaxKind.FieldName|null[0]
     enum entry FieldValue // com.ditchoom.http/SyntaxKind.FieldValue|null[0]
     enum entry Method // com.ditchoom.http/SyntaxKind.Method|null[0]
+    enum entry Protocol // com.ditchoom.http/SyntaxKind.Protocol|null[0]
     enum entry RequestTarget // com.ditchoom.http/SyntaxKind.RequestTarget|null[0]
     enum entry Scheme // com.ditchoom.http/SyntaxKind.Scheme|null[0]
 
@@ -870,6 +871,22 @@ final value class com.ditchoom.http/Owed { // com.ditchoom.http/Owed|null[0]
             final fun <get-More>(): com.ditchoom.http/Owed // com.ditchoom.http/Owed.Companion.More.<get-More>|<get-More>(){}[0]
         final val Nothing // com.ditchoom.http/Owed.Companion.Nothing|{}Nothing[0]
             final fun <get-Nothing>(): com.ditchoom.http/Owed // com.ditchoom.http/Owed.Companion.Nothing.<get-Nothing>|<get-Nothing>(){}[0]
+    }
+}
+
+final value class com.ditchoom.http/ProtocolName { // com.ditchoom.http/ProtocolName|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http/ProtocolName.<init>|<init>(kotlin.String){}[0]
+
+    final val text // com.ditchoom.http/ProtocolName.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ditchoom.http/ProtocolName.text.<get-text>|<get-text>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/ProtocolName.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http/ProtocolName.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http/ProtocolName.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.http/ProtocolName.Companion|null[0]
+        final val WebSocket // com.ditchoom.http/ProtocolName.Companion.WebSocket|{}WebSocket[0]
+            final fun <get-WebSocket>(): com.ditchoom.http/ProtocolName // com.ditchoom.http/ProtocolName.Companion.WebSocket.<get-WebSocket>|<get-WebSocket>(){}[0]
     }
 }
 
