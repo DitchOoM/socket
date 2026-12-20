@@ -25,6 +25,23 @@ import kotlin.reflect.KClass
 fun interface ContractFactory<out R> {
     /** A fresh fixture, in the state its contract names. */
     suspend fun create(): R
+
+    /**
+     * The test is over: returns only once every connection and listener this factory made has CLOSED (awaited, not begun). A suite
+     * calls it at the end of each of its tests, however the test ends, so the next test starts from nothing left over. A factory whose
+     * fixtures end themselves keeps this one.
+     */
+    suspend fun dispose() {}
+}
+
+/** A factory of [T]s made from this factory's fixtures; disposing it disposes this one, so what the fixtures hold is closed too. */
+fun <S, T> ContractFactory<S>.map(transform: suspend (S) -> T): ContractFactory<T> {
+    val source = this
+    return object : ContractFactory<T> {
+        override suspend fun create(): T = transform(source.create())
+
+        override suspend fun dispose() = source.dispose()
+    }
 }
 
 /** Two ends of one bidirectional stream: what [left] writes [right] reads, and the other way round. */

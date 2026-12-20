@@ -10,13 +10,8 @@ import com.ditchoom.tcp.testkit.contract.TcpTlsHalfCloseContract
 import com.ditchoom.tcp.testkit.contract.TlsHalfCloseRig
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.test.AfterTest
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -25,9 +20,6 @@ import kotlin.time.Duration.Companion.seconds
  * recorded); the one platform whose client cannot put a half-close on the wire (Network.framework) says so by [tlsHalfClose].
  */
 class TcpTlsHalfCloseContractTests : TcpTlsHalfCloseContract(rigs) {
-    @AfterTest
-    fun disposeRigs() = rigs.dispose()
-
     private companion object {
         val rigs = TlsEchoRigs()
     }
@@ -36,7 +28,6 @@ class TcpTlsHalfCloseContractTests : TcpTlsHalfCloseContract(rigs) {
 private class TlsEchoRigs : ContractFactory<TlsHalfCloseRig> {
     private val clients = ArrayList<TcpConnection>()
     private val servers = ArrayList<AlpnTlsServer>()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override suspend fun create(): TlsHalfCloseRig {
         if (cannotStartNodeTlsServerHere(TcpTlsHalfCloseContractTests::class)) {
@@ -58,11 +49,14 @@ private class TlsEchoRigs : ContractFactory<TlsHalfCloseRig> {
         }
     }
 
-    /** Resets every client this factory made and stops its servers: the test is over. */
-    fun dispose() {
-        for (c in clients) c.abort()
-        clients.clear()
-        for (s in servers) scope.launch(start = CoroutineStart.UNDISPATCHED) { s.close() }
-        servers.clear()
+    /** Resets every client this factory made and stops its servers: returns once all of it has CLOSED (the test is over). */
+    override suspend fun dispose() {
+        withContext(Dispatchers.Default) {
+            for (c in clients) c.abort()
+            for (c in clients) c.close()
+            clients.clear()
+            for (s in servers) s.close()
+            servers.clear()
+        }
     }
 }

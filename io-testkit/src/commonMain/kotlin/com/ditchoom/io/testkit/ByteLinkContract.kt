@@ -16,8 +16,12 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestResult
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -53,10 +57,29 @@ abstract class ByteLinkContract {
     /** A link whose peer sent [inbound], each text one chunk, and then finished; fresh for every test. */
     protected abstract suspend fun rig(inbound: List<String>): ByteLinkRig
 
+    /**
+     * The test is over: returns only once what the rigs of this test left open (listeners, peers) has CLOSED. Awaited at the end of
+     * every test, however it ends; a suite whose rigs end themselves keeps this one.
+     */
+    protected open suspend fun disposed() {}
+
+    /** One test: recorded in [TestStartMarker], and ended by awaiting [disposed]. */
+    protected fun runLinkTest(body: suspend TestScope.() -> Unit): TestResult {
+        // Made before the coroutine starts: inside it, the frames name the machinery and not the test that called.
+        TestStartMarker.record(Throwable())
+        return runTest {
+            try {
+                body()
+            } finally {
+                withContext(NonCancellable) { disposed() }
+            }
+        }
+    }
+
     @Test
     @JupiterTest
     fun readsDeliverEveryByteInOrderWhateverTheRoom() =
-        runTest {
+        runLinkTest {
             for (room in listOf(1, 3, 64)) {
                 val rig = rig(listOf("hello ", "wor", "ld"))
                 val got = StringBuilder()
@@ -81,7 +104,7 @@ abstract class ByteLinkContract {
     @Test
     @JupiterTest
     fun afterTheEndEveryReadSaysSoAgain() =
-        runTest {
+        runLinkTest {
             val rig = rig(listOf("x"))
             val reads = Reads()
             do {
@@ -101,7 +124,7 @@ abstract class ByteLinkContract {
     @Test
     @JupiterTest
     fun aLinkOfNoBytesIsFinishedAtOnce() =
-        runTest {
+        runLinkTest {
             val rig = rig(emptyList())
             val reads = Reads()
             rig.link.read(BufferFactory.Default.allocate(8.bytes), reads)
@@ -113,7 +136,7 @@ abstract class ByteLinkContract {
     @Test
     @JupiterTest
     fun aWritePutsEverySegmentOutInOrderAndReportsOnce() =
-        runTest {
+        runLinkTest {
             val rig = rig(emptyList())
             val writes = Writes()
             rig.link.write(listOf(text("one "), text("two "), text("three")), writes)
@@ -127,7 +150,7 @@ abstract class ByteLinkContract {
     @Test
     @JupiterTest
     fun aWriteTakesTheSegmentsWhole() =
-        runTest {
+        runLinkTest {
             val rig = rig(emptyList())
             val first = text("abcdef")
             rig.link.write(listOf(first), Writes())
@@ -138,7 +161,7 @@ abstract class ByteLinkContract {
     @Test
     @JupiterTest
     fun finishingOurDirectionReportsOnceAndLeavesReadsWorking() =
-        runTest {
+        runLinkTest {
             val rig = rig(listOf("still ", "there"))
             val writes = Writes()
             rig.link.write(listOf(text("bye")), writes)
@@ -165,7 +188,7 @@ abstract class ByteLinkContract {
     @Test
     @JupiterTest
     fun stopNeverSuspendsAndLeavesTheLinkUsable() =
-        runTest {
+        runLinkTest {
             val rig = rig(listOf("data"))
             rig.link.stop(EndCode.None)
             val writes = Writes()
@@ -178,7 +201,7 @@ abstract class ByteLinkContract {
     @Test
     @JupiterTest
     fun closingAUsedLinkIsHarmless() =
-        runTest {
+        runLinkTest {
             val rig = rig(listOf("a", "b"))
             val reads = Reads()
             rig.link.read(BufferFactory.Default.allocate(1.bytes), reads)
@@ -271,7 +294,7 @@ abstract class PeerDrivenByteLinkContract : ByteLinkContract() {
     @Test
     @JupiterTest
     fun aReadWaitsForThePeerAndTakesWhatArrives() =
-        runTest {
+        runLinkTest {
             val rig = silentRig()
             val reads = Reads()
             val into = BufferFactory.Default.allocate(16.bytes)
@@ -288,7 +311,7 @@ abstract class PeerDrivenByteLinkContract : ByteLinkContract() {
     @Test
     @JupiterTest
     fun closingTheLinkEndsAWaitingRead() =
-        runTest {
+        runLinkTest {
             val rig = silentRig()
             val reads = Reads()
             val pending = launchRead(rig.link, BufferFactory.Default.allocate(16.bytes), reads)
@@ -303,7 +326,7 @@ abstract class PeerDrivenByteLinkContract : ByteLinkContract() {
     @Test
     @JupiterTest
     fun aPeerThatResetsEndsReads() =
-        runTest {
+        runLinkTest {
             val rig = silentRig()
             rig.peerResets()
             val reads = Reads()
@@ -316,7 +339,7 @@ abstract class PeerDrivenByteLinkContract : ByteLinkContract() {
     @Test
     @JupiterTest
     fun aPeerThatFinishesAfterSendingEndsReadsOnlyAfterTheBytes() =
-        runTest {
+        runLinkTest {
             val rig = silentRig()
             rig.peerSends("tail")
             rig.peerFinishes()

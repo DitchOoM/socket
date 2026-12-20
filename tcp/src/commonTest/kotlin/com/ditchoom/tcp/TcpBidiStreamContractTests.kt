@@ -12,14 +12,13 @@ import com.ditchoom.tcp.testkit.contract.TcpPair
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.test.AfterTest
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -67,24 +66,23 @@ internal class LoopbackPairs(
         return TcpPair(client, peer)
     }
 
-    /** Resets every connection this factory made and stops its servers: the test is over. */
-    fun dispose() {
-        for (c in made) c.abort()
-        made.clear()
-        for (j in serving) j.cancel()
-        serving.clear()
-        // The listener's close suspends, so it runs on the scope, UNDISPATCHED: it has begun (and is counted as a close that began) before
-        // this returns, so the next test's wait for closes cannot find a listener whose close had not started.
-        for (s in servers) scope.launch(start = CoroutineStart.UNDISPATCHED) { s.close() }
-        servers.clear()
+    /** Resets every connection this factory made and stops its servers: returns once all of it has CLOSED (the test is over). */
+    override suspend fun dispose() {
+        withContext(Dispatchers.Default) {
+            for (c in made) c.abort()
+            for (j in serving) j.cancel()
+            serving.joinAll()
+            serving.clear()
+            for (c in made) c.close()
+            made.clear()
+            for (s in servers) s.close()
+            servers.clear()
+        }
     }
 }
 
 /** The TCP BidiStream contract (the io BidiStream cases and the TCP cases) over this platform's TCP engine (the JVM and Android selector loop, Network.framework, Node, io_uring). */
 class TcpBidiStreamContractTests : TcpBidiStreamContract(pairs) {
-    @AfterTest
-    fun disposePairs() = pairs.dispose()
-
     private companion object {
         val pairs = LoopbackPairs(tls = false)
     }

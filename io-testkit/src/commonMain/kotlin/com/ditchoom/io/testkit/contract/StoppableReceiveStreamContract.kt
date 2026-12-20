@@ -33,7 +33,7 @@ abstract class StoppableReceiveStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun theStopFailsThePeersWriteWithTheCode() =
-        runContractTest {
+        runContractTest(factory) {
             val pair = factory.create()
             pair.left.stop(pair.code(5))
             // The stop is awaited as an event: writes are accepted until it reaches the peer, and the first that fails is the answer.
@@ -44,7 +44,7 @@ abstract class StoppableReceiveStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun afterTheStopOurReadsEndByUs() =
-        runContractTest {
+        runContractTest(factory) {
             val pair = factory.create()
             pair.left.stop(pair.code(5))
             val seen = pair.left.read { readString() }.failureOrFail()
@@ -54,7 +54,7 @@ abstract class StoppableReceiveStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun ourSendHalfGoesOn() =
-        runContractTest {
+        runContractTest(factory) {
             val pair = factory.create()
             pair.left.stop(pair.code(5))
             pair.left.write { writeText("still sending") }.mustSucceed()
@@ -65,7 +65,7 @@ abstract class StoppableReceiveStreamContract<C : StreamCode, S>(
     @Test
     @JupiterTest
     fun aStopAfterThePeerFinishedChangesNothing() =
-        runContractTest {
+        runContractTest(factory) {
             val pair = factory.create()
             pair.right.closeWrite().mustSucceed()
             assertSame(End.PeerFinished, pair.left.readToEnd().end)

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.readEach
+import com.ditchoom.io.testkit.TestStartMarker
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -18,6 +19,7 @@ import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestResult
@@ -49,8 +51,20 @@ abstract class WebTransportSessionContract(
     private val rigs: ContractFactory<WebTransportContractRig>,
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun run(body: suspend CoroutineScope.() -> Unit): TestResult =
-        runTest { withContext(Dispatchers.Default.limitedParallelism(1)) { body() } }
+    private fun run(body: suspend CoroutineScope.() -> Unit): TestResult {
+        // Made before the coroutine starts: inside it, the frames name the machinery and not the test that called.
+        TestStartMarker.record(Throwable())
+        return runTest {
+            withContext(Dispatchers.Default.limitedParallelism(1)) {
+                try {
+                    body()
+                } finally {
+                    // Awaited, and not cancellable: the test is over however it ended, and the next starts from nothing left open.
+                    withContext(NonCancellable) { rigs.dispose() }
+                }
+            }
+        }
+    }
 
     private class Cut(
         val text: String,

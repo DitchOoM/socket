@@ -32,7 +32,7 @@ abstract class EarlyUniStreamsContract<Out : SendStream, In : ReceiveStream>(
     @Test
     @JupiterTest
     fun anEarlyUniStreamIsGatedLikeABidiOne() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             val arrived = CompletableDeferred<Unit>()
             val handshook = CompletableDeferred<Unit>()

@@ -48,7 +48,7 @@ abstract class EarlyBidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             val arrived = CompletableDeferred<Unit>()
             val handshook = CompletableDeferred<Unit>()
@@ -74,7 +74,7 @@ abstract class EarlyBidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             val accepting =
                 acceptingEach<S, ReadToEnd>({ connection.remote.acceptEach(it) }) { arrival ->
@@ -89,7 +89,7 @@ abstract class EarlyBidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun confirmedAndAcceptReplayAnswerTheSameStream() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             val handshook = CompletableDeferred<Unit>()
             val accepting =
@@ -111,7 +111,7 @@ abstract class EarlyBidiStreamsContract<S : BidiStream>(
     @Test
     @JupiterTest
     fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed() =
-        runContractTest {
+        runContractTest(factory) {
             val connection = factory.create()
             val arrived = CompletableDeferred<Unit>()
             val accepting =

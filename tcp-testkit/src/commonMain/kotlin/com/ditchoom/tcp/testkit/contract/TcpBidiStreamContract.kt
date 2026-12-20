@@ -3,6 +3,7 @@ package com.ditchoom.tcp.testkit.contract
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.map
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.async
@@ -24,10 +25,10 @@ import kotlin.test.assertSame
  */
 abstract class TcpBidiStreamContract(
     private val pairs: ContractFactory<TcpPair>,
-) : BidiStreamContract(ContractFactory { pairs.create().bidi() }) {
+) : BidiStreamContract(pairs.map { it.bidi() }) {
     @Test
     fun aGracefulCloseDropsNoByteWrittenBeforeIt() =
-        runTcpContract {
+        runTcpContract(pairs) {
             val pair = pairs.create()
             pair.client.write { writeText("last words") }.mustSucceed()
             // close() waits (bounded) for the peer's end, so it runs beside the peer's reading.
@@ -41,7 +42,7 @@ abstract class TcpBidiStreamContract(
 
     @Test
     fun aPeerThatAnswersOnlyAfterReadingOurEndIsAnswered() =
-        runTcpContract {
+        runTcpContract(pairs) {
             val pair = pairs.create()
             pair.client.write { writeText("ping") }.mustSucceed()
             pair.client.closeWrite().mustSucceed()
@@ -58,7 +59,7 @@ abstract class TcpBidiStreamContract(
 
     @Test
     fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards() =
-        runTcpContract {
+        runTcpContract(pairs) {
             val pair = pairs.create()
             pair.accepted.write { writeText("hello") }.mustSucceed()
             pair.accepted.closeWrite().mustSucceed()
