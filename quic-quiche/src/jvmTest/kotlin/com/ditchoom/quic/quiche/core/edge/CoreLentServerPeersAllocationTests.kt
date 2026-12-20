@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.io.datagram.unguarded
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress

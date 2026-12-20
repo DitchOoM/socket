@@ -38,7 +38,7 @@ class DatagramValueSendTests {
         recordedBlocking {
             val got = Channel<String>(Channel.UNLIMITED)
             withCoreServer(options = on, onConnection = { core ->
-                core.public().datagrams.receiveEach { got.trySend(Framed.decode(it.payload)) }
+                core.public().datagrams.receiveEach { got.trySend(Framed.decode(it.unguarded(), DecodeContext.Empty)) }
             }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
                 val datagrams = client.connection.public().encodedDatagrams

@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.readString
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
@@ -275,7 +274,7 @@ class QuicHarnessIntegrationTests {
                     assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(text(connection, payload)))
                     val received =
                         withTimeoutOrNull(opTimeout) {
-                            connection.datagrams.receive { it.payload.readString(it.payload.remaining()) }
+                            connection.datagrams.receive { it.unguarded().let { bytes -> bytes.readString(bytes.remaining()) } }
                         } ?: throw AssertionError("datagram echo timed out")
                     when (received) {
                         is DatagramReceipt.Received -> assertEquals(payload, received.value)

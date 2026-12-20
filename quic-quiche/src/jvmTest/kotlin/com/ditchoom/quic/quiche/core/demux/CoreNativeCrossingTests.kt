@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.quic.quiche.core.edge.DatagramAnswer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.buffer.PlatformBuffer

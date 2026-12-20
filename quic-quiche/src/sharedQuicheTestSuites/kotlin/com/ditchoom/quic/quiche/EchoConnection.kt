@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.io.datagram.unguarded
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
