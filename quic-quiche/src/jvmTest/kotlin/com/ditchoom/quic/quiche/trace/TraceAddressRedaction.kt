@@ -80,23 +80,40 @@ internal object TraceAddressRedaction {
 
         fun rewrite(event: TraceEvent): TraceEvent =
             when (event) {
-                is TraceEvent.DgramIn -> event.copy(path = event.path?.let(::rewrite))
-                is TraceEvent.DgramOut -> event.copy(path = event.path?.let(::rewrite))
-                is TraceEvent.DgramOverwritten -> event.copy(path = event.path?.let(::rewrite))
+                is TraceEvent.DgramIn -> TraceEvent.DgramIn(
+                    at = event.at,
+                    len = event.len,
+                    path = event.path?.let(::rewrite),
+                    payloadHex = event.payloadHex,
+                )
+                is TraceEvent.DgramOut -> TraceEvent.DgramOut(
+                    at = event.at,
+                    len = event.len,
+                    path = event.path?.let(::rewrite),
+                    payloadHex = event.payloadHex,
+                )
+                is TraceEvent.DgramOverwritten -> TraceEvent.DgramOverwritten(
+                    at = event.at,
+                    direction = event.direction,
+                    len = event.len,
+                    path = event.path?.let(::rewrite),
+                )
                 is TraceEvent.PathState ->
-                    event.copy(
-                        local =
-                            event.local.fold(
+                    TraceEvent.PathState(
+                        at = event.at,
+                        phase = event.phase,
+                        local = event.local.fold(
                                 known = { LocalAddress.of(SocketAddress(IpAddress(rewriteText(it.ip.toString())), it.port)) },
                                 unknown = { event.local },
                             ),
                     )
                 is TraceEvent.OsNet ->
-                    event.copy(
+                    TraceEvent.OsNet(
+                        at = event.at,
                         facts = event.facts.copy(links = event.facts.links.map { OsLink(it.name, it.addresses.map(::rewriteText)) }),
                     )
-                is TraceEvent.Error -> event.copy(message = rewriteText(event.message))
-                is TraceEvent.Drop -> event.copy(message = rewriteText(event.message))
+                is TraceEvent.Error -> TraceEvent.Error(at = event.at, type = event.type, message = rewriteText(event.message))
+                is TraceEvent.Drop -> TraceEvent.Drop(at = event.at, type = event.type, message = rewriteText(event.message))
                 is TraceEvent.StreamLoss, is TraceEvent.State, is TraceEvent.Migration, is TraceEvent.Silence,
                 is TraceEvent.Stats, is TraceEvent.Net, is TraceEvent.NetGap, is TraceEvent.NetCapability,
                 is TraceEvent.Liveness, is TraceEvent.QlogRefused, is TraceEvent.QlogUnavailable,

@@ -661,7 +661,9 @@ class CoreRecordingReplayTests {
                     .first { it.name.endsWith(".Closed") }
             // Read late, and closed on reading it: what the server did after it closed is its linger's.
             val late =
-                recorded.server.take(read) + arrived.copy(at = arrived.at + CLOSE_READ_LATE) + closed.copy(at = closed.at + CLOSE_READ_LATE)
+                recorded.server.take(read) +
+                    TraceEvent.DgramIn(at = arrived.at + CLOSE_READ_LATE, len = arrived.len, path = arrived.path, payloadHex = arrived.payloadHex) +
+                    TraceEvent.State(at = closed.at + CLOSE_READ_LATE, name = closed.name, detail = closed.detail)
             val report = assertFollowedWholeTwice(runOf(recorded, server = late))
             assertEquals(QuichePairByHand.Ending.ClosedByPeer, report.server.ending, report.describe())
         }
@@ -940,8 +942,8 @@ class CoreRecordingReplayTests {
             fun List<TraceEvent>.movedAfter(at: Duration): List<TraceEvent> =
                 map {
                     when {
-                        it is TraceEvent.DgramOut && it.at >= at -> it.copy(path = moved)
-                        it is TraceEvent.DgramIn && it.at >= at -> it.copy(path = moved)
+                        it is TraceEvent.DgramOut && it.at >= at -> TraceEvent.DgramOut(at = it.at, len = it.len, path = moved, payloadHex = it.payloadHex)
+                        it is TraceEvent.DgramIn && it.at >= at -> TraceEvent.DgramIn(at = it.at, len = it.len, path = moved, payloadHex = it.payloadHex)
                         else -> it
                     }
                 }
@@ -986,10 +988,20 @@ class CoreRecordingReplayTests {
                 recorded.client +
                     listOf(
                         TraceEvent.DgramIn(clientEnd + LINGER_STEP, late.len, late.path, late.payloadHex),
-                        close.copy(at = clientEnd + LINGER_STEP),
+                        TraceEvent.DgramOut(
+                            at = clientEnd + LINGER_STEP,
+                            len = close.len,
+                            path = close.path,
+                            payloadHex = close.payloadHex,
+                        ),
                     )
             val without = runOf(recorded)
-            val with = runOf(recorded, lingered, recorded.server + late.copy(at = serverEnd + LINGER_STEP))
+            val with = runOf(recorded, lingered, recorded.server + TraceEvent.DgramOut(
+                at = serverEnd + LINGER_STEP,
+                len = late.len,
+                path = late.path,
+                payloadHex = late.payloadHex,
+            ))
             assertEquals(without.client.actions, with.client.actions, "the linger's datagrams are not the client connection's")
             assertEquals(without.server.actions, with.server.actions, "nor is what the server sent after it closed")
             assertFollowedWholeTwice(with)

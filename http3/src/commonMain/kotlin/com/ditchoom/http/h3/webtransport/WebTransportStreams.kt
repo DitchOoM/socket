@@ -42,7 +42,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.Handle
 
 // A WebTransport session's data streams (draft-ietf-webtrans-http3-17 §4.2-§4.4) over the core's own directions: values
 // are encoded straight into the core's send queue and frames decoded where the core holds them. The wrappers translate
@@ -444,7 +444,7 @@ suspend fun <S : WebTransportSendStream> S.write(
 
 /** The receiving direction of a session's stream. A read after the session ended answers its end. */
 @IoDsl
-@Value
+@Handle
 class WebTransportReceiveStream internal constructor(
     @PublishedApi
     internal val quic: QuicReadSeam,
@@ -655,7 +655,7 @@ suspend inline fun <T, R> WebTransportReceiveStream.readEach(
  * a QUIC stream would name the connection's.
  */
 @IoDsl
-@Value
+@Handle
 class WebTransportStream internal constructor(
     val send: WebTransportSendStream,
     val receive: WebTransportReceiveStream,
