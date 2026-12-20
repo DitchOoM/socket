@@ -26,7 +26,11 @@ class PendingWriteAllocationTest {
         val kept = arrayOfNulls<PendingWrite>(COUNT)
         val buffer = ReadBuffer.EMPTY_BUFFER
         repeat(WARM_UP) { for (i in 0 until COUNT) kept[i] = Plain(buffer) }
-        val perWrite = List(AllocationWindows.WINDOWS) { AllocationWindows.bytesOf { for (i in 0 until COUNT) kept[i] = Plain(buffer) } / COUNT }
+        val perWrite =
+            List(AllocationWindows.WINDOWS) {
+                AllocationWindows.bytesOf { for (i in 0 until COUNT) kept[i] = Plain(buffer) } /
+                    COUNT
+            }
         println("[pending write allocation] ${perWrite.joinToString()} B per write")
         assertTrue(
             perWrite.min() <= MAX_BYTES_PER_WRITE,
