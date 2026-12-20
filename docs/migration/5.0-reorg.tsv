@@ -1269,10 +1269,12 @@ type	com.ditchoom.socket.webtransport.WebTransportException	com.ditchoom.webtran
 type	com.ditchoom.socket.webtransport.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
 type	com.ditchoom.socket.webtransport.WebTransportFailure.SessionError	com.ditchoom.webtransport.WebTransportFailure.PlatformFailed (or the case that names the failure: ConnectionEnded, SessionEnded, SessionLimitReached, ...)
 type	com.ditchoom.socket.webtransport.WebTransportFailure.TlsHandshake	com.ditchoom.webtransport.WebTransportFailure.TlsBadCertificate (badCertificate = true) or com.ditchoom.webtransport.WebTransportFailure.TlsHandshakeFailed
+type	com.ditchoom.socket.webtransport.WebTransportFailure.StreamAborted	(deleted in alpha10 A4: End.PeerReset(code) on the read or write)
+type	com.ditchoom.socket.webtransport.WebTransportFailure.StreamAbortedWithoutCode	(deleted in alpha10 A4: End.PeerReset(EndCode.None))
 type	com.ditchoom.socket.webtransport.WebTransportOptions	com.ditchoom.webtransport.WebTransportOptions
 type	com.ditchoom.socket.webtransport.WebTransportSession	com.ditchoom.webtransport.WebTransportSession
-type	com.ditchoom.socket.webtransport.WebTransportStreamAbortException	com.ditchoom.webtransport.WebTransportStreamAbortException
-type	com.ditchoom.socket.webtransport.WebTransportStreamAbortedWithoutCodeException	com.ditchoom.webtransport.WebTransportStreamAbortedWithoutCodeException
+type	com.ditchoom.socket.webtransport.WebTransportStreamAbortException	(deleted in alpha10 A4: a peer's reset or stop is End.PeerReset(code) on the read or write)
+type	com.ditchoom.socket.webtransport.WebTransportStreamAbortedWithoutCodeException	(deleted in alpha10 A4: a reset the platform gave no code for is End.PeerReset(EndCode.None))
 type	com.ditchoom.socket.webtransport.WebTransportStreamException	(deleted in alpha10 A4: a peer's reset or stop is End.PeerReset(code) on the read or write, the code a WebTransportAppErrorCode.end)
 type	com.ditchoom.socket.webtransport.WebTransportSupport	(deleted: connectWebTransport(Url.Https))
 type	com.ditchoom.socket.webtransport.WebTransportSurfaceSmokeTest	com.ditchoom.webtransport.WebTransportSurfaceSmokeTest
