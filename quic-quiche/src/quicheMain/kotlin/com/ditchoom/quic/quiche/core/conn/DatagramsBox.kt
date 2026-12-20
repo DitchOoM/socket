@@ -14,13 +14,13 @@ internal const val LEND_WINDOW = 256
 /**
  * A connection's received RFC 9221 datagrams, inside it only. They stay in quiche's receive queue, [bound] long, until a
  * receive takes them: quiche drops the oldest for the newest when it is full, and the box counts each drop as
- * received but neither read out nor held. A receive is answered from quiche straight into its own memory, else parks
- * until a datagram arrives. A batch receive is lent at most [LEND_WINDOW] datagrams, read into slots the box keeps and
- * read in place, and gives them back as the next batch is lent. One past [incoming] is dropped, counted, when it would
+ * received but neither read out nor held. A batch receive is lent at most [LEND_WINDOW] datagrams, read into slots the
+ * box keeps and read in place, else parks until a datagram arrives; the slots go back as the next batch is lent. One past [incoming] is dropped, counted, when it would
  * be delivered. Behind a [DatagramGate.UntilHandshake] nothing is taken from quiche until the handshake's completion was
  * reported ([opened]), so no datagram that travelled as 0-RTT reaches a receiver of a handshake that never completes.
- * At the end what quiche still holds is read out for the receives after it ([heldAtEnd]), and what a batch was last lent
- * is freed by whoever holds it then: its receiver while its block still reads it, else the box.
+ * At the end what the last batch was lent and its receiver had not taken, then what quiche still holds, is read out for
+ * the receives after it ([heldAtEnd]); the slots of what the receiver did take are freed by whoever holds them then: the
+ * receiver while its block still reads one, else the box.
  */
 @Confined
 internal class DatagramBox(
@@ -33,7 +33,6 @@ internal class DatagramBox(
 ) {
     private val spare = ReceiveSlots(factory)
     private val lentOut = ArrayDeque<ReceiveSlot>()
-    private val waiting = ArrayDeque<DatagramWaiter>()
     private var reader: BatchReader = BatchReader.Away
 
     /** The pass time at which the batch reader was told datagrams arrived. */
@@ -48,25 +47,6 @@ internal class DatagramBox(
     val pressure = DatagramPressure()
 
     private val tally = DatagramTally(q, counts, pressure)
-
-    /** Answers [waiter] with the oldest datagram quiche holds that is still fresh at [now], else parks it until one arrives. */
-    fun receive(
-        waiter: DatagramWaiter,
-        now: Nanos,
-    ): Receipt =
-        when (gate) {
-            DatagramGate.Open -> if (pull(waiter, now) == Pulled.Got) Receipt.Delivered else parked(waiter)
-            DatagramGate.UntilHandshake -> parked(waiter)
-        }
-
-    private fun parked(waiter: DatagramWaiter): Receipt {
-        waiting.addLast(waiter)
-        return Receipt.Parked
-    }
-
-    fun withdraw(waiter: DatagramWaiter) {
-        waiting.remove(waiter)
-    }
 
     /**
      * Gives back what the last batch was lent, then lends [into] the oldest datagrams quiche holds that are still fresh, at
@@ -132,6 +112,7 @@ internal class DatagramBox(
                 }
                 Expiry.Fresh -> {
                     lentOut.addLast(slot)
+                    slot.length = length
                     into.lent(slot.bytes.owner, length)
                 }
             }
@@ -164,8 +145,8 @@ internal class DatagramBox(
     fun slotsHeld(): Int = spare.size + lentOut.size
 
     /**
-     * Run after every read quiche takes, at its time [now]: the receives parked are answered from quiche, and a parked
-     * batch is told datagrams arrived, so it is lent them when it runs again, after the pass's reads.
+     * Run after every read quiche takes, at its time [now]: a parked batch is told datagrams arrived, so it is lent
+     * them when it runs again, after the pass's reads.
      */
     fun drain(now: Nanos) {
         when (gate) {
@@ -185,20 +166,6 @@ internal class DatagramBox(
             is DatagramArrivals.Stamped -> held(now)
             is DatagramArrivals.Unstamped -> Unit
         }
-        while (waiting.isNotEmpty()) {
-            val first = waiting.first()
-            when (first.interest()) {
-                Interest.Withdrawn -> {
-                    waiting.removeFirst()
-                    first.discard()
-                }
-                Interest.Wanted ->
-                    when (pull(first, now)) {
-                        Pulled.Got -> waiting.removeFirst()
-                        Pulled.Nothing -> break
-                    }
-            }
-        }
     }
 
     /** Counts what quiche dropped as of [read], a statistics read made inside the connection just now. */
@@ -209,12 +176,12 @@ internal class DatagramBox(
         }
 
     /**
-     * The connection ended: what quiche dropped is counted, every parked receive is told, and the slots' memory goes;
-     * what a batch was last lent goes with its receiver's block when that still reads it.
+     * The connection ended: what quiche dropped is counted, a parked batch is told, and the slots' memory goes. What a
+     * batch was lent and its receiver had not taken, when [heldAtEnd] did not already hand it on, is counted unheld at the
+     * end and freed; what the receiver took goes with its block when that still reads it.
      */
     fun endAll(end: ConnEnd) {
         tally.fromQuiche(q.api.connDgramRecvQueueLen(q.handle), stood())
-        while (waiting.isNotEmpty()) waiting.removeFirst().connectionEnded(end)
         when (val parked = reader) {
             is BatchReader.Parked -> {
                 reader = BatchReader.Away
@@ -222,38 +189,68 @@ internal class DatagramBox(
             }
             is BatchReader.Away, is BatchReader.Told -> Unit
         }
-        if (lentOut.isNotEmpty()) {
-            when (lessee.ended()) {
-                LentAtEnd.ReceiverFrees -> lentOut.clear()
-                LentAtEnd.ConnectionFrees -> Unit
-            }
-        }
-        lentOut.forEach { it.bytes.free() }
-        lentOut.clear()
+        val unread = claimLent()
+        if (unread.isNotEmpty()) counts.datagramsUnheldAtEnd(unread.size)
+        unread.forEach { it.bytes.free() }
         spare.freeAll()
     }
 
     /**
-     * At the end at [now], before it is published, as [hold] says: every datagram quiche holds that is still fresh is
-     * read out, oldest first, into the box's spare slots and then new memory, for the receives after the end; or they
-     * are dropped. Either way the ones not held are counted. At most quiche's queue, [bound], is held.
+     * Ends the receiver's hold on what the last batch was lent, once: what it had taken is freed here unless its block
+     * still reads it (then the receiver frees it), and the datagrams it had not taken are returned, oldest first, for the
+     * receives after the end. A receiver that comes back finds the hold ended and takes no more of the batch.
+     */
+    private fun claimLent(): List<ReceiveSlot> {
+        if (lentOut.isEmpty()) return emptyList()
+        val at = lessee.ended()
+        val taken = at.taken.coerceIn(0, lentOut.size)
+        val unread = ArrayList<ReceiveSlot>(lentOut.size - taken)
+        var index = 0
+        for (slot in lentOut) {
+            if (index >= taken) {
+                unread.add(slot)
+            } else {
+                when (at.holder) {
+                    LentAtEnd.ConnectionFrees -> slot.bytes.free()
+                    LentAtEnd.ReceiverFrees -> Unit
+                }
+            }
+            index++
+        }
+        lentOut.clear()
+        return unread
+    }
+
+    /**
+     * At the end at [now], before it is published, as [hold] says: every datagram the last batch was lent and its receiver
+     * had not taken, then every datagram quiche holds that is still fresh, is read out, oldest first, into the box's spare
+     * slots and then new memory, for the receives after the end; or they are dropped. Either way the ones not held are
+     * counted. Of quiche's queue at most [bound] are held, besides at most [LEND_WINDOW] already lent.
      */
     fun heldAtEnd(
         now: Nanos,
         hold: DatagramHold,
     ): HeldDatagrams {
         val waiting = held(now)
-        if (waiting == 0) return HeldDatagrams.None
-        when (hold) {
-            DatagramHold.ReadOut -> Unit
-            DatagramHold.Drop -> return HeldDatagrams.None.also { counts.datagramsUnheldAtEnd(waiting) }
+        val lent = claimLent()
+        val keep =
+            when (hold) {
+                DatagramHold.ReadOut ->
+                    when (gate) {
+                        DatagramGate.Open -> true
+                        DatagramGate.UntilHandshake -> false
+                    }
+                DatagramHold.Drop -> false
+            }
+        if (!keep) {
+            lent.forEach(spare::keep)
+            if (lent.isNotEmpty()) counts.datagramsUnheldAtEnd(lent.size)
+            if (waiting > 0) counts.datagramsUnheldAtEnd(waiting)
+            return HeldDatagrams.None
         }
-        when (gate) {
-            DatagramGate.Open -> Unit
-            DatagramGate.UntilHandshake -> return HeldDatagrams.None.also { counts.datagramsUnheldAtEnd(waiting) }
-        }
+        if (waiting == 0 && lent.isEmpty()) return HeldDatagrams.None
         val held =
-            spare.readOut(q, waiting) {
+            spare.readOut(q, lent, waiting) {
                 tally.pulled()
                 arrivals.taken(now).also { if (it == Expiry.Expired) counts.datagramExpiredIncoming() }
             }
@@ -281,35 +278,4 @@ internal class DatagramBox(
             is BatchReader.Parked -> ReaderStood.Parked
             is BatchReader.Told -> ReaderStood.Told
         }
-
-    /** Reads quiche's oldest datagram fresh at [now] into [waiter]'s memory, passing over the expired. */
-    private fun pull(
-        waiter: DatagramWaiter,
-        now: Nanos,
-    ): Pulled {
-        while (true) {
-            val length =
-                q.api.connDgramRecvStep(q.handle, waiter.address, waiter.capacity).fold(
-                    more = { it },
-                    last = { it },
-                    nothingYet = { return Pulled.Nothing },
-                    gone = { return Pulled.Nothing },
-                    reset = { return Pulled.Nothing },
-                    error = { code ->
-                        waiter.refused(code)
-                        return Pulled.Got
-                    },
-                )
-            tally.pulled()
-            when (arrivals.taken(now)) {
-                Expiry.Expired -> counts.datagramExpiredIncoming()
-                Expiry.Fresh -> {
-                    waiter.arrived(length)
-                    return Pulled.Got
-                }
-            }
-        }
-    }
-
-    private enum class Pulled { Got, Nothing }
 }

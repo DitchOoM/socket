@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalIoApi::class)
+@file:OptIn(ExperimentalIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -7,31 +7,22 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.quiche.core.conn.CallerPlace
-import com.ditchoom.quic.quiche.core.conn.Conn
-import com.ditchoom.quic.quiche.core.conn.ConnWork
-import com.ditchoom.quic.quiche.core.conn.DATAGRAM_ROOM
-import com.ditchoom.quic.quiche.core.conn.DatagramWaiter
-import com.ditchoom.quic.quiche.core.conn.Datagrams
-import com.ditchoom.quic.quiche.core.conn.Inside
-import com.ditchoom.quic.quiche.core.conn.Interest
-import com.ditchoom.quic.quiche.core.conn.Receipt
 import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
-import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
-import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.scaled
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +31,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import java.lang.management.ManagementFactory
@@ -49,7 +39,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.resume
 import kotlin.coroutines.startCoroutine
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -61,8 +50,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Design D5.8, measured as counts: what each shape of datagram receive costs per datagram delivered. Reported, not
- * gated. Shapes: (A) the core's `receiveDatagram()`, one suspend per datagram; (B) a batched receive, a test-only op
- * that takes every datagram the connection holds into one caller-owned block of slots and resumes its caller once.
+ * gated. Shapes: (A) the core's `receiveDatagram()`, one suspend per datagram; (B) the public `receiveStep`, which
+ * reads each datagram in place from the batch the connection lent.
  * Per shape, on one JVM over loopback: the bytes the loop thread and the receiving caller's thread allocate, the
  * caller's dispatcher dispatches (each one a continuation resumed by the loop), and the UDP packets per datagram.
  */
@@ -100,12 +89,19 @@ class DatagramReceiveShapeCounts {
             }
     }
 
-    private class Batched(
-        private val receiver: BatchReceiver,
+    /** The step of `Datagrams.OnePeer`: the datagram is read in place inside the handler, not copied out. */
+    private class Stepping(
+        private val channel: CoreDatagramChannel,
     ) : Shape {
-        override val label = "B batched receive"
+        override val label = "B receiveStep, read in place"
 
-        override suspend fun receive(): Int = receiver.receive()
+        private val handler = DatagramHandler { it.payload.remaining }
+
+        override suspend fun receive(): Int =
+            when (channel.receiveStep(handler)) {
+                ReceiveStep.Delivered -> 1
+                ReceiveStep.Overlapped, is DatagramReceipt.Closed -> 0
+            }
     }
 
     @Test
@@ -115,7 +111,7 @@ class DatagramReceiveShapeCounts {
                 skipOnMissingNativeLib(DatagramReceiveShapeCounts::class) {
                     withCoreServer(options = ON, onConnection = { echo(it.coreDatagrams, losing = LOST_ECHO) }) { server ->
                         val payload = payloadOf(ECHO_BYTES)
-                        for (make in listOf<(CoreConnection) -> Shape>({ Suspending(it.coreDatagrams) }, { Batched(BatchReceiver(it)) })) {
+                        for (make in listOf<(CoreConnection) -> Shape>({ Suspending(it.coreDatagrams) }, { Stepping(it.coreDatagrams) })) {
                             val client = connectCore(server.port, loops = loops, factory = leakedMemory(), options = ON)
                             val shape = make(client.connection)
                             val dispatcher = CountingDispatcher("dgram-shape-echo")
@@ -160,7 +156,7 @@ class DatagramReceiveShapeCounts {
                         val payload = payloadOf(FLOOD_BYTES)
                         for ((make, placement) in listOf<Pair<(CoreConnection) -> Shape, Placement>>(
                             { c: CoreConnection -> Suspending(c.coreDatagrams) } to Placement.OwnThread,
-                            { c: CoreConnection -> Batched(BatchReceiver(c)) } to Placement.OwnThread,
+                            { c: CoreConnection -> Stepping(c.coreDatagrams) } to Placement.OwnThread,
                             { c: CoreConnection -> Suspending(c.coreDatagrams) } to Placement.Unconfined,
                         )) {
                             val client = connectCore(server.port, loops = loops, factory = leakedMemory(), options = ON)
@@ -446,98 +442,4 @@ internal class CountingDispatcher(
             .id
 
     fun close() = inner.close()
-}
-
-/**
- * Shape (B), test-only: one receive takes every datagram the connection holds, up to [SLOTS], into one block of native
- * memory the receiver owns, and resumes its caller once. With none held it parks one slot and answers 1 when that
- * slot is filled. Cancellation is not handled: a harness, not an API.
- */
-private class BatchReceiver(
-    connection: CoreConnection,
-) {
-    private val conn = CONN_FIELD.get(connection) as Conn
-    private val memory = BufferPool.io.allocate((SLOTS * DATAGRAM_ROOM).bytes)
-    private val base =
-        when (val at = NativeBytes.addressOf(memory)) {
-            is ReadAddress.At -> at.address
-            is ReadAddress.NotAddressable -> error("the batch's memory must be native")
-        }
-    val lengths = IntArray(SLOTS)
-    private val slots = Array(SLOTS) { Slot(it) }
-    private var caller: CancellableContinuation<Int>? = null
-    private var parked = Parked.No
-
-    suspend fun receive(): Int =
-        suspendCancellableCoroutine { continuation ->
-            caller = continuation
-            conn.submit(Take(), CallerPlace.HandToLoop)
-        }
-
-    private enum class Parked { No, Yes }
-
-    private fun answer(count: Int) {
-        parked = Parked.No
-        val waiting = caller!!
-        caller = null
-        waiting.resume(count)
-    }
-
-    private inner class Slot(
-        index: Int,
-    ) : DatagramWaiter {
-        private val at = index
-        override val address: Long = base + index.toLong() * DATAGRAM_ROOM
-        override val capacity: Int = DATAGRAM_ROOM
-
-        override fun interest() = Interest.Wanted
-
-        override fun arrived(length: Int) {
-            lengths[at] = length
-            when (parked) {
-                Parked.Yes -> answer(1)
-                Parked.No -> Unit
-            }
-        }
-
-        override fun refused(code: Int) = answer(0)
-
-        override fun discard() = Unit
-
-        override fun connectionEnded(end: ConnEnd) = answer(0)
-    }
-
-    /** Inside the connection: fills slots from what it holds; parks the first only when it holds none. */
-    private inner class Take : ConnWork() {
-        override fun run(inside: Inside) {
-            val box =
-                when (val datagrams = inside.datagrams) {
-                    is Datagrams.Off -> return answer(0)
-                    is Datagrams.On -> datagrams.box
-                }
-            val now = inside.now()
-            var taken = 0
-            while (taken < SLOTS) {
-                when (box.receive(slots[taken], now)) {
-                    Receipt.Delivered -> taken++
-                    Receipt.Parked -> {
-                        if (taken == 0) {
-                            parked = Parked.Yes
-                            return
-                        }
-                        box.withdraw(slots[taken])
-                        return answer(taken)
-                    }
-                }
-            }
-            answer(taken)
-        }
-
-        override fun gone(end: ConnEnd) = answer(0)
-    }
-
-    private companion object {
-        const val SLOTS = 64
-        val CONN_FIELD = CoreConnection::class.java.getDeclaredField("conn").apply { isAccessible = true }
-    }
 }

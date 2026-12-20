@@ -21,8 +21,8 @@ import kotlin.test.Test
  * The datagram memory of a connection's end, model checked as its parties use it. The datagrams held at the end
  * ([HeldDatagrams]) are taken by the one receiver, one at a time ([takeOne]) or a batch at a time ([takeBatch]), while
  * the caller's close frees what is left ([freeAll]). The slots a batch was lent ([LentBatch]) are read by the
- * receiver's block, which then returns ([blockReturns]), while the connection ends ([connectionEnds]) and frees them
- * only if the block already returned. The audit after each: every buffer is freed exactly once, and none is read after
+ * receiver's block, which then returns ([blockReturns]), while the connection ends ([connectionEnds]): it frees the
+ * ones the block took only if the block already returned, and hands on the ones it had not taken. The audit after each: every buffer is freed exactly once, and none is read after
  * it was freed.
  */
 class DatagramsAtEndLincheckTest {
@@ -55,20 +55,27 @@ class DatagramsAtEndLincheckTest {
     /** The lent batch's block reads what it was lent, then returns. */
     @Operation(nonParallelGroup = "receiver")
     fun blockReturns() {
-        val count = batch.show()
-        for (at in 0 until count) read(batch[at])
+        batch.show()
+        while (batch.unread() > 0 && batch.takeNext()) read(batch.taken())
         batch.hide()
     }
 
     @Operation(nonParallelGroup = "closer")
     fun freeAll() = heldDatagrams.freeAll()
 
-    /** The connection ends: it frees the lent slots unless the receiver's block still holds them. */
+    /**
+     * The connection ends: the slots the receiver had not taken go to the end's held datagrams (freed here as the end's
+     * receives would), and the ones it took are freed unless the receiver's block still holds them.
+     */
     @Operation(nonParallelGroup = "connection")
     fun connectionEnds() {
-        when (batch.lease.ended()) {
-            LentAtEnd.ConnectionFrees -> slots.forEach { it.freeNativeMemory() }
-            LentAtEnd.ReceiverFrees -> Unit
+        val at = batch.lease.ended()
+        slots.forEachIndexed { index, slot ->
+            when {
+                index >= at.taken -> slot.freeNativeMemory()
+                at.holder == LentAtEnd.ConnectionFrees -> slot.freeNativeMemory()
+                else -> Unit
+            }
         }
     }
 

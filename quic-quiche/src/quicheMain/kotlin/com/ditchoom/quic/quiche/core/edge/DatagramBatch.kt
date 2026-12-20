@@ -44,7 +44,7 @@ internal sealed interface BatchAnswer : HandAnswer {
 
 /**
  * The datagrams one receive was lent: the connection's own queue slots, read in place, or after the end the datagrams
- * held for it, which its caller frees once read ([freeTaken]). Filled inside the connection while a receive is under
+ * held for it, which its caller frees once read ([freeHeld]). Filled inside the connection while a receive is under
  * way and read by that receive's caller once it was answered; one receive runs at a time, and the connection takes the
  * slots back when the next batch is lent, or frees them at its end unless the caller's block still reads them, as
  * its [lease] says. Its lists grow to the most one batch held, then are reused.
@@ -60,7 +60,7 @@ internal class LentBatch {
     /** How many datagrams the batch shows: those lent, while its caller reads them; 0 otherwise. */
     private var shown = 0
 
-    /** The next datagram to deliver, of those shown. */
+    /** How many of those shown the receiver took: the next to take is at this index. */
     private var next = 0
 
     operator fun get(index: Int): ReadBuffer {
@@ -98,18 +98,33 @@ internal class LentBatch {
     /** How many of the datagrams shown were not delivered yet. */
     fun unread(): Int = shown - next
 
-    /** The next datagram to deliver, from its first byte to its last. */
-    fun takeNext(): ReadBuffer = get(next++)
+    /**
+     * The receiver takes the next datagram of those shown, publishing it as taken before it is read; false when the
+     * connection ended first, which then owns it and the rest: the batch reads as empty from here on.
+     */
+    fun takeNext(): Boolean {
+        if (lease.take(next)) {
+            next++
+            return true
+        }
+        buffers.clear()
+        shown = 0
+        next = 0
+        return false
+    }
+
+    /** The datagram [takeNext] took last, from its first byte to its last. */
+    fun taken(): ReadBuffer = get(next - 1)
 
     /**
      * Between two datagrams of one batch: the receiver gives its hold back, so a receiver that never returns holds nothing, and
      * the rest of the batch stays the connection's. [Pause.Lost] when the connection ended while the receiver held it: the
-     * receiver frees what was lent and the rest is gone.
+     * receiver frees what it took, and the connection handed the rest on for the receives after the end.
      */
     fun pause(): Pause =
         when (lease.returned()) {
             LentAtEnd.ReceiverFrees -> {
-                freeTaken()
+                freeRead(next)
                 shown = 0
                 next = 0
                 Pause.Lost
@@ -117,30 +132,32 @@ internal class LentBatch {
             LentAtEnd.ConnectionFrees -> Pause.Kept
         }
 
-    /** The receiver, for the next datagram of the batch: false when the connection ended meanwhile and freed the rest. */
-    fun resume(): Boolean {
-        if (lease.reacquire()) return true
-        buffers.clear()
-        shown = 0
-        next = 0
-        return false
-    }
-
     /**
-     * The caller, as its block returns: the batch reads as empty from here on, and slots it was lent go back to the
-     * connection, or are freed here once the connection ended while the block read them.
+     * The caller, as its block returns: the batch reads as empty from here on, the datagrams it did not take are let go
+     * (a handler that threw lets go of the rest), and slots it took go back to the connection, or are freed here once the
+     * connection ended while the block read them.
      */
     fun hide() {
+        val read = next
+        if (read < shown) lease.letGo(shown)
         shown = 0
         next = 0
         when (lease.returned()) {
-            LentAtEnd.ReceiverFrees -> freeTaken()
+            LentAtEnd.ReceiverFrees -> freeRead(read)
             LentAtEnd.ConnectionFrees -> Unit
         }
     }
 
-    /** The caller, once its block returned: what it was lent is freed, the datagrams held at the end it took. */
-    fun freeTaken() {
+    /** The first [count] datagrams, which the receiver took, are freed; the rest are the connection's. */
+    private fun freeRead(count: Int) {
+        for (index in 0 until count) buffers[index].freeNativeMemory()
+        buffers.clear()
+    }
+
+    /** The receive after the end, once its block returned: what it was handed from the datagrams held at the end is freed. */
+    fun freeHeld() {
+        shown = 0
+        next = 0
         buffers.forEach { it.freeNativeMemory() }
         buffers.clear()
     }
