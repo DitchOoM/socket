@@ -233,12 +233,12 @@ class RemoteQuicLoad {
             base.withTrace(
                 Tracing.Captured(
                     QuicTraceCapture.minting({
-                            QuicConnectionCapture(
-                                sink = TraceSink { lines.add(it.toString()) },
-                                qlog = QlogTarget.File(qlog.absolutePath),
-                                trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
-                            )
-                        }, QlogDeclaration.NotBudgeted),
+                        QuicConnectionCapture(
+                            sink = TraceSink { lines.add(it.toString()) },
+                            qlog = QlogTarget.File(qlog.absolutePath),
+                            trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
+                        )
+                    }, QlogDeclaration.NotBudgeted),
                 ),
             )
 

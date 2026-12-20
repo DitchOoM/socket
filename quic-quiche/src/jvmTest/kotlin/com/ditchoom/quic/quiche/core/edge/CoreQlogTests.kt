@@ -47,7 +47,9 @@ class CoreQlogTests {
                 val clientQlog = File(dir, "client.sqlog")
                 val serverDir = File(dir, "server").apply { mkdirs() }
                 val capture =
-                    QuicTraceCapture.minting({ QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath)) }, QlogDeclaration.NotBudgeted)
+                    QuicTraceCapture.minting({
+                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
+                    }, QlogDeclaration.NotBudgeted)
                 val accepted = CompletableDeferred<CoreConnection>()
                 withQlogDir(serverDir) {
                     withCoreEchoServer(onAccepted = { accepted.complete(it) }) { server ->
@@ -85,7 +87,9 @@ class CoreQlogTests {
                 val dir = Files.createTempDirectory("core-qlog-release").toFile()
                 val clientQlog = File(dir, "client.sqlog")
                 val capture =
-                    QuicTraceCapture.minting({ QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath)) }, QlogDeclaration.NotBudgeted)
+                    QuicTraceCapture.minting({
+                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
+                    }, QlogDeclaration.NotBudgeted)
                 val read = CountDownLatch(1)
                 withCoreEchoServer { server ->
                     val client =
@@ -120,7 +124,9 @@ class CoreQlogTests {
                 val dir = Files.createTempDirectory("core-qlog-failed-connect").toFile()
                 val clientQlog = File(dir, "client.sqlog")
                 val capture =
-                    QuicTraceCapture.minting({ QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath)) }, QlogDeclaration.NotBudgeted)
+                    QuicTraceCapture.minting({
+                        QuicConnectionCapture(sink = TraceSink { }, qlog = QlogTarget.File(clientQlog.absolutePath))
+                    }, QlogDeclaration.NotBudgeted)
                 val read = CountDownLatch(1)
                 val loops = LoopSet(1, stack = testNetStack)
                 withCoreEchoServer { server ->
@@ -131,8 +137,9 @@ class CoreQlogTests {
                                     server.port,
                                     loops = loops,
                                     options =
-                                        coreTestOptions.withApplicationProtocols(listOf(UNSERVED_ALPN))
-                                        .withTrace(Tracing.Captured(capture)),
+                                        coreTestOptions
+                                            .withApplicationProtocols(listOf(UNSERVED_ALPN))
+                                            .withTrace(Tracing.Captured(capture)),
                                     wrapIo = { CloseAfter(it, read) },
                                 )
                             }.exceptionOrNull()

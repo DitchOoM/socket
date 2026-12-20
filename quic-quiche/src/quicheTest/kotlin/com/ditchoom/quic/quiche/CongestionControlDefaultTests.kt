@@ -18,7 +18,11 @@ class CongestionControlDefaultTests {
 
     @Test
     fun aCallerChosenCongestionControlIsHandedThrough() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withCongestionControl(CongestionControl.Cubic())
+        val options =
+            QuicOptions.Default
+                .withApplicationProtocols(
+                    listOf(ApplicationProtocol("test")),
+                ).withCongestionControl(CongestionControl.Cubic())
         assertEquals(CongestionControl.Cubic().quicheValue, algorithmHandedToQuiche(options))
     }
 

@@ -60,9 +60,9 @@ class CoreOptionRefusalTests {
         target: QlogTarget = QlogTarget.Off,
         declaration: QlogDeclaration = QlogDeclaration.NotBudgeted,
     ) = QuicTraceCapture.minting({
-            factoryThreads.add(Thread.currentThread())
-            QuicConnectionCapture(TraceSink { }, qlog = target)
-        }, declaration)
+        factoryThreads.add(Thread.currentThread())
+        QuicConnectionCapture(TraceSink { }, qlog = target)
+    }, declaration)
 
     private suspend fun connectWith(options: QuicOptions) =
         coreConnect(

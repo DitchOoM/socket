@@ -397,11 +397,13 @@ class CoreEarlyDataServerTests {
     ): R {
         val early = CompletableDeferred<QuicReceiveStream>()
         val options =
-            clientOptions.withResumption(QuicResumption.ResumeWithEarlyData(ticket) {
-                        val (send, receive) = open().orFail()
-                        send.sendAndFinish(text(EARLY_PAYLOAD), STREAM_DEADLINE)
-                        early.complete(receive)
-                    })
+            clientOptions.withResumption(
+                QuicResumption.ResumeWithEarlyData(ticket) {
+                    val (send, receive) = open().orFail()
+                    send.sendAndFinish(text(EARLY_PAYLOAD), STREAM_DEADLINE)
+                    early.complete(receive)
+                },
+            )
         val client = connectCore(port, loops = loops, options = options)
         try {
             assertEquals(

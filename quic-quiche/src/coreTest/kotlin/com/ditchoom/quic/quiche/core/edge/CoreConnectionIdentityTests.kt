@@ -76,11 +76,9 @@ class CoreConnectionIdentityTests {
         const val LOOPBACK = "127.0.0.1"
         val WAIT = 10.seconds
         val options =
-            com.ditchoom.quic
-                .QuicOptions(
-                    applicationProtocols = listOf(ApplicationProtocol("test")),
-                    peerVerification = PeerVerification.Skipped,
-                    idleTimeout = IdleTimeout.After(10.seconds),
-                )
+            com.ditchoom.quic.QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.seconds))
     }
 }

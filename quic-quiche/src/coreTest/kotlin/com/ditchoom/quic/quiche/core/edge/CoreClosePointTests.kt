@@ -151,9 +151,11 @@ class CoreClosePointTests {
         const val WINDOW = 256L * 1024
         val LIMIT = 10.seconds
         val OPTIONS =
-            coreTestOptions.withFlowControl(FlowControl.Default
-                        .withInitialMaxStreamDataBidiLocal(
-                            WINDOW.bytes,
-                        ).withInitialMaxStreamDataBidiRemote(WINDOW.bytes))
+            coreTestOptions.withFlowControl(
+                FlowControl.Default
+                    .withInitialMaxStreamDataBidiLocal(
+                        WINDOW.bytes,
+                    ).withInitialMaxStreamDataBidiRemote(WINDOW.bytes),
+            )
     }
 }

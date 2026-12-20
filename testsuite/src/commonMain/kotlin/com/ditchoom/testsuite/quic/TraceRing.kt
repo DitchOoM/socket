@@ -164,7 +164,12 @@ internal fun QuicOptions.withTraceRing(
     val capture =
         when (existing) {
             is Tracing.Off -> QuicTraceCapture.minting(factory, QlogDeclaration.NotBudgeted)
-            is Tracing.Captured -> QuicTraceCapture.minting(factory, existing.capture.qlog).withNetworkObservations(existing.capture.networkObservations)
+            is Tracing.Captured ->
+                QuicTraceCapture
+                    .minting(
+                        factory,
+                        existing.capture.qlog,
+                    ).withNetworkObservations(existing.capture.networkObservations)
         }
     return withTrace(Tracing.Captured(capture))
 }

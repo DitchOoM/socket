@@ -79,13 +79,16 @@ class CoreRefusedServerTicketTests {
         val serving = launch { listener.serve { awaitEnd() } }
         try {
             val options =
-                coreTestOptions.withSessionStore(QuicSessionStore.Supplied(cache))
-                .withServerCertVerifiers(listOf(
+                coreTestOptions
+                    .withSessionStore(QuicSessionStore.Supplied(cache))
+                    .withServerCertVerifiers(
+                        listOf(
                             ServerCertVerifier {
                                 delay(TICKET_TIME)
                                 verdict
                             },
-                        ))
+                        ),
+                    )
             val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port.number))), "localhost")
             return connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT) { }
         } finally {

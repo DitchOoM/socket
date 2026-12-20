@@ -155,14 +155,17 @@ class CorePeerClosesAtOnceTests {
                         ApplicationProtocol("test"),
                     )
                 val options =
-                    coreTestOptions.withServerCertVerifiers(listOf(refusing))
-                    .withResumption(QuicResumption.ResumeWithEarlyData(unusable) {
+                    coreTestOptions
+                        .withServerCertVerifiers(listOf(refusing))
+                        .withResumption(
+                            QuicResumption.ResumeWithEarlyData(unusable) {
                                 ran = true
                                 open()
                                     .orFail()
                                     .send.seam
                                     .write(BufferPool.io.allocate(4.bytes).also { it.resetForRead() })
-                            })
+                            },
+                        )
                 withMintedCoreServer(served, onConnection = {
                     it.acceptStream()
                     streams.incrementAndFetch()

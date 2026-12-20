@@ -175,19 +175,21 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
         // 1000). A client that writes each request in one stream_send and ignores a partial write (quiche's
         // http09 client) truncates every request that does not fit in its congestion window, so the limit
         // is kept to a burst of requests that does.
-        .withFlowControl(FlowControl.Default
+        .withFlowControl(
+            FlowControl.Default
                 .withInitialMaxData((64L * 1024 * 1024).bytes)
                 .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
-                .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes))
-        .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.initialMaxStreamsBidi.toUInt())))
+                .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
+        ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.initialMaxStreamsBidi.toUInt())))
         // Every connection makes its own handshake: a ticket another test's connection left behind would turn a
         // `handshake` or `multiconnect` into a resumption. `resumption` and `zerortt` hand their ticket over themselves.
         .withSessionStore(QuicSessionStore.NotKept)
 
 /** What every client connection runs with: the server's options, a bounded handshake and no migration. */
 internal fun interopClientOptions(): QuicOptions =
-    interopBaseOptions().withMigration(MigrationPolicy.Forbidden)
-    .withHandshakePolicy(HandshakePolicy.Bounded(INTEROP_HANDSHAKE_BOUND))
+    interopBaseOptions()
+        .withMigration(MigrationPolicy.Forbidden)
+        .withHandshakePolicy(HandshakePolicy.Bounded(INTEROP_HANDSHAKE_BOUND))
 
 /** The bidirectional stream limit this endpoint advertises; the server's comes from `SERVER_PARAMS`. */
 internal enum class InteropStreamLimit(

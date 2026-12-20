@@ -301,10 +301,13 @@ class BatchedSendMeasurement {
         val REQUEST = byteArrayOf('D'.code.toByte())
 
         val options =
-            coreTestOptions.withIdleTimeout(IdleTimeout.After(60.seconds))
-            .withFlowControl(FlowControl.Default
+            coreTestOptions
+                .withIdleTimeout(IdleTimeout.After(60.seconds))
+                .withFlowControl(
+                    FlowControl.Default
                         .withInitialMaxData((64L * MIB).bytes)
                         .withInitialMaxStreamDataBidiLocal((16L * MIB).bytes)
-                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes))
+                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes),
+                )
     }
 }

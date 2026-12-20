@@ -27,7 +27,8 @@ class CoreDatagramProbeVirtualTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(30.seconds)).sizedBy(DatagramSize.Probed)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .sizedBy(DatagramSize.Probed)
 
     @Test
     fun aRequestAndItsReplyLeaveEveryDatagramOfBothEndsAt1200Bytes() =

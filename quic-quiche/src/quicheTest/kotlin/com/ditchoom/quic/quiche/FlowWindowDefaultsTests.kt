@@ -22,8 +22,13 @@ class FlowWindowDefaultsTests {
 
     @Test
     fun aCallerChosenCeilingIsHandedThroughUnchanged() {
-        val fc = FlowControl.Default.withMaxStreamWindow((FlowWindow.of(8_000_000.bytes) as FlowWindow.Made.Ok).window).withMaxConnectionWindow((FlowWindow.of(9_000_000.bytes) as FlowWindow.Made.Ok).window)
-        val handed = windowsHandedToQuiche(QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withFlowControl(fc))
+        val fc =
+            FlowControl.Default
+                .withMaxStreamWindow(
+                    (FlowWindow.of(8_000_000.bytes) as FlowWindow.Made.Ok).window,
+                ).withMaxConnectionWindow((FlowWindow.of(9_000_000.bytes) as FlowWindow.Made.Ok).window)
+        val handed =
+            windowsHandedToQuiche(QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withFlowControl(fc))
         assertEquals(8_000_000L, handed.stream)
         assertEquals(9_000_000L, handed.connection)
     }

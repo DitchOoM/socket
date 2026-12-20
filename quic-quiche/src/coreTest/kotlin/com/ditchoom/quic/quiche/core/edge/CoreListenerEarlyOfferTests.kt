@@ -143,11 +143,13 @@ class CoreListenerEarlyOfferTests {
     ): R {
         val early = CompletableDeferred<QuicReceiveStream>()
         val options =
-            clientOptions.withResumption(QuicResumption.ResumeWithEarlyData(ticket) {
-                        val (send, receive) = open().orFail()
-                        send.sendAndFinish(text(EARLY_PAYLOAD), STEP)
-                        early.complete(receive)
-                    })
+            clientOptions.withResumption(
+                QuicResumption.ResumeWithEarlyData(ticket) {
+                    val (send, receive) = open().orFail()
+                    send.sendAndFinish(text(EARLY_PAYLOAD), STEP)
+                    early.complete(receive)
+                },
+            )
         val client = connectCore(port, loops = loops, options = options)
         try {
             return onStream(withTimeout(STEP) { early.await() })

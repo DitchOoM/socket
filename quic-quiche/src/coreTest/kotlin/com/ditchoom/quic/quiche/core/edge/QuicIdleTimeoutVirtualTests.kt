@@ -54,7 +54,8 @@ class QuicIdleTimeoutVirtualTests {
         .withPeerVerification(PeerVerification.Skipped)
         .withIdleTimeout(IdleTimeout.After(idle))
         .withPmtuDiscovery(PmtuDiscovery.Off)
-        .withIncomingStreams(IncomingStreams.Accept()).configure()
+        .withIncomingStreams(IncomingStreams.Accept())
+        .configure()
 
     // ---- idle timeout ------------------------------------------------------------------------------
 

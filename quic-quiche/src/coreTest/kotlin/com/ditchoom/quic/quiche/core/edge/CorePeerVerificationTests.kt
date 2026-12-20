@@ -157,8 +157,9 @@ class CorePeerVerificationTests {
             mint().use { served ->
                 withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
                     val requireBoth =
-                        coreTestOptions.withServerCertificateHashes(listOf(served.hash))
-                        .withCertificateHashVerification(CertificateHashVerification.RequireBoth)
+                        coreTestOptions
+                            .withServerCertificateHashes(listOf(served.hash))
+                            .withCertificateHashVerification(CertificateHashVerification.RequireBoth)
                     val outcome = runCatching { connectCore(port, loops = loops, options = requireBoth) }
                     outcome.onSuccess {
                         it.connection.close(QuicError.NoError)

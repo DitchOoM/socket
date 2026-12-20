@@ -87,11 +87,14 @@ class CoreResumedResetTokenTests {
                 val sink = Recording()
                 val store = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System))
                 val first =
-                    coreTestOptions.withSessionStore(store)
-                    .withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
-                    .withTrace(Tracing.Captured(
+                    coreTestOptions
+                        .withSessionStore(store)
+                        .withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
+                        .withTrace(
+                            Tracing.Captured(
                                 QuicTraceCapture.minting({ QuicConnectionCapture(sink) }, QlogDeclaration.NotBudgeted),
-                            ))
+                            ),
+                        )
                 var port = 0
                 var ticket: QuicSessionTicket? = null
                 val served = coreTestOptions.withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
@@ -135,9 +138,10 @@ class CoreResumedResetTokenTests {
                     // 0-RTT is offered by naming the ticket; a store alone resumes without it.
                     val second =
                         if (zeroRtt) {
-                            coreTestOptions.withEarlyData(ServerEarlyData.Accepted)
-                            .withSessionStore(QuicSessionStore.NotKept)
-                            .withResumption(QuicResumption.ResumeWithEarlyData(checkNotNull(ticket)) {})
+                            coreTestOptions
+                                .withEarlyData(ServerEarlyData.Accepted)
+                                .withSessionStore(QuicSessionStore.NotKept)
+                                .withResumption(QuicResumption.ResumeWithEarlyData(checkNotNull(ticket)) {})
                         } else {
                             coreTestOptions.withSessionStore(store)
                         }

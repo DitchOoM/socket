@@ -361,11 +361,12 @@ class BatchedSendLanMeasurement {
                 .withPeerVerification(PeerVerification.Skipped)
                 .withIdleTimeout(IdleTimeout.After(10.minutes))
                 .withMigration(MigrationPolicy.Forbidden)
-                .withFlowControl(FlowControl.Default
+                .withFlowControl(
+                    FlowControl.Default
                         .withInitialMaxData((64L * MIB).bytes)
                         .withInitialMaxStreamDataBidiLocal((16L * MIB).bytes)
-                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes))
-                .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
+                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes),
+                ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
 
         fun bytes(
             of: ByteArray,

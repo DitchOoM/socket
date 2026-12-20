@@ -227,9 +227,10 @@ class AndroidQuicMigrationTests {
             // connection that moves on its own would answer the silent path with a fresh port first; the idle timeout is
             // what this test holds, so it does not move.
             val options =
-                testQuicOptions.withIdleTimeout(IdleTimeout.After(3.seconds))
-                .withMigration(MigrationPolicy.Forbidden)
-                .withKeepAlive(KeepAlivePolicy.Every(500.milliseconds))
+                testQuicOptions
+                    .withIdleTimeout(IdleTimeout.After(3.seconds))
+                    .withMigration(MigrationPolicy.Forbidden)
+                    .withKeepAlive(KeepAlivePolicy.Every(500.milliseconds))
             val ended =
                 withServerConnection(options) { connection ->
                     withStream(connection) { stream ->

@@ -64,8 +64,9 @@ class AppleCoreMigrationTests {
                         port = server.port,
                         identity = Host("localhost"),
                         options =
-                            coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
-                            .withMigration(MigrationPolicy.Automatic),
+                            coreTestOptions
+                                .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
+                                .withMigration(MigrationPolicy.Automatic),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(10.seconds),

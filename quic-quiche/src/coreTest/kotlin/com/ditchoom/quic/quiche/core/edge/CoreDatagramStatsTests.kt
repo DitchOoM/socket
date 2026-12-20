@@ -113,7 +113,9 @@ class CoreDatagramStatsTests {
     fun aSenderThatOverrunsItsQueueAndASlowReceiverAreCountedInTheirStats() =
         recordedBlocking {
             val options =
-                coreTestOptions.withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(RECV_QUEUE).withSendQueueLen(SEND_QUEUE)))
+                coreTestOptions.withDatagrams(
+                    DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(RECV_QUEUE).withSendQueueLen(SEND_QUEUE)),
+                )
             val acks = AtomicReference<Acks>(Acks.Flowing)
             val serverSide = CompletableDeferred<CoreConnection>()
             val everythingArrived = CompletableDeferred<Unit>()

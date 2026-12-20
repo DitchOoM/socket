@@ -55,6 +55,14 @@ internal fun wireClientConnectivityTap(
 ) {
     when (val trace = quicOptions.trace) {
         is Tracing.Off -> Unit
-        is Tracing.Captured -> if (trace.capture.networkObservations is NetworkObservations.Recorded) capture.record { it.observe(monitor, scope) }
+        is Tracing.Captured ->
+            if (trace.capture.networkObservations is NetworkObservations.Recorded) {
+                capture.record {
+                    it.observe(
+                        monitor,
+                        scope,
+                    )
+                }
+            }
     }
 }

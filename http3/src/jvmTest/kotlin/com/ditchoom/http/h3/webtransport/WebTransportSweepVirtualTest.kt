@@ -52,12 +52,14 @@ class WebTransportSweepVirtualTest {
             .withIdleTimeout(IdleTimeout.After(120.seconds))
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.toUInt())))
-            .withFlowControl(FlowControl.Default
+            .withFlowControl(
+                FlowControl.Default
                     .withInitialMaxData(64.KiB)
                     .withInitialMaxStreamDataBidiLocal(64.KiB)
                     .withInitialMaxStreamDataBidiRemote(64.KiB)
                     .withMaxConnectionWindow((FlowWindow.of(64.KiB) as FlowWindow.Made.Ok).window)
-                    .withMaxStreamWindow((FlowWindow.of(64.KiB) as FlowWindow.Made.Ok).window))
+                    .withMaxStreamWindow((FlowWindow.of(64.KiB) as FlowWindow.Made.Ok).window),
+            )
 
     @Test
     fun theWindowAndTheStreamCountComeBackAfterASessionOfUnreadStreamsEndedAndWasSwept() =

@@ -81,13 +81,15 @@ class QuicInteropEndpointPairTests {
             val files = sizes.mapIndexed { i, size -> "file$i.bin" to Random(i).nextBytes(size) }
             files.forEach { (name, bytes) -> www.resolve(name).writeBytes(bytes) }
             val options =
-                interopBaseOptions().withEarlyData(if (test == "zerortt" ||
-                            test == "resumption"
-                        ) {
-                            ServerEarlyData.Accepted
-                        } else {
-                            ServerEarlyData.Refused
-                        })
+                interopBaseOptions().withEarlyData(
+                    if (test == "zerortt" ||
+                        test == "resumption"
+                    ) {
+                        ServerEarlyData.Accepted
+                    } else {
+                        ServerEarlyData.Refused
+                    },
+                )
             val printed = ByteArrayOutputStream()
             val served =
                 serveQuicOnCore(

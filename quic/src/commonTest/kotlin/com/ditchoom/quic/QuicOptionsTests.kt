@@ -82,7 +82,10 @@ class QuicOptionsTests {
         )
         assertEquals<IdleTimeout>(
             IdleTimeout.Never,
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).withIdleTimeout(IdleTimeout.Never).idleTimeout,
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+                .withIdleTimeout(IdleTimeout.Never)
+                .idleTimeout,
         )
     }
 
@@ -116,7 +119,10 @@ class QuicOptionsTests {
                 .withIdleTimeout(IdleTimeout.Never)
                 .withKeepAlive(KeepAlivePolicy.Every(1.hours))
         assertEquals<KeepAlivePolicy>(KeepAlivePolicy.Every(1.hours), options.keepAlive)
-        assertEquals<KeepAlivePolicy>(KeepAlivePolicy.Off, QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).keepAlive)
+        assertEquals<KeepAlivePolicy>(
+            KeepAlivePolicy.Off,
+            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).keepAlive,
+        )
     }
 
     @Test
@@ -157,7 +163,10 @@ class QuicOptionsTests {
         val accept = IncomingStreams.Accept(QuicStreamLimit(0u), QuicStreamLimit(3u))
         kotlin.test.assertEquals(
             accept,
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).withIncomingStreams(accept).incomingStreams,
+            QuicOptions.Default
+                .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+                .withIncomingStreams(accept)
+                .incomingStreams,
         )
     }
 

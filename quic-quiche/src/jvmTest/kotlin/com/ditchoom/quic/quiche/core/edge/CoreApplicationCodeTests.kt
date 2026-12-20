@@ -80,12 +80,16 @@ class CoreApplicationCodeTests {
             .withApplicationProtocols(listOf(ApplicationProtocol("app-code")))
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(IdleTimeout.After(10.seconds))
-            .withTrace(Tracing.Captured(
-                    QuicTraceCapture.sharing(TraceSink {
+            .withTrace(
+                Tracing.Captured(
+                    QuicTraceCapture.sharing(
+                        TraceSink {
                             probe.traced.incrementAndGet()
                             probe.note("trace sink")
-                        }),
-                ))
+                        },
+                    ),
+                ),
+            )
 
     @Test
     fun handlersBlocksAndContinuationsRunOffTheLoopThreads() =

@@ -520,12 +520,12 @@ class QuicOptions
                 abortCodes = abortCodes,
             )
 
-        /** This value with [flowControl]. */
         /** These options offering [applicationProtocols]: set by the connect or bind from its [Alpn], not by a caller. */
         @InternalQuicApi
         fun withApplicationProtocols(applicationProtocols: List<ApplicationProtocol>): QuicOptions =
             copy(applicationProtocols = applicationProtocols)
 
+        /** This value with [flowControl]. */
         fun withFlowControl(flowControl: FlowControl): QuicOptions = copy(flowControl = flowControl)
 
         /** This value with [congestionControl]. */

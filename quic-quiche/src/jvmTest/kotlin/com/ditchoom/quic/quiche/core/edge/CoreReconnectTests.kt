@@ -52,8 +52,9 @@ class CoreReconnectTests {
     @Test
     fun aSecondConnectResumesWithNoTicketFromTheAppAndSendsNoZeroRtt() {
         val options =
-            base.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
-            .withEarlyData(ServerEarlyData.Accepted)
+            base
+                .withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
+                .withEarlyData(ServerEarlyData.Accepted)
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             val from = pair.now()

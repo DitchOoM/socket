@@ -49,13 +49,18 @@ class CoreConnectivityTraceTests {
                     val monitor = SettableMonitor()
                     val migratedTo = NetworkId.Link(NetworkKind.Wifi, 9L)
                     val options =
-                        coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
-                        .withMigration(MigrationPolicy.Manual)
-                        .withTrace(Tracing.Captured(
-                                    QuicTraceCapture.sharing({ e ->
-                                        lines += e.toString()
-                                    }).withNetworkObservations(NetworkObservations.Recorded),
-                                ))
+                        coreTestOptions
+                            .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
+                            .withMigration(MigrationPolicy.Manual)
+                            .withTrace(
+                                Tracing.Captured(
+                                    QuicTraceCapture
+                                        .sharing({ e ->
+                                            lines += e.toString()
+                                        })
+                                        .withNetworkObservations(NetworkObservations.Recorded),
+                                ),
+                            )
                     val client = connectCore(server.port, options = options, factory = BufferFactory.Default)
                     echoOver(client.connection.openStream(), ByteArray(PAYLOAD) { it.toByte() })
 

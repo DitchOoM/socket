@@ -90,8 +90,9 @@ class OptionVerdictTests {
         for (resumption in listOf(QuicResumption.None, QuicResumption.Resume(ticket), QuicResumption.ResumeWithEarlyData(ticket) { })) {
             val listed =
                 verdictOn(
-                    base.withApplicationProtocols(listOf(ApplicationProtocol("other"), ApplicationProtocol("session")))
-                    .withResumption(resumption),
+                    base
+                        .withApplicationProtocols(listOf(ApplicationProtocol("other"), ApplicationProtocol("session")))
+                        .withResumption(resumption),
                     StandbySource.None,
                 )
             val unlisted =

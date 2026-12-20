@@ -202,10 +202,11 @@ class CoreRemoteLoad {
                 .withPeerVerification(PeerVerification.Skipped)
                 .withIdleTimeout(IdleTimeout.After(10.minutes))
                 .withMigration(MigrationPolicy.Forbidden)
-                .withFlowControl(FlowControl.Default
+                .withFlowControl(
+                    FlowControl.Default
                         .withInitialMaxData((64L * 1024 * 1024).bytes)
                         .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
-                        .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes))
-                .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
+                        .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
+                ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
     }
 }

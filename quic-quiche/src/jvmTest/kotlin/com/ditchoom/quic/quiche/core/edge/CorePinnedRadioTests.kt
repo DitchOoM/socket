@@ -200,7 +200,10 @@ class CorePinnedRadioTests {
             for (radio in listOf(NetworkKind.Wifi, NetworkKind.Cellular)) {
                 val connect =
                     connectQuicOnCoreForTest(
-                        QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withMigration(MigrationPolicy.Pinned(radio)),
+                        QuicOptions.Default
+                            .withApplicationProtocols(
+                                listOf(ApplicationProtocol("test")),
+                            ).withMigration(MigrationPolicy.Pinned(radio)),
                     )
                 assertEquals<QuicRefusal>(
                     QuicRefusal.Platform.RadioNotPinnable(radio, PinnedRadioRefusal.EngineCannotPin),

@@ -87,11 +87,12 @@ fun main(args: Array<String>) {
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(IdleTimeout.After(60.seconds))
             .withMigration(MigrationPolicy.Forbidden)
-            .withFlowControl(FlowControl.Default
+            .withFlowControl(
+                FlowControl.Default
                     .withInitialMaxData((64L * 1024 * 1024).bytes)
                     .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
-                    .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes))
-            .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(10_000u)))
+                    .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
+            ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(10_000u)))
     val results =
         recordedBlocking(Dispatchers.IO) {
             serveQuic(tls, options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) { listener ->

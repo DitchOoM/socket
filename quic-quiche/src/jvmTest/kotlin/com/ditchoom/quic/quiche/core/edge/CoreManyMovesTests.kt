@@ -86,8 +86,9 @@ class CoreManyMovesTests {
                                 port = server.port,
                                 identity = Host("localhost"),
                                 options =
-                                    coreTestOptions.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
-                                    .withMigration(MigrationPolicy.Automatic),
+                                    coreTestOptions
+                                        .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
+                                        .withMigration(MigrationPolicy.Automatic),
                                 factory = BufferFactory.Default,
                                 api = api,
                                 deadline = ConnectDeadline.after(10.seconds),

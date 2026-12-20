@@ -171,24 +171,28 @@ private fun runServer(
     val traces = TraceDirectory.fromEnvironment()
     val options =
         traces.serverOptions(
-            interopBaseOptions(streams).withEarlyData(if (test == "zerortt" ||
-                        test == "resumption"
-                    ) {
-                        ServerEarlyData.Accepted
-                    } else {
-                        ServerEarlyData.Refused
-                    }),
-        )
-    val tls = QuicTlsConfig.of(certs.resolve("cert.pem").path, certs.resolve("priv.key").path)
-    warmUp(
-        test,
-        interopBaseOptions(streams).withEarlyData(if (test == "zerortt" ||
+            interopBaseOptions(streams).withEarlyData(
+                if (test == "zerortt" ||
                     test == "resumption"
                 ) {
                     ServerEarlyData.Accepted
                 } else {
                     ServerEarlyData.Refused
-                }),
+                },
+            ),
+        )
+    val tls = QuicTlsConfig.of(certs.resolve("cert.pem").path, certs.resolve("priv.key").path)
+    warmUp(
+        test,
+        interopBaseOptions(streams).withEarlyData(
+            if (test == "zerortt" ||
+                test == "resumption"
+            ) {
+                ServerEarlyData.Accepted
+            } else {
+                ServerEarlyData.Refused
+            },
+        ),
         tls,
         www,
     )
@@ -478,13 +482,15 @@ private sealed interface TraceDirectory {
         override fun clientCapture(): InteropConnectionCapture = FileConnectionCapture(file("client"))
 
         override fun serverOptions(base: QuicOptions): QuicOptions =
-            base.withTrace(Tracing.Captured(
-                        QuicTraceCapture.minting({
-                            val writer = BudgetedTraceWriter(file("server").bufferedWriter(), SERVER_TRACE_BUDGET)
-                            serverWriters.add(writer)
-                            QuicConnectionCapture(writer.sink)
-                        }, QlogDeclaration.NotBudgeted),
-                    ))
+            base.withTrace(
+                Tracing.Captured(
+                    QuicTraceCapture.minting({
+                        val writer = BudgetedTraceWriter(file("server").bufferedWriter(), SERVER_TRACE_BUDGET)
+                        serverWriters.add(writer)
+                        QuicConnectionCapture(writer.sink)
+                    }, QlogDeclaration.NotBudgeted),
+                ),
+            )
 
         override fun flushServerTraces() = serverWriters.forEach(BudgetedTraceWriter::flush)
 
@@ -507,11 +513,13 @@ private class FileConnectionCapture(
     private val writer = BudgetedTraceWriter(file.bufferedWriter(), Long.MAX_VALUE)
 
     override fun options(base: QuicOptions): QuicOptions =
-        base.withTrace(Tracing.Captured(
-                    QuicTraceCapture.minting({
-                        QuicConnectionCapture(writer.sink)
-                    }, QlogDeclaration.NotBudgeted),
-                ))
+        base.withTrace(
+            Tracing.Captured(
+                QuicTraceCapture.minting({
+                    QuicConnectionCapture(writer.sink)
+                }, QlogDeclaration.NotBudgeted),
+            ),
+        )
 
     override fun keep() = writer.close()
 

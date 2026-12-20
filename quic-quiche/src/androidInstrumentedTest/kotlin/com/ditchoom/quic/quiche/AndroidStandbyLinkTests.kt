@@ -90,7 +90,10 @@ class AndroidStandbyLinkTests {
     fun theStandbyLinkIsHeldOnEitherStack(): Unit =
         recordedBlocking {
             val options =
-                QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withStandbyLink(StandbyLink.KeepCellularReady)
+                QuicOptions.Default
+                    .withApplicationProtocols(
+                        listOf(ApplicationProtocol("test")),
+                    ).withStandbyLink(StandbyLink.KeepCellularReady)
             assertIs<StandbySource.Holdable>(standbySourceOfThisRuntime)
             assertIs<OptionVerdict.Honoured>(verdictOn(options))
         }

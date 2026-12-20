@@ -96,9 +96,10 @@ class CoreNativeCrossingTests {
                         loops = loops,
                         api = count.api,
                         options =
-                            coreTestOptions.withIdleTimeout(IdleTimeout.After(IDLE_TIMEOUT))
-                            .withMigration(MigrationPolicy.Automatic)
-                            .withNetworkMonitor(NetworkMonitorSource.Supplied(ChangeableNetwork())),
+                            coreTestOptions
+                                .withIdleTimeout(IdleTimeout.After(IDLE_TIMEOUT))
+                                .withMigration(MigrationPolicy.Automatic)
+                                .withNetworkMonitor(NetworkMonitorSource.Supplied(ChangeableNetwork())),
                     )
                 val stream = client.connection.openStream()
                 // The echo has the handshake established, so the watch's baseline read lands before counting starts.

@@ -211,10 +211,12 @@ class CoreCandidateRaceTests {
                 val ticket = firstTicket(listener.port.number, early)
                 val runs = AtomicInt(0)
                 val resuming =
-                    early.withResumption(QuicResumption.ResumeWithEarlyData(ticket) {
-                                runs.incrementAndFetch()
-                                open().orFail().send.finishOrFail()
-                            })
+                    early.withResumption(
+                        QuicResumption.ResumeWithEarlyData(ticket) {
+                            runs.incrementAndFetch()
+                            open().orFail().send.finishOrFail()
+                        },
+                    )
                 // A blackhole first, so the race really reaches both candidates: the block runs at the top of every
                 // attempt, before that attempt has heard anything, and the second candidate starts one attempt delay
                 // later and wins.

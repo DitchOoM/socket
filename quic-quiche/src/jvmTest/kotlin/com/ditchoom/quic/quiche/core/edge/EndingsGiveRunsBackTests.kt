@@ -366,8 +366,9 @@ class EndingsGiveRunsBackTests {
             tweak: (QuicOptions) -> QuicOptions = { it },
         ): QuicOptions =
             tweak(
-                coreTestOptions.withIdleTimeout(IdleTimeout.After(idle))
-                .withDatagrams(if (datagrams) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled),
+                coreTestOptions
+                    .withIdleTimeout(IdleTimeout.After(idle))
+                    .withDatagrams(if (datagrams) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled),
             )
 
         suspend fun <R> serving(

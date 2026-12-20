@@ -40,9 +40,10 @@ internal class RouteMover {
     private var moves = 0
 
     fun options(base: QuicOptions): QuicOptions =
-        base.withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
-        .withMigration(MigrationPolicy.Automatic)
-        .withSessionStore(QuicSessionStore.NotKept)
+        base
+            .withNetworkMonitor(NetworkMonitorSource.Supplied(monitor))
+            .withMigration(MigrationPolicy.Automatic)
+            .withSessionStore(QuicSessionStore.NotKept)
 
     /** The route's source address, as the client's connect and its feed ask for it. */
     fun routeSource(): RouteSource = source

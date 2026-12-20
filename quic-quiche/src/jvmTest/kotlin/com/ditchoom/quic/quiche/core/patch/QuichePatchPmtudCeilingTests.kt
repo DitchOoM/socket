@@ -106,9 +106,10 @@ class QuichePatchPmtudCeilingTests {
         }
 
     private fun probed(recovery: CongestionControl): QuicOptions =
-        migrationSimOptions().withCongestionControl(recovery)
-        .withPmtuDiscovery(PmtuDiscovery.Probing)
-        .withMaxUdpPayloadSize(SENDS.bytes)
+        migrationSimOptions()
+            .withCongestionControl(recovery)
+            .withPmtuDiscovery(PmtuDiscovery.Probing)
+            .withMaxUdpPayloadSize(SENDS.bytes)
 
     private suspend fun staged(
         options: QuicOptions,

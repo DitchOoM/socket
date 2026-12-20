@@ -32,10 +32,13 @@ import kotlin.time.Duration.Companion.seconds
 /** Retry and NEW_TOKEN address validation through the public API, with datagrams on or off at either end. */
 class CoreRetryDatagramsPublicTests {
     private fun options(on: Boolean): QuicOptions =
-        coreTestOptions.withDatagrams(if (on) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled)
-        .withHandshakePolicy(HandshakePolicy.Bounded(5.seconds))
-        .withIdleTimeout(com.ditchoom.quic.IdleTimeout
-                    .After(30.seconds))
+        coreTestOptions
+            .withDatagrams(if (on) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled)
+            .withHandshakePolicy(HandshakePolicy.Bounded(5.seconds))
+            .withIdleTimeout(
+                com.ditchoom.quic.IdleTimeout
+                    .After(30.seconds),
+            )
 
     private fun retried(
         serverDatagrams: Boolean,

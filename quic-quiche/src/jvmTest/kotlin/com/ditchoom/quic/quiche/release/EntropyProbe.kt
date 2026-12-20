@@ -77,12 +77,12 @@ internal object EntropyProbe {
             val keys = File(dir, "client.keys")
             val capture =
                 QuicTraceCapture.minting({
-                        QuicConnectionCapture(
-                            sink = TraceSink { },
-                            qlog = QlogTarget.File(qlog.absolutePath),
-                            trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
-                        )
-                    }, QlogDeclaration.NotBudgeted)
+                    QuicConnectionCapture(
+                        sink = TraceSink { },
+                        qlog = QlogTarget.File(qlog.absolutePath),
+                        trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
+                    )
+                }, QlogDeclaration.NotBudgeted)
             val fromClient = ConcurrentLinkedQueue<ByteArray>()
             val fromServer = ConcurrentLinkedQueue<ByteArray>()
             withCoreEchoServer(
