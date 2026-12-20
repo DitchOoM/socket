@@ -19,7 +19,7 @@ import com.ditchoom.trace.TraceMigrationOutcome
 import com.ditchoom.trace.TraceMigrationTrigger
 import com.ditchoom.trace.TracePath
 import com.ditchoom.trace.TraceSilencePhase
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.transport.network.netCapabilityEvent
 import com.ditchoom.transport.network.netEvent
 import kotlin.test.Test

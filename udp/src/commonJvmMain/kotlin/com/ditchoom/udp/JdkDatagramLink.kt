@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer

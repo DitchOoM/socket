@@ -14,17 +14,17 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.net.FakeDatagramPort
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.BufferMemory
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramReceive
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 
@@ -57,7 +57,7 @@ internal class FakeDatagramChannel private constructor(
                 bytes.freeNativeMemory()
             }
         } catch (_: ClosedReceiveChannelException) {
-            UdpReceive.Closed()
+            DatagramReceive.Closed()
         }
 
     override suspend fun send(

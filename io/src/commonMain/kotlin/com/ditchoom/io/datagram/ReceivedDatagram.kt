@@ -1,7 +1,8 @@
 @file:OptIn(InternalIoApi::class)
 
-package com.ditchoom.udp
+package com.ditchoom.io.datagram
 
+import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -14,11 +15,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.chunk.Leases
-import com.ditchoom.io.datagram.Ecn
-import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.transport.DatagramCloseReason
-import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 
 /**
  * One received datagram, lent to the block of [receive] / [receiveEach]: the endpoint's own receive memory, valid only while the
@@ -33,9 +29,9 @@ import com.ditchoom.transport.LocalAddress
  * the platform cannot report them; whether one is ever populated is [DatagramSource.capabilities].
  */
 @LentDsl
-@ExperimentalDatagramApi
+@ExperimentalIoApi
 class ReceivedDatagram
-    @InternalDatagramLoopApi
+    @InternalIoApi
     constructor() {
         private var lease: Long = NOT_LENT
         private var from: SocketAddress = UNSET_PEER
@@ -65,11 +61,11 @@ class ReceivedDatagram
         fun retain(): ByteSegments = payload.retain()
 
         /** The bytes themselves, for the library's own parsers; nothing guards a use of them after the block. */
-        @InternalDatagramLoopApi
+        @InternalIoApi
         fun unguarded(): ReadBuffer = payload.unguarded()
 
         /** Engine side: the next datagram, [bytes] being its readable window, until [end]. */
-        @InternalDatagramLoopApi
+        @InternalIoApi
         fun lend(
             lease: Long,
             peer: SocketAddress,
@@ -85,7 +81,7 @@ class ReceivedDatagram
         }
 
         /** Engine side: the block ended. */
-        @InternalDatagramLoopApi
+        @InternalIoApi
         fun end() {
             lease = NOT_LENT
             from = UNSET_PEER
@@ -107,12 +103,12 @@ class ReceivedDatagram
  * What one block-form receive came to: no outcome is an exception. [Received] carries what the block made of the datagram;
  * [Closed] says the endpoint will deliver no more, with a typed [Closed.reason].
  */
-@ExperimentalDatagramApi
-sealed interface UdpReceive<out R> {
+@ExperimentalIoApi
+sealed interface DatagramReceive<out R> {
     /** A datagram was received and the block ran on it: [value] is what it made. */
     data class Received<out R>(
         val value: R,
-    ) : UdpReceive<R> {
+    ) : DatagramReceive<R> {
         override fun toString(): String = "Received($value)"
     }
 
@@ -123,14 +119,14 @@ sealed interface UdpReceive<out R> {
      */
     data class Closed(
         val reason: DatagramCloseReason = DatagramCloseReason.Normal,
-    ) : UdpReceive<Nothing>,
+    ) : DatagramReceive<Nothing>,
         ReceiveStep {
         override fun toString(): String = "Closed($reason)"
     }
 }
 
 /** What an engine's one receive step came to: a datagram was handed to the handler, or the endpoint ended. */
-@InternalDatagramLoopApi
+@InternalIoApi
 sealed interface ReceiveStep {
     /** The handler ran on one datagram. */
     data object Delivered : ReceiveStep
@@ -147,7 +143,7 @@ class ConcurrentReceiveException :
     IllegalStateException("a receive is already under way on this endpoint; confine receives to one coroutine")
 
 /** What an engine hands each received datagram to, once, on the thread the receive resumed on. */
-@InternalDatagramLoopApi
+@InternalIoApi
 fun interface DatagramHandler {
     fun handle(datagram: ReceivedDatagram)
 }
@@ -156,7 +152,7 @@ fun interface DatagramHandler {
  * Lends an engine's receive memory to a handler as a [ReceivedDatagram]: one per endpoint, so a receive allocates nothing.
  * One receiver at a time, as for the endpoint.
  */
-@InternalDatagramLoopApi
+@InternalIoApi
 class DatagramLender {
     private val stripe = Leases.stripe()
     private val view = ReceivedDatagram()
@@ -183,24 +179,24 @@ class DatagramLender {
 }
 
 /**
- * Suspends until a datagram arrived, runs [block] once on it, and answers what it made, or [UdpReceive.Closed] once the endpoint
+ * Suspends until a datagram arrived, runs [block] once on it, and answers what it made, or [DatagramReceive.Closed] once the endpoint
  * ends. The datagram is valid only inside [block]; [ReceivedDatagram.copy] or [ReceivedDatagram.retain] what must outlive it.
  * Confine receives to one coroutine. A receive cancelled before the datagram is taken takes nothing.
  *
  * ```
  * when (val r = channel.receive { it.payload.readInt() }) {
- *     is UdpReceive.Received -> use(r.value)
- *     is UdpReceive.Closed -> stop(r.reason)
+ *     is DatagramReceive.Received -> use(r.value)
+ *     is DatagramReceive.Closed -> stop(r.reason)
  * }
  * ```
  */
-@OptIn(InternalDatagramLoopApi::class)
-suspend inline fun <R : Any> DatagramSource.receive(crossinline block: (ReceivedDatagram) -> R): UdpReceive<R> {
+@OptIn(InternalIoApi::class)
+suspend inline fun <R : Any> DatagramSource.receive(crossinline block: (ReceivedDatagram) -> R): DatagramReceive<R> {
     val once = ReceiveOnce<R>()
     val handler = DatagramHandler { datagram -> once.put(block(datagram)) }
     return when (val step = receiveStep(handler)) {
-        ReceiveStep.Delivered -> UdpReceive.Received(once.take())
-        is UdpReceive.Closed -> step
+        ReceiveStep.Delivered -> DatagramReceive.Received(once.take())
+        is DatagramReceive.Closed -> step
         ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
     }
 }
@@ -214,13 +210,13 @@ suspend inline fun <R : Any> DatagramSource.receive(crossinline block: (Received
  * channel.receiveEach { datagram -> echo(datagram.peer, datagram.payload.readInt()) }
  * ```
  */
-@OptIn(InternalDatagramLoopApi::class)
-suspend inline fun DatagramSource.receiveEach(crossinline each: (ReceivedDatagram) -> Unit): UdpReceive.Closed {
+@OptIn(InternalIoApi::class)
+suspend inline fun DatagramSource.receiveEach(crossinline each: (ReceivedDatagram) -> Unit): DatagramReceive.Closed {
     val handler = DatagramHandler { datagram -> each(datagram) }
     while (true) {
         when (val step = receiveStep(handler)) {
             ReceiveStep.Delivered -> Unit
-            is UdpReceive.Closed -> return step
+            is DatagramReceive.Closed -> return step
             ReceiveStep.Overlapped -> throw ConcurrentReceiveException()
         }
     }
@@ -228,7 +224,7 @@ suspend inline fun DatagramSource.receiveEach(crossinline each: (ReceivedDatagra
 
 /** The one value a [receive] block made, held between the handler and the answer. */
 @PublishedApi
-@InternalDatagramLoopApi
+@InternalIoApi
 internal class ReceiveOnce<R : Any> {
     private var made: Any = Unmade
 

@@ -2,6 +2,12 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.ReceivedDatagram
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -12,7 +18,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -311,7 +317,7 @@ private class DemultiplexingUdpSocket(
         override val isOpen: Boolean get() = !quicInbox.isClosedForSend && channel.isOpen
 
         private val lender = DatagramLender()
-        private val closed = UdpReceive.Closed()
+        private val closed = DatagramReceive.Closed()
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val took = quicInbox.receiveCatching()

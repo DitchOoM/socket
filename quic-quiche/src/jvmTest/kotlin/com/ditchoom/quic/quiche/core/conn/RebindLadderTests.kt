@@ -38,7 +38,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

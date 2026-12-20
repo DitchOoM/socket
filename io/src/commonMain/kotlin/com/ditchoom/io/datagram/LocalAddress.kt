@@ -1,5 +1,6 @@
-package com.ditchoom.transport
+package com.ditchoom.io.datagram
 
+import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.address.SocketAddress
 import kotlin.jvm.JvmInline
 
@@ -20,7 +21,7 @@ import kotlin.jvm.JvmInline
  * such promise — so hot-path `Datagram` constructions pass every argument explicitly rather than
  * leaning on defaults.
  */
-@ExperimentalDatagramApi
+@ExperimentalIoApi
 @JvmInline
 value class LocalAddress private constructor(
     @PublishedApi internal val ref: SocketAddress?,
@@ -37,7 +38,7 @@ value class LocalAddress private constructor(
         return if (address == null) unknown() else known(address)
     }
 
-    @ExperimentalDatagramApi
+    @ExperimentalIoApi
     companion object {
         /** The local address is not known / not surfaced — the §7.2 typed absent state. */
         val Unknown: LocalAddress = LocalAddress(null)

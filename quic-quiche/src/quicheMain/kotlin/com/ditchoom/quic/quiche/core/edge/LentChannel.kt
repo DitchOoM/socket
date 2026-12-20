@@ -17,9 +17,9 @@ import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceivedDatagram
-import com.ditchoom.udp.UdpReceive
-import com.ditchoom.udp.receiveEach
+import com.ditchoom.io.datagram.ReceivedDatagram
+import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.receiveEach
 
 /**
  * A datagram channel the caller lent a connection or a server, such as the QUIC branch of a demultiplexed port that
@@ -40,7 +40,7 @@ internal class LentChannel(
     fun isOpen(): Boolean = channel.isOpen
 
     /** Receives datagram after datagram, each lent to [each], until the caller's channel ends. */
-    suspend fun receiveEach(each: (ReceivedDatagram) -> Unit): UdpReceive.Closed = channel.receiveEach { each(it) }
+    suspend fun receiveEach(each: (ReceivedDatagram) -> Unit): DatagramReceive.Closed = channel.receiveEach { each(it) }
 
     suspend fun send(
         payload: ReadBuffer,

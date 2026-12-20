@@ -17,7 +17,7 @@ import com.ditchoom.trace.net.TracedNetworkState
 import com.ditchoom.trace.net.TracedResolution
 import com.ditchoom.trace.osnet.decodeOsNetworkFacts
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import kotlin.time.Duration.Companion.nanoseconds
 import com.ditchoom.transport.Liveness as TransportLiveness
 

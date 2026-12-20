@@ -10,16 +10,16 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.transport.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
+import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.udp.DatagramSource
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
-import com.ditchoom.udp.receive
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.receive
 
 /**
  * A received datagram copied out of the endpoint's receive memory into a buffer of the caller's own: a snapshot for tests and
@@ -69,7 +69,7 @@ fun CopiedReceive.lendTo(
 ): ReceiveStep =
     when (this) {
         is CopiedReceive.Received -> lender.lendAndFree(datagram, handler)
-        is CopiedReceive.Closed -> UdpReceive.Closed(reason)
+        is CopiedReceive.Closed -> DatagramReceive.Closed(reason)
     }
 
 /** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
@@ -81,6 +81,6 @@ suspend fun DatagramSource.receiveCopied(factory: BufferFactory = BufferFactory.
                 CopiedDatagram(datagram.copy(factory), datagram.peer, datagram.ecn, datagram.localAddress, datagram.hopLimit)
             }
     ) {
-        is UdpReceive.Received -> CopiedReceive.Received(got.value)
-        is UdpReceive.Closed -> CopiedReceive.Closed(got.reason)
+        is DatagramReceive.Received -> CopiedReceive.Received(got.value)
+        is DatagramReceive.Closed -> CopiedReceive.Closed(got.reason)
     }

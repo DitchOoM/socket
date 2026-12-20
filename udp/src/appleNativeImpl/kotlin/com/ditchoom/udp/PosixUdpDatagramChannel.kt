@@ -9,6 +9,10 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceive
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -18,9 +22,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
-import com.ditchoom.transport.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.nw.udp_recv_with_destination
 import com.ditchoom.udp.nw.udp_report_destination
 import com.ditchoom.udp.nw.udp_send_from
@@ -91,7 +95,7 @@ import platform.posix.write
  *  - [close] therefore never closes the socket. Waking a parked receiver is the [WakePipe]'s job: the
  *    receive loop `poll`s both
  *    descriptors and calls `recvmsg` only when the *socket* is readable, and [close] writes one byte
- *    to the pipe. A receiver woken by that byte answers [UdpReceive.Closed] —
+ *    to the pipe. A receiver woken by that byte answers [DatagramReceive.Closed] —
  *    never a datagram, and never a `recvmsg` on a number some later `socket()`/`open()` has recycled
  *    (which reads another socket's datagram and delivers it as a valid-looking `Received`).
  *  - Darwin leaves no cheaper wake: `shutdown()` on an *unconnected* UDP socket is `ENOTCONN`, so the
@@ -164,7 +168,7 @@ internal class PosixUdpDatagramChannel(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one, freed at close. */
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
-    private val closedResult = UdpReceive.Closed()
+    private val closedResult = DatagramReceive.Closed()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         when (scratch.acquire()) {
@@ -220,7 +224,7 @@ internal class PosixUdpDatagramChannel(
                                 // Negated: OsError carries a *negative* errno (that is what
                                 // the Linux backend's io_uring `res` already is). Darwin's `recvfrom`
                                 // returns a bare -1, which names nothing, so the errno is read instead.
-                                is Step.Failed -> UdpReceive.Closed(DatagramCloseReason.OsError(-step.errno))
+                                is Step.Failed -> DatagramReceive.Closed(DatagramCloseReason.OsError(-step.errno))
                                 is Step.Delivered -> {
                                     val peer = sockaddrToAppleSocketAddress(addr.ptr.reinterpret())
                                     if (peer == null) {

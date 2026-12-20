@@ -44,8 +44,8 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.UdpReceive
-import com.ditchoom.udp.receive
+import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.receive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -267,7 +267,7 @@ class CoreAllocationGates {
                         echo.write(datagram.unguarded())
                         echo.resetForRead()
                     }
-                if (step is UdpReceive.Closed) return
+                if (step is DatagramReceive.Closed) return
                 channel.send(echo)
             }
         } finally {
@@ -386,8 +386,8 @@ private suspend fun datagramRoundTrip(
     payload.position(0)
     channel.send(payload)
     when (val result = channel.receive { datagram -> datagram.unguarded().remaining() }) {
-        is UdpReceive.Received -> Unit
-        is UdpReceive.Closed -> fail("the echo ended early: ${result.reason}")
+        is DatagramReceive.Received -> Unit
+        is DatagramReceive.Closed -> fail("the echo ended early: ${result.reason}")
     }
 }
 

@@ -1,10 +1,14 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.ReceivedDatagram
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramReceive
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 
 /**
  * The receive half of a datagram endpoint — unreliable, pre-framed, **addressed** messages.
@@ -12,7 +16,7 @@ import com.ditchoom.transport.LocalAddress
  * There is **no framing driver** here (no `StreamProcessor`, no `peekFrameSize`): the kernel already
  * delivers one whole message per [receive], so a datagram source never dissolves message boundaries
  * the way the byte-stream shape does. [receive] runs its block on exactly one [ReceivedDatagram] (with its source
- * [ReceivedDatagram.peer]), lent for the block, or answers [UdpReceive.Closed]; [receiveEach] does so until the source ends.
+ * [ReceivedDatagram.peer]), lent for the block, or answers [DatagramReceive.Closed]; [receiveEach] does so until the source ends.
  *
  * The addressing mode is a *type*, not a runtime state: a [OnePeerDatagramSource] has one fixed
  * [OnePeerDatagramSource.peer]; an [AnyPeerDatagramSource] receives from many peers and is bound
@@ -25,7 +29,7 @@ import com.ditchoom.transport.LocalAddress
  */
 @ExperimentalDatagramApi
 interface DatagramSource {
-    /** Whether the source is open. Once closed, [receive] answers [UdpReceive.Closed]. */
+    /** Whether the source is open. Once closed, [receive] answers [DatagramReceive.Closed]. */
     val isOpen: Boolean
 
     /** The read-side control-plane capabilities of this source (§7.2). Consult, never assume. */
@@ -33,7 +37,7 @@ interface DatagramSource {
 
     /**
      * The member behind the [receive] and [receiveEach] extensions: suspends until a datagram arrived, runs [handler] once on it
-     * (lent for the call: see [ReceivedDatagram]), and answers [ReceiveStep.Delivered], or answers [UdpReceive.Closed] once the
+     * (lent for the call: see [ReceivedDatagram]), and answers [ReceiveStep.Delivered], or answers [DatagramReceive.Closed] once the
      * source ends. Allocates nothing per datagram. One receive at a time. A receive cancelled before the datagram is taken
      * takes nothing.
      */

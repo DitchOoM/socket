@@ -6,7 +6,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TracePath
 import com.ditchoom.trace.osnet.OsLink
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress

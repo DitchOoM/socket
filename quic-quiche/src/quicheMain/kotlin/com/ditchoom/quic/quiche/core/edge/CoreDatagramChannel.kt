@@ -53,17 +53,17 @@ import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.BufferMemory
 import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramReceive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt
@@ -274,7 +274,7 @@ internal class CoreDatagramChannel(
                 } finally {
                     received.buffer.freeIfNeeded()
                 }
-            is SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded -> UdpReceive.Closed(closedBy(received.end))
+            is SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded -> DatagramReceive.Closed(closedBy(received.end))
             is SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
             is SingleDatagramReceive.NotReceived.ReceiverBusy -> refused(QuicDatagramRefused(DatagramRefusal.ReceiverBusy))
         }

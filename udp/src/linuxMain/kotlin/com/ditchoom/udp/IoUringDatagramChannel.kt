@@ -2,6 +2,10 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceive
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -23,9 +27,9 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
-import com.ditchoom.transport.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT
 import com.ditchoom.udp.linux.IPV6_PKTINFO
@@ -388,7 +392,7 @@ internal abstract class IoUringDatagramChannelCore(
     /** The endpoint's one receive buffer: allocated by the first receive, reused by every later one (the idle re-arm included), freed at close. */
     private val scratch = ScratchCell(bufferFactory, receiveBufferSize)
     private val lender = DatagramLender()
-    private val closedResult = UdpReceive.Closed()
+    private val closedResult = DatagramReceive.Closed()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         when (scratch.acquire()) {
@@ -466,7 +470,7 @@ internal abstract class IoUringDatagramChannelCore(
                                 // Idle re-arm — the deadline fired with no data; loop and re-submit.
                                 n == -ETIMEDOUT || n == -ETIME -> null
                                 // Socket closed underneath us (EBADF / ECANCELED) or a hard error.
-                                else -> UdpReceive.Closed(DatagramCloseReason.OsError(n))
+                                else -> DatagramReceive.Closed(DatagramCloseReason.OsError(n))
                             }
                         }
                     } finally {

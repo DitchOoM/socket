@@ -1,6 +1,6 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.time.Duration
 

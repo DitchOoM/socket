@@ -14,15 +14,15 @@ import com.ditchoom.quic.quiche.ConnectedUdpOpener
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MAX_UDP_DATAGRAM_SIZE
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramReceive
 import kotlin.test.fail
 
 /** What [ScriptedConnectedUdpOpener] does with the route probe. The real socket is always served. */
@@ -109,7 +109,7 @@ internal class ScriptedProbeChannel(
     override val capabilities: DatagramCapabilities = DatagramCapabilities.None
     override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = UdpReceive.Closed()
+    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceive.Closed()
 
     override suspend fun send(
         payload: ReadBuffer,

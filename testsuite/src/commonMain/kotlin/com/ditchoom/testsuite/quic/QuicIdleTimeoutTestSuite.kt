@@ -32,9 +32,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch

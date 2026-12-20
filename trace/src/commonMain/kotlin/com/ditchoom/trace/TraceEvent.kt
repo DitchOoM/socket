@@ -8,7 +8,7 @@ import com.ditchoom.trace.net.TracedCapability
 import com.ditchoom.trace.net.TracedNetworkState
 import com.ditchoom.trace.osnet.OsNetworkFacts
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import kotlin.time.Duration
 import com.ditchoom.transport.Liveness as TransportLiveness
 

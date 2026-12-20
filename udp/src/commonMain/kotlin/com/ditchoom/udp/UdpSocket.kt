@@ -39,7 +39,7 @@ internal expect val defaultDatagramBufferFactory: BufferFactory
  *   (bind fails fast if getsockname cannot report it).
  * - [connect] opens a **connected** channel (single fixed peer) — a [OnePeerDatagramChannel]: the
  *   QUIC-datagram / `connect()`ed-UDP shape, where `send(payload)` targets the fixed peer and
- *   `localAddress` is the typed maybe-known [com.ditchoom.transport.LocalAddress].
+ *   `localAddress` is the typed maybe-known [com.ditchoom.io.datagram.LocalAddress].
  * - [resolve] is the DNS entry point; it also installs a platform hostname resolver as [SocketAddress.resolve]'s so
  *   [SocketAddress.resolve] works process-wide (resolved-only model, RFC §10.1).
  *
@@ -80,7 +80,7 @@ expect object UdpSocket {
     /**
      * Open a **connected** UDP channel to [to] (resolved via [resolve]), bound at [from] ([BindTo.Ephemeral] leaves the local end to the kernel). `send(payload)` then targets the fixed peer — the connected refinement
      * has no destination parameter at all — and only datagrams from that peer are received. The
-     * channel's `localAddress` is the typed maybe-known [com.ditchoom.transport.LocalAddress].
+     * channel's `localAddress` is the typed maybe-known [com.ditchoom.io.datagram.LocalAddress].
      * [receiveBufferSize] and [bufferFactory] behave as in [bind].
      */
     @InternalSocketApi

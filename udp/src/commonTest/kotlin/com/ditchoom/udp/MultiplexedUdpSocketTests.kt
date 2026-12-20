@@ -2,6 +2,10 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceive
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -92,7 +96,7 @@ class MultiplexedUdpSocketTests {
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val took = inbound.receiveCatching()
-            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else UdpReceive.Closed()
+            return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceive.Closed()
         }
 
         override suspend fun send(

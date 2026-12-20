@@ -2,6 +2,11 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
+import com.ditchoom.io.datagram.DatagramReceive
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
@@ -15,9 +20,9 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.Readiness
 import com.ditchoom.io.loop.edge.ReadinessSeat
-import com.ditchoom.transport.DatagramCloseReason
+import com.ditchoom.io.datagram.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -387,16 +392,16 @@ internal abstract class NioDatagramChannelCore(
 
     /** Any thread, first call only: waits end, the loop lets go of the key, and the channel closes. */
     private fun end(reason: DatagramCloseReason) {
-        if (!life.compareAndSet(Life.Open, Life.Closed(UdpReceive.Closed(reason)))) return
+        if (!life.compareAndSet(Life.Open, Life.Closed(DatagramReceive.Closed(reason)))) return
         seat.close()
         socketCalls.close()
         scratch.retire()
     }
 
-    private fun closedResult(): UdpReceive.Closed =
+    private fun closedResult(): DatagramReceive.Closed =
         when (val now = life.get()) {
             is Life.Closed -> now.result
-            Life.Open -> UdpReceive.Closed()
+            Life.Open -> DatagramReceive.Closed()
         }
 
     /** Whether the channel is still open; a closed one keeps the one result every later receive returns. */
@@ -404,7 +409,7 @@ internal abstract class NioDatagramChannelCore(
         data object Open : Life
 
         class Closed(
-            val result: UdpReceive.Closed,
+            val result: DatagramReceive.Closed,
         ) : Life
     }
 }

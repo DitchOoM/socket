@@ -9,10 +9,10 @@ import com.ditchoom.testkit.udp.lendTo
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.io.datagram.ReceiveStep
 import kotlin.concurrent.Volatile
 
 /**

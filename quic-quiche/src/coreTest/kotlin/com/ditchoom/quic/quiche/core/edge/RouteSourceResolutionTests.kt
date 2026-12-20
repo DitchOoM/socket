@@ -20,7 +20,7 @@ import com.ditchoom.quic.quiche.UnresolvedRouteSourceException
 import com.ditchoom.quic.quiche.hostSockAddrLayout
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
 import kotlin.test.Test

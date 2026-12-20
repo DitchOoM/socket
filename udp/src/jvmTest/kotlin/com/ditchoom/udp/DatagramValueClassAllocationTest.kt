@@ -1,5 +1,8 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.ReceivedDatagram
+import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -10,7 +13,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
+import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.transport.SocketAddressAllocationTest
 import com.sun.management.ThreadMXBean
 import java.lang.management.ManagementFactory
