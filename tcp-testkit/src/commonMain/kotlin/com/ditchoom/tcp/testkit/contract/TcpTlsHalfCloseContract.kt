@@ -4,8 +4,10 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Handle
 import com.ditchoom.tcp.HalfCloseNotOnTheWire
 import com.ditchoom.tcp.TcpConnection
+import kotlin.jvm.JvmInline
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -18,6 +20,7 @@ sealed interface TlsHalfCloseRig {
      * A TLS [client] connected to a server that echoes what it reads and, once it read the client's end (close_notify), writes
      * [trailer] and closes. [halfClose] is what this platform's `closeWrite` does under TLS.
      */
+    @Handle
     class Ready(
         val client: TcpConnection,
         val trailer: String,
@@ -25,7 +28,8 @@ sealed interface TlsHalfCloseRig {
     ) : TlsHalfCloseRig
 
     /** This platform cannot run a TLS server (or the case) here; [why] names the reason for the log. The suite passes without running. */
-    class Unavailable(
+    @JvmInline
+    value class Unavailable(
         val why: String,
     ) : TlsHalfCloseRig
 }
