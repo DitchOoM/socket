@@ -1186,7 +1186,7 @@ PY
 python3 -I "$extract" "$tmp/logs7" our-client p "$tmp/ev7.json"
 expect_rc "the extractor reads a test the peer reset" $? 0
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["transfer"]; print(t["connections"][0]["peer_stateless_resets"], t["peer_new_destinations"])' "$tmp/ev7.json")"
-expect "the extractor counts the reset bearing the peer's token, and the bytes before it" "$ev" "{'datagrams': 1, 'id_seqs': [3]} [{'datagrams': 3, 'first_delivered': True, 'last_to': True, 'our_bytes': 10, 'peer_bytes': 10, 'to': '193.167.0.100:2000'}]"
+expect "the extractor counts the reset bearing the peer's token, and the bytes before it" "$ev" "{'datagrams': 1, 'id_seqs': [3]} [{'datagrams': 3, 'first_delivered': True, 'last_to': True, 'our_bytes': 10, 'peer_bytes': 10, 'reset_after_s': 0.0, 'to': '193.167.0.100:2000'}]"
 expect "the evidence never holds a reset token" "$(grep -c "$token" "$tmp/ev7.json")" "0"
 
 # Run 46805783156, our client against xquic, rebind-addr, both attempts: at the first rebinding, inside xquic's slow
@@ -1840,7 +1840,7 @@ check_kind "the signature is about the peer server (closed)" "$closed" our-serve
 noid='{"kind":"peer-no-spare-client-id-for-new-path"}'
 for t in rebind-port rebind-addr; do
   check_kind "nginx, $t: its second move found no client id and it reset the connection" "$noid" our-client "$(cat "$rb/nginx-$t.evidence.json")" Matched
-  expect "our-client nginx $t expects the no-spare-id signature" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["nginx"][sys.argv[2]]["known-failure"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "peer-no-spare-client-id-for-new-path"
+  expect "our-client nginx $t expects the no-spare-id signature" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["nginx"][sys.argv[2]]["known-failure"]["signature"]["signatures"][0]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "peer-no-spare-client-id-for-new-path"
 done
 n="$rb/nginx-rebind-port.evidence.json"
 check_kind "an id the peer retired is a slot it gave back" "$noid" our-client "$(sed 's/"peer_retired_connection_ids": 0/"peer_retired_connection_ids": 1/' "$n")" NotMatched
@@ -1859,6 +1859,24 @@ check_kind "silence without the peer's own log line is another failure" "$noid" 
 check_kind "a client that exited 0 is not the signature" "$noid" our-client "$(sed 's/"client": 1/"client": 0/' "$n")" NotMatched
 check_kind "a challenge of the peer's we did not answer is ours" "$noid" our-client "$(sed 's/"path_challenges_rx": 0/"path_challenges_rx": 1/' "$n")" NotMatched
 check_kind "the signature is about the peer server" "$noid" our-server "$(cat "$n")" NotMatched
+
+expired='{"kind":"peer-path-validation-expired-before-our-next-move"}'
+x="$rb/nginx-rebind-port-expired.evidence.json"
+xmut() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); c=t["connections"][0]; exec(sys.argv[2]); print(json.dumps(t))' "$x" "$1"; }
+check_kind "nginx, rebind-port: its own 7 s of path validation ended before our probe from the next address, no log line, same reset" "$expired" our-client "$(cat "$x")" Matched
+expect "our-client nginx rebind-port also expects the expired-validation signature" "$(python3 -c 'import json,sys; print([s["kind"] for s in json.load(open(sys.argv[1]))["our-client"]["nginx"]["rebind-port"]["known-failure"]["signature"]["signatures"]])' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-no-spare-client-id-for-new-path', 'peer-path-validation-expired-before-our-next-move']"
+check_kind "a reset before the peer's 7 s are up is not this signature" "$expired" our-client "$(xmut 't["peer_new_destinations"][0]["reset_after_s"]=6.99')" NotMatched
+check_kind "no reset at all is not this signature" "$expired" our-client "$(xmut 'del t["peer_new_destinations"][0]["reset_after_s"]')" NotMatched
+check_kind "evidence without the reset time (the earlier format) proves nothing" "$expired" our-client "$(cat "$rb/nginx-rebind-port.evidence.json")" NotMatched
+check_kind "a connection that did not end in a reset is another failure (expired)" "$expired" our-client "$(xmut 'c["peer_stateless_resets"]["datagrams"]=0')" NotMatched
+check_kind "an id the peer retired is a slot it gave back (expired)" "$expired" our-client "$(xmut 'c["peer_retired_connection_ids"]=1')" NotMatched
+check_kind "a challenge of the peer's we did not answer is ours (expired)" "$expired" our-client "$(xmut 'c["path_challenges_rx"]=1')" NotMatched
+check_kind "a challenge that reached us and went unanswered on the wire is ours (expired)" "$expired" our-client "$(xmut 't["wire_path_frames"]["challenges_reached_us"]=["00"]')" NotMatched
+check_kind "an id we did not issue is ours (expired)" "$expired" our-client "$(xmut 'c["new_connection_ids_tx"]=0')" NotMatched
+check_kind "a client that exited 0 is not the signature (expired)" "$expired" our-client "$(xmut 't["exits"]["client"]=0')" NotMatched
+check_kind "a peer whose last datagram went elsewhere is another failure (expired)" "$expired" our-client "$(xmut 't["peer_new_destinations"][-1]["last_to"]=False')" NotMatched
+check_kind "one new address only is not two moves (expired)" "$expired" our-client "$(xmut 't["peer_new_destinations"]=t["peer_new_destinations"][:1]')" NotMatched
+check_kind "the expired-validation signature is about the peer server" "$expired" our-server "$(cat "$x")" NotMatched
 
 before='{"kind":"peer-rebound-before-our-handshake-ended"}'
 ne="$rb/neqo-rebind-addr.evidence.json"
