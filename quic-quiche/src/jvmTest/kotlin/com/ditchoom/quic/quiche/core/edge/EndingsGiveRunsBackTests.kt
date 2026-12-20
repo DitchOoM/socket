@@ -921,7 +921,7 @@ class EndingsGiveRunsBackTests {
         second: ServerEarlyData,
     ) {
         val keys = QuicSessionTicketKeys.Shared(ticketKeyMaterial())
-        val tls = coreTlsConfig().copy(sessionTicketKeys = keys)
+        val tls = coreTlsConfig().withSessionTicketKeys(keys)
         val cache = OneTicket()
         val firstOptions = env.options { it.copy(earlyData = ServerEarlyData.Accepted) }
         env.serving(firstOptions, env.echo, tls = tls) { listener ->

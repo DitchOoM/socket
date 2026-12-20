@@ -64,7 +64,7 @@ class EarlyDataReplayVirtualTests {
         incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
     )
 
-    private val tls = platformTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
+    private val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
 
     @Test
     fun aRejectedZeroRttIsReplayedOnceInOneRttWhenTheServerKeptWhatItReliedOn() {
