@@ -37,6 +37,9 @@ internal sealed interface BatchAnswer : HandAnswer {
     ) : BatchAnswer
 
     data object Cancelled : BatchAnswer
+
+    /** The datagram flow was closed by its owner while the receive was parked. */
+    data object FlowClosed : BatchAnswer
 }
 
 /**
@@ -57,6 +60,9 @@ internal class LentBatch : QuicDatagramBatch {
     /** How many datagrams the batch shows: those lent, while its caller reads them; 0 otherwise. */
     private var shown = 0
 
+    /** The next datagram to deliver, of those shown. */
+    private var next = 0
+
     override val size: Int get() = shown
 
     override fun get(index: Int): ReadBuffer {
@@ -71,6 +77,7 @@ internal class LentBatch : QuicDatagramBatch {
     fun clear() {
         buffers.clear()
         shown = 0
+        next = 0
     }
 
     /** Inside: [buffer] holds a datagram [length] bytes long. */
@@ -86,7 +93,39 @@ internal class LentBatch : QuicDatagramBatch {
     /** The caller, once answered: its block may read what was lent. */
     fun show(): Int {
         shown = buffers.size
+        next = 0
         return shown
+    }
+
+    /** How many of the datagrams shown were not delivered yet. */
+    fun unread(): Int = shown - next
+
+    /** The next datagram to deliver, from its first byte to its last. */
+    fun takeNext(): ReadBuffer = get(next++)
+
+    /**
+     * Between two datagrams of one batch: the receiver gives its hold back, so a receiver that never returns holds nothing, and
+     * the rest of the batch stays the connection's. [Pause.Lost] when the connection ended while the receiver held it: the
+     * receiver frees what was lent and the rest is gone.
+     */
+    fun pause(): Pause =
+        when (lease.returned()) {
+            LentAtEnd.ReceiverFrees -> {
+                freeTaken()
+                shown = 0
+                next = 0
+                Pause.Lost
+            }
+            LentAtEnd.ConnectionFrees -> Pause.Kept
+        }
+
+    /** The receiver, for the next datagram of the batch: false when the connection ended meanwhile and freed the rest. */
+    fun resume(): Boolean {
+        if (lease.reacquire()) return true
+        buffers.clear()
+        shown = 0
+        next = 0
+        return false
     }
 
     /**
@@ -95,6 +134,7 @@ internal class LentBatch : QuicDatagramBatch {
      */
     fun hide() {
         shown = 0
+        next = 0
         when (lease.returned()) {
             LentAtEnd.ReceiverFrees -> freeTaken()
             LentAtEnd.ConnectionFrees -> Unit
@@ -112,6 +152,20 @@ internal class LentBatch : QuicDatagramBatch {
     }
 }
 
+/** What [LentBatch.pause] left of a batch. */
+internal enum class Pause { Kept, Lost }
+
+/** A parked receive the datagram flow's owner can end: what [CoreDatagramChannel.close] wakes. */
+internal interface ParkedReceive {
+    /** The flow was closed: the receive answers [BatchAnswer.FlowClosed] if nothing answered first. */
+    fun flowClosed()
+
+    /** Nothing is parked. */
+    data object None : ParkedReceive {
+        override fun flowClosed() = Unit
+    }
+}
+
 /**
  * One batch receive: lent every datagram the connection holds, and answered once; with none held it parks, and once
  * datagrams arrived it runs again later in the same pass, so it is lent everything that pass read. A cancellation that
@@ -124,7 +178,8 @@ internal class BatchOp(
     private val batch: LentBatch,
     private val conn: Conn,
 ) : ConnWork(),
-    BatchWaiter {
+    BatchWaiter,
+    ParkedReceive {
     /** The caller awaits the answer here, in its own frame: [Hand.await] is inline. */
     val hand = Hand<BatchAnswer>()
 
@@ -139,9 +194,13 @@ internal class BatchOp(
         hand.answer(BatchAnswer.Cancelled, conn.ops, mark, 0L) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
     }
 
+    override fun flowClosed() {
+        hand.answer(BatchAnswer.FlowClosed, conn.ops, mark, 0L) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
+    }
+
     override fun run(inside: Inside): Unit =
         guarded(::failed) {
-            if (hand.landed(BatchAnswer.Cancelled)) return
+            if (hand.landed(BatchAnswer.Cancelled) || hand.landed(BatchAnswer.FlowClosed)) return
             when (val datagrams = inside.datagrams) {
                 is Datagrams.Off -> refused(DatagramRefusal.NotNegotiated)
                 is Datagrams.On -> {
