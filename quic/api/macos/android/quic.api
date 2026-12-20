@@ -646,6 +646,14 @@ public final class com/ditchoom/quic/HandshakeWait : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/HandshakeWait;
 }
 
+public final class com/ditchoom/quic/IdentityFile : java/lang/Enum {
+	public static final field CertificateChain Lcom/ditchoom/quic/IdentityFile;
+	public static final field PrivateKey Lcom/ditchoom/quic/IdentityFile;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/IdentityFile;
+	public static fun values ()[Lcom/ditchoom/quic/IdentityFile;
+}
+
 public abstract interface class com/ditchoom/quic/IdleTimeout {
 }
 
@@ -2828,6 +2836,45 @@ public final class com/ditchoom/quic/QuicReceiveStream$DefaultImpls {
 }
 
 public abstract interface class com/ditchoom/quic/QuicRefusal {
+}
+
+public abstract interface class com/ditchoom/quic/QuicRefusal$Identity : com/ditchoom/quic/QuicRefusal {
+}
+
+public final class com/ditchoom/quic/QuicRefusal$Identity$KeyDoesNotMatch : com/ditchoom/quic/QuicRefusal$Identity {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCertChainPath ()Ljava/lang/String;
+	public final fun getPrivKeyPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicRefusal$Identity$NotFound : com/ditchoom/quic/QuicRefusal$Identity {
+	public fun <init> (Lcom/ditchoom/quic/IdentityFile;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFile ()Lcom/ditchoom/quic/IdentityFile;
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicRefusal$Identity$NotPem : com/ditchoom/quic/QuicRefusal$Identity {
+	public fun <init> (Lcom/ditchoom/quic/IdentityFile;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFile ()Lcom/ditchoom/quic/IdentityFile;
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicRefusal$Identity$Unreadable : com/ditchoom/quic/QuicRefusal$Identity {
+	public fun <init> (Lcom/ditchoom/quic/IdentityFile;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFile ()Lcom/ditchoom/quic/IdentityFile;
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/quic/QuicRefusal$InUse : com/ditchoom/quic/QuicRefusal {

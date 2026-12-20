@@ -28,7 +28,7 @@ import kotlin.time.Duration
  * TransportFailure
  * ├── Closed    the connection is gone: ConnectionReset, BrokenPipe, EndOfStream, EndUnconfirmed, LinkLost, ClosedFault.*
  * ├── Connect   no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting, AccessDenied,
- *               OutOfMemory, DescriptorsExhausted, Unclassified
+ *               HandshakeClosedByPeer, HandshakeClosedByPeerApplication, OutOfMemory, DescriptorsExhausted, Unclassified
  * ├── UnknownHost  NoAddress, ResolveFailed
  * ├── Timeout   Connect, Handshake, Read, Write, StreamOpen, Platform
  * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial)
@@ -169,6 +169,47 @@ sealed interface TransportFailure : FailureFacts {
             override val state: FailureFacts.State get() = TransportStates.neverOpened
             override val cause: Cause get() = Cause.Peer
             override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * The peer answered the handshake with a CONNECTION_CLOSE carrying transport error [code] (RFC 9000 §20.1, frame type 0x1c)
+         * and said [reason], its reason phrase (empty when it sent none): a peer that cannot serve the connection, not one that is
+         * absent. [Refused] is the network's answer and stays for ECONNREFUSED or an ICMP port-unreachable.
+         */
+        @Value
+        class HandshakeClosedByPeer(
+            override val dialed: Dialed,
+            val code: Long,
+            val reason: String,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String
+                get() = "The peer closed the handshake with transport error 0x${code.toString(
+                    16,
+                )}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.NotAsIs
+        }
+
+        /**
+         * The peer answered the handshake with an application CONNECTION_CLOSE (frame type 0x1d) carrying [code], its application
+         * protocol's error, and said [reason] (empty when it sent none).
+         */
+        @Value
+        class HandshakeClosedByPeerApplication(
+            override val dialed: Dialed,
+            val code: Long,
+            val reason: String,
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Connect {
+            override val description: String
+                get() = "The peer closed the handshake with application error 0x${code.toString(
+                    16,
+                )}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Peer
+            override val retry: Retry get() = Retry.NotAsIs
         }
 
         /**
@@ -459,6 +500,8 @@ sealed interface TransportFailure : FailureFacts {
     /** A socket I/O error that fits no more specific area; the leaves are [IoFault]. */
     sealed interface Io : TransportFailure
 }
+
+private fun reasonSuffix(reason: String): String = if (reason.isEmpty()) "" else " (\"$reason\")"
 
 /** What the platform said about a failure beyond its leaf: its own text, or nothing. Diagnostic only; never branch on it. */
 sealed interface PlatformDetail {

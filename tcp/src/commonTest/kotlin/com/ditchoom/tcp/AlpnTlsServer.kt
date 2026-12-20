@@ -21,6 +21,18 @@ internal interface AlpnTlsServer {
     val port: Int
 
     suspend fun close()
+
+    /**
+     * What the server's TLS stack reports of the connection it served (the protocol it selected, or why the handshake failed),
+     * as raw as it can be read, for a failure message. Read only once a test has failed.
+     */
+    suspend fun served(): String = "not read on this platform"
+
+    /**
+     * What this platform's TLS client reports of the negotiated protocol on [socket], as raw as a test can read it (absent, or its
+     * octets), for a failure message. Read only once a test has failed.
+     */
+    fun clientSaw(socket: TcpConnection): String = "not read on this platform"
 }
 
 /** What an [AlpnTlsServer] writes after the client's end. */

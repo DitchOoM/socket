@@ -2363,6 +2363,38 @@ public final class com/ditchoom/transport/TransportFailure$Connect$DescriptorsEx
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/TransportFailure$Connect$HandshakeClosedByPeer : com/ditchoom/transport/TransportFailure$Connect {
+	public fun <init> (Lcom/ditchoom/address/Dialed;JLjava/lang/String;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;JLjava/lang/String;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
+	public final fun getCode ()J
+	public fun getDescription ()Ljava/lang/String;
+	public fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getReason ()Ljava/lang/String;
+	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TransportFailure$Connect$HandshakeClosedByPeerApplication : com/ditchoom/transport/TransportFailure$Connect {
+	public fun <init> (Lcom/ditchoom/address/Dialed;JLjava/lang/String;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;JLjava/lang/String;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCause ()Lcom/ditchoom/outcome/FailureFacts$Cause;
+	public final fun getCode ()J
+	public fun getDescription ()Ljava/lang/String;
+	public fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getReason ()Ljava/lang/String;
+	public fun getRetry ()Lcom/ditchoom/outcome/FailureFacts$Retry;
+	public fun getState ()Lcom/ditchoom/outcome/FailureFacts$State;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TransportFailure$Connect$HostUnreachable : com/ditchoom/transport/TransportFailure$Connect {
 	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
 	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

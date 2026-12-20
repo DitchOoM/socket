@@ -82,22 +82,30 @@ class TlsAlpnTests {
             // Android's SSLParameters.setApplicationProtocols throws on a name outside ASCII.
             if (skippedOnArt(TlsAlpnTests::class, ART_ASCII_ALPN_ONLY)) return@alpnTest
             val offer = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol("hé")))
+            val expected = ProtocolNegotiation.Agreed(ApplicationProtocol("hé"))
+            // The evidence a red needs: what the client's TLS API returned, what was offered, what the server selected.
+            var evidence = ""
             connectTcp(Dial(LOOPBACK, port), config(), tls = offer) {
                 val socket = this
-                assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol("hé")), socket.negotiated.alpn)
+                val seen = socket.negotiated.alpn
+                if (seen != expected) evidence = "client saw $seen; its TLS API returned ${clientSaw(socket)}"
             }.orReturn { error("no connection: $it") }
+            if (evidence.isNotEmpty()) {
+                val offered = "hé".encodeToByteArray().joinToString(" ") { (it.toInt() and 0xff).toString(16) }
+                fail("expected $expected: $evidence; offered octets $offered; the server says: ${served()}")
+            }
         }
 
     private fun config() = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
 
     private fun alpnTest(
         alpn: ServerAlpn,
-        block: suspend (port: Int) -> Unit,
+        block: suspend AlpnTlsServer.(port: Int) -> Unit,
     ) = runTestNoTimeSkipping {
         if (cannotStartNodeTlsServerHere(TlsAlpnTests::class)) return@runTestNoTimeSkipping
         val server = startAlpnTlsServer(alpn)
         try {
-            block(server.port)
+            server.block(server.port)
         } finally {
             server.close()
         }

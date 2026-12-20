@@ -248,6 +248,17 @@ final enum class com.ditchoom.quic/HandshakeWait : kotlin/Enum<com.ditchoom.quic
     final fun values(): kotlin/Array<com.ditchoom.quic/HandshakeWait> // com.ditchoom.quic/HandshakeWait.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.quic/IdentityFile : kotlin/Enum<com.ditchoom.quic/IdentityFile> { // com.ditchoom.quic/IdentityFile|null[0]
+    enum entry CertificateChain // com.ditchoom.quic/IdentityFile.CertificateChain|null[0]
+    enum entry PrivateKey // com.ditchoom.quic/IdentityFile.PrivateKey|null[0]
+
+    final val entries // com.ditchoom.quic/IdentityFile.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.quic/IdentityFile> // com.ditchoom.quic/IdentityFile.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.quic/IdentityFile // com.ditchoom.quic/IdentityFile.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.quic/IdentityFile> // com.ditchoom.quic/IdentityFile.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.quic/KeyMaterialPart : kotlin/Enum<com.ditchoom.quic/KeyMaterialPart> { // com.ditchoom.quic/KeyMaterialPart|null[0]
     enum entry PrivateKey // com.ditchoom.quic/KeyMaterialPart.PrivateKey|null[0]
     enum entry PublicKey // com.ditchoom.quic/KeyMaterialPart.PublicKey|null[0]
@@ -3184,6 +3195,60 @@ sealed interface com.ditchoom.quic/QuicPreSendHold { // com.ditchoom.quic/QuicPr
 }
 
 sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusal|null[0]
+    sealed interface Identity : com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusal.Identity|null[0]
+        final class KeyDoesNotMatch : com.ditchoom.quic/QuicRefusal.Identity { // com.ditchoom.quic/QuicRefusal.Identity.KeyDoesNotMatch|null[0]
+            constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.quic/QuicRefusal.Identity.KeyDoesNotMatch.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+            final val certChainPath // com.ditchoom.quic/QuicRefusal.Identity.KeyDoesNotMatch.certChainPath|{}certChainPath[0]
+                final fun <get-certChainPath>(): kotlin/String // com.ditchoom.quic/QuicRefusal.Identity.KeyDoesNotMatch.certChainPath.<get-certChainPath>|<get-certChainPath>(){}[0]
+            final val privKeyPath // com.ditchoom.quic/QuicRefusal.Identity.KeyDoesNotMatch.privKeyPath|{}privKeyPath[0]
+                final fun <get-privKeyPath>(): kotlin/String // com.ditchoom.quic/QuicRefusal.Identity.KeyDoesNotMatch.privKeyPath.<get-privKeyPath>|<get-privKeyPath>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Identity.KeyDoesNotMatch.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Identity.KeyDoesNotMatch.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Identity.KeyDoesNotMatch.toString|toString(){}[0]
+        }
+
+        final class NotFound : com.ditchoom.quic/QuicRefusal.Identity { // com.ditchoom.quic/QuicRefusal.Identity.NotFound|null[0]
+            constructor <init>(com.ditchoom.quic/IdentityFile, kotlin/String) // com.ditchoom.quic/QuicRefusal.Identity.NotFound.<init>|<init>(com.ditchoom.quic.IdentityFile;kotlin.String){}[0]
+
+            final val file // com.ditchoom.quic/QuicRefusal.Identity.NotFound.file|{}file[0]
+                final fun <get-file>(): com.ditchoom.quic/IdentityFile // com.ditchoom.quic/QuicRefusal.Identity.NotFound.file.<get-file>|<get-file>(){}[0]
+            final val path // com.ditchoom.quic/QuicRefusal.Identity.NotFound.path|{}path[0]
+                final fun <get-path>(): kotlin/String // com.ditchoom.quic/QuicRefusal.Identity.NotFound.path.<get-path>|<get-path>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Identity.NotFound.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Identity.NotFound.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Identity.NotFound.toString|toString(){}[0]
+        }
+
+        final class NotPem : com.ditchoom.quic/QuicRefusal.Identity { // com.ditchoom.quic/QuicRefusal.Identity.NotPem|null[0]
+            constructor <init>(com.ditchoom.quic/IdentityFile, kotlin/String) // com.ditchoom.quic/QuicRefusal.Identity.NotPem.<init>|<init>(com.ditchoom.quic.IdentityFile;kotlin.String){}[0]
+
+            final val file // com.ditchoom.quic/QuicRefusal.Identity.NotPem.file|{}file[0]
+                final fun <get-file>(): com.ditchoom.quic/IdentityFile // com.ditchoom.quic/QuicRefusal.Identity.NotPem.file.<get-file>|<get-file>(){}[0]
+            final val path // com.ditchoom.quic/QuicRefusal.Identity.NotPem.path|{}path[0]
+                final fun <get-path>(): kotlin/String // com.ditchoom.quic/QuicRefusal.Identity.NotPem.path.<get-path>|<get-path>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Identity.NotPem.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Identity.NotPem.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Identity.NotPem.toString|toString(){}[0]
+        }
+
+        final class Unreadable : com.ditchoom.quic/QuicRefusal.Identity { // com.ditchoom.quic/QuicRefusal.Identity.Unreadable|null[0]
+            constructor <init>(com.ditchoom.quic/IdentityFile, kotlin/String) // com.ditchoom.quic/QuicRefusal.Identity.Unreadable.<init>|<init>(com.ditchoom.quic.IdentityFile;kotlin.String){}[0]
+
+            final val file // com.ditchoom.quic/QuicRefusal.Identity.Unreadable.file|{}file[0]
+                final fun <get-file>(): com.ditchoom.quic/IdentityFile // com.ditchoom.quic/QuicRefusal.Identity.Unreadable.file.<get-file>|<get-file>(){}[0]
+            final val path // com.ditchoom.quic/QuicRefusal.Identity.Unreadable.path|{}path[0]
+                final fun <get-path>(): kotlin/String // com.ditchoom.quic/QuicRefusal.Identity.Unreadable.path.<get-path>|<get-path>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Identity.Unreadable.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Identity.Unreadable.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Identity.Unreadable.toString|toString(){}[0]
+        }
+    }
+
     sealed interface InUse : com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusal.InUse|null[0]
         final object Channel : com.ditchoom.quic/QuicRefusal.InUse { // com.ditchoom.quic/QuicRefusal.InUse.Channel|null[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.InUse.Channel.equals|equals(kotlin.Any?){}[0]

@@ -2243,6 +2243,56 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.DescriptorsExhausted.toString|toString(){}[0]
         }
 
+        final class HandshakeClosedByPeer : com.ditchoom.transport/TransportFailure.Connect { // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, kotlin/Long, kotlin/String, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.<init>|<init>(com.ditchoom.address.Dialed;kotlin.Long;kotlin.String;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val cause // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.cause|{}cause[0]
+                final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.cause.<get-cause>|<get-cause>(){}[0]
+            final val code // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.code|{}code[0]
+                final fun <get-code>(): kotlin/Long // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.code.<get-code>|<get-code>(){}[0]
+            final val description // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.description|{}description[0]
+                final fun <get-description>(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.description.<get-description>|<get-description>(){}[0]
+            final val dialed // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val platform // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.platform.<get-platform>|<get-platform>(){}[0]
+            final val reason // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.reason|{}reason[0]
+                final fun <get-reason>(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.reason.<get-reason>|<get-reason>(){}[0]
+            final val retry // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.retry|{}retry[0]
+                final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.retry.<get-retry>|<get-retry>(){}[0]
+            final val state // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.state|{}state[0]
+                final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.state.<get-state>|<get-state>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeer.toString|toString(){}[0]
+        }
+
+        final class HandshakeClosedByPeerApplication : com.ditchoom.transport/TransportFailure.Connect { // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, kotlin/Long, kotlin/String, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.<init>|<init>(com.ditchoom.address.Dialed;kotlin.Long;kotlin.String;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val cause // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.cause|{}cause[0]
+                final fun <get-cause>(): com.ditchoom.outcome/FailureFacts.Cause // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.cause.<get-cause>|<get-cause>(){}[0]
+            final val code // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.code|{}code[0]
+                final fun <get-code>(): kotlin/Long // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.code.<get-code>|<get-code>(){}[0]
+            final val description // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.description|{}description[0]
+                final fun <get-description>(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.description.<get-description>|<get-description>(){}[0]
+            final val dialed // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val platform // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.platform.<get-platform>|<get-platform>(){}[0]
+            final val reason // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.reason|{}reason[0]
+                final fun <get-reason>(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.reason.<get-reason>|<get-reason>(){}[0]
+            final val retry // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.retry|{}retry[0]
+                final fun <get-retry>(): com.ditchoom.outcome/FailureFacts.Retry // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.retry.<get-retry>|<get-retry>(){}[0]
+            final val state // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.state|{}state[0]
+                final fun <get-state>(): com.ditchoom.outcome/FailureFacts.State // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.state.<get-state>|<get-state>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Connect.HandshakeClosedByPeerApplication.toString|toString(){}[0]
+        }
+
         final class HostUnreachable : com.ditchoom.transport/TransportFailure.Connect { // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable|null[0]
             constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/TransportFailure.Connect.HostUnreachable.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
 
