@@ -56,14 +56,14 @@ class ScopedReadTests {
 
     @Test
     fun anOpenGivesItsStreamOrWhyThereIsNone() {
-        assertEquals(7, StreamOpen.opened(7).getOrElse { 0 })
-        val ended = StreamOpen.NotOpened.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported))
+        assertEquals(7, StreamOpen.Opened(7).getOrElse { 0 })
+        val ended = StreamOpen.NotOpened.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported).asEnd())
         for (reason in listOf(ended, StreamOpen.NotOpened.DeadlinePassed)) {
-            val open: StreamOpen<Int> = StreamOpen.notOpened(reason)
+            val open: StreamOpen<Int> = reason
             assertSame(reason, open.fold({ ended }, { it }))
             assertEquals(-1, open.getOrElse { -1 })
         }
-        val kept: StreamOpen<StreamOpen.NotOpened> = StreamOpen.opened(StreamOpen.NotOpened.DeadlinePassed)
+        val kept: StreamOpen<StreamOpen.NotOpened> = StreamOpen.Opened(StreamOpen.NotOpened.DeadlinePassed)
         assertEquals("opened", kept.fold({ "opened" }, { "not opened" }))
     }
 

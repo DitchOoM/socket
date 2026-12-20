@@ -127,9 +127,9 @@ class QuicStreamTransportTests {
             assertIs<End.PeerClosed>(end)
             assertEquals(QuicAppErrorCode(5), end.code)
             assertEquals("bye", (end.reason as PeerReason.Text).text)
-            assertIs<End.Lost>(connectionEnd(AGREED, QuicConnectionEnd.Network.Lost), "a lost path is a lost link")
+            assertIs<End.Lost>(connectionEnd(AGREED, QuicConnectionEnd.Network.Lost.asEnd()), "a lost path is a lost link")
             assertIs<End.Lost>(
-                connectionEnd(AGREED, QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
+                connectionEnd(AGREED, QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported).asEnd()),
                 "an idle timeout is a lost link",
             )
         }
@@ -143,11 +143,11 @@ class QuicStreamTransportTests {
             stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.OurFailure.Processing(planted)))
             assertSame(planted, assertIs<End.Threw>(run.end(), "our bug is not a lost link").cause)
             val loop = IllegalStateException("planted in the loop")
-            assertSame(loop, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.OurFailure.Loop(loop))).cause)
+            assertSame(loop, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.OurFailure.Loop(loop).asEnd())).cause)
             val caller = IllegalStateException("planted in a caller")
-            assertSame(caller, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.OurFailure.Caller(caller))).cause)
+            assertSame(caller, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.OurFailure.Caller(caller).asEnd())).cause)
             // The peer breaking the protocol stays the peer's end.
-            val violated = connectionEnd(AGREED, QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.ProtocolViolation))
+            val violated = connectionEnd(AGREED, QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.ProtocolViolation).asEnd())
             assertEquals(QuicErrorCode(QuicError.ProtocolViolation), assertIs<End.PeerClosed>(violated).code)
         }
 
@@ -303,7 +303,7 @@ internal class ScriptedStream : QuicStream {
 
             override suspend fun awaitRoom(policy: Deadline): Outcome<Unit> = throw UnsupportedOperationException()
 
-            override suspend fun finish(): Outcome<Unit> {
+            override suspend fun closeWrite(): Outcome<Unit> {
                 this@ScriptedStream.finishes++
                 return Outcome.Ok
             }
@@ -319,13 +319,10 @@ internal class ScriptedStream : QuicStream {
         object : InPlaceReads<Any>(), QuicReceiveStream {
             override val id: QuicStreamId get() = this@ScriptedStream.id
             override val readPolicy: Deadline get() = Deadline.UntilClosed
-            override val origin: QuicStreamOrigin get() = QuicStreamOrigin.Confirmed
             override val scopedReads: ScopedReads get() = this
             override val seam: QuicReadSeam get() = throw UnsupportedOperationException()
             override val mostBytes: ByteCount get() = (1 shl 16).bytes
             override val clock: com.ditchoom.sansio.Clock get() = com.ditchoom.io.MonotonicClock
-
-            override fun markReplaySafe() = Unit
 
             override suspend fun ask(
                 atLeast: Int,

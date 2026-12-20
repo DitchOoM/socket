@@ -55,7 +55,7 @@ class QuicSeamWebTransportTests {
 
     private fun uniStream(vararg wire: Int): Pair<H3Stream, StalledStream> {
         val peer = StalledStream(prefix = wire.toList())
-        return H3Stream.incoming(peerStream(WT_UNI_ID, peer) as QuicIncomingStream, FixtureBuffers, config) to peer
+        return h3StreamOf(peerStream(WT_UNI_ID, peer) as QuicIncomingStream, FixtureBuffers, config) to peer
     }
 
     @Test
@@ -96,7 +96,7 @@ class QuicSeamWebTransportTests {
     fun aBidirectionalStreamIsHandedOverAsBothDirectionsAndHTTP3NoLongerClosesIt() =
         recordedTest {
             val peer = StalledStream(prefix = listOf(0x40, 0x41, 0x04, 9))
-            val stream = H3Stream.incoming(peerStream(SERVER_BIDI_ID, peer) as QuicIncomingStream, FixtureBuffers, config)
+            val stream = h3StreamOf(peerStream(SERVER_BIDI_ID, peer) as QuicIncomingStream, FixtureBuffers, config)
             val reader = Http3StreamReader(stream)
             reader.nextVarInt(5.seconds)
             reader.nextVarInt(5.seconds)

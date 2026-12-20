@@ -32,7 +32,7 @@ internal abstract class SeamSendStream :
 
     override suspend fun awaitRoom(policy: Deadline): Outcome<Unit> = throw UnsupportedOperationException()
 
-    override suspend fun finish(): Outcome<Unit> = throw UnsupportedOperationException()
+    override suspend fun closeWrite(): Outcome<Unit> = throw UnsupportedOperationException()
 
     override fun tryFinish(): Outcome<Unit> = throw UnsupportedOperationException()
 }

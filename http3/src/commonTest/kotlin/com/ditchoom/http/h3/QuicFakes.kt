@@ -14,6 +14,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.leakkit.leaked
@@ -45,7 +46,6 @@ import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.QuicWireConnectionId
@@ -61,6 +61,8 @@ import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.StreamOnThrow
+import com.ditchoom.outcome.End
+import com.ditchoom.quic.asEnd
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -129,14 +131,11 @@ internal class PeerStreamReset(
 internal class FakeReceive(
     id: Long,
     private val double: OwnedStream,
-    override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
     /** What a frame a receive refuses stops the stream with: the code HTTP/3 gives the connection. */
     private val brokenFrame: QuicAppErrorCode = QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR),
 ) : SeamReceiveStream() {
     override val id: QuicStreamId = QuicStreamId(id)
     override val readPolicy: Deadline = Deadline.Within(15.seconds)
-
-    override fun markReplaySafe() {}
 
     /** Whether [stop] was called: the core then refuses every later read, as this fake does. */
     private var stopped = Stopped.No
@@ -443,19 +442,17 @@ internal class FakeSend(
 internal class FakeStream(
     id: Long,
     double: OwnedStream,
-    origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
 ) : QuicStream {
     override val id: QuicStreamId = QuicStreamId(id)
     override val send: FakeSend = FakeSend(id, double)
-    override val receive: FakeReceive = FakeReceive(id, double, origin)
+    override val receive: FakeReceive = FakeReceive(id, double)
 }
 
 /** A stream the peer opened, shaped by its id as the core shapes it: both directions, or the receiving one alone. */
 internal fun peerStream(
     id: Long,
     double: OwnedStream,
-    origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
-): QuicIncomingStream = if (QuicStreamId(id).isUnidirectional) FakeReceive(id, double, origin) else FakeStream(id, double, origin)
+): QuicIncomingStream = if (QuicStreamId(id).isUnidirectional) FakeReceive(id, double) else FakeStream(id, double)
 
 /**
  * A 5.0 [QuicConnection] whose streams are scripted: [openSendStream] hands out [outgoing] in order and [openStream]
@@ -524,30 +521,46 @@ internal class FakeQuicConnection(
 
     override suspend fun awaitEnd(): QuicConnectionEnd = ended.await()
 
-    override suspend fun openStream(): StreamOpen<QuicStream> =
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
         if (bidi.isEmpty()) {
             throw UnsupportedOperationException(
                 "no scripted bidirectional stream",
             )
         } else {
-            StreamOpen.opened(bidi.removeFirst())
+            StreamOpen.Opened(bidi.removeFirst())
         }
 
     override suspend fun <R> openStreamBlock(
+        wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicStream.() -> R,
     ): StreamOpen<R> = throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
-    override suspend fun openSendStream(): StreamOpen<QuicSendStream> =
+    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> =
         when (opens) {
-            Opens.Scripted -> StreamOpen.opened(outgoing.removeFirst())
-            is Opens.Ended -> StreamOpen.notOpened(StreamOpen.NotOpened.ConnectionEnded(opens.end))
+            Opens.Scripted -> StreamOpen.Opened(outgoing.removeFirst())
+            is Opens.Ended -> StreamOpen.NotOpened.ConnectionEnded(opens.end.asEnd())
         }
 
     override suspend fun <R> openSendStreamBlock(
+        wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicSendStream.() -> R,
     ): StreamOpen<R> = throw UnsupportedOperationException("HTTP/3 opens plain streams")
+
+    override suspend fun acceptEach(each: suspend (Arrival<QuicStream>) -> Unit): End = acceptKind { (it as? FakeStream)?.let { s -> each(Arrival.Confirmed(s)) } }
+
+    override suspend fun acceptUniEach(each: suspend (Arrival<QuicReceiveStream>) -> Unit): End =
+        acceptKind { (it as? FakeReceive)?.let { r -> each(Arrival.Confirmed(r)) } }
+
+    /** Runs [each] for every scripted stream of [incoming], all at once, and returns once it ran out and every one returned. */
+    private suspend fun acceptKind(each: suspend (QuicIncomingStream) -> Unit): End {
+        coroutineScope {
+            incoming.collect { stream -> launch { each(stream) } }
+            ended.complete(ENDED)
+        }
+        return ENDED.asEnd()
+    }
 
     override suspend fun handleStreamsBlock(
         onThrow: StreamOnThrow,
@@ -630,4 +643,16 @@ internal suspend fun <R> runHttp3Client(
         }
     } finally {
         link.releasePool()
+    }
+
+/** A stream the peer opened, as HTTP/3 is handed it once its handshake is confirmed: both directions, or the receiving one alone. */
+internal fun h3StreamOf(
+    stream: QuicIncomingStream,
+    buffers: BufferFactory,
+    config: TransportConfig,
+    watch: H3Watch = H3Watch.Off,
+): H3Stream =
+    when (stream) {
+        is QuicStream -> H3Stream.both(stream, buffers, config, watch)
+        is QuicReceiveStream -> H3Stream.arrivedUni(Arrival.Confirmed(stream), buffers, config, watch)
     }
