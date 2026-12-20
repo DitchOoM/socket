@@ -99,7 +99,8 @@ class MemoryMessageChannel internal constructor(
 
     private val pieces =
         object : MessagePieces<MemoryKind> {
-    XX = incoming.readEnd
+            override suspend fun next(deadline: Duration): Any {
+                val over = incoming.readEnd
                 if (over is Over.Ended) return over.end
                 val cutBefore = incoming.cutRead
                 if (cutBefore is Over.Ended) return cutBefore.end.also { incoming.readEnd = cutBefore }
