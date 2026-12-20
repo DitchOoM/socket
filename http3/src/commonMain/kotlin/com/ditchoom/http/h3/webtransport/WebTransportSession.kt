@@ -43,6 +43,9 @@ class WebTransportSession internal constructor(
             SessionState.Open, SessionState.Pending, SessionState.NotEstablished -> WebTransportLife.Open
         }
 
+    /** The factory the session's connection allocates from. */
+    internal val bufferFactory: com.ditchoom.buffer.BufferFactory get() = control.bufferFactory
+
     /** Suspends until the session has ended, and answers how. */
     suspend fun awaitEnd(): WebTransportSessionEnd = control.awaitEnd()
 

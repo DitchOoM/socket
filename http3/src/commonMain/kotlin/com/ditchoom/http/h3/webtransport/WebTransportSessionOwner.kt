@@ -44,6 +44,9 @@ internal class WebTransportSessionControl internal constructor(
     /** The app is done with the ended session: what its streams still hold that nobody read is stopped and given back. */
     fun sweep() = core.streams.sweep()
 
+    /** The factory the session's connection allocates from: what its neutral streams stage their own bytes in. */
+    val bufferFactory: com.ditchoom.buffer.BufferFactory get() = core.table.link.bufferFactory
+
     /** Opens a bidirectional stream in the session; its header is its first bytes, so the peer learns of it at once. */
     suspend fun openStream(wait: Deadline = Deadline.UntilClosed): WebTransportStreamOpen<WebTransportStream> = core.streams.openBidi(wait)
 

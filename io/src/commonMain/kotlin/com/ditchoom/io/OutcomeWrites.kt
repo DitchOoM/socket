@@ -1,5 +1,6 @@
 package com.ditchoom.io
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Failure
@@ -42,3 +43,14 @@ internal class OutcomeWrites(
 @Suppress("ktlint:standard:function-naming")
 @InternalIoApi
 fun ScopedSends(take: suspend (ReadBuffer, Duration) -> Outcome<Unit>): ChunkedSends = OutcomeWrites(take).let { ChunkedSends(it, it) }
+
+/**
+ * [ScopedSends] whose staging and codec writes take memory from [memoryOf], read at the first one: the link's own factory
+ * (`TransportConfig.bufferFactory`), never a private allocator.
+ */
+@Suppress("ktlint:standard:function-naming")
+@InternalIoApi
+fun ScopedSends(
+    memoryOf: () -> BufferFactory,
+    take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
+): ChunkedSends = OutcomeWrites(take).let { ChunkedSends(it, it, memoryOf) }

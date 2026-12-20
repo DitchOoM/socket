@@ -272,7 +272,7 @@ private class NeutralSendStream(
 
     override val writePolicy: Deadline get() = rich.writePolicy
 
-    override val scopedSends: ScopedSends = ScopedSends { buffer, wait -> write(buffer, wait) }
+    override val scopedSends: ScopedSends = ScopedSends({ session.bufferFactory }) { buffer, wait -> write(buffer, wait) }
 
     // Settles the direction as over with [end]; the first end stays.
     private fun over(end: End): End {
@@ -341,7 +341,7 @@ private class NeutralReceiveStream(
             override suspend fun next(deadline: Duration): Any {
                 (direction.load() as? Direction.Over)?.let { return it.end }
                 val wait = policyOf(deadline)
-                return rich.read(wait) { copy() }.fold(
+                return rich.read(wait) { copy(session.bufferFactory) }.fold(
                     data = { it },
                     noData = { none ->
                         when (none) {
@@ -356,7 +356,7 @@ private class NeutralReceiveStream(
             }
         }
 
-    override val scopedReads: ScopedReads = ChunkedReads(source)
+    override val scopedReads: ScopedReads = ChunkedReads(source, memory = session.bufferFactory)
 
     private fun over(end: End): End {
         while (true) {
