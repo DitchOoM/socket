@@ -144,28 +144,20 @@ abstract interface com.ditchoom.outcome/WireCode : com.ditchoom.outcome/EndCode 
 sealed interface com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery|null[0]
     sealed interface Delivered : com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery.Delivered|null[0]
         final object Acked : com.ditchoom.outcome/Delivery.Delivered, com.ditchoom.outcome/DeliveryAtFailure { // com.ditchoom.outcome/Delivery.Delivered.Acked|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Delivery.Delivered.Acked.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Delivery.Delivered.Acked.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.outcome/Delivery.Delivered.Acked.toString|toString(){}[0]
         }
 
         final object Completed : com.ditchoom.outcome/Delivery.Delivered { // com.ditchoom.outcome/Delivery.Delivered.Completed|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Delivery.Delivered.Completed.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Delivery.Delivered.Completed.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.outcome/Delivery.Delivered.Completed.toString|toString(){}[0]
         }
     }
 
     sealed interface Pending : com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery.Pending|null[0]
         final object Queued : com.ditchoom.outcome/Delivery.Pending { // com.ditchoom.outcome/Delivery.Pending.Queued|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Delivery.Pending.Queued.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Delivery.Pending.Queued.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.outcome/Delivery.Pending.Queued.toString|toString(){}[0]
         }
 
         final object Sent : com.ditchoom.outcome/Delivery.Pending { // com.ditchoom.outcome/Delivery.Pending.Sent|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Delivery.Pending.Sent.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Delivery.Pending.Sent.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.outcome/Delivery.Pending.Sent.toString|toString(){}[0]
         }
     }
@@ -183,14 +175,10 @@ sealed interface com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Deliver
         }
 
         final object NotSent : com.ditchoom.outcome/Delivery.Undelivered, com.ditchoom.outcome/DeliveryAtFailure { // com.ditchoom.outcome/Delivery.Undelivered.NotSent|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Delivery.Undelivered.NotSent.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Delivery.Undelivered.NotSent.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.outcome/Delivery.Undelivered.NotSent.toString|toString(){}[0]
         }
 
         final object SentNoAck : com.ditchoom.outcome/Delivery.Undelivered, com.ditchoom.outcome/DeliveryAtFailure { // com.ditchoom.outcome/Delivery.Undelivered.SentNoAck|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Delivery.Undelivered.SentNoAck.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Delivery.Undelivered.SentNoAck.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.outcome/Delivery.Undelivered.SentNoAck.toString|toString(){}[0]
         }
     }
