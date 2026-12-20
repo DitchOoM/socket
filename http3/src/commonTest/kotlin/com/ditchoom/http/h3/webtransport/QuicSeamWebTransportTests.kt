@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
+import com.ditchoom.http.h3.carried
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.QuicLink
@@ -124,7 +125,7 @@ class QuicSeamWebTransportTests {
     fun aDatagramGoesOutAsItsPrefixThenItsPayloadInOneSend() {
         val datagrams = FakeDatagrams()
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
-        assertEquals(DatagramSend.Sent, link.sendDatagram(chunk(7, 8), SessionPrefixed(1, Bytes)))
+        assertEquals(DatagramSend.Sent, link.carried().sendDatagram(chunk(7, 8), SessionPrefixed(1, Bytes)))
         assertEquals(listOf(listOf<Byte>(1, 7, 8)), datagrams.sent)
     }
 
@@ -132,7 +133,7 @@ class QuicSeamWebTransportTests {
     fun aDatagramTheCoreRefusesAnswersTheCoresOwnReason() {
         val datagrams = FakeDatagrams(nextSend = DatagramSend.Dropped.TooBig)
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
-        assertSame(DatagramSend.Dropped.TooBig, link.sendDatagram(chunk(2), SessionPrefixed(1, Bytes)))
+        assertSame(DatagramSend.Dropped.TooBig, link.carried().sendDatagram(chunk(2), SessionPrefixed(1, Bytes)))
         assertEquals(emptyList(), datagrams.sent)
     }
 

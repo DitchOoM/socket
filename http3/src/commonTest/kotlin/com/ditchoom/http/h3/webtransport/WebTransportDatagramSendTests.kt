@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
+import com.ditchoom.http.h3.carried
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
@@ -34,11 +35,9 @@ class WebTransportDatagramSendTests {
 
     private val table = testSessions(limit = WebTransportSessionLimit(8u))
     private val datagrams = FakeDatagrams()
-    private val demux =
-        WebTransportDatagramDemux(
-            QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default.leaked()),
-            FixtureBuffers,
-        )
+    private val link = QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default.leaked())
+    private val carried = link.carried()
+    private val demux = WebTransportDatagramDemux(link, FixtureBuffers)
 
     private fun payload(vararg bytes: Int): ReadBuffer {
         val buffer = FixtureBuffers.allocate(bytes.size.bytes)
@@ -54,7 +53,7 @@ class WebTransportDatagramSendTests {
 
     @Test
     fun aSendIsTheSessionsQuarterIdThenThePayloadAndLeavesThePayloadUnmoved() {
-        val send = demux.registerQueued(session(8))
+        val send = demux.registerQueued(session(8), carried)
         val body = payload(7, 8)
         assertSame(DatagramSend.Sent, send.send(body))
         assertEquals(2, body.remaining())
@@ -63,7 +62,7 @@ class WebTransportDatagramSendTests {
 
     @Test
     fun aValueIsSentBehindTheQuarterIdByItsOwnEncoderWhicheverEncoderCameBefore() {
-        val send = demux.registerQueued(session(8))
+        val send = demux.registerQueued(session(8), carried)
         assertSame(DatagramSend.Sent, send.send(5, OneByte))
         assertSame(DatagramSend.Sent, send.send(6, TwoBytes))
         assertSame(DatagramSend.Sent, send.send(payload(9)))
@@ -94,14 +93,14 @@ class WebTransportDatagramSendTests {
 
     @Test
     fun aMultiByteQuarterIdIsEncodedAsAVarint() {
-        val send = demux.registerDirect(session(4L * 100)) { }
+        val send = demux.registerDirect(session(4L * 100), carried) { }
         send.send(payload(1))
         assertEquals(listOf(listOf<Byte>(0x40, 100, 1)), datagrams.sent)
     }
 
     @Test
     fun theLargestPayloadIsTheConnectionsLessTheSessionsIdInFrontOfIt() {
-        val send = demux.registerQueued(session(0))
+        val send = demux.registerQueued(session(0), carried)
         assertEquals(1_199.bytes, send.maxPayload, "the connection's 1200 less the one-byte id")
         datagrams.maxPayload = 1_000.bytes // the path MTU moved
         assertEquals(999.bytes, send.maxPayload)
@@ -113,17 +112,17 @@ class WebTransportDatagramSendTests {
     fun aSendAfterTheSessionEndedOrWasNeverEstablishedOrItsFlowWasClosedSendsNothing() =
         recordedTest {
             val core = session(0)
-            val send = demux.registerQueued(core)
+            val send = demux.registerQueued(core, carried)
             val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
             core.settle(end)
             assertSame(DatagramSend.Dropped.Closed, send.send(payload(1)))
 
             val refused = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session
-            val refusedSend = demux.registerQueued(refused)
+            val refusedSend = demux.registerQueued(refused, carried)
             refused.notEstablished(H3Stream.both(FakeStream(4, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default.leaked()))
             assertSame(DatagramSend.Dropped.Closed, refusedSend.send(payload(1)))
 
-            val closedFlow = demux.registerQueued(session(8))
+            val closedFlow = demux.registerQueued(session(8), carried)
             closedFlow.close()
             assertSame(DatagramSend.Dropped.Closed, closedFlow.send(payload(1)))
             assertEquals(emptyList(), datagrams.sent)
@@ -131,7 +130,7 @@ class WebTransportDatagramSendTests {
 
     @Test
     fun theConnectionsAnswersArePassedOn() {
-        val send = demux.registerQueued(session(0))
+        val send = demux.registerQueued(session(0), carried)
         datagrams.nextSend = DatagramSend.Dropped.TooBig
         assertSame(DatagramSend.Dropped.TooBig, send.send(payload(1)))
         datagrams.nextSend = DatagramSend.Dropped.Closed
