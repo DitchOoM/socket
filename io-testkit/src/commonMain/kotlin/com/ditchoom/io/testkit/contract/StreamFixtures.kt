@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlin.reflect.KClass
 
 /**
  * What a stream contract is given to test an engine: one fresh fixture per call, made by the engine's own code. A third-party
@@ -53,14 +54,17 @@ class StoppablePair<C : StreamCode, S>(
  * Two ends of one connection before its handshake completes: a stream [local] opens while it is incomplete arrives at
  * [remote] [Arrival.Early]; after [completeHandshake], [Arrival.Confirmed]. [endConnection] is [local] closing the
  * connection: from then on [local]'s opens fail with an [End.WeClosed], and what [remote] sees (its accept loop's end, an
- * early stream's `confirmed()`, its opens) is an [End.PeerClosed]. [remote] learns of it after the datagram that carries it:
- * a contract awaits that event and never a time.
+ * early stream's `confirmed()`, its opens) is an [End.PeerClosed] once the handshake completed. [remote] learns of it after the
+ * datagram that carries it: a contract awaits that event and never a time. [endSeenBeforeHandshake] is the typed class of the
+ * end [remote] sees when [endConnection] came BEFORE the handshake completed: a carrier whose peer closes it cleanly then
+ * says [End.PeerClosed], and QUIC, whose server never finished a handshake it was holding, says [End.Lost].
  */
 class BidiConnection<S : BidiStream>(
     val local: BidiStreams<S>,
     val remote: BidiStreams<S>,
     val completeHandshake: () -> Unit,
     val endConnection: () -> Unit,
+    val endSeenBeforeHandshake: KClass<out End> = End.PeerClosed::class,
 )
 
 /** As [BidiConnection], for the unidirectional openers. */

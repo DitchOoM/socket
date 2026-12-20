@@ -304,7 +304,7 @@ internal class QuicStreamContractRig {
     }
 
     fun bidiConnection(early: Early): BidiConnection<QuicStream> =
-        BidiConnection(early.local, early.remote, early::completeHandshake, early::endConnection)
+        BidiConnection(early.local, early.remote, early::completeHandshake, early::endConnection, End.Lost::class)
 
     fun uniConnection(early: Early): UniConnection<QuicSendStream, QuicReceiveStream> =
         UniConnection(early.local, early.remote, early::completeHandshake, early::endConnection)

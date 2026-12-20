@@ -99,6 +99,7 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
     fun afterTheConnectionEndedOpenUniFailsWithItsEnd() =
         runContractTest {
             val connection = factory.create()
+            connection.completeHandshake()
             val accepting = acceptingEach<In, Unit>({ connection.remote.acceptUniEach(it) }) { }
             connection.endConnection()
             val local = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.local.openUni())

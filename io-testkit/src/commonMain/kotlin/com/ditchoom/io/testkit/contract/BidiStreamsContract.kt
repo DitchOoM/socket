@@ -151,6 +151,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
     fun afterTheConnectionEndedAnOpenFailsWithItsEnd() =
         runContractTest {
             val connection = factory.create()
+            connection.completeHandshake()
             val accepting = acceptingEach<S, Unit>({ connection.remote.acceptEach(it) }) { }
             connection.endConnection()
             // The closing side knows at once; the other side after the event reached it, which its accept loop's end is.
