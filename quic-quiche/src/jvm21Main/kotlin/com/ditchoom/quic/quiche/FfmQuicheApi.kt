@@ -436,6 +436,13 @@ internal class FfmQuicheApi private constructor(
         err: Long,
     ): Int = HotCalls.hStreamShutdown.invokeExact(conn.handle, streamId.id, direction, err) as Int
 
+    override fun connStreamPriority(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        urgency: Int,
+        incremental: Boolean,
+    ): Int = HotCalls.hStreamPriority.invokeExact(conn.handle, streamId.id, urgency.toByte(), incremental) as Int
+
     override fun connPeerCert(
         conn: QuicheConn,
         buf: Long,

@@ -1242,7 +1242,7 @@ public class CoreDefaultsCheck {
         QUICHE_OWNERS.put("configSetInitialMaxData|configSetInitialMaxStreamDataBidiLocal|configSetInitialMaxStreamDataBidiRemote"
             + "|configSetInitialMaxStreamDataUni|configSetInitialMaxStreamsBidi|configSetInitialMaxStreamsUni"
             + "|configSetMaxConnectionWindow|configSetMaxStreamWindow", List.of("stream/FlowWindows"));
-        QUICHE_OWNERS.put("connStreamSend|connStreamRecvStep|connStreamShutdown|connStreamCapacity|connStreamSendCount", List.of("stream/StreamIo"));
+        QUICHE_OWNERS.put("connStreamSend|connStreamRecvStep|connStreamShutdown|connStreamPriority|connStreamCapacity|connStreamSendCount", List.of("stream/StreamIo"));
         QUICHE_OWNERS.put("connProbePath|connMigrate|connMigrateSource|connNewScid|connRetireDcid|connRequeuePath|connPathEventNext|connPathStats"
             + "|connActivePathProbes|recvInfoNew|sendInfoNew", List.of("path/Paths"));
         QUICHE_OWNERS.put("connSetSession|connSession|connIsResumed|connIsInEarlyData|connEarlyDataReason", List.of("conn/Resumption"));

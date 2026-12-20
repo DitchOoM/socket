@@ -40,6 +40,7 @@ import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where
@@ -201,6 +202,23 @@ internal class H3Stream private constructor(
         this.flights = flights
         flightSlot.store(slot)
         return true
+    }
+
+    /**
+     * Schedules this stream's sends as [priority] says, for a stream that sends: the response of a request on a server, the
+     * request of one on a client. A receive-only stream has nothing to schedule.
+     */
+    fun reprioritize(priority: StreamPriority) {
+        when (sending) {
+            is Sending.To -> sending.stream.reprioritize(priority)
+            Sending.Absent -> Unit
+        }
+    }
+
+    /** The request on this stream has its Priority header read as [header]: see [RequestsInFlight.settle]. */
+    fun settlePriority(header: StreamPriority) {
+        val slot = flightSlot.load()
+        if (slot != NO_FLIGHT) flights?.settle(slot, header) else reprioritize(header)
     }
 
     /** The request has started to reach the peer: ended now, it is [Http3RequestUnfinished.SentNoAck]. */

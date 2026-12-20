@@ -286,6 +286,20 @@ internal interface QuicheApi {
         err: Long,
     ): Int
 
+    /**
+     * Sets how [streamId] is scheduled against the connection's other streams (`quiche_conn_stream_priority`): [urgency]
+     * is quiche's `u8`, lower sent first, of which this library uses `0..7` (RFC 9218); [incremental] says whether the
+     * stream shares its urgency's turns with the other incremental streams (true) or is sent whole, in creation order,
+     * before the next of its urgency (false). The flag belongs to the stream, not the connection. Returns 0 on success
+     * (also for a stream already collected) or a negative quiche error code.
+     */
+    fun connStreamPriority(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        urgency: Int,
+        incremental: Boolean,
+    ): Int
+
     // --- Unreliable datagrams (RFC 9221) ---
 
     /** Enable DATAGRAM frames on the config with the given receive/send queue lengths. */

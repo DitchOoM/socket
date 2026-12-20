@@ -159,6 +159,17 @@ public object Http3Fault {
         override fun describe(): String = "more than $limit streams blocked on the QPACK encoder stream"
     }
 
+    /** A PRIORITY_UPDATE of [frameType] named [id], which is no request stream (not `0, 4, 8, ...`) or no push this server made (RFC 9218 §7.1). */
+    @Value
+    public class PriorityUpdateIdInvalid(
+        val frameType: Long,
+        val id: Long,
+    ) : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe(): String = "PRIORITY_UPDATE (type 0x${frameType.toString(16)}) names element $id, which it cannot prioritize"
+    }
+
     /** A MAX_PUSH_ID of [requested] after one of [previous]: it cannot reduce the maximum (§7.2.7). */
     @Value
     public class MaxPushIdDecreased(

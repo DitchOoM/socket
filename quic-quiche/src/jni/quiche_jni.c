@@ -443,6 +443,16 @@ JNIEXPORT jint JNICALL JNI_FN(nConnStreamShutdown)(
         (enum quiche_shutdown)direction, (uint64_t)err);
 }
 
+/* Sets a stream's scheduling priority: urgency (lower first) and whether it is interleaved with its urgency's other
+   incremental streams. */
+JNIEXPORT jint JNICALL JNI_FN(nConnStreamPriority)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jlong stream_id, jint urgency, jboolean incremental) {
+    return (jint)quiche_conn_stream_priority(
+        (quiche_conn *)(uintptr_t)conn, (uint64_t)stream_id,
+        (uint8_t)urgency, incremental == JNI_TRUE);
+}
+
 /* Shared body for quiche's `(const quiche_conn *, const uint8_t **out, size_t *out_len)` readers,
    honouring the snprintf-style two-pass contract: copy only when the value fits, and ALWAYS return
    the true length so a caller that under-allocated can re-allocate and call again. Returns 0 when

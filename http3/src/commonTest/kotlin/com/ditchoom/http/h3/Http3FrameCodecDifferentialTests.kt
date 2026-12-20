@@ -104,6 +104,16 @@ class Http3FrameCodecDifferentialTests {
                 assertEquals(expected.pushId, actual.pushId, label)
                 assertContentEquals(expected.encodedFieldSection.toBytes(), actual.encodedFieldSection.toBytes(), label)
             }
+            is Http3Frame.PriorityUpdateRequest -> {
+                actual as Http3Frame.PriorityUpdateRequest
+                assertEquals(expected.prioritizedElementId, actual.prioritizedElementId, label)
+                assertContentEquals(expected.priorityFieldValue.toBytes(), actual.priorityFieldValue.toBytes(), label)
+            }
+            is Http3Frame.PriorityUpdatePush -> {
+                actual as Http3Frame.PriorityUpdatePush
+                assertEquals(expected.prioritizedElementId, actual.prioritizedElementId, label)
+                assertContentEquals(expected.priorityFieldValue.toBytes(), actual.priorityFieldValue.toBytes(), label)
+            }
             is Http3Frame.Unknown -> {
                 actual as Http3Frame.Unknown
                 assertEquals(expected.type, actual.type, label)

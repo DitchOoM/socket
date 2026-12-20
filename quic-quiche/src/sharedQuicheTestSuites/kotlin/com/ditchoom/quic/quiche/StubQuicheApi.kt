@@ -361,6 +361,19 @@ internal class StubQuicheApi(
         return 0
     }
 
+    /** Records each [connStreamPriority] call as (streamId, urgency, incremental). */
+    val streamPriorities = mutableListOf<Triple<Long, Int, Boolean>>()
+
+    override fun connStreamPriority(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        urgency: Int,
+        incremental: Boolean,
+    ): Int {
+        streamPriorities += Triple(streamId.id, urgency, incremental)
+        return 0
+    }
+
     /** Length [connPeerCert] reports (0 = "no peer certificate"). The stub has no real native [buf] to
      *  copy into, so it never writes — driver-plumbing tests only assert on the returned length. */
     @Volatile var peerCertLen: Int = 0

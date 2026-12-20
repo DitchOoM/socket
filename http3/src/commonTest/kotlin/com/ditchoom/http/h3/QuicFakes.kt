@@ -53,6 +53,7 @@ import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
@@ -399,6 +400,13 @@ internal class FakeSend(
 
     override fun reset(code: QuicAppErrorCode) {
         (double as? PeerSees)?.reset(code.value)
+    }
+
+    /** What the HTTP/3 layer asked of this stream's scheduling, in order: the fake has no scheduler, a test reads this. */
+    val priorities: MutableList<StreamPriority> = mutableListOf()
+
+    override fun reprioritize(priority: StreamPriority) {
+        priorities += priority
     }
 
     /** Takes [value] whole, as a send queue with room does: how a WebTransport stream's header is queued at its open. */

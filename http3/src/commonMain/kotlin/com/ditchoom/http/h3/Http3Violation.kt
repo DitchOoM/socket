@@ -120,6 +120,13 @@ public sealed interface Http3Violation : End.Violated {
         override fun describe(): String = "a second SETTINGS frame on the control stream"
     }
 
+    /** A server sent PRIORITY_UPDATE, which only a client sends (RFC 9218 §7.1). */
+    public data object PriorityUpdateFromServer : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
+
+        override fun describe(): String = "PRIORITY_UPDATE received from the server"
+    }
+
     /** A server sent MAX_PUSH_ID, which is client→server only (§7.2.7). */
     public data object MaxPushIdFromServer : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
@@ -663,6 +670,8 @@ public val Http3Frame.wireType: Long
             is Http3Frame.MaxPushId -> Http3FrameType.MAX_PUSH_ID
             is Http3Frame.CancelPush -> Http3FrameType.CANCEL_PUSH
             is Http3Frame.PushPromise -> Http3FrameType.PUSH_PROMISE
+            is Http3Frame.PriorityUpdateRequest -> Http3FrameType.PRIORITY_UPDATE_REQUEST
+            is Http3Frame.PriorityUpdatePush -> Http3FrameType.PRIORITY_UPDATE_PUSH
             is Http3Frame.Unknown -> type
         }
 

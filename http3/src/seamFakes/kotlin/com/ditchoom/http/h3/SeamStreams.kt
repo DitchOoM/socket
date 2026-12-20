@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicSendSeam
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicSends
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedReads
 
@@ -35,6 +36,8 @@ internal abstract class SeamSendStream :
     override suspend fun closeWrite(): Outcome<Unit> = throw UnsupportedOperationException()
 
     override fun tryFinish(): Outcome<Unit> = throw UnsupportedOperationException()
+
+    override fun reprioritize(priority: StreamPriority) = Unit
 }
 
 /** A fake receiving direction that HTTP/3 reaches through its seam alone. */

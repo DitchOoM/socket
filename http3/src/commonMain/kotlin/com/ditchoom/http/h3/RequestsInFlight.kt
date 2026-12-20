@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.quic.StreamPriority
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -18,6 +19,14 @@ internal class RequestsInFlight {
     private val guard = AtomicInt(0)
     private var streams = arrayOfNulls<H3Stream>(INITIAL)
     private var sent = BooleanArray(INITIAL)
+
+    // The priority a client's PRIORITY_UPDATE gave the request in each slot, packed (see [PriorityField.pack]), or [NO_UPDATE].
+    private var updated = IntArray(INITIAL)
+
+    // PRIORITY_UPDATEs that named a request stream that had not arrived yet (RFC 9218 §7.1), oldest overwritten first.
+    private val waitingIds = LongArray(WAITING)
+    private val waitingPriorities = IntArray(WAITING)
+    private var waitingCount = 0
     private var freeSlots = IntArray(INITIAL)
     private var freeTop = 0
     private var high = 0
@@ -48,8 +57,75 @@ internal class RequestsInFlight {
                 }
             streams[slot] = stream
             sent[slot] = false
+            updated[slot] = NO_UPDATE
             live.addAndFetch(1)
             return slot
+        } finally {
+            unlock()
+        }
+    }
+
+    /**
+     * A client's PRIORITY_UPDATE says request stream [streamId] now has [priority] (RFC 9218 §7.2: it replaces what the
+     * request's Priority header said). Applied to the stream when its request is in flight; kept, bounded, for a request whose
+     * stream has not arrived yet (§7.1 lets a server drop the oldest when it must).
+     */
+    fun update(
+        streamId: Long,
+        priority: StreamPriority,
+    ) {
+        val packed = PriorityField.pack(priority)
+        lock()
+        try {
+            for (slot in 0 until high) {
+                val stream = streams[slot] ?: continue
+                if (stream.streamId.id != streamId) continue
+                updated[slot] = packed
+                stream.reprioritize(priority)
+                return
+            }
+            for (i in 0 until waitingCount) {
+                if (waitingIds[i] == streamId) {
+                    waitingPriorities[i] = packed
+                    return
+                }
+            }
+            if (waitingCount == WAITING) {
+                waitingIds.copyInto(waitingIds, 0, 1, WAITING)
+                waitingPriorities.copyInto(waitingPriorities, 0, 1, WAITING)
+                waitingCount--
+            }
+            waitingIds[waitingCount] = streamId
+            waitingPriorities[waitingCount] = packed
+            waitingCount++
+        } finally {
+            unlock()
+        }
+    }
+
+    /**
+     * The request in [slot] has its Priority header read: its stream is scheduled by [header], unless a PRIORITY_UPDATE already
+     * named a newer priority, which wins (RFC 9218 §7.2), or one waited for this stream, which is applied now.
+     */
+    fun settle(
+        slot: Int,
+        header: StreamPriority,
+    ) {
+        lock()
+        try {
+            val stream = streams[slot] ?: return
+            if (updated[slot] != NO_UPDATE) return
+            var priority = header
+            for (i in 0 until waitingCount) {
+                if (waitingIds[i] != stream.streamId.id) continue
+                priority = PriorityField.unpack(waitingPriorities[i])
+                updated[slot] = waitingPriorities[i]
+                waitingIds.copyInto(waitingIds, i, i + 1, waitingCount)
+                waitingPriorities.copyInto(waitingPriorities, i, i + 1, waitingCount)
+                waitingCount--
+                break
+            }
+            stream.reprioritize(priority)
         } finally {
             unlock()
         }
@@ -128,6 +204,7 @@ internal class RequestsInFlight {
         val size = streams.size * 2
         streams = streams.copyOf(size)
         sent = sent.copyOf(size)
+        updated = updated.copyOf(size)
     }
 
     private fun lock() {
@@ -143,5 +220,7 @@ internal class RequestsInFlight {
         const val REFUSED: Int = -1
 
         private const val INITIAL = 8
+        private const val NO_UPDATE = -1
+        private const val WAITING = 16
     }
 }

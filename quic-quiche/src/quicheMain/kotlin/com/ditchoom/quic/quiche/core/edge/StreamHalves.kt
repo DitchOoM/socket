@@ -15,6 +15,7 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -169,6 +170,17 @@ internal class SendHalf(
         release: Runnable,
     ) {
         if (use.compareAndSet(Sending.Open, Sending.Reset)) connection.resetSendingAfterAcked(id, code, queued, release)
+    }
+
+    /**
+     * Sets how this half's bytes are scheduled. A finished half may still hold bytes quiche has not sent, so it is scheduled
+     * as before; a reset half sends nothing more.
+     */
+    fun reprioritize(priority: StreamPriority) {
+        when (use.load()) {
+            Sending.Reset -> Unit
+            Sending.Open, Sending.Finishing, Sending.FinishAsked, Sending.Finished -> connection.prioritizeSending(id, priority)
+        }
     }
 
     /** Resets this half with [code] (RESET_STREAM), finished or not; once only. */

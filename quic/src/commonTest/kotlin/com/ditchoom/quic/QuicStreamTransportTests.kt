@@ -312,6 +312,8 @@ internal class ScriptedStream : QuicStream {
                 this@ScriptedStream.resets += code
             }
 
+            override fun reprioritize(priority: StreamPriority) = Unit
+
             override fun tryFinish(): Outcome<Unit> = throw UnsupportedOperationException()
         }
 

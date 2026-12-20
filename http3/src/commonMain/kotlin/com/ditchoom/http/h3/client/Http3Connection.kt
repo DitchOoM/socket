@@ -4,10 +4,12 @@ package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
@@ -36,6 +38,7 @@ import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.PriorityField
 import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderDriver
 import com.ditchoom.http.h3.QpackDecoderInstruction
@@ -90,6 +93,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
@@ -381,6 +385,46 @@ class Http3Connection private constructor(
         return inFlight(stream) {
             if (body != null) cancelOnThrow(stream) { Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish) }
             readResponse(stream, request.method)
+        }
+    }
+
+    /**
+     * As [request], with the Priority header (RFC 9218 §5) asking the server to send the response as [priority] says. The header
+     * is left out when [priority] is [StreamPriority.Default], which is what a server assumes of a request without one. Change it
+     * later with [Http3Response.reprioritize].
+     */
+    suspend fun request(
+        request: Http3Request,
+        priority: StreamPriority,
+    ): Http3Response {
+        val field = PriorityField.serialize(priority)
+        if (field.isEmpty()) return request(request)
+        return request(
+            request.copy(
+                headers =
+                    request.headers.filterNot { it.name == PriorityField.NAME } + QpackHeaderField(PriorityField.NAME, field),
+            ),
+        )
+    }
+
+    /**
+     * Sends PRIORITY_UPDATE (RFC 9218 §7.1) for the request on [stream] and schedules our own sends on it the same way: the
+     * server answers the request with [priority] from here on. The frame carries the whole priority, so a half left at its
+     * default is written out.
+     */
+    private suspend fun reprioritizeRequest(
+        stream: H3Stream,
+        priority: StreamPriority,
+    ) {
+        stream.reprioritize(priority)
+        val text = PriorityField.serialize(priority)
+        val value = pool.allocate(maxOf(text.length, 1).bytes)
+        try {
+            value.writeText(text, Utf8.Strict)
+            value.resetForRead()
+            writeControlFrame(Http3Frame.PriorityUpdateRequest(stream.streamId.id, value))
+        } finally {
+            value.freeIfNeeded()
         }
     }
 
@@ -727,6 +771,12 @@ class Http3Connection private constructor(
                         { trailerSection -> decoder.decodeSection(trailerSection, streamId, pool, reader) },
                         bound,
                         { violation -> reactToResponseError(stream, violation) },
+                        // A pushed response's priority is the server's: only a request has a priority the client may change.
+                        if (onPushPromise != null) {
+                            { priority -> reprioritizeRequest(stream, priority) }
+                        } else {
+                            { _ -> }
+                        },
                     )
                 }
                 // PUSH_PROMISE may appear on a request stream before/among the response frames
@@ -1240,6 +1290,9 @@ class Http3Connection private constructor(
                     if (frame.pushId > allowed) throw Http3StreamException(Http3Fault.CancelPushAboveAllowed(frame.pushId, allowed))
                     onServerCancelPush(frame.pushId)
                 }
+                // PRIORITY_UPDATE is client→server only (RFC 9218 §7.1).
+                is Http3Frame.PriorityUpdateRequest, is Http3Frame.PriorityUpdatePush ->
+                    throw Http3StreamException(Http3Violation.PriorityUpdateFromServer)
                 // MAX_PUSH_ID is client→server only; a server sending one is a violation (RFC 9114 §7.2.7).
                 is Http3Frame.MaxPushId ->
                     throw Http3StreamException(Http3Violation.MaxPushIdFromServer)

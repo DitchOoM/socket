@@ -316,6 +316,13 @@ internal object JniQuicheApi : QuicheApi {
         err: Long,
     ): Int = nConnStreamShutdown(conn.handle, streamId.id, direction, err)
 
+    override fun connStreamPriority(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        urgency: Int,
+        incremental: Boolean,
+    ): Int = nConnStreamPriority(conn.handle, streamId.id, urgency, incremental)
+
     override fun connStreamCapacity(
         conn: QuicheConn,
         streamId: QuicStreamId,
@@ -1159,6 +1166,15 @@ internal object JniQuicheApi : QuicheApi {
         streamId: Long,
         direction: Int,
         err: Long,
+    ): Int
+
+    @FastNative
+    @JvmStatic
+    private external fun nConnStreamPriority(
+        conn: Long,
+        streamId: Long,
+        urgency: Int,
+        incremental: Boolean,
     ): Int
 
     @FastNative

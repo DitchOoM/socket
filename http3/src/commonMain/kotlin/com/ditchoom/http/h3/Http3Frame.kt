@@ -133,6 +133,34 @@ public sealed interface Http3Frame {
     }
 
     /**
+     * PRIORITY_UPDATE for a request stream (type 0xF0700, RFC 9218 §7.1): a client's new priority for the request on stream
+     * [prioritizedElementId], as [priorityFieldValue], the text of a Priority header field (§5), ASCII. Sent only on the
+     * control stream, only by a client.
+     */
+    @PacketType(value = 0xF0700)
+    @ProtocolMessage
+    public data class PriorityUpdateRequest(
+        val frameType: Http3FrameType = Http3FrameType(Http3FrameType.PRIORITY_UPDATE_REQUEST),
+        @UseCodec(VarIntCodec::class) val prioritizedElementId: Long,
+        @RemainingBytes @UseCodec(ReadBufferViewCodec::class) val priorityFieldValue: ReadBuffer,
+    ) : Http3Frame {
+        public constructor(prioritizedElementId: Long, priorityFieldValue: ReadBuffer) :
+            this(Http3FrameType(Http3FrameType.PRIORITY_UPDATE_REQUEST), prioritizedElementId, priorityFieldValue)
+    }
+
+    /** PRIORITY_UPDATE for a pushed response (type 0xF0701, RFC 9218 §7.1): as [PriorityUpdateRequest], naming a push id. */
+    @PacketType(value = 0xF0701)
+    @ProtocolMessage
+    public data class PriorityUpdatePush(
+        val frameType: Http3FrameType = Http3FrameType(Http3FrameType.PRIORITY_UPDATE_PUSH),
+        @UseCodec(VarIntCodec::class) val prioritizedElementId: Long,
+        @RemainingBytes @UseCodec(ReadBufferViewCodec::class) val priorityFieldValue: ReadBuffer,
+    ) : Http3Frame {
+        public constructor(prioritizedElementId: Long, priorityFieldValue: ReadBuffer) :
+            this(Http3FrameType(Http3FrameType.PRIORITY_UPDATE_PUSH), prioritizedElementId, priorityFieldValue)
+    }
+
+    /**
      * Any frame whose type is not modeled above — reserved types or GREASE
      * ([Http3FrameType.isReserved]). The `@ForwardCompatible` sink: [type] preserves the full
      * 62-bit type value and [payload] the framed body, re-emitted verbatim on encode (in the
@@ -187,6 +215,12 @@ public value class Http3FrameType(
         public const val PUSH_PROMISE: Long = 0x05
         public const val GOAWAY: Long = 0x07
         public const val MAX_PUSH_ID: Long = 0x0d
+
+        /** PRIORITY_UPDATE of a request stream (RFC 9218 §7.1). */
+        public const val PRIORITY_UPDATE_REQUEST: Long = 0xF0700
+
+        /** PRIORITY_UPDATE of a pushed response (RFC 9218 §7.1). */
+        public const val PRIORITY_UPDATE_PUSH: Long = 0xF0701
 
         /**
          * Reserved "GREASE" frame types of the form `0x1f * N + 0x21` for N ≥ 0

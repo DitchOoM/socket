@@ -160,7 +160,7 @@ object Http3FuzzGenerators {
 
     /** Build a structurally valid [Http3Frame] from [e] — every variant, across varint widths. */
     fun frame(e: Entropy): Http3Frame =
-        when (e.int(8)) {
+        when (e.int(10)) {
             0 -> Http3Frame.Data(buffer(bytes(e, 512)))
             1 -> Http3Frame.Headers(buffer(bytes(e, 512)))
             2 -> Http3Frame.Settings((0 until e.int(8)).map { Http3Setting(varIntValue(e), varIntValue(e)) })
@@ -168,6 +168,8 @@ object Http3FuzzGenerators {
             4 -> Http3Frame.MaxPushId(varIntValue(e))
             5 -> Http3Frame.CancelPush(varIntValue(e))
             6 -> Http3Frame.PushPromise(varIntValue(e), buffer(bytes(e, 256)))
+            7 -> Http3Frame.PriorityUpdateRequest(varIntValue(e), buffer(bytes(e, 64)))
+            8 -> Http3Frame.PriorityUpdatePush(varIntValue(e), buffer(bytes(e, 64)))
             else -> Http3Frame.Unknown(greaseType(e), buffer(bytes(e, 256)))
         }
 
@@ -195,6 +197,16 @@ object Http3FuzzGenerators {
                 actual as Http3Frame.PushPromise
                 assertEquals(expected.pushId, actual.pushId, label)
                 assertContentEquals(expected.encodedFieldSection.toBytes(), actual.encodedFieldSection.toBytes(), label)
+            }
+            is Http3Frame.PriorityUpdateRequest -> {
+                actual as Http3Frame.PriorityUpdateRequest
+                assertEquals(expected.prioritizedElementId, actual.prioritizedElementId, label)
+                assertContentEquals(expected.priorityFieldValue.toBytes(), actual.priorityFieldValue.toBytes(), label)
+            }
+            is Http3Frame.PriorityUpdatePush -> {
+                actual as Http3Frame.PriorityUpdatePush
+                assertEquals(expected.prioritizedElementId, actual.prioritizedElementId, label)
+                assertContentEquals(expected.priorityFieldValue.toBytes(), actual.priorityFieldValue.toBytes(), label)
             }
             is Http3Frame.Unknown -> {
                 actual as Http3Frame.Unknown

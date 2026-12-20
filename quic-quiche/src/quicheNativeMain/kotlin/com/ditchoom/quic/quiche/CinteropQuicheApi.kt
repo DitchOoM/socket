@@ -110,6 +110,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_source_ids
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stats
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_capacity
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_data_unacknowledged
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_priority
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_recv
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_send
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_send_count
@@ -479,6 +480,13 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
             direction.convert(),
             err.convert(),
         )
+
+    override fun connStreamPriority(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        urgency: Int,
+        incremental: Boolean,
+    ): Int = quiche_conn_stream_priority(conn.handle.toCPointer()!!, streamId.id.convert(), urgency.convert(), incremental)
 
     override fun connPeerCert(
         conn: QuicheConn,

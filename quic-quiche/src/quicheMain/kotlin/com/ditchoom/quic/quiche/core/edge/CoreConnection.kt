@@ -27,6 +27,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicUnreadAtClose
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
+import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -312,6 +313,12 @@ internal class CoreConnection(
         stream: QuicStreamId,
         code: QuicAppErrorCode,
     ) = conn.submit(ResetSendWork(stream, code), CallerPlace.HandToLoop)
+
+    /** Sets how our sending direction of [stream] is scheduled, as [priority] says. */
+    internal fun prioritizeSending(
+        stream: QuicStreamId,
+        priority: StreamPriority,
+    ) = conn.submit(PrioritizeWork(stream, priority), CallerPlace.HandToLoop)
 
     override fun stopReading(
         stream: QuicStreamId,
