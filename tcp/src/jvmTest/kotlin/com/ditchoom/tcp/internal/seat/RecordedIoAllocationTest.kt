@@ -57,7 +57,7 @@ class RecordedIoAllocationTest {
                 TransportConfig.Default
                     .withBufferFactory(OwnFactory)
                     .withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
-            val link = SeatAcceptedTcpConnection(channel, TcpConfig.client(config))
+            val link = SeatAcceptedTcpConnection(channel, TcpConfig.client(config), adaptiveReads = false)
             if (recorder != null) {
                 val on = Replaying.of(recorder, com.ditchoom.io.MonotonicClock, BufferFactory.Default) as Replaying.On
                 (link.scopedReads as TcpReads).recordTo(on.lane(Where.Session("tcp-1"), "tcp"))
