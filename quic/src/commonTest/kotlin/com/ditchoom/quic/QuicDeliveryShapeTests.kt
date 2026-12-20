@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A QUIC stream reports five words and a datagram three: no datagram `Acked`, and neither has `Completed` or `Refused`.
+ * A QUIC stream reports five words: no `Completed`, no `Refused`.
  * No `when` has an `else`.
  */
 class QuicDeliveryShapeTests {
@@ -25,19 +25,6 @@ class QuicDeliveryShapeTests {
             QuicStreamDelivery.SentNoAck -> "sentNoAck"
         }
 
-    private fun coarse(d: QuicDatagramDelivery): String =
-        when (d) {
-            is QuicDatagramDelivery.Pending -> "pending"
-            is QuicDatagramDelivery.Undelivered -> "undelivered"
-        }
-
-    private fun fine(d: QuicDatagramDelivery): String =
-        when (d) {
-            QuicDatagramDelivery.Queued -> "queued"
-            QuicDatagramDelivery.Sent -> "sent"
-            QuicDatagramDelivery.NotSent -> "notSent"
-        }
-
     @Test
     fun streamMatchesAtBothLevels() {
         val all =
@@ -50,12 +37,5 @@ class QuicDeliveryShapeTests {
             )
         assertEquals(listOf("pending", "pending", "delivered", "undelivered", "undelivered"), all.map { coarse(it) })
         assertEquals(listOf("queued", "sent", "acked", "notSent", "sentNoAck"), all.map { fine(it) })
-    }
-
-    @Test
-    fun datagramMatchesAtBothLevels() {
-        val all = listOf(QuicDatagramDelivery.Queued, QuicDatagramDelivery.Sent, QuicDatagramDelivery.NotSent)
-        assertEquals(listOf("pending", "pending", "undelivered"), all.map { coarse(it) })
-        assertEquals(listOf("queued", "sent", "notSent"), all.map { fine(it) })
     }
 }

@@ -199,7 +199,9 @@ mapped into the HTTP/3 error-code space per draft section 4.3.
 ## Datagrams
 
 A session sends and receives unreliable datagrams (RFC 9297), provided QUIC datagrams are enabled on the underlying
-connection. `datagrams.send(...)` never suspends. How received datagrams reach the application is chosen per session:
+connection. `session.datagrams` is the same `Datagrams.OnePeer` a QUIC connection and a UDP socket give: `send(...)` never
+suspends and answers `DatagramSend.Sent` or `DatagramSend.Dropped` (`Full`, `TooBig`, `Closed`), and `datagrams.close()` ends the
+datagram flow only (the session and its streams go on). How received datagrams reach the application is chosen per session:
 `Queued` (the default; copied into a bounded ring, read with `receive` or `receiveEach`) or `Direct` (lent to a receiver on
 the connection's reader, with no copy and no suspension). Either way the datagram's bytes are lent guarded: valid only
 while the block runs.
@@ -209,10 +211,11 @@ import com.ditchoom.http.h3.webtransport.SessionDatagrams
 import com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery
 import com.ditchoom.http.h3.webtransport.WebTransportDatagramReceiver
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
+import com.ditchoom.io.datagram.receiveEach
 
 connection.connectWebTransport(request) {
     datagrams.send(Ping(1), PingEncoder)
-    (datagrams as SessionDatagrams.Queued).receiveEach { println(readInt()) }   // this: Lent
+    (datagrams as SessionDatagrams.Queued).receiveEach { println(it.payload.readInt()) }   // it: ReceivedDatagram
 }
 
 // Lent to a receiver, on the connection's reader:

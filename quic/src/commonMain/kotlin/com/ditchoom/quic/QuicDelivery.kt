@@ -31,24 +31,3 @@ sealed interface QuicStreamDelivery {
     /** In a packet, never acknowledged. */
     data object SentNoAck : Undelivered
 }
-
-/**
- * Where an RFC 9221 datagram stands, in the words every protocol shares (see `Delivery`). A datagram is never retransmitted and has no
- * acknowledgement the application sees: it ends [Sent] at best, so there is no `Acked`, no `Completed`, no `Refused`.
- */
-sealed interface QuicDatagramDelivery {
-    /** [Queued] or [Sent]. */
-    sealed interface Pending : QuicDatagramDelivery
-
-    /** [NotSent]; a datagram that left cannot be told apart from one that arrived. */
-    sealed interface Undelivered : QuicDatagramDelivery
-
-    /** In our queue; [DatagramOverflow.EvictOldest] and [DatagramMaxAge] can still drop it. */
-    data object Queued : Pending
-
-    /** In a packet. */
-    data object Sent : Pending
-
-    /** Dropped before any packet. */
-    data object NotSent : Undelivered
-}

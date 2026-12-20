@@ -29,21 +29,3 @@ sealed interface WebTransportStreamDelivery {
     /** In a packet, never acknowledged. */
     data object SentNoAck : Undelivered
 }
-
-/** Where a WebTransport datagram stands: as a QUIC datagram, so no `Acked`, `Completed` or `Refused`. */
-sealed interface WebTransportDatagramSendDelivery {
-    /** [Queued] or [Sent]. */
-    sealed interface Pending : WebTransportDatagramSendDelivery
-
-    /** [NotSent]. */
-    sealed interface Undelivered : WebTransportDatagramSendDelivery
-
-    /** In our queue; it can still be dropped. */
-    data object Queued : Pending
-
-    /** In a packet. */
-    data object Sent : Pending
-
-    /** Dropped before any packet. */
-    data object NotSent : Undelivered
-}
