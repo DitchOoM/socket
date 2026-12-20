@@ -1,11 +1,11 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamReadError
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * A QUIC operation HTTP/3 made for the caller did not complete, as [failure] says: the connection ended, the peer

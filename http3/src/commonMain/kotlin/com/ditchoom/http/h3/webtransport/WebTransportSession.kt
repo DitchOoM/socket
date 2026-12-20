@@ -2,13 +2,13 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.handleStreams
 import kotlinx.coroutines.CancellationException
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-import com.ditchoom.outcome.Value
 
 /**
  * One established WebTransport session. Every call suspends or answers at once, never blocks a thread, and may be made

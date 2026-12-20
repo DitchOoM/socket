@@ -1,6 +1,7 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -18,7 +19,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.Value
 
 /**
  * Shared **network-impairment** test suite. Drives deterministic packet loss /

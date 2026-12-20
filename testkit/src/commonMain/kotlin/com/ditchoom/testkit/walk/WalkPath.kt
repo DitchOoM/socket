@@ -1,7 +1,7 @@
 package com.ditchoom.testkit.walk
 
-import com.ditchoom.trace.TraceEvent
 import com.ditchoom.outcome.Value
+import com.ditchoom.trace.TraceEvent
 
 /**
  * A change of a connection's path as a walk's log names it (`PATH Probing(...)`, `PATH Migrated(...)`,

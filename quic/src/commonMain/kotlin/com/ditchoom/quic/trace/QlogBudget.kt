@@ -2,8 +2,8 @@ package com.ditchoom.quic.trace
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /**
  * How much of quiche's qlog one directory keeps, and how each connection's record is cut.

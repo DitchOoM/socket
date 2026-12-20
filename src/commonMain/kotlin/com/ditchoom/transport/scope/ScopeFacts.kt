@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -15,7 +16,6 @@ import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /** What a connection owner tells the observer of its config ([TransportConfig.observe] with [Scopes]). */
 sealed interface ScopeObserved : Observed

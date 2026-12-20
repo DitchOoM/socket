@@ -6,8 +6,8 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.FailureFacts.Cause
 import com.ditchoom.outcome.FailureFacts.Retry
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /** What a socket was doing when a fault ended it. */
 enum class SocketOperation(

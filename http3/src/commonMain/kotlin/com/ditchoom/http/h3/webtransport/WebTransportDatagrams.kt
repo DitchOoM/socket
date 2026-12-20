@@ -16,6 +16,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.Delivery
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.Gone
@@ -29,7 +30,6 @@ import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 import kotlin.jvm.JvmInline
-import com.ditchoom.outcome.Value
 
 // A WebTransport session's datagrams (draft-ietf-webtrans-http3-17 §4.5): sent behind the session's Quarter Stream ID,
 // received either queued (copied into the session's slot ring, read with `receive`) or lent to a callback (no copy, no

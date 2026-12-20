@@ -1,7 +1,7 @@
 package com.ditchoom.trace.osnet
 
-import com.ditchoom.trace.net.TracedNetworkState
 import com.ditchoom.outcome.Value
+import com.ditchoom.trace.net.TracedNetworkState
 
 /**
  * What the **operating system** says about the device's network, beside the

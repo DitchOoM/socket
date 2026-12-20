@@ -1,7 +1,7 @@
 package com.ditchoom.testkit.skip
 
-import kotlin.reflect.KClass
 import com.ditchoom.outcome.Value
+import kotlin.reflect.KClass
 
 /**
  * Why a test did not run.

@@ -1,7 +1,7 @@
 package com.ditchoom.testkit.walk
 
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /**
  * Where one lane of the walk is, and since when. Each phase carries its own expectation of progress,

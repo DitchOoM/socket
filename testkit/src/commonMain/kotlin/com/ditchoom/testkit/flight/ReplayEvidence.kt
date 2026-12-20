@@ -4,6 +4,7 @@ package com.ditchoom.testkit.flight
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.RealBytesOnCi
@@ -14,7 +15,6 @@ import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.finish
 import com.ditchoom.sansio.testkit.RecordingSource
-import com.ditchoom.outcome.Value
 
 /** The file [path] could not be read as a recording. */
 class RecordingFileUnreadable(

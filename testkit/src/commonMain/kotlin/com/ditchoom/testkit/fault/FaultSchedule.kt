@@ -1,8 +1,8 @@
 package com.ditchoom.testkit.fault
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import com.ditchoom.outcome.Value
 
 /**
  * The one fault vocabulary (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §4) — a declarative, deterministic

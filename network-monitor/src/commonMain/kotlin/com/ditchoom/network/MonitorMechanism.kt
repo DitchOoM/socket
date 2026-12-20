@@ -1,7 +1,7 @@
 package com.ditchoom.network
 
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /**
  * *How* a [NetworkMonitor] learns about network changes — sealed, never a string, so a consumer can

@@ -3,6 +3,7 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -18,7 +19,6 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.Value
 
 /**
  * When a **server** connection may send its CONNECTION_CLOSE after the connection handler returns.

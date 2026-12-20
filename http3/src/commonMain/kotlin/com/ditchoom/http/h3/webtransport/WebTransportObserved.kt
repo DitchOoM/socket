@@ -5,6 +5,7 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.putCode
 import com.ditchoom.http.h3.tell
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.Disclosure
@@ -20,7 +21,6 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * What an HTTP/3 connection's WebTransport sessions tell the observer of its config, beside [com.ditchoom.http.h3.Http3Observed]:

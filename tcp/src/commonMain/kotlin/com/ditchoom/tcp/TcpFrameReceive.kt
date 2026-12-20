@@ -7,9 +7,9 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.Runnable
-import com.ditchoom.outcome.Value
 
 /** What [receiveFrames] came to. */
 sealed interface TcpReceiving {

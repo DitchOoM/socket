@@ -3,6 +3,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -17,7 +18,6 @@ import com.ditchoom.transport.ConnectTiming
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.put
 import kotlin.jvm.JvmInline
-import com.ditchoom.outcome.Value
 
 /**
  * What a QUIC connection tells the observer of its config, beside socket's own events: a QUIC connection's connect

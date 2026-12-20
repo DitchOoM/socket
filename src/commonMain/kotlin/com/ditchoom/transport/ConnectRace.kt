@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,7 +20,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.Value
 
 /** How a connect paces its attempts across the addresses a name resolved to. */
 sealed interface ConnectPacing {

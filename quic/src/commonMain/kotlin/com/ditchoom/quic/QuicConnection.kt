@@ -11,6 +11,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -25,7 +26,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-import com.ditchoom.outcome.Value
 
 /**
  * A QUIC connection whose handshake completed, from [QuicConnection.Companion.connect]. Every call suspends, never blocks a thread, and is safe from a main

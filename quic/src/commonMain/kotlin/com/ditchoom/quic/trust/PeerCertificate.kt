@@ -12,6 +12,7 @@ import com.ditchoom.buffer.secure
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copyRemainingTo
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Der
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeyMaterialPart
@@ -27,7 +28,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import com.ditchoom.outcome.Value
 
 /**
  * A certificate validity period a browser accepts for `serverCertificateHashes`: whole seconds, positive,

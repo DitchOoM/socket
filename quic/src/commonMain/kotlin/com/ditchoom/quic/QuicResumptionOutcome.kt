@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicSessionTicketKeys
-import com.ditchoom.outcome.Value
 
 /**
  * How a connection's handshake used a session ticket — read from [QuicHandshakeFacts.resumption] on either end.

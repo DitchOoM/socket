@@ -1,9 +1,9 @@
 package com.ditchoom.testkit.walk
 
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.Volatile
 import kotlin.reflect.KClass
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * One lane's stall watchdog. The lane's own coroutine publishes its [phase] as it moves through
@@ -78,7 +78,10 @@ public class LaneWatch(
         val now = clock()
         silence = Silence.Since(now)
         val current = phase
-        if (current is LanePhase.Echoing) phase = LanePhase.Echoing(current.attempt, since = current.since, loopTicks = ticks, silentSince = now)
+        if (current is LanePhase.Echoing) {
+            phase =
+                LanePhase.Echoing(current.attempt, since = current.since, loopTicks = ticks, silentSince = now)
+        }
     }
 
     /** The lane waits [delay] before its next attempt. */

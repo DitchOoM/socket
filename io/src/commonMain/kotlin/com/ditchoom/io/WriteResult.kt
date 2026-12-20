@@ -1,8 +1,8 @@
 package com.ditchoom.io
 
 import com.ditchoom.outcome.End
-import kotlin.jvm.JvmInline
 import com.ditchoom.outcome.Value
+import kotlin.jvm.JvmInline
 
 /** Counts from one up to this are one shared [WriteResult.Wrote] each. */
 private const val SHARED_COUNTS = 512

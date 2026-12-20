@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
@@ -39,7 +40,6 @@ import kotlin.contracts.contract
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.Value
 
 /**
  * Owns connections, servers, links and pools. Everything opened on it ends when it ends: [shutdown], the end of the

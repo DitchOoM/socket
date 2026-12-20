@@ -1,8 +1,8 @@
 package com.ditchoom.quic.tuning
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InvalidQuicOption
 import com.ditchoom.quic.InvalidQuicOptionException
-import com.ditchoom.outcome.Value
 
 /** The congestion window a connection starts with. */
 sealed interface InitialCongestionWindow {

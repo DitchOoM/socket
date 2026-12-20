@@ -2,6 +2,7 @@
 
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.trace.BuffersRead
@@ -45,7 +46,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.outcome.Value
 
 /** The test a failure's recordings are filed under: a directory per [testClass], a file prefix per [method]. */
 class TestName(

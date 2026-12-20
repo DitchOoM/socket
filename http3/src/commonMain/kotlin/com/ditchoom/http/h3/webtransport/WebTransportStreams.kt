@@ -19,6 +19,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.Handle
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
@@ -42,7 +43,6 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-import com.ditchoom.outcome.Handle
 
 // A WebTransport session's data streams (draft-ietf-webtrans-http3-17 §4.2-§4.4) over the core's own directions: values
 // are encoded straight into the core's send queue and frames decoded where the core holds them. The wrappers translate

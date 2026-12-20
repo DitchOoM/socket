@@ -6,8 +6,8 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.OsCode
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
-import kotlin.jvm.JvmInline
 import com.ditchoom.outcome.Value
+import kotlin.jvm.JvmInline
 
 /** A file failure that will not work as sent: fix the call. */
 @ExperimentalIoApi

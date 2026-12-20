@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -11,7 +12,6 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.put
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * Why a connection has no unsent limit: the platform keeps its own send queue behaviour for it, as it did before the limit

@@ -1,9 +1,9 @@
 package com.ditchoom.io.testkit.echo
 
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.Value
 
 /**
  * Turns a flapping motion classifier into a steady "is the device moving".

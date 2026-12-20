@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /** A [QuicOptions] value that cannot be built, and why. */
 sealed interface InvalidQuicOption {

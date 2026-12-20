@@ -1,6 +1,7 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.address.Dial
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
@@ -25,7 +26,6 @@ import kotlinx.coroutines.yield
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.testkit.testTimeScale as testkitTimeScale
-import com.ditchoom.outcome.Value
 
 /**
  * A QUIC test body on `Dispatchers.Default` with real time, bounded by [timeout] scaled by [testTimeScale]. It runs

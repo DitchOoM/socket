@@ -1,7 +1,7 @@
 package com.ditchoom.address
 
-import kotlin.jvm.JvmInline
 import com.ditchoom.outcome.Value
+import kotlin.jvm.JvmInline
 
 /** A port to dial or to bind: 1 to 65535. Port 0 is not a port: binding "any port" is [LocalPort.Ephemeral]. */
 @JvmInline

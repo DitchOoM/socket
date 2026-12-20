@@ -2,9 +2,9 @@ package com.ditchoom.io.testkit.echo
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import com.ditchoom.outcome.Value
 
 /**
  * RFC 9002 §5.3 smoothed round-trip estimate, fed by the exchanges a probe itself completes.

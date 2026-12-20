@@ -1,7 +1,7 @@
 package com.ditchoom.transport.tls
 
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.outcome.Value
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * An application protocol a TLS or QUIC handshake negotiates (RFC 7301 ALPN), such as [Http2] or [Http1].

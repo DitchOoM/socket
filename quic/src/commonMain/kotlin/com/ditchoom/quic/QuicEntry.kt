@@ -2,10 +2,10 @@ package com.ditchoom.quic
 
 import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
-import com.ditchoom.outcome.Value
 
 /**
  * What a connect came to: the connection, or for the block form what the block made of it, with how the race over the

@@ -1,8 +1,8 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.outcome.Value
+import com.ditchoom.transport.PlatformDetail
 
 /**
  * A typed WebTransport (RFC 9220 + draft-ietf-webtrans-http3) failure surfaced through the **neutral**

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -9,7 +10,6 @@ import com.ditchoom.transport.tls.InvalidApplicationProtocol
 import com.ditchoom.transport.tls.InvalidApplicationProtocolException
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.outcome.Value
 
 /**
  * Configuration for TLS client connections: how the server's certificate is checked ([certificateCheck]), and which

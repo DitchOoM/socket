@@ -5,8 +5,8 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.chunk.Leases
-import kotlin.jvm.JvmInline
 import com.ditchoom.outcome.Value
+import kotlin.jvm.JvmInline
 
 /**
  * What one RFC 9221 datagram receive came to, grouped as a send's is ([DatagramSend]). No outcome is an exception.

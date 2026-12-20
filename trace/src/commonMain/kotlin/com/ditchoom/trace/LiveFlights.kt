@@ -2,9 +2,9 @@
 
 package com.ditchoom.trace
 
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import com.ditchoom.outcome.Value
 
 /** A connection still running, whose recording a stalled test reads from a thread of its own. */
 interface LiveFlight {

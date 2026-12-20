@@ -4,8 +4,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.IpParse
 import com.ditchoom.network.NetworkKind
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /**
  * The family a walk target's host names, decided by the literal the operator gave: an IP literal has its [IpFamily], a name

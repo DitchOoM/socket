@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.copyRemainingTo
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicFullHandshakeReason
@@ -15,7 +16,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.outcome.Value
 
 /**
  * A session a server issued to this client in a TLS 1.3 NewSessionTicket (RFC 8446 §4.6.1), together

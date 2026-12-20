@@ -2,11 +2,11 @@
 
 package com.ditchoom.trace
 
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /** Which end of a connection a flight recording was made at. */
 enum class FlightSide { Client, Server }

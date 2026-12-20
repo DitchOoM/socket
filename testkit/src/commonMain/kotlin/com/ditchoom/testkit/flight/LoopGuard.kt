@@ -1,9 +1,9 @@
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import com.ditchoom.outcome.Value
 
 /**
  * The kind of blocking call found on a loop's thread. A loop thread waits in exactly one place, its poller; anything else

@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -14,7 +15,6 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 import kotlin.jvm.JvmInline
-import com.ditchoom.outcome.Value
 
 /**
  * What the memory of one connection tells the observer of its config ([TransportConfig.observe] with [Buffers]): what it took

@@ -5,8 +5,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.copyRemainingTo
-import com.ditchoom.quic.InvalidSessionTicketKeyException
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.InvalidSessionTicketKeyException
 
 /**
  * The key a server encrypts its session tickets under (RFC 8446 §4.6.1). A client's ticket resumes on

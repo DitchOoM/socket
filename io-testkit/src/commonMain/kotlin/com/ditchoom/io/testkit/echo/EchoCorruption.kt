@@ -2,8 +2,8 @@ package com.ditchoom.io.testkit.echo
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
-import kotlin.text.CharacterCodingException
 import com.ditchoom.outcome.Value
+import kotlin.text.CharacterCodingException
 
 /**
  * Evidence capture for echo corruption: the peer returned bytes that were never sent.

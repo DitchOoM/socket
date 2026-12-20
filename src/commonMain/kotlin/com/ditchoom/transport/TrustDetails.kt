@@ -1,9 +1,9 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 import kotlin.time.Instant
-import com.ditchoom.outcome.Value
 
 // What a TLS peer's or a trust store's refusal says, as typed parts: the payloads of the TransportFailure.Tls leaves.
 

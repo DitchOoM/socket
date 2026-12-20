@@ -6,6 +6,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -17,7 +18,6 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
-import com.ditchoom.outcome.Value
 
 /**
  * Where a client keeps the session tickets its servers issue, so that reconnecting to a server it has talked to before

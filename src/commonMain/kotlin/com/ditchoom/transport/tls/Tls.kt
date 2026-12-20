@@ -1,10 +1,10 @@
 package com.ditchoom.transport.tls
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
-import com.ditchoom.outcome.Value
 
 /**
  * What TLS a connection carries: [Negotiated] once its handshake completed, [None] for plaintext. A connect whose

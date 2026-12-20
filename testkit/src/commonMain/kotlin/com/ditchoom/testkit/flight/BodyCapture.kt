@@ -2,11 +2,11 @@
 
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.Job
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.TimeSource
-import com.ditchoom.outcome.Value
 
 /** Whether a body's evidence of its failure was taken: once, by whichever of a detection and the failure comes first. */
 internal sealed interface Snapshot {

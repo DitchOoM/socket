@@ -2,6 +2,7 @@ package com.ditchoom.testkit.walk
 
 import com.ditchoom.io.testkit.echo.DeviceSignals
 import com.ditchoom.io.testkit.echo.NetworkChanges
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -11,7 +12,6 @@ import kotlinx.coroutines.flow.merge
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.Value
 
 /**
  * How long a walk lane waits before its next connection attempt.

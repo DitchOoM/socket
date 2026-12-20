@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
-import kotlin.jvm.JvmInline
 import com.ditchoom.outcome.Value
+import kotlin.jvm.JvmInline
 
 /**
  * What one read of a [QuicReadSeam] came to: the value its block made of the bytes, or why there were none. The

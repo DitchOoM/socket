@@ -6,12 +6,12 @@ import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
-import com.ditchoom.outcome.Value
 
 /**
  * What opens [DatagramLink]s on one platform: one engine per platform, behind the one seam QUIC and plain UDP both run

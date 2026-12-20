@@ -1,8 +1,8 @@
 package com.ditchoom.io.testkit.echo
 
 import com.ditchoom.buffer.ByteCount
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /** What the stream handed the probe for one exchange. */
 public sealed interface StreamReply {

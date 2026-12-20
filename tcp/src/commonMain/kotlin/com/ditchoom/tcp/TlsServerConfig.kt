@@ -1,12 +1,12 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.InvalidApplicationProtocolException
 import com.ditchoom.transport.tls.MinimumTlsVersion
 import com.ditchoom.transport.tls.TlsIdentity
-import com.ditchoom.outcome.Value
 
 /**
  * How a TCP server speaks TLS: the [identity] it proves, the [applicationProtocols] it will pick from (RFC 7301),

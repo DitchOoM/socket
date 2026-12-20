@@ -80,29 +80,33 @@ internal object TraceAddressRedaction {
 
         fun rewrite(event: TraceEvent): TraceEvent =
             when (event) {
-                is TraceEvent.DgramIn -> TraceEvent.DgramIn(
-                    at = event.at,
-                    len = event.len,
-                    path = event.path?.let(::rewrite),
-                    payloadHex = event.payloadHex,
-                )
-                is TraceEvent.DgramOut -> TraceEvent.DgramOut(
-                    at = event.at,
-                    len = event.len,
-                    path = event.path?.let(::rewrite),
-                    payloadHex = event.payloadHex,
-                )
-                is TraceEvent.DgramOverwritten -> TraceEvent.DgramOverwritten(
-                    at = event.at,
-                    direction = event.direction,
-                    len = event.len,
-                    path = event.path?.let(::rewrite),
-                )
+                is TraceEvent.DgramIn ->
+                    TraceEvent.DgramIn(
+                        at = event.at,
+                        len = event.len,
+                        path = event.path?.let(::rewrite),
+                        payloadHex = event.payloadHex,
+                    )
+                is TraceEvent.DgramOut ->
+                    TraceEvent.DgramOut(
+                        at = event.at,
+                        len = event.len,
+                        path = event.path?.let(::rewrite),
+                        payloadHex = event.payloadHex,
+                    )
+                is TraceEvent.DgramOverwritten ->
+                    TraceEvent.DgramOverwritten(
+                        at = event.at,
+                        direction = event.direction,
+                        len = event.len,
+                        path = event.path?.let(::rewrite),
+                    )
                 is TraceEvent.PathState ->
                     TraceEvent.PathState(
                         at = event.at,
                         phase = event.phase,
-                        local = event.local.fold(
+                        local =
+                            event.local.fold(
                                 known = { LocalAddress.of(SocketAddress(IpAddress(rewriteText(it.ip.toString())), it.port)) },
                                 unknown = { event.local },
                             ),

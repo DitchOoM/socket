@@ -12,6 +12,7 @@ import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.natives.InternalQnetApi
@@ -34,7 +35,6 @@ import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_RCVBUF
 import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_SNDBUF
 import com.ditchoom.udp.natives.QnetLoadRefusal
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
-import com.ditchoom.outcome.Value
 
 /**
  * The engine over qnet, the native library the QUIC stack already runs on: JVM (JDK 17 and newer, over JNI or FFM) and Android

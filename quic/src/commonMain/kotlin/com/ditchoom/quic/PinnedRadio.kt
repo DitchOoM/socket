@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
 import com.ditchoom.network.NetworkKind
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /** Why a [MigrationPolicy.Pinned] connect was refused before any socket opened; [QuicRefusal.Platform.RadioNotPinnable] carries it. */
 sealed interface PinnedRadioRefusal {

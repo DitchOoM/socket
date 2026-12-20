@@ -11,6 +11,7 @@ import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.FailureFacts.Cause
 import com.ditchoom.outcome.FailureFacts.Retry
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
@@ -18,7 +19,6 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * Every way a transport call fails, nested coarse to fine, each leaf with its three facts ([state][FailureFacts.state],

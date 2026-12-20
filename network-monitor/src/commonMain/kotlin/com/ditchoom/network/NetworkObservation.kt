@@ -1,7 +1,7 @@
 package com.ditchoom.network
 
-import kotlin.jvm.JvmInline
 import com.ditchoom.outcome.Value
+import kotlin.jvm.JvmInline
 
 /**
  * An observation's position in the monotonic count [NetworkMonitor.observationCount] reports — its

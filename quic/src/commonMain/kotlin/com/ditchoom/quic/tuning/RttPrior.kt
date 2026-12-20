@@ -1,8 +1,8 @@
 package com.ditchoom.quic.tuning
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.LinkClass
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /** The round-trip time assumed before the first sample. */
 sealed interface RttPrior {

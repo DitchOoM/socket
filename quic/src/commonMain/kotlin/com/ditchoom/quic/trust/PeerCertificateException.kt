@@ -3,10 +3,10 @@
 package com.ditchoom.quic.trust
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.KeyMaterialPart
 import com.ditchoom.transport.PlatformDetail
 import kotlin.time.Instant
-import com.ditchoom.outcome.Value
 
 /** A [PeerCertificate] could not be generated or presented; [failure] says why. */
 class PeerCertificateException(

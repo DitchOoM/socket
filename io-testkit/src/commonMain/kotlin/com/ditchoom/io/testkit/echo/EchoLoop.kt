@@ -1,12 +1,12 @@
 package com.ditchoom.io.testkit.echo
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.Value
 
 /** What one bounded write did. */
 public sealed interface EchoWrite {

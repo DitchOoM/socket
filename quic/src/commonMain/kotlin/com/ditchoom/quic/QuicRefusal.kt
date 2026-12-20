@@ -2,10 +2,10 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * Why a connect or a serve was refused before any socket opened: what it asked for cannot be done here, so it fails

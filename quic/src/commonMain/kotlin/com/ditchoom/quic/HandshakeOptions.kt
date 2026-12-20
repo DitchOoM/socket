@@ -1,7 +1,7 @@
 package com.ditchoom.quic
 
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /** The first hop's kind, which sets the handshake's RTT prior: 40, 80, 150, 700 and 333 ms in declaration order. */
 enum class LinkClass { Ethernet, Wifi, Cellular, Satellite, Unknown }

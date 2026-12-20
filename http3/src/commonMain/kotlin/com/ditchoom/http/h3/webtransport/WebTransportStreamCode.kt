@@ -1,7 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
-import kotlin.jvm.JvmInline
 import com.ditchoom.outcome.Value
+import kotlin.jvm.JvmInline
 
 /**
  * An application's 32-bit error code on a WebTransport stream, as [com.ditchoom.quic.QuicAppErrorCode] is QUIC's:

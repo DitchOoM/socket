@@ -1,7 +1,7 @@
 package com.ditchoom.quic
 
-import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.session.QuicSessionId
 
 /**
  * Which connection this is — two identifiers, deliberately of **different types**.

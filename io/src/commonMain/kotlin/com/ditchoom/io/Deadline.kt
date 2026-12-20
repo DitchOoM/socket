@@ -1,7 +1,7 @@
 package com.ditchoom.io
 
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /**
  * How long one read or write on a byte stream may wait: [Within] a duration, or [UntilClosed] with liveness left to the

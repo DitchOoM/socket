@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
 import com.ditchoom.network.NetworkObservation
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /**
  * What the network was doing when a connection ended — the half of a post-mortem that says *what else

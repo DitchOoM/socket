@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
 import com.ditchoom.outcome.Delivery
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /**
  * What one RFC 9221 datagram send came to: [Queued], or a reason grouped by what to do next ([Gone], [NotNow],

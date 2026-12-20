@@ -1,8 +1,8 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.http.h3.Http3StreamException
-import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.QuicConnectionEnd
 
 /** How an [Http3Connection] ended: by a protocol error this endpoint detected, or by the transport's own end. */
 sealed interface Http3ConnectionEnd {

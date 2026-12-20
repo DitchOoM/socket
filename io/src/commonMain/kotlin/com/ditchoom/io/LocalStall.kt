@@ -1,8 +1,8 @@
 package com.ditchoom.io
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import com.ditchoom.outcome.Value
 
 /**
  * Whether this process itself stalled (overload, a GC pause, CPU starvation) around a timeout, so a timeout that the

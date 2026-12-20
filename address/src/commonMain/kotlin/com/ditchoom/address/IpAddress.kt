@@ -1,7 +1,7 @@
 package com.ditchoom.address
 
-import kotlin.jvm.JvmInline
 import com.ditchoom.outcome.Value
+import kotlin.jvm.JvmInline
 
 /** The IP family of an [IpAddress]. */
 public enum class IpFamily {

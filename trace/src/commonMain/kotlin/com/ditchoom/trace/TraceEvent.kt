@@ -4,6 +4,7 @@ package com.ditchoom.trace
 
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.trace.net.TracedCapability
 import com.ditchoom.trace.net.TracedNetworkState
 import com.ditchoom.trace.osnet.OsNetworkFacts
@@ -11,7 +12,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import kotlin.time.Duration
 import com.ditchoom.transport.Liveness as TransportLiveness
-import com.ditchoom.outcome.Value
 
 /**
  * A network path's identity as it appears in a trace — the neutral projection of the quiche-side

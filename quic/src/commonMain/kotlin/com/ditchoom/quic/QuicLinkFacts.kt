@@ -10,6 +10,7 @@ import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -33,7 +34,6 @@ import com.ditchoom.transport.put
 import com.ditchoom.transport.tls.Tls
 import kotlin.time.Duration
 import kotlin.time.Instant
-import com.ditchoom.outcome.Value
 
 // A fact belongs to the layer of the connection it is about. A QUIC connection's connect phases, failure, end, held steps and
 // defects are told here, as QuicObserved, shaped as TCP's are (ConnectStep, ConnectSummary, EndSummary), so an app that

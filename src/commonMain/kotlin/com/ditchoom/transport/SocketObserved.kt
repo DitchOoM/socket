@@ -11,6 +11,7 @@ import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -25,7 +26,6 @@ import com.ditchoom.transport.tls.Tls
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Instant
-import com.ditchoom.outcome.Value
 
 /**
  * What a connection or a server tells the observer of its config ([TransportConfig.observe] with `Tcp`). Connect timing comes

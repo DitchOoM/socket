@@ -5,10 +5,10 @@ import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.io.Lent
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import kotlin.jvm.JvmInline
-import com.ditchoom.outcome.Value
 
 /** A client's ask for one WebTransport session: the Extended CONNECT's target and what it offers. */
 class WebTransportRequest(

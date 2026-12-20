@@ -12,9 +12,9 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.jvm.JvmInline
-import com.ditchoom.outcome.Value
 
 /**
  * A stream the peer opened, as [QuicConnection.handleStreams] hands it over: a [QuicStream] with both directions, or a

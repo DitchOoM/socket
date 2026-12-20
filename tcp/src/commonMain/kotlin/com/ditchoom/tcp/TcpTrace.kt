@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -12,7 +13,6 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.SocketLayerFact
 import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.put
-import com.ditchoom.outcome.Value
 
 /**
  * The layer of a TCP or TLS connection's facts: `config.observe(Tcp.Info, logger)` tells connects, accepts, ends and

@@ -1,5 +1,6 @@
 package com.ditchoom.io.testkit.echo
 
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,7 +10,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.Value
 
 /** Why a lane echoes at the fast rate right now; the order is the order a `PACE` line names them in. */
 public enum class PaceReason(

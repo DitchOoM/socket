@@ -4,13 +4,13 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkRequest
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import android.net.NetworkCapabilities as AndroidNetworkCapabilities
-import com.ditchoom.outcome.Value
 
 /**
  * One `ConnectivityManager.requestNetwork` for [radio] + `NET_CAPABILITY_INTERNET`, registered by [open]

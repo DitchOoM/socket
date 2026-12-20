@@ -1,8 +1,8 @@
 package com.ditchoom.io.testkit.echo
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
-import com.ditchoom.outcome.Value
 
 /** The longest stretch a stream went without an answered echo, and when it began. */
 public data class QuietGap(

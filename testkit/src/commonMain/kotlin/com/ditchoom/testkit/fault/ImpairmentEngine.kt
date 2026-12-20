@@ -1,9 +1,9 @@
 package com.ditchoom.testkit.fault
 
+import com.ditchoom.outcome.Value
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import com.ditchoom.outcome.Value
 
 /** A byte-level edit a [Delivery] carries — flip the bits in [flipMask] of the byte at [offset]. */
 data class ByteEdit(

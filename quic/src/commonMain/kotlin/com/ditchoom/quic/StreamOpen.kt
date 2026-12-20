@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
 import com.ditchoom.outcome.Failure
-import kotlin.jvm.JvmInline
 import com.ditchoom.outcome.Value
+import kotlin.jvm.JvmInline
 
 /**
  * What an open of a stream came to: the stream, or for the block forms what the block made of it, or why no stream was

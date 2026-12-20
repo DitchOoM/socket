@@ -4,9 +4,9 @@ package com.ditchoom.quic.trace
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import com.ditchoom.outcome.Value
 
 /**
  * One directory of qlog records held to a [QlogBudget]: which connections have a record, which

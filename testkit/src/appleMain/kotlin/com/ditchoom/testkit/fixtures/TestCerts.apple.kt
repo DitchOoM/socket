@@ -2,12 +2,12 @@
 
 package com.ditchoom.testkit.fixtures
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.testkit.skip.SkipReason
 import kotlinx.cinterop.toKString
 import platform.posix.F_OK
 import platform.posix.access
 import platform.posix.getenv
-import com.ditchoom.outcome.Value
 
 /**
  * Absolute path to a module's committed `testcerts/` directory, exported by the Gradle build.

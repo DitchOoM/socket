@@ -1,8 +1,8 @@
 package com.ditchoom.quic.tuning
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import com.ditchoom.outcome.Value
 
 /**
  * How the handshake retransmits before it is confirmed. A probe timeout (PTO) re-sends the handshake flight when no

@@ -1,9 +1,9 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.outcome.Value
 
 /**
  * A UDP [AddressedDatagramChannel] that additionally exposes IP **multicast** group control (RFC 1112 /

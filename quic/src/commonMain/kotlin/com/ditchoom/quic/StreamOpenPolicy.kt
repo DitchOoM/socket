@@ -1,7 +1,7 @@
 package com.ditchoom.quic
 
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /**
  * How long [QuicConnection.openStream] / [QuicConnection.openSendStream] wait when the peer's stream limit is

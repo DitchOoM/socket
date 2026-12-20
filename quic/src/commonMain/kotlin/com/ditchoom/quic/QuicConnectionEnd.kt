@@ -2,12 +2,12 @@ package com.ditchoom.quic
 
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.LocalStall
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.transport.TrustFailure
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * How a connection ended, exhaustively, grouped by who or what ended it: [ByASide], [TimedOut], [Network], [Refused],

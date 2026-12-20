@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.outcome.Delivery
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
@@ -11,7 +12,6 @@ import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
-import com.ditchoom.outcome.Value
 
 /**
  * Where an HTTP/3 request stands when its connection ends, in the shared [Delivery] words. A request has no peer refusal at

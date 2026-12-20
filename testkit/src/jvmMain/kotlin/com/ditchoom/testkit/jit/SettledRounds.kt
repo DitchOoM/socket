@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.jit
 
+import com.ditchoom.outcome.Value
 import com.sun.management.HotSpotDiagnosticMXBean
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryPoolMXBean
@@ -8,7 +9,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.outcome.Value
 
 /**
  * Runs [round] until [quiet] rounds ran on settled code, and returns what those rounds measured.

@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /** What one statistics read of a connection answered. */
 sealed interface QuicStatsRead {

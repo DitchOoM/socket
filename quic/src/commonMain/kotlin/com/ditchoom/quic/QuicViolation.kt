@@ -5,6 +5,7 @@ package com.ditchoom.quic
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -14,7 +15,6 @@ import com.ditchoom.sansio.Violation
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.outcome.Value
 
 /**
  * What a QUIC peer did, as far as this stack can tell: the engine (quiche) judges every wire rule and closes the

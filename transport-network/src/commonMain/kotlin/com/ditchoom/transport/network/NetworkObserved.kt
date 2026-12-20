@@ -3,6 +3,7 @@
 package com.ditchoom.transport.network
 
 import com.ditchoom.network.NetworkState
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -10,7 +11,6 @@ import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Where
-import com.ditchoom.outcome.Value
 
 /** What the network monitor of a config ([withNetworkMonitor]) tells a config that `observe`s [Network]. */
 @ExperimentalSansIoApi

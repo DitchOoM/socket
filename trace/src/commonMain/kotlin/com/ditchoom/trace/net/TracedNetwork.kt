@@ -1,7 +1,7 @@
 package com.ditchoom.trace.net
 
-import kotlin.time.Duration
 import com.ditchoom.outcome.Value
+import kotlin.time.Duration
 
 /*
  * What a recorded trace says about the network, as plain values this module owns. A network monitor (a separate module)

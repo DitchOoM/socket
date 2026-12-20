@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
@@ -22,7 +23,6 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-import com.ditchoom.outcome.Value
 
 /** Whether a client's CONNECT named the page it came from. A browser always sends one. */
 sealed interface WebTransportOrigin {

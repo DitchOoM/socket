@@ -4,12 +4,12 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Delivery
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.StreamRoom
 import kotlin.jvm.JvmInline
-import com.ditchoom.outcome.Value
 
 // What a WebTransport session's stream calls answer (draft-ietf-webtrans-http3-17 §4, §6): every outcome a value. A
 // stream ends as its peer finished or reset it, or with its session; a connection ending under it is its session's end.

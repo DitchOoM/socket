@@ -4,6 +4,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.client.Http3Settings
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.asEnd
@@ -20,7 +21,6 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * What an HTTP/3 connection tells the observer of its config ([com.ditchoom.transport.TransportConfig.observe] with [Http3]), a

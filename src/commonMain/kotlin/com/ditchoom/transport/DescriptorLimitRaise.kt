@@ -10,6 +10,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.raiseDescriptorLimit
 import com.ditchoom.io.readDescriptorCeiling
 import com.ditchoom.io.readDescriptorLimit
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -22,7 +23,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import com.ditchoom.outcome.Value
 
 /**
  * What a server's bind may do about the process's open-file limit (`RLIMIT_NOFILE`), set on the config with

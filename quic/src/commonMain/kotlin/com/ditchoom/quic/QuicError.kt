@@ -1,9 +1,9 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * All possible QUIC errors modeled as a sealed hierarchy.

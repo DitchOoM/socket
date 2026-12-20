@@ -1,7 +1,7 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.outcome.Value
+import com.ditchoom.transport.NetworkAccess
 
 /**
  * Why the operating system keeps this app from reaching a peer, and how that is known: [Reported] when the platform

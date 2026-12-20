@@ -7,10 +7,10 @@ import com.ditchoom.http.h3.Framing
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.outcome.Value
 
 // What a WebTransport session is and how it ends (draft-ietf-webtrans-http3-17 §6): every way is a value, none a string.
 

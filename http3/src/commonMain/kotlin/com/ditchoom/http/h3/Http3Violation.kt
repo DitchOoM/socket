@@ -10,9 +10,9 @@ import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.WireCode
 import kotlin.time.Duration
-import com.ditchoom.outcome.Value
 
 /**
  * A typed HTTP/3 (RFC 9114 §8.1) / QPACK (RFC 9204 §8.3) protocol violation. This is the reason an
