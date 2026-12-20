@@ -3,6 +3,7 @@
 package com.ditchoom.http.tunnel
 
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CompletionHandler
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.resume
@@ -21,7 +22,7 @@ internal class Signal {
 
     // Made once: a raise that met a cancelled waiter raises again; a waiter that was cancelled leaves the state.
     private val again: (Throwable) -> Unit = { raise() }
-    private val left: (Throwable?) -> Unit = { dropCancelled() }
+    private val left: CompletionHandler = { dropCancelled() }
 
     private fun dropCancelled() {
         val now = state.load()

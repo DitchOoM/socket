@@ -18,9 +18,9 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure

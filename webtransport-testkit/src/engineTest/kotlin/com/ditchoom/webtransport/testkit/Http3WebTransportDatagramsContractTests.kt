@@ -10,7 +10,6 @@ import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.testkit.contract.DatagramsContract
 import com.ditchoom.io.testkit.contract.DatagramsRig
 import com.ditchoom.io.testkit.contract.FullQueue
-import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.AfterTest
 
