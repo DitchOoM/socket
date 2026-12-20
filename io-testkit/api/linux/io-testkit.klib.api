@@ -1142,17 +1142,17 @@ abstract class com.ditchoom.io.testkit.contract/DatagramNegotiationContract { //
 
     abstract suspend fun rig(): com.ditchoom.io.testkit.contract/DatagramNegotiationRig // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.rig|rig(){}[0]
 
-    // Targets: [apple]
-    final fun aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend() // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend|aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend(){}[0]
-
-    // Targets: [apple]
-    final fun aPeerThatDoesNotCarryDatagramsIsNotNegotiated() // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatDoesNotCarryDatagramsIsNotNegotiated|aPeerThatDoesNotCarryDatagramsIsNotNegotiated(){}[0]
-
     // Targets: [js, wasmJs]
     final fun aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend|aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aPeerThatDoesNotCarryDatagramsIsNotNegotiated(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatDoesNotCarryDatagramsIsNotNegotiated|aPeerThatDoesNotCarryDatagramsIsNotNegotiated(){}[0]
+
+    // Targets: [linux]
+    final fun aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend() // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend|aPeerThatCarriesDatagramsIsNegotiatedWithRoomToSend(){}[0]
+
+    // Targets: [linux]
+    final fun aPeerThatDoesNotCarryDatagramsIsNotNegotiated() // com.ditchoom.io.testkit.contract/DatagramNegotiationContract.aPeerThatDoesNotCarryDatagramsIsNotNegotiated|aPeerThatDoesNotCarryDatagramsIsNotNegotiated(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit.contract/DatagramsContract { // com.ditchoom.io.testkit.contract/DatagramsContract|null[0]
