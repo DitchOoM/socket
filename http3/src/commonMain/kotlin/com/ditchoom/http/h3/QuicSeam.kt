@@ -96,7 +96,7 @@ internal class QuicLink(
 
     /** The clock the connection's config measures its waits on: a simulation's virtual time moves it. */
     @com.ditchoom.sansio.ExperimentalSansIoApi
-    val clock: com.ditchoom.sansio.Clock get() = config.clocks.monotonic
+    val clock: com.ditchoom.sansio.Clock get() = config.clock
 
     /** Opens a bidirectional stream, or raises the connection's end or the open's passed deadline. */
     suspend fun openStream(): H3Stream =
