@@ -42,7 +42,7 @@ class CoreDatagramZeroAllocationTests {
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(DEPTH).withSendQueueLen(DEPTH)),
+            datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(HELD).withSendQueueLen(DEPTH)),
         )
 
     @Test
@@ -68,6 +68,10 @@ class CoreDatagramZeroAllocationTests {
                 val after = threads.getThreadAllocatedBytes(self)
                 assertEquals(DEPTH, queued, "the queue was empty when the sends began")
                 pair.runFor(100.milliseconds)
+                repeat(HELD / DEPTH - 1) {
+                    repeat(DEPTH) { sender.send(payload) }
+                    pair.runFor(100.milliseconds)
+                }
                 // The first step finds nothing lent and parks until the connection hands over what it holds.
                 val parkedBefore = threads.getThreadAllocatedBytes(self)
                 val first = async(start = CoroutineStart.UNDISPATCHED) { receiver.receiveStep(handler) }
@@ -76,7 +80,7 @@ class CoreDatagramZeroAllocationTests {
                 val parkedAfter = threads.getThreadAllocatedBytes(self)
                 val receiveBefore = threads.getThreadAllocatedBytes(self)
                 var steps = 0
-                while (steps < DEPTH - 1) {
+                while (steps < HELD - 1) {
                     assertSame(ReceiveStep.Delivered, receiver.receiveStep(handler))
                     steps++
                 }
@@ -92,11 +96,11 @@ class CoreDatagramZeroAllocationTests {
             }
             println(
                 "[quic datagram zero allocation] $DEPTH sends: ${sent.joinToString()} B; $REFUSED refused: ${refused.joinToString()} B; " +
-                    "${DEPTH - 1} receive steps: ${received.joinToString()} B; the parking step with its pair run: ${parking.joinToString()} B",
+                    "${HELD - 1} receive steps: ${received.joinToString()} B; the parking step with its pair run: ${parking.joinToString()} B",
             )
             assertEquals(0L, sent.min(), "$DEPTH sends, rounds ${sent.joinToString()} B")
             assertEquals(0L, refused.min(), "$REFUSED refused sends, rounds ${refused.joinToString()} B")
-            assertEquals(0L, received.min(), "${DEPTH - 1} receive steps, rounds ${received.joinToString()} B")
+            assertEquals(0L, received.min(), "${HELD - 1} receive steps, rounds ${received.joinToString()} B")
             assertEquals(true, seen > 0)
             payload.freeIfNeeded()
         }
@@ -109,9 +113,12 @@ class CoreDatagramZeroAllocationTests {
 
     private companion object {
         const val DEPTH = 64
+
+        /** What the receiver holds, in one lent batch, when its steps are measured: under the connection's lend window. */
+        const val HELD = 192
         const val SMALL = 64
         const val REFUSED = 10_000
-        const val WARM_ROUNDS = 3
+        const val WARM_ROUNDS = 60
         const val ROUNDS = 8
     }
 }

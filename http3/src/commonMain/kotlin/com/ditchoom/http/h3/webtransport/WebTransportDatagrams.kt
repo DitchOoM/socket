@@ -110,7 +110,11 @@ sealed class SessionDatagrams(
 
     /** The connection's largest datagram less the session's id in front of it; zero while the connection carries none. */
     override val maxPayload: ByteCount
-        get() = (link.connection.datagrams.maxPayload - prefixedBytes.prefixBytes.bytes).coerceAtLeast(ByteCount.ZERO)
+        get() {
+            val room = link.connection.datagrams.maxPayload
+            val prefix = prefixedBytes.prefixBytes.bytes
+            return if (room > prefix) room - prefix else ByteCount.ZERO
+        }
 
     override val isOpen: Boolean
         get() =
