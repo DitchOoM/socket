@@ -10,6 +10,7 @@ package com.ditchoom.http.testkit
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Route
@@ -58,7 +59,7 @@ private class MemoryFiles : AppFiles {
         path: String,
         bytes: ReadBuffer,
     ): Boolean {
-        val copy = BufferFactory.managed().allocate(maxOf(1, bytes.remaining()) * 1)
+        val copy = BufferFactory.managed().allocate(maxOf(1, bytes.remaining()).bytes)
         copy.write(bytes.slice())
         copy.resetForRead()
         written[path] = copy

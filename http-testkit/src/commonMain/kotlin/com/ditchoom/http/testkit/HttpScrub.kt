@@ -44,12 +44,13 @@ import com.ditchoom.testkit.app.RealBytes
 import com.ditchoom.testkit.app.replayApp
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.yield
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.sansio.Origin as RecordedOrigin
 
 /**
@@ -62,7 +63,7 @@ import com.ditchoom.sansio.Origin as RecordedOrigin
  * Not found, so not called scrubbed ([PeerScrub.CouldNotCheck]): a body in a coding the kit cannot read (a `content-encoding`, an image,
  * protobuf), and calls to more than one host (a scrub handles one).
  */
-@OptIn(ExperimentalHttpApi::class, ExperimentalSansIoApi::class, com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.http.client.HttpBindingApi::class)
+@OptIn(ExperimentalHttpApi::class, ExperimentalSansIoApi::class, com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.http.client.HttpBindingApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 internal class HttpScrub(
     private val peer: HttpPeer,
     private val secrets: Secrets,
@@ -226,12 +227,18 @@ internal class HttpScrub(
                     Run.Failed(e.toString())
                 }
             }
-        // The test's virtual time is driven here: every coroutine of the run is on the test's dispatcher, so this ends without real waiting.
-        while (!finished.isCompleted) {
-            test.testScheduler.advanceUntilIdle()
+        // The run's virtual time is driven here, a second at a time (each event still runs at its own time): no real waiting. A day
+        // of it without an end is a run that is stuck.
+        var steps = 0
+        while (!finished.isCompleted && steps < MAX_STEPS) {
+            test.testScheduler.advanceTimeBy(1.seconds)
+            test.testScheduler.runCurrent()
             if (!finished.isCompleted) yield()
+            steps++
         }
+        test.backgroundScope.cancel()
         raw.freeNativeMemory()
+        if (!finished.isCompleted) return PeerScrub.Unreadable("the scrubbed calls did not end within a day of virtual time")
         try {
             when (val ended = finished.await()) {
                 Run.Done -> Unit
@@ -274,6 +281,8 @@ internal class HttpScrub(
     }
 
     private companion object {
+        const val MAX_STEPS = 24 * 60 * 60
+
         /** Always replaced, whole: the credentials every request and answer may carry. */
         val Credentials = setOf("authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key")
 
