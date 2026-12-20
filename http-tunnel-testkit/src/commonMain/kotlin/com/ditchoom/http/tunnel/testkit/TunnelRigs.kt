@@ -11,6 +11,7 @@ import com.ditchoom.http.tunnel.TunnelRequest
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,6 +57,7 @@ public sealed interface RigScope {
     public data object Own : RigScope
 
     /** [scope]: a test that drives time itself passes its test scope, so the session, the peer and every timer of the tunnel run on virtual time. */
+    @Value
     public class In(
         public val scope: CoroutineScope,
     ) : RigScope

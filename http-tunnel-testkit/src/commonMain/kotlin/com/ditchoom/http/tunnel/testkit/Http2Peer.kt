@@ -16,6 +16,7 @@ import com.ditchoom.io.testkit.memoryStreamPair
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -360,6 +361,7 @@ public sealed interface PeerWindow {
     public data object Default : PeerWindow
 
     /** SETTINGS_INITIAL_WINDOW_SIZE = [bytes]: a tiny window holds a writer back until [Http2Peer.grant]. */
+    @Value
     public class Initial(
         public val bytes: Int,
     ) : PeerWindow
@@ -371,6 +373,7 @@ public sealed interface ClientReset {
     public data object None : ClientReset
 
     /** RST_STREAM came with the error [code] (RFC 9113 section 7: 8 is CANCEL). */
+    @Value
     public class Seen(
         public val code: Long,
     ) : ClientReset
