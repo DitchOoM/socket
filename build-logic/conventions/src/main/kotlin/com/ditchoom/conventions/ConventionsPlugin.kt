@@ -40,6 +40,6 @@ class ConventionsRootPlugin : Plugin<Project> {
 private fun applyPoko(project: Project) {
     project.pluginManager.apply("dev.drewhamilton.poko")
     project.extensions.configure(dev.drewhamilton.poko.gradle.PokoPluginExtension::class.java) {
-        it.pokoAnnotation.set("com/ditchoom/outcome/Value")
+        pokoAnnotation.set("com/ditchoom/outcome/Value")
     }
 }
