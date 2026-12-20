@@ -3,8 +3,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.AbortKind
 import com.ditchoom.quic.CloseAsked
 import com.ditchoom.quic.CloseDatagramSent
@@ -110,7 +110,7 @@ class QuicFactsVirtualTests {
             launch {
                 val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
                 val bytes =
-                    BufferFactory.Default.allocate(600.bytes).apply {
+                    BufferFactory.deterministic().allocate(600.bytes).apply {
                         repeat(600) { writeByte(it.toByte()) }
                         resetForRead()
                     }

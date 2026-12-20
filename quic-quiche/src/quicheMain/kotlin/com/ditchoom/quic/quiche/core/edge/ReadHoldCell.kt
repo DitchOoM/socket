@@ -182,16 +182,15 @@ internal abstract class ReadHoldCell {
         }
     }
 
-    /** Answers the parked read with [next], no bytes lent: nothing to free if its caller was cancelled, so a plain resume. */
-    fun answer(next: ReadNext) {
-        when (val now = hold.load()) {
-            is ReadHold.Waiting -> woken(now, ReadHold.Idle, next)
-            is ReadHold.Idle, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept,
-            is ReadHold.Passing, is ReadHold.LeavingLent, is ReadHold.Leaving, is ReadHold.Left, is ReadHold.Spent,
-            is ReadHold.SpentLent,
-            -> Unit
-        }
-    }
+    /**
+     * Answers [waiting], the parked read the loop looked at, with [next], no bytes lent: nothing to free if its caller was
+     * cancelled, so a plain resume. [Landed.Late] when it moved first: its caller was cancelled, and a read parked since
+     * is another read, whose need the answer was not decided for, so it waits for the loop's next look.
+     */
+    fun answer(
+        waiting: ReadHold.Waiting,
+        next: ReadNext,
+    ): Landed = woken(waiting, ReadHold.Idle, next)
 
     /**
      * The stream met [end]: the buffer goes back now, or when the dropping block that has it returns. [Retry.Again]

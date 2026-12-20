@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.testkit.peerResetOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.Outcome
@@ -109,7 +109,8 @@ class CorePeerResetCodeVirtualTests {
         var done = false
         launch {
             val one =
-                BufferFactory.Default
+                BufferFactory
+                    .deterministic()
                     .allocate(1.bytes)
                     .apply { writeByte(1) }
                     .also { it.resetForRead() }

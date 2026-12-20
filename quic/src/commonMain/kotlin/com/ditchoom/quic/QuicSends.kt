@@ -68,7 +68,11 @@ abstract class QuicSends : ScopedSends() {
     final override fun sendDone(bytes: PlatformBuffer) = Unit
 }
 
-/** [send][com.ditchoom.io.send], saying whether the stream finishes after [bytes]: with [SendEnd.Finish] our FIN is in their last packet. */
+/**
+ * [send][com.ditchoom.io.send], saying whether the stream finishes after [bytes]: with [SendEnd.Finish] our FIN is in their last packet.
+ * [bytes] are borrowed as [com.ditchoom.io.write] borrows them: copied into the stream's queue, never freed or kept, and still the caller's
+ * when the answer is a failure or the caller was cancelled.
+ */
 suspend inline fun QuicSendStream.write(
     bytes: ReadBuffer,
     end: SendEnd,
