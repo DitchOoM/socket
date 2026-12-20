@@ -1,5 +1,7 @@
 package com.ditchoom.quic
 
+import com.ditchoom.io.StreamCode
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.WireCode
 import kotlin.jvm.JvmInline
 
@@ -17,8 +19,12 @@ import kotlin.jvm.JvmInline
 @JvmInline
 value class QuicAppErrorCode(
     val value: Long,
-) : WireCode {
+) : WireCode,
+    StreamCode {
     override val wire: Long get() = value
+
+    /** The code as the peer's read or write fails with it: itself. */
+    override val end: EndCode get() = this
 
     /** An application's code has no name here: only its protocol knows one. */
     override val name: String get() = "APPLICATION"

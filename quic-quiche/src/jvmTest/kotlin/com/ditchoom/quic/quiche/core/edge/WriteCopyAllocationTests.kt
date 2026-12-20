@@ -113,7 +113,7 @@ class WriteCopyAllocationTests {
                         val stream =
                             client.connection
                                 .public()
-                                .openStream()
+                                .open()
                                 .getOrElse { fail("not opened: $it") }
                         val mine = BufferPool.io.allocate(size.bytes)
                         val w: suspend () -> Unit = {
@@ -135,7 +135,7 @@ class WriteCopyAllocationTests {
                         val stream =
                             client.connection
                                 .public()
-                                .openStream()
+                                .open()
                                 .getOrElse { fail("not opened: $it") }
                         val mine = BufferPool.io.allocate(size.bytes)
                         val w: suspend () -> Unit = {

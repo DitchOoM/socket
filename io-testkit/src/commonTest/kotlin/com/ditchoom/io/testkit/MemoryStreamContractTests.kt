@@ -41,7 +41,7 @@ class MemoryBidiStreamsContractTests :
     BidiStreamsContract<MemoryStream>(
         ContractFactory {
             val connection = MemoryConnection()
-            BidiConnection(connection.local, connection.remote, connection::completeHandshake, connection::endsWith)
+            BidiConnection(connection.local, connection.remote, connection::completeHandshake, connection::closedByLocal)
         },
     )
 
@@ -49,6 +49,6 @@ class MemoryUniStreamsContractTests :
     UniStreamsContract<MemorySendStream, MemoryReceiveStream>(
         ContractFactory {
             val connection = MemoryConnection()
-            UniConnection(connection.local, connection.remote, connection::completeHandshake, connection::endsWith)
+            UniConnection(connection.local, connection.remote, connection::completeHandshake, connection::closedByLocal)
         },
     )

@@ -14,7 +14,6 @@ import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.StandbyLink
-import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
 import com.ditchoom.quic.session.QuicResumption
@@ -50,7 +49,6 @@ internal fun verdictOn(
 ): OptionVerdict =
     firstRefused(
         migrationVerdict(options.migration, radios),
-        streamOpenVerdict(options.streamOpenPolicy),
         standbyVerdict(options.standbyLink, options.migration, standby),
         earlyDataVerdict(options.resumption, options.applicationProtocols),
         transportVerdict(options),
@@ -60,12 +58,6 @@ private fun firstRefused(vararg verdicts: OptionVerdict): OptionVerdict =
     verdicts.firstOrNull { it !is OptionVerdict.Honoured } ?: OptionVerdict.Honoured
 
 private fun refused(refusal: QuicRefusal) = OptionVerdict.Refused(refusal)
-
-/** A stream open waits for the peer's stream credit until the connection ends, or until the policy's bound passes. */
-private fun streamOpenVerdict(policy: StreamOpenPolicy): OptionVerdict =
-    when (policy) {
-        is StreamOpenPolicy.UntilClosed, is StreamOpenPolicy.Bounded -> OptionVerdict.Honoured
-    }
 
 /**
  * A standby link is held only by a connection that moves on its own ([MigrationPolicy.Automatic]), where the runtime has

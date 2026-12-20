@@ -103,7 +103,7 @@ abstract class QuicServerLifecycleTestSuite {
                     try {
                         val end =
                             withConnection("127.0.0.1", listener.port.number, opts, timeout = 10.seconds.scaled) { connection ->
-                                val (send, _) = connection.openStream().orFail()
+                                val (send, _) = connection.open().orFail()
                                 assertIs<StreamWrite.Written>(send.writeText("hi")) // a stream on the server, then go idle
                                 accepted.await()
                                 // A hang here trips the withTimeout, whose TimeoutCancellationException is not the end

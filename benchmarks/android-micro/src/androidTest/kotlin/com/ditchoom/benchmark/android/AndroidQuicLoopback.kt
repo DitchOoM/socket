@@ -175,7 +175,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
 }
 
 /** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
-internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
+internal suspend fun QuicConnection.openBenchStream(): QuicStream = open().getOrElse { error("no stream was opened: $it") }
 
 /** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
 internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = write(buffer, Deadline.Within(IO_TIMEOUT))

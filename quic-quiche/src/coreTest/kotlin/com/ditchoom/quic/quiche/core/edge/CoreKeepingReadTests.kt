@@ -280,7 +280,7 @@ class CoreKeepingReadTests {
             }) { server ->
                 val core = connectCore(server.port, loops = loops).connection
                 val client = core.public()
-                val (send, receive) = client.openStream().getOrElse { throw AssertionError("no stream was opened: $it") }
+                val (send, receive) = client.open().getOrElse { throw AssertionError("no stream was opened: $it") }
                 // The server learns of the stream by its first byte.
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(count(0, 1))))
                 try {

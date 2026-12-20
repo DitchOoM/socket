@@ -84,7 +84,7 @@ The `Alpn` is the one required argument: QUIC always negotiates an application p
 
 The **connection block is the resource boundary.** When the block exits, the connection — and every
 stream opened on it — is torn down, so a stream you forget to finish is reclaimed, not leaked. You
-still call `send.finish()` to send the peer a prompt FIN, and to release streams as you finish them
+still call `send.closeWrite()` to send the peer a prompt FIN, and to release streams as you finish them
 in a **long-lived** connection that opens many.
 
 **Buffers are the exception** if you allocate them yourself: the connection does not own them. Prefer `write { }`, which builds

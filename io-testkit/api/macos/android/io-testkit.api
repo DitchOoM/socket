@@ -160,8 +160,8 @@ public final class com/ditchoom/io/testkit/MemoryByteOut : com/ditchoom/io/ByteO
 
 public final class com/ditchoom/io/testkit/MemoryConnection {
 	public fun <init> ()V
+	public final fun closedByLocal ()V
 	public final fun completeHandshake ()V
-	public final fun endsWith (Lcom/ditchoom/outcome/End;)V
 	public final fun getLocal ()Lcom/ditchoom/io/testkit/MemoryStreamHost;
 	public final fun getRemote ()Lcom/ditchoom/io/testkit/MemoryStreamHost;
 }
@@ -244,9 +244,11 @@ public final class com/ditchoom/io/testkit/ReadOutcomesKt {
 }
 
 public final class com/ditchoom/io/testkit/contract/BidiConnection {
-	public fun <init> (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/BidiStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public fun <init> (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/BidiStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/reflect/KClass;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/BidiStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/reflect/KClass;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCompleteHandshake ()Lkotlin/jvm/functions/Function0;
-	public final fun getEndConnection ()Lkotlin/jvm/functions/Function1;
+	public final fun getEndConnection ()Lkotlin/jvm/functions/Function0;
+	public final fun getEndSeenBeforeHandshake ()Lkotlin/reflect/KClass;
 	public final fun getLocal ()Lcom/ditchoom/io/BidiStreams;
 	public final fun getRemote ()Lcom/ditchoom/io/BidiStreams;
 }
@@ -411,7 +413,7 @@ public abstract class com/ditchoom/io/testkit/contract/ResettableSendStreamContr
 	public final fun afterTheResetOurWritesFailWeReset ()V
 	public final fun resettingTwiceKeepsTheFirstCode ()V
 	public final fun theOtherDirectionGoesOn ()V
-	public final fun theResetEndsThePeersReadAtOnceWithTheCode ()V
+	public final fun theResetEndsThePeersReadWithTheCodeAfterAtMostTheBytesSentBefore ()V
 }
 
 public final class com/ditchoom/io/testkit/contract/StoppablePair {
@@ -430,9 +432,9 @@ public abstract class com/ditchoom/io/testkit/contract/StoppableReceiveStreamCon
 }
 
 public final class com/ditchoom/io/testkit/contract/UniConnection {
-	public fun <init> (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/UniStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public fun <init> (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/UniStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
 	public final fun getCompleteHandshake ()Lkotlin/jvm/functions/Function0;
-	public final fun getEndConnection ()Lkotlin/jvm/functions/Function1;
+	public final fun getEndConnection ()Lkotlin/jvm/functions/Function0;
 	public final fun getLocal ()Lcom/ditchoom/io/UniStreams;
 	public final fun getRemote ()Lcom/ditchoom/io/UniStreams;
 }

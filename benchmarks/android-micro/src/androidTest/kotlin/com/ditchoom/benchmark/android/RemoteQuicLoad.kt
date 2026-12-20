@@ -270,7 +270,7 @@ class RemoteQuicLoad {
                 stream.receive.readExactly(64)
             },
             close = {
-                stream.send.finish()
+                stream.send.closeWrite()
                 req.freeIfNeeded()
             },
         )
@@ -367,7 +367,7 @@ class RemoteQuicLoad {
                                         chunk.setLimit(CHUNK)
                                         send.writeBounded(chunk)
                                     }
-                                    send.finish()
+                                    send.closeWrite()
                                     receive.readToEnd()
                                 }.getOrElse { error("no stream was opened: $it") }
                             if (phase.measuring()) bytes[i] += BULK_BYTES.toLong()

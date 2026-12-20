@@ -12503,6 +12503,8 @@ kotlin {
             implementation(project(":testkit"))
             // The conformance kit (ConformanceTable, Case, Ledger) the h3spec transport rows are written on.
             implementation(project(":sans-io-testkit"))
+            // The io stream contracts (O2), which the quiche engine answers through QuicStreamContractTests.
+            implementation(project(":io-testkit"))
             implementation(libs.kotlinx.coroutines.test)
         }
         val quicheTest by creating {

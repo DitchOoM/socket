@@ -231,7 +231,7 @@ internal class CoreSendStream(
     }
 
     // Few locals across its waits: they are its frame, and a short stream pays for one.
-    override suspend fun finish(): Outcome<Unit> {
+    override suspend fun closeWrite(): Outcome<Unit> {
         if (gate.claim() == SenderClaim.Busy && !gate.standInLine(Deadline.UntilClosed)) return Outcome.failed(DEADLINE_PASSED)
         try {
             val asked = endAsked()
@@ -297,7 +297,7 @@ internal class CoreSendStream(
 
     /** The block that owned this stream returned: a direction still open is finished. */
     suspend fun complete() {
-        if (plainState() == PlainState.Open) finish()
+        if (plainState() == PlainState.Open) closeWrite()
     }
 
     /** The direction's state now, read for a failure's report only. */

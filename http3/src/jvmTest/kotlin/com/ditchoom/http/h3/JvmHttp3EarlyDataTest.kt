@@ -244,7 +244,7 @@ class JvmHttp3EarlyDataTest {
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     early.complete(
                         requests.map { request ->
-                            val (send, receive) = openStream().getOrElse { throw AssertionError("no stream for $request: $it") }
+                            val (send, receive) = open().getOrElse { throw AssertionError("no stream for $request: $it") }
                             assertEquals<StreamWrite>(
                                 StreamWrite.Written,
                                 send.seam.write(requestBytes(request), SendEnd.Finish),

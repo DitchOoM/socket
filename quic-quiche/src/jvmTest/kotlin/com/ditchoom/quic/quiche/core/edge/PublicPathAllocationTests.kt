@@ -114,7 +114,7 @@ class PublicPathAllocationTests {
     private fun echoOnOneStream(observed: Observed) =
         measured(observed) { port ->
             val connection = connect(port, observed)
-            val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+            val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
             val payload = payloadOf(ECHO)
             val take = Take()
 
@@ -129,7 +129,7 @@ class PublicPathAllocationTests {
             repeat(ECHOES) { one() }
             val row = from.per(ECHOES.toLong())
             report("echo 64 B on one stream, write then suspend reads of the reply, per echo$observed", row)
-            send.finish()
+            send.closeWrite()
             row.gate(ECHO_CALLER_GATE, ECHO_LOOP_GATE)
         }
 
@@ -141,7 +141,7 @@ class PublicPathAllocationTests {
             val take = Take()
 
             suspend fun one() {
-                val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+                val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
                 payload.position(0)
                 if (!send.unmoved(payload, SendEnd.Finish)) fail("the request was not written")
                 while (true) {
@@ -164,7 +164,7 @@ class PublicPathAllocationTests {
     fun anEchoOnOneStreamWithKeepingReadsThatLeaveHalfForTheNext() =
         measured { port ->
             val connection = connect(port)
-            val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+            val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
             val payload = payloadOf(ECHO)
             val take = Take()
 
@@ -182,7 +182,7 @@ class PublicPathAllocationTests {
             if (take.bytes - before != ECHOES.toLong() * ECHO) fail("the keeping reads took ${take.bytes - before} B")
             val row = from.per(ECHOES.toLong())
             report("echo 64 B on one stream, write then two keeping reads of half the reply each, per echo", row)
-            send.finish()
+            send.closeWrite()
             row.gate(KEEPING_ECHO_CALLER_GATE, ECHO_LOOP_GATE)
         }
 
@@ -194,7 +194,7 @@ class PublicPathAllocationTests {
             val take = Take()
 
             suspend fun one() {
-                val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+                val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
                 payload.position(0)
                 if (!send.unmoved(payload, SendEnd.Finish)) fail("the request was not written")
                 while (true) {
@@ -223,7 +223,7 @@ class PublicPathAllocationTests {
     private fun download(observed: Observed) =
         measured(observed) { port ->
             val connection = connect(port, observed)
-            val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+            val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
             if (!send.unmoved(byteOf(DOWNLOAD), SendEnd.Finish)) fail("the request was not written")
             val take = Take()
             var reads = 0L
@@ -387,7 +387,7 @@ class PublicPathAllocationTests {
             stream =
                 client.connection
                     .public()
-                    .openStream()
+                    .open()
                     .getOrElse { fail("not opened: $it") }
         }
 
@@ -403,9 +403,9 @@ class PublicPathAllocationTests {
         }
 
         override suspend fun echo(payload: PlatformBuffer) {
-            val stream = connection.openStream().getOrElse { fail("not opened: $it") }
+            val stream = connection.open().getOrElse { fail("not opened: $it") }
             publicRoundTrip(stream, payload)
-            stream.send.finish().orReturn { fail("the finish was not written") }
+            stream.send.closeWrite().orReturn { fail("the finish was not written") }
             stream.receive.read { Unit }.fold({ fail("the server sent more than the echo") }, { end ->
                 if (end !== End.PeerFinished) fail("the server must finish its side once ours is finished: $end")
             })

@@ -19,7 +19,6 @@ import com.ditchoom.quic.QuicLoss
 import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ScopedRead
@@ -48,7 +47,8 @@ internal sealed interface CoreIncoming
 internal class CoreReceiveStream(
     val connection: CoreConnection,
     val half: ReceiveHalf,
-    arrival: Arrival,
+    /** Whether it arrived before the handshake was confirmed. */
+    val arrival: Arrival,
     private val codes: QuicAbortCodes,
     private val replies: RoomSource,
 ) : InPlaceReads<ReadNext>(half.maxFrameBytes),
@@ -65,12 +65,6 @@ internal class CoreReceiveStream(
     override val id: QuicStreamId get() = half.id
     override val readPolicy: Deadline get() = half.readPolicy
     override val maxFrameBytes: ByteCount get() = half.maxFrameBytes
-
-    override val origin: QuicStreamOrigin =
-        when (arrival) {
-            Arrival.Confirmed -> QuicStreamOrigin.Confirmed
-            Arrival.Early -> QuicStreamOrigin.Early(connection::established)
-        }
 
     override val scopedReads: ScopedReads get() = this
 
@@ -130,7 +124,8 @@ internal class CoreReceiveStream(
 
     override fun unreadable() = stop(codes.brokenFrame)
 
-    override fun markReplaySafe() {
+    /** The app vouched for a replay of an early stream ([com.ditchoom.io.Arrival.Early.acceptReplay]): its reads need not wait for the handshake. */
+    fun replaySafe() {
         reading.compareAndSet(Reading.Gated, Reading.Open)
     }
 
@@ -239,6 +234,8 @@ internal class CoreReceiveStream(
         val from =
             when (val now = reading.load()) {
                 is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> return StreamReceive.NotReceiving.AlreadyReading
+                // An app holds a gated stream only once its handshake was waited for or its replay accepted, so a receiver
+                // never sees unconfirmed bytes; a connection that never completed its handshake has no bytes to give.
                 is Reading.Gated ->
                     when (val end = connection.end()) {
                         is EdgeEnd.Ended ->
@@ -247,11 +244,7 @@ internal class CoreReceiveStream(
                                 is HandshakeFate.NotCompleted ->
                                     return StreamReceive.NotReceiving.Ended(publicEndOf(end.end).asEnd())
                             }
-                        is EdgeEnd.Open ->
-                            when (connection.state.value) {
-                                is ConnectionPhase.Established -> now
-                                is ConnectionPhase.Handshaking, is ConnectionPhase.Closed -> return StreamReceive.NotReceiving.NotReplaySafe
-                            }
+                        is EdgeEnd.Open -> now
                     }
                 is Reading.Open, is ReadInbox -> now
             }

@@ -12,7 +12,6 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.OwnedStream
@@ -34,32 +33,32 @@ import kotlin.time.Duration
  * A test's view of one QUIC stream as a transport [OwnedStream], wrapping [delegate] under [streamId].
  *
  * [read] or [write] after [close] throws [QuicStreamClosedException]; [write] also throws after [finishWriting].
- * [origin] says whether what arrives can be a 0-RTT replay: reads of a [QuicStreamOrigin.Early] stream wait for the
+ * [origin] says whether what arrives can be a 0-RTT replay: reads of a [ByteStreamOrigin.Early] stream wait for the
  * handshake to be confirmed unless [markReplaySafe] is called.
  */
 class QuicByteStream(
     val streamId: QuicStreamId,
     private val delegate: OwnedStream,
-    val origin: QuicStreamOrigin,
+    val origin: ByteStreamOrigin,
 ) : OwnedStream,
     OwnedHalfCloseable,
     Resettable {
     /** A stream nothing can replay: opened locally, or by the peer on a confirmed handshake. */
-    constructor(streamId: QuicStreamId, delegate: OwnedStream) : this(streamId, delegate, QuicStreamOrigin.Confirmed)
+    constructor(streamId: QuicStreamId, delegate: OwnedStream) : this(streamId, delegate, ByteStreamOrigin.Confirmed)
 
     private val earlyReads: EarlyReads =
         when (origin) {
-            QuicStreamOrigin.Confirmed -> EarlyReads.Open
-            is QuicStreamOrigin.Early -> EarlyReads.Gated(origin)
+            ByteStreamOrigin.Confirmed -> EarlyReads.Open
+            is ByteStreamOrigin.Early -> EarlyReads.Gated(origin)
         }
 
     /**
      * Read this stream without waiting for the handshake to be confirmed — **only if processing what it
      * carries twice is harmless**. An attacker who captured the client's first flight can replay a
-     * [QuicStreamOrigin.Early] stream's bytes on a connection that will never be confirmed; a read that
+     * [ByteStreamOrigin.Early] stream's bytes on a connection that will never be confirmed; a read that
      * waits never hands them over, one marked replay-safe does.
      *
-     * A no-op on a [QuicStreamOrigin.Confirmed] stream and once the handshake is confirmed; a read already
+     * A no-op on a [ByteStreamOrigin.Confirmed] stream and once the handshake is confirmed; a read already
      * waiting for confirmation proceeds at once.
      */
     fun markReplaySafe() {
@@ -106,7 +105,7 @@ class QuicByteStream(
      * Bytes the transport accepted before either are delivered first.
      *
      * ### Early streams
-     * The first read of a [QuicStreamOrigin.Early] stream not [marked replay-safe][markReplaySafe] waits
+     * The first read of a [ByteStreamOrigin.Early] stream not [marked replay-safe][markReplaySafe] waits
      * for the handshake to be confirmed, then reads under [deadline]. The handshake bounds that wait
      * itself: it ends confirmed, or closed with the reason this throws.
      *
@@ -211,14 +210,14 @@ class QuicByteStream(
     }
 }
 
-/** Whether reads of a [QuicByteStream] wait for the handshake its [QuicStreamOrigin.Early] origin awaits. */
+/** Whether reads of a [QuicByteStream] wait for the handshake its [ByteStreamOrigin.Early] origin awaits. */
 private sealed interface EarlyReads {
-    /** Nothing to wait for: the stream is [QuicStreamOrigin.Confirmed]. */
+    /** Nothing to wait for: the stream is [ByteStreamOrigin.Confirmed]. */
     data object Open : EarlyReads
 
     /** An early stream; [open] completes when the handshake is confirmed or the stream is marked replay-safe. */
     class Gated(
-        private val origin: QuicStreamOrigin.Early,
+        private val origin: ByteStreamOrigin.Early,
     ) : EarlyReads {
         val open = CompletableDeferred<Unit>()
 
@@ -245,4 +244,22 @@ interface FinishingWrite : OwnedHalfCloseable {
         buffer: ReadBuffer,
         deadline: Duration,
     )
+}
+
+/**
+ * Whether what arrives on a [QuicByteStream] can be a 0-RTT replay. A test harness type only: the library hands a peer's
+ * stream over as an `Arrival`, [Confirmed] or `Early`.
+ */
+sealed interface ByteStreamOrigin {
+    /** Nothing can replay it: opened locally, or by the peer on a confirmed handshake. */
+    data object Confirmed : ByteStreamOrigin
+
+    /** Arrived in 0-RTT; [confirmation] returns once the handshake is confirmed, and throws if it fails. */
+    class Early(
+        private val confirmation: suspend () -> Unit,
+    ) : ByteStreamOrigin {
+        suspend fun awaitConfirmation(): Unit = confirmation()
+
+        override fun toString(): String = "Early"
+    }
 }

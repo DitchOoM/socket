@@ -21,7 +21,6 @@ import com.ditchoom.quic.QuicStreamException
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicStreamSide
-import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamSendStep
@@ -52,7 +51,6 @@ class UniStreamLifeVirtualTests {
             idleTimeout = IdleTimeout.After(30.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,
             incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
-            streamOpenPolicy = StreamOpenPolicy.Bounded(1.hours),
         )
 
     @Test

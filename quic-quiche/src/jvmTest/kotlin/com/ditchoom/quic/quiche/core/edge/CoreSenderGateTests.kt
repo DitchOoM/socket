@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
@@ -16,7 +17,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
@@ -66,7 +66,7 @@ class CoreSenderGateTests {
             val received = Channel<ByteArray>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 val payload = payload()
                 // Runs until its first suspension: the write took the sender and waits for room the peer does not make.
                 val first =
@@ -98,7 +98,7 @@ class CoreSenderGateTests {
             val received = Channel<ByteArray>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 val payload = payload()
                 val (full, room, at) = waiting(send, payload)
                 val other = bytes(OTHER)
@@ -125,7 +125,7 @@ class CoreSenderGateTests {
             val unread = Channel<ByteArray>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, unread) } }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 val writer =
                     launch(start = CoroutineStart.UNDISPATCHED) { send.seam.writeAndFree(bytes(payload()), policy = Deadline.UntilClosed) }
                 assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(bytes(OTHER)), "the write holds the sender")
@@ -154,7 +154,7 @@ class CoreSenderGateTests {
             val received = Channel<ByteArray>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 val payload = payload()
                 val writer =
                     launch(start = CoroutineStart.UNDISPATCHED) { send.seam.writeAndFree(bytes(payload), policy = Deadline.UntilClosed) }
@@ -178,7 +178,7 @@ class CoreSenderGateTests {
             val received = Channel<ByteArray>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 assertFailsWith<CallerBufferFailed> { send.seam.write(Throwing(bytes(OTHER))) }
                 assertFailsWith<CallerBufferFailed> { send.seam.tryWriteValue(Throwing(bytes(OTHER))) }
                 assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeAndFree(bytes(OTHER), SendEnd.Finish))

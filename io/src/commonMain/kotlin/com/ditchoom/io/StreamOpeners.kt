@@ -17,6 +17,10 @@ interface BidiStreams<out S> {
     /**
      * Hands every stream the peer opens to [each], in the order the peer opened them, each in its own child coroutine of
      * the caller. Answers the [End] the connection came to once every [each] has returned.
+     *
+     * A stream lives as long as its [each] block: it is the owner's scope-only rule, and the engine ends the stream when the
+     * block returns. Read and write it inside the block; a stream kept past it is a stream already ended. A stream the peer
+     * opened is not seen until a byte of it arrives (a peer cannot announce a stream it never wrote on).
      */
     suspend fun acceptEach(each: suspend (Arrival<S>) -> Unit): End
 }

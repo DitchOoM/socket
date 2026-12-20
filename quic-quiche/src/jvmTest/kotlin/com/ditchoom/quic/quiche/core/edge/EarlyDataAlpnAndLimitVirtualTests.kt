@@ -92,7 +92,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                 QuicResumption.ResumeWithEarlyData(
                     ticket,
                 ) {
-                    openStream()
+                    open()
                         .orFail()
                         .send.seam
                         .write(text(REQUEST), policy = Deadline.Within(1.hours))
@@ -181,7 +181,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                     // One more than the ticket remembers: the last open waits for credit the peer grants only after
                     // hearing from us, so it must release the held first flight.
                     repeat(LIMIT.toInt() + 1) { index ->
-                        val stream = openStream().orFail()
+                        val stream = open().orFail()
                         stream.send.sendAndFinish(text("$REQUEST-$index"), 1.hours)
                         opened += stream
                     }

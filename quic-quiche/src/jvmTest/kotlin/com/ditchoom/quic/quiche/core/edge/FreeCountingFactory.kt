@@ -58,6 +58,9 @@ internal class FreeCountingFactory(
 
         /** The read buffer a stream's inbox takes when it is made (and the connection's idle one, when a stream gave it back). */
         IdleRead({ it.className == "com.ditchoom.quic.quiche.core.edge.IdleRead" }),
+
+        /** The run a builder write (`write { }`) is made in, taken from the connection's memory by the chain it builds on. */
+        Staged({ it.className == "com.ditchoom.buffer.pool.ChainedWriteBuffer" }),
         ConnectArgs({ it.methodName == "nullTerminated" || it.methodName == "connectionId" }),
 
         /** Any allocation the core makes. */

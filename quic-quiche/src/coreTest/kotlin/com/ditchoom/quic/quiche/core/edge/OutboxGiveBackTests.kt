@@ -100,7 +100,7 @@ class OutboxGiveBackTests {
                 val client = connectCore(server.port, loops = loops, factory = tracked, options = options)
                 clientPort.complete(client.socket.localPort)
                 val connection = client.connection.public()
-                val stream = connection.openStream().getOrElse { fail("$it") }
+                val stream = connection.open().getOrElse { fail("$it") }
                 // What the connection itself holds (its ids, socket, address and setup memory) is not the queue's.
                 val connectionHolds = tracked.live()
                 queued(stream)
@@ -144,7 +144,7 @@ class OutboxGiveBackTests {
                 withTimeout(60.seconds) {
                     connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
                     val c = connectCore(server.port, loops = loops, factory = tracked).connection.public()
-                    val s = c.openStream().getOrElse { fail("$it") }
+                    val s = c.open().getOrElse { fail("$it") }
                     val done = AtomicLong(0L)
                     val writer =
                         launch(start = CoroutineStart.UNDISPATCHED) {

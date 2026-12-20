@@ -19,12 +19,10 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeHold
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -92,7 +90,7 @@ class CoreEarlyDataServerTests {
     /** What the server handler saw on one connection. */
     private data class Seen(
         val stateAtStart: ConnectionPhase,
-        val origin: QuicStreamOrigin,
+        val origin: ByteStreamOrigin,
         val payload: String,
         val stateAtRead: ConnectionPhase,
         val heldAtRead: Boolean,
@@ -132,7 +130,7 @@ class CoreEarlyDataServerTests {
                             }
                         val early = withTimeout(STEP) { seen.receive() }
                         assertEquals(ConnectionPhase.Handshaking, early.stateAtStart, "the handler starts on arrival. Saw $early")
-                        assertIs<QuicStreamOrigin.Early>(early.origin, "the request travelled as 0-RTT. Saw $early")
+                        assertIs<ByteStreamOrigin.Early>(early.origin, "the request travelled as 0-RTT. Saw $early")
                         assertEquals(EARLY_PAYLOAD, early.payload)
                         assertEquals(
                             ConnectionPhase.Handshaking,
@@ -152,7 +150,7 @@ class CoreEarlyDataServerTests {
         recordedBlocking {
             withTimeout(60.seconds) {
                 withHeldServer { server, hold ->
-                    val origins = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
+                    val origins = Channel<ByteStreamOrigin>(Channel.UNLIMITED)
                     val serving = launch { CoreListener(server).serve { answerReplaySafe(origins) } }
                     try {
                         val ticket = firstConnection(server.port)
@@ -172,7 +170,7 @@ class CoreEarlyDataServerTests {
                             reply,
                             "the listener's handler answers a replay-safe early stream while the handshake is incomplete",
                         )
-                        assertIs<QuicStreamOrigin.Early>(withTimeout(STEP) { origins.receive() })
+                        assertIs<ByteStreamOrigin.Early>(withTimeout(STEP) { origins.receive() })
                     } finally {
                         serving.cancel()
                     }
@@ -181,19 +179,12 @@ class CoreEarlyDataServerTests {
         }
 
     /** Answers every request stream with `ack:` and its payload, read without waiting for confirmation. */
-    private suspend fun QuicConnection.answerReplaySafe(origins: Channel<QuicStreamOrigin>) {
-        handleStreams {
-            when (this) {
-                is QuicStream -> {
-                    val (send, receive) = this
-                    receive.markReplaySafe()
-                    val payload = StringBuilder()
-                    receive.seam.readEach { payload.append(it.readText(it.remaining())) }
-                    origins.send(receive.origin)
-                    send.seam.write(text("ack:$payload"), SendEnd.Finish, Deadline.Within(STREAM_DEADLINE))
-                }
-                is QuicReceiveStream -> seam.readEach { }
-            }
+    private suspend fun QuicConnection.answerReplaySafe(origins: Channel<ByteStreamOrigin>) {
+        acceptReplaySafe { stream, origin ->
+            val payload = StringBuilder()
+            stream.receive.seam.readEach { payload.append(it.readText(it.remaining())) }
+            origins.send(origin)
+            stream.send.seam.write(text("ack:$payload"), SendEnd.Finish, Deadline.Within(STREAM_DEADLINE))
         }
     }
 
@@ -203,7 +194,7 @@ class CoreEarlyDataServerTests {
             withTimeout(60.seconds) {
                 withHeldServer { server, hold ->
                     val seen = Channel<Seen>(Channel.UNLIMITED)
-                    val accepted = Channel<Pair<ConnectionPhase, QuicStreamOrigin>>(Channel.UNLIMITED)
+                    val accepted = Channel<Pair<ConnectionPhase, ByteStreamOrigin>>(Channel.UNLIMITED)
                     val serving =
                         serve(server) {
                             val stateAtStart = state.value
@@ -227,7 +218,7 @@ class CoreEarlyDataServerTests {
                                     stateAtAccept,
                                     "the handler had the stream before confirmation",
                                 )
-                                assertIs<QuicStreamOrigin.Early>(origin)
+                                assertIs<ByteStreamOrigin.Early>(origin)
                                 withTimeout(STEP) { hold.awaitFirstDrop() }
                                 assertTrue(
                                     seen.isEmpty,
@@ -410,7 +401,7 @@ class CoreEarlyDataServerTests {
             clientOptions.copy(
                 resumption =
                     QuicResumption.ResumeWithEarlyData(ticket) {
-                        val (send, receive) = openStream().orFail()
+                        val (send, receive) = open().orFail()
                         send.sendAndFinish(text(EARLY_PAYLOAD), STREAM_DEADLINE)
                         early.complete(receive)
                     },

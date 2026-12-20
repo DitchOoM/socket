@@ -15,8 +15,11 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.webtransport.RawStream
 import com.ditchoom.http.h3.webtransport.StreamHandOver
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.Resettable
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
@@ -26,25 +29,23 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamReadException
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -94,14 +95,17 @@ internal class QuicLink(
 
     /** Opens a bidirectional stream, or raises the connection's end or the open's passed deadline. */
     suspend fun openStream(): H3Stream =
-        connection.openStream().fold({ H3Stream.both(it, pool, config, watch) }, { throw notOpened(it, StreamDirection.Bidirectional) })
+        when (val opened = connection.open()) {
+            is StreamOpen.Opened -> H3Stream.both(opened.stream, pool, config, watch)
+            is StreamOpen.NotOpened -> throw notOpened(opened, StreamDirection.Bidirectional)
+        }
 
     /** Opens a stream this side only sends on, as [openStream] does. */
     suspend fun openUniStream(): H3Stream =
-        connection.openSendStream().fold(
-            { H3Stream.sendOnly(it, pool, config, watch) },
-            { throw notOpened(it, StreamDirection.Unidirectional) },
-        )
+        when (val opened = connection.openUni()) {
+            is StreamOpen.Opened -> H3Stream.sendOnly(opened.stream, pool, config, watch)
+            is StreamOpen.NotOpened -> throw notOpened(opened, StreamDirection.Unidirectional)
+        }
 
     /**
      * Runs [handler] for every stream the peer opens, and returns how the connection ended once it has and every
@@ -109,7 +113,14 @@ internal class QuicLink(
      * the same time, so state they share must be synchronized (see [QuicConnection.handleStreams]).
      */
     suspend fun handleStreams(handler: suspend (H3Stream) -> Unit): QuicConnectionEnd =
-        connection.handleStreams { handler(H3Stream.incoming(this, pool, config, watch)) }
+        coroutineScope {
+            // Both kinds the peer opens, each in its own accept loop; a stream that arrived in 0-RTT is read at once (an early
+            // request's HEADERS say whether it may run before the handshake is confirmed, RFC 8470 section 3), and its handle
+            // stays with the stream for the handler that must wait for the handshake.
+            launch { connection.acceptUniEach { arrival -> handler(H3Stream.arrivedUni(arrival, pool, config, watch)) } }
+            connection.acceptEach { arrival -> handler(H3Stream.arrived(arrival, pool, config, watch)) }
+            connection.awaitEnd()
+        }
 
     /** Suspends until the connection has ended, and returns how. */
     suspend fun awaitEnd(): QuicConnectionEnd = connection.awaitEnd()
@@ -120,14 +131,14 @@ internal class QuicLink(
     }
 
     /** The failure a stream that could not be opened raises, told to the observer first. */
-    internal fun notOpened(
+    internal suspend fun notOpened(
         why: StreamOpen.NotOpened,
         direction: StreamDirection,
     ): Http3TransportException {
         openFailed(why, direction)
         return Http3TransportException(
             when (why) {
-                is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(why.end)
+                is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(connection.awaitEnd())
                 StreamOpen.NotOpened.DeadlinePassed -> Http3TransportFailure.NotNow.OpenDeadlinePassed
                 is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
             },
@@ -135,19 +146,17 @@ internal class QuicLink(
     }
 
     /** Tells the observer that a [direction] stream could not be opened, for [why]. */
-    internal fun openFailed(
+    internal suspend fun openFailed(
         why: StreamOpen.NotOpened,
         direction: StreamDirection,
-    ) = watch.tell {
-        StreamOpenFailed(
-            it,
-            direction,
+    ) {
+        val told =
             when (why) {
-                is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(why.end)
+                is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(connection.awaitEnd())
                 StreamOpen.NotOpened.DeadlinePassed -> StreamNotOpened.OpenDeadlinePassed
                 is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
-            },
-        )
+            }
+        watch.tell { StreamOpenFailed(it, direction, told) }
     }
 }
 
@@ -171,6 +180,8 @@ internal class H3Stream private constructor(
     private val readPolicy: Deadline,
     private val writePolicy: Deadline,
     internal val watch: H3Watch,
+    /** Whether the stream arrived in 0-RTT data, and the handle that waits for the handshake if so. */
+    val origin: H3Origin,
 ) : Resettable {
     private val sendSide = AtomicInt(OPEN)
     private val receiveSide = AtomicInt(OPEN)
@@ -229,22 +240,6 @@ internal class H3Stream private constructor(
                     Receiving.Absent -> error("a stream has a direction") // unreachable: no factory makes one without
                 }
         }
-
-    /** Whether what arrives on this stream can be a 0-RTT replay; a stream this side opened cannot. */
-    val origin: QuicStreamOrigin
-        get() =
-            when (receiving) {
-                is Receiving.From -> receiving.stream.origin
-                Receiving.Absent -> QuicStreamOrigin.Confirmed
-            }
-
-    /** Lets reads of an early stream run before the handshake is confirmed. */
-    fun markReplaySafe() {
-        when (receiving) {
-            is Receiving.From -> receiving.stream.markReplaySafe()
-            Receiving.Absent -> Unit
-        }
-    }
 
     /**
      * [QuicReceiveStream.receiveNext] within [deadline], made inside [reading]: the value [decoder] made of the next frame,
@@ -518,6 +513,7 @@ internal class H3Stream private constructor(
                 config.readPolicy,
                 config.writePolicy,
                 watch,
+                H3Origin.Confirmed,
             )
 
         fun sendOnly(
@@ -525,18 +521,83 @@ internal class H3Stream private constructor(
             buffers: BufferFactory,
             config: TransportConfig,
             watch: H3Watch = H3Watch.Off,
-        ): H3Stream = H3Stream(stream.id, Sending.To(stream), Receiving.Absent, buffers, config.readPolicy, config.writePolicy, watch)
+        ): H3Stream =
+            H3Stream(
+                stream.id,
+                Sending.To(stream),
+                Receiving.Absent,
+                buffers,
+                config.readPolicy,
+                config.writePolicy,
+                watch,
+                H3Origin.Confirmed,
+            )
 
-        fun incoming(
-            stream: QuicIncomingStream,
+        /**
+         * A bidirectional stream the peer opened. One that arrived in 0-RTT is read at once, its replay accepted as HTTP/3 reads the
+         * HEADERS of an early request before it decides whether the request may run (RFC 8470 section 3); [origin] keeps the
+         * handle for the handler that must wait for the handshake.
+         */
+        fun arrived(
+            arrival: Arrival<QuicStream>,
             buffers: BufferFactory,
             config: TransportConfig,
             watch: H3Watch = H3Watch.Off,
         ): H3Stream =
-            when (stream) {
-                is QuicStream -> both(stream, buffers, config, watch)
-                is QuicReceiveStream ->
-                    H3Stream(stream.id, Sending.Absent, Receiving.From(stream), buffers, config.readPolicy, config.writePolicy, watch)
+            when (arrival) {
+                is Arrival.Confirmed -> both(arrival.stream, buffers, config, watch)
+                is Arrival.Early -> {
+                    val stream = arrival.acceptReplay(ReplaySafe.Idempotent)
+                    H3Stream(
+                        stream.id,
+                        Sending.To(stream.send),
+                        Receiving.From(stream.receive),
+                        buffers,
+                        config.readPolicy,
+                        config.writePolicy,
+                        watch,
+                        H3Origin.Early(arrival),
+                    )
+                }
             }
+
+        /** As [arrived], for a stream the peer opened that only it sends on. */
+        fun arrivedUni(
+            arrival: Arrival<QuicReceiveStream>,
+            buffers: BufferFactory,
+            config: TransportConfig,
+            watch: H3Watch = H3Watch.Off,
+        ): H3Stream =
+            when (arrival) {
+                is Arrival.Confirmed -> receiveOnly(arrival.stream, buffers, config, watch, H3Origin.Confirmed)
+                is Arrival.Early ->
+                    receiveOnly(
+                        arrival.acceptReplay(ReplaySafe.Idempotent),
+                        buffers,
+                        config,
+                        watch,
+                        H3Origin.Early(arrival),
+                    )
+            }
+
+        private fun receiveOnly(
+            stream: QuicReceiveStream,
+            buffers: BufferFactory,
+            config: TransportConfig,
+            watch: H3Watch,
+            origin: H3Origin,
+        ): H3Stream =
+            H3Stream(stream.id, Sending.Absent, Receiving.From(stream), buffers, config.readPolicy, config.writePolicy, watch, origin)
     }
+}
+
+/** Whether a stream the peer opened arrived in 0-RTT data, which an attacker can replay (RFC 9001 section 4.1.1). */
+internal sealed interface H3Origin {
+    /** The stream arrived after the handshake, or this side opened it: nothing on it is a replay. */
+    data object Confirmed : H3Origin
+
+    /** The stream arrived early; [handle] waits for the handshake. */
+    class Early(
+        val handle: Arrival.Early<*>,
+    ) : H3Origin
 }

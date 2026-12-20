@@ -10,7 +10,6 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
@@ -83,12 +82,12 @@ class QuicSide(
 
     private suspend fun QuicConnection.stream(): QuicStream? {
         var s: QuicStream? = null
-        openStream().fold({ s = it }, { Stats.add("cli.$kind.openFailed.${it::class.simpleName}") })
+        open().fold({ s = it }, { Stats.add("cli.$kind.openFailed.${it::class.simpleName}") })
         return s
     }
 
     private suspend fun QuicStream.finishAndDrain(what: String): Failure {
-        deadlined("$kind finish", 10.seconds) { send.finish() }
+        deadlined("$kind finish", 10.seconds) { send.closeWrite() }
         return deadlined("$what drain", 15.seconds) { drain(receive, 15.seconds) }
     }
 
@@ -275,7 +274,7 @@ class QuicSide(
             )
             deadlined("$kind close immediate", 15.seconds) { close(Shutdown.Immediate) }
             var opened = false
-            deadlined("$kind open after close", 10.seconds) { openStream().fold({ opened = true }, { }) }
+            deadlined("$kind open after close", 10.seconds) { open().fold({ opened = true }, { }) }
             if (opened) Failures.record("OPEN_AFTER_CLOSE", "$kind: a stream opened on a connection closed at once")
             Stats.add("cli.$kind.immediateCloses")
         }
@@ -329,7 +328,7 @@ class QuicSide(
             if (failed !is DeadlinePassed || took < 1400 || took > 4500) {
                 Failures.record("SILENT_SERVER", "$kind: a stream read with a 1500 ms deadline answered $failed after $took ms")
             }
-            s.send.finish()
+            s.send.closeWrite()
         }
     }
 

@@ -8,12 +8,10 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.EndCode
-import kotlinx.coroutines.async
-import kotlinx.coroutines.yield
+import com.ditchoom.outcome.Failure
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -26,11 +24,30 @@ import kotlin.test.assertTrue
  *   [Arrival.Early.confirmed] (after the handshake) or [Arrival.Early.acceptReplay] (at once, the app vouching);
  * - both of those answer the same stream, and bytes sent early are read in full from it;
  * - a connection that ends first fails `confirmed()` with its end, fails later opens, and ends the accept loop with it.
+ *
+ * A stream lives as long as the `each` block it was handed to (the owner's scope-only rule), so every case here uses an accepted
+ * stream INSIDE `each`, and reports what it saw through a channel; none keeps a stream to read it after the block returned.
+ * A stream a peer opened is invisible to the other side until a byte of it arrives (a QUIC peer cannot see a stream never
+ * written), so every case writes before it expects an arrival. The two sides of a connection end differently: the one that closed
+ * it sees [End.WeClosed], the other [End.PeerClosed], and each case asserts the side's own end, after the event reached it.
  */
 abstract class BidiStreamsContract<S : BidiStream>(
     private val factory: ContractFactory<BidiConnection<S>>,
 ) {
-    private val over: End = End.WeClosed(EndCode.None)
+    /** When an early stream's `confirmed()` answered, against the test's own mark of completing the handshake. */
+    private enum class Answer { BeforeTheHandshake, AfterTheHandshake }
+
+    /** What an early stream's handler saw: when `confirmed()` answered, and the text read. */
+    private class Answered(
+        val answer: Answer,
+        val text: String,
+    )
+
+    private suspend fun BidiConnection<S>.openWritten(text: String) {
+        val opened = assertIs<StreamOpen.Opened<S>>(local.open())
+        opened.stream.write { writeText(text) }.mustSucceed()
+        opened.stream.closeWrite().mustSucceed()
+    }
 
     @Test
     @JupiterTest
@@ -38,16 +55,16 @@ abstract class BidiStreamsContract<S : BidiStream>(
         runContractTest {
             val connection = factory.create()
             connection.completeHandshake()
-            val accepting = accepting { each -> connection.remote.acceptEach(each) }
-            val opened = assertIs<StreamOpen.Opened<S>>(connection.local.open())
-            opened.stream.write { writeText("hello") }.mustSucceed()
-            opened.stream.closeWrite().mustSucceed()
-            val arrival = accepting.arrivals.receive()
-            val stream = assertIs<Arrival.Confirmed<S>>(arrival).stream
-            val read = stream.readToEnd()
+            val accepting =
+                acceptingEach<S, ReadToEnd>({ connection.remote.acceptEach(it) }) {
+                    assertIs<Arrival.Confirmed<S>>(it).stream.readToEnd()
+                }
+            connection.openWritten("hello")
+            val read = accepting.results.receive()
             assertEquals("hello", read.text)
             assertSame(End.PeerFinished, read.end)
-            connection.endConnection(over)
+            connection.endConnection()
+            assertIs<End.PeerClosed>(accepting.ended.await())
         }
 
     @Test
@@ -55,18 +72,25 @@ abstract class BidiStreamsContract<S : BidiStream>(
     fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes() =
         runContractTest {
             val connection = factory.create()
-            val accepting = accepting { each -> connection.remote.acceptEach(each) }
-            val opened = assertIs<StreamOpen.Opened<S>>(connection.local.open())
-            opened.stream.write { writeText("early") }.mustSucceed()
-            opened.stream.closeWrite().mustSucceed()
-            val early = assertIs<Arrival.Early<S>>(accepting.arrivals.receive())
-            val confirmed = async { early.confirmed() }
-            repeat(PATIENCE) { yield() }
-            assertFalse(confirmed.isCompleted, "confirmed() answered before the handshake completed")
+            val arrived = CompletableDeferred<Unit>()
+            val handshook = CompletableDeferred<Unit>()
+            val accepting =
+                acceptingEach<S, Answered>({ connection.remote.acceptEach(it) }) { arrival ->
+                    val early = assertIs<Arrival.Early<S>>(arrival)
+                    arrived.complete(Unit)
+                    val stream = early.confirmed().fold({ it }, { throw AssertionError("confirmed() failed with $it") })
+                    Answered(if (handshook.isCompleted) Answer.AfterTheHandshake else Answer.BeforeTheHandshake, stream.readToEnd().text)
+                }
+            connection.openWritten("early")
+            arrived.await()
+            // The mark is set before the handshake completes: a confirmed() that answered earlier saw it unset.
+            handshook.complete(Unit)
             connection.completeHandshake()
-            val stream = confirmed.await().fold({ it }, { throw AssertionError("confirmed() failed with $it") })
-            assertEquals("early", stream.readToEnd().text)
-            connection.endConnection(over)
+            val answered = accepting.results.receive()
+            assertSame(Answer.AfterTheHandshake, answered.answer, "confirmed() answered before the handshake completed")
+            assertEquals("early", answered.text)
+            connection.endConnection()
+            accepting.ended.await()
         }
 
     @Test
@@ -74,14 +98,14 @@ abstract class BidiStreamsContract<S : BidiStream>(
     fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes() =
         runContractTest {
             val connection = factory.create()
-            val accepting = accepting { each -> connection.remote.acceptEach(each) }
-            val opened = assertIs<StreamOpen.Opened<S>>(connection.local.open())
-            opened.stream.write { writeText("replayable") }.mustSucceed()
-            opened.stream.closeWrite().mustSucceed()
-            val early = assertIs<Arrival.Early<S>>(accepting.arrivals.receive())
-            val stream = early.acceptReplay(ReplaySafe.Idempotent)
-            assertEquals("replayable", stream.readToEnd().text)
-            connection.endConnection(over)
+            val accepting =
+                acceptingEach<S, ReadToEnd>({ connection.remote.acceptEach(it) }) { arrival ->
+                    assertIs<Arrival.Early<S>>(arrival).acceptReplay(ReplaySafe.Idempotent).readToEnd()
+                }
+            connection.openWritten("replayable")
+            assertEquals("replayable", accepting.results.receive().text)
+            connection.endConnection()
+            accepting.ended.await()
         }
 
     @Test
@@ -89,14 +113,21 @@ abstract class BidiStreamsContract<S : BidiStream>(
     fun confirmedAndAcceptReplayAnswerTheSameStream() =
         runContractTest {
             val connection = factory.create()
-            val accepting = accepting { each -> connection.remote.acceptEach(each) }
-            assertIs<StreamOpen.Opened<S>>(connection.local.open())
-            val early = assertIs<Arrival.Early<S>>(accepting.arrivals.receive())
-            val replayed = early.acceptReplay(ReplaySafe.Idempotent)
+            val handshook = CompletableDeferred<Unit>()
+            val accepting =
+                acceptingEach<S, Boolean>({ connection.remote.acceptEach(it) }) { arrival ->
+                    val early = assertIs<Arrival.Early<S>>(arrival)
+                    val replayed = early.acceptReplay(ReplaySafe.Idempotent)
+                    handshook.await()
+                    val confirmed = early.confirmed().fold({ it }, { throw AssertionError("confirmed() failed with $it") })
+                    replayed === confirmed
+                }
+            connection.openWritten("same")
+            handshook.complete(Unit)
             connection.completeHandshake()
-            val confirmed = early.confirmed().fold({ it }, { throw AssertionError("confirmed() failed with $it") })
-            assertSame(replayed, confirmed)
-            connection.endConnection(over)
+            assertTrue(accepting.results.receive(), "confirmed() answered another stream than acceptReplay()")
+            connection.endConnection()
+            accepting.ended.await()
         }
 
     @Test
@@ -104,11 +135,20 @@ abstract class BidiStreamsContract<S : BidiStream>(
     fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed() =
         runContractTest {
             val connection = factory.create()
-            val accepting = accepting { each -> connection.remote.acceptEach(each) }
-            assertIs<StreamOpen.Opened<S>>(connection.local.open())
-            val early = assertIs<Arrival.Early<S>>(accepting.arrivals.receive())
-            connection.endConnection(over)
-            assertSame(over, early.confirmed().failureOrFail())
+            val arrived = CompletableDeferred<Unit>()
+            val accepting =
+                acceptingEach<S, Failure>({ connection.remote.acceptEach(it) }) { arrival ->
+                    val early = assertIs<Arrival.Early<S>>(arrival)
+                    arrived.complete(Unit)
+                    early.confirmed().failureOrFail()
+                }
+            connection.openWritten("never confirmed")
+            arrived.await()
+            connection.endConnection()
+            val seen = accepting.results.receive()
+            assertTrue(connection.endSeenBeforeHandshake.isInstance(seen), "confirmed() failed with $seen")
+            val loopEnd = accepting.ended.await()
+            assertTrue(connection.endSeenBeforeHandshake.isInstance(loopEnd), "the accept loop ended with $loopEnd")
         }
 
     @Test
@@ -116,10 +156,15 @@ abstract class BidiStreamsContract<S : BidiStream>(
     fun afterTheConnectionEndedAnOpenFailsWithItsEnd() =
         runContractTest {
             val connection = factory.create()
-            connection.endConnection(over)
-            val result = connection.local.open()
-            val ended = assertIs<StreamOpen.NotOpened.ConnectionEnded>(result)
-            assertSame(over, ended.end)
+            connection.completeHandshake()
+            val accepting = acceptingEach<S, Unit>({ connection.remote.acceptEach(it) }) { }
+            connection.endConnection()
+            // The closing side knows at once; the other side after the event reached it, which its accept loop's end is.
+            val local = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.local.open())
+            assertIs<End.WeClosed>(local.end)
+            assertIs<End.PeerClosed>(accepting.ended.await())
+            val remote = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.remote.open())
+            assertIs<End.PeerClosed>(remote.end)
         }
 
     @Test
@@ -127,11 +172,17 @@ abstract class BidiStreamsContract<S : BidiStream>(
     fun theAcceptLoopEndsWithTheConnectionsEnd() =
         runContractTest {
             val connection = factory.create()
-            val loop = async { connection.remote.acceptEach { } }
-            repeat(PATIENCE) { yield() }
-            assertTrue(loop.isActive, "the accept loop returned while the connection lived")
-            connection.endConnection(over)
-            assertSame(over, loop.await())
+            connection.completeHandshake()
+            val accepting =
+                acceptingEach<S, ReadToEnd>({ connection.remote.acceptEach(it) }) {
+                    assertIs<Arrival.Confirmed<S>>(it).stream.readToEnd()
+                }
+            // A stream went through the loop and the loop is still running: it ends with the connection and not before.
+            connection.openWritten("through")
+            assertEquals("through", accepting.results.receive().text)
+            assertTrue(accepting.ended.isActive, "the accept loop returned while the connection lived")
+            connection.endConnection()
+            assertIs<End.PeerClosed>(accepting.ended.await())
         }
 
     @Test
@@ -140,19 +191,20 @@ abstract class BidiStreamsContract<S : BidiStream>(
         runContractTest {
             val connection = factory.create()
             connection.completeHandshake()
-            val accepting = accepting { each -> connection.remote.acceptEach(each) }
-            for (name in listOf("a", "b", "c")) {
-                val opened = assertIs<StreamOpen.Opened<S>>(connection.local.open())
-                opened.stream.write { writeText(name) }.mustSucceed()
-                opened.stream.closeWrite().mustSucceed()
+            var arrivals = 0
+            val accepting =
+                acceptingEach<S, Pair<Int, String>>({ connection.remote.acceptEach(it) }) {
+                    // The handlers start in the order the loop hands the streams out (one thread): its count is the arrival order.
+                    val nth = arrivals++
+                    nth to assertIs<Arrival.Confirmed<S>>(it).stream.readToEnd().text
+                }
+            val names = listOf("a", "b", "c")
+            for (name in names) connection.openWritten(name)
+            repeat(names.size) {
+                val (nth, text) = accepting.results.receive()
+                assertEquals(names[nth], text, "the stream that arrived number $nth is not the one opened number $nth")
             }
-            val seen = StringBuilder()
-            repeat(3) { seen.append(assertIs<Arrival.Confirmed<S>>(accepting.arrivals.receive()).stream.readToEnd().text) }
-            assertEquals("abc", seen.toString())
-            connection.endConnection(over)
+            connection.endConnection()
+            accepting.ended.await()
         }
-
-    private companion object {
-        const val PATIENCE = 20
-    }
 }

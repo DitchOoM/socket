@@ -31,7 +31,6 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
@@ -723,9 +722,6 @@ class WebTransportSessionStreamsTests {
     ) : SeamReceiveStream() {
         override val id = QuicStreamId(3)
         override val readPolicy: Deadline = Deadline.Within(1.seconds)
-        override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
-
-        override fun markReplaySafe() = Unit
 
         override suspend fun readNext(policy: Deadline): Any = answer
 

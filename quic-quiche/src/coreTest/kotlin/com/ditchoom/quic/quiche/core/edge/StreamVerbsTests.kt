@@ -144,7 +144,7 @@ class StreamVerbsTests {
         }
 
     @Test
-    fun aWaitingReadMeetsThePeersFinish() = endsARead({ it.far.send.finish() }) { assertSame(End.PeerFinished, it) }
+    fun aWaitingReadMeetsThePeersFinish() = endsARead({ it.far.send.closeWrite() }) { assertSame(End.PeerFinished, it) }
 
     @Test
     fun aWaitingReadMeetsThePeersReset() = endsARead({ it.far.send.reset(CODE) }) { assertSays(End.PeerReset(CODE), it) }
@@ -239,7 +239,7 @@ class StreamVerbsTests {
             val finishing =
                 launch {
                     senders.forEach { it.join() }
-                    near.send.finish()
+                    near.send.closeWrite()
                 }
             val seen = IntArray(SENDERS)
             val end =

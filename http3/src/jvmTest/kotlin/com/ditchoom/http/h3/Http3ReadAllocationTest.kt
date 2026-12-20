@@ -16,7 +16,6 @@ import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.StreamReceive
@@ -40,7 +39,7 @@ class Http3ReadAllocationTest {
     fun aDataChunkIsReadInPlaceWithABoundedAllocation() {
         val stream = LendingStream(dataFrame(PAYLOAD))
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
-        val reader = readerOf(H3Stream.incoming(stream, pool, TransportConfig.Default))
+        val reader = readerOf(h3StreamOf(stream, pool, TransportConfig.Default))
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val perChunk =
             recordedBlocking {
@@ -68,7 +67,7 @@ class Http3ReadAllocationTest {
     fun aDataChunkIsTheStreamsOwnBytes() {
         val lent = dataFrame(PAYLOAD)
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
-        val reader = readerOf(H3Stream.incoming(LendingStream(lent), pool, TransportConfig.Default))
+        val reader = readerOf(h3StreamOf(LendingStream(lent), pool, TransportConfig.Default))
         recordedBlocking {
             val data = reader.nextFrame()
             assertIs<Http3Frame.Data>(data)
@@ -92,9 +91,6 @@ class Http3ReadAllocationTest {
     ) : SeamReceiveStream() {
         override val id = QuicStreamId(2)
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
-        override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
-
-        override fun markReplaySafe() {}
 
         override suspend fun readNext(policy: Deadline): Any = lend()
 

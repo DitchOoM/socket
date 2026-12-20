@@ -2,7 +2,9 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.call.CallResult
@@ -19,7 +21,7 @@ import com.ditchoom.transport.TransportConfig
 
 /**
  * [this] connection as [config]'s interceptors see its stream opens: the same connection when [config] has none (nothing is
- * wrapped, so nothing is paid), else one whose every [QuicConnection.openStream] and [QuicConnection.openSendStream] (and their
+ * wrapped, so nothing is paid), else one whose every [QuicConnection.open] and [QuicConnection.openUni] (and their
  * block forms) runs through them, once per open and never per packet or byte. Everything else is the connection's own.
  */
 internal fun QuicConnection.interceptedBy(config: TransportConfig): QuicConnection {
@@ -35,19 +37,21 @@ private class InterceptedQuicConnection(
     val inner: QuicConnection,
     private val chain: Interceptors,
 ) : QuicConnection by inner {
-    override suspend fun openStream(): StreamOpen<QuicStream> = through("bidirectional") { inner.openStream() }
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = through("bidirectional") { inner.open(wait) }
 
     override suspend fun <R> openStreamBlock(
+        wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicStream.() -> R,
-    ): StreamOpen<R> = through("bidirectional") { inner.openStreamBlock(onThrow, block) }
+    ): StreamOpen<R> = through("bidirectional") { inner.openStreamBlock(wait, onThrow, block) }
 
-    override suspend fun openSendStream(): StreamOpen<QuicSendStream> = through("send") { inner.openSendStream() }
+    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> = through("send") { inner.openUni(wait) }
 
     override suspend fun <R> openSendStreamBlock(
+        wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicSendStream.() -> R,
-    ): StreamOpen<R> = through("send") { inner.openSendStreamBlock(onThrow, block) }
+    ): StreamOpen<R> = through("send") { inner.openSendStreamBlock(wait, onThrow, block) }
 
     private suspend fun <S> through(
         what: String,
@@ -71,9 +75,9 @@ private class StreamOpening<S>(
     override fun split(answer: StreamOpen<S>): CallResult<S> =
         answer.fold({ CallResult.ok(it) }, { CallResult.failed(it.asFailure(connection.handshake.applicationProtocol)) })
 
-    override fun join(value: S): StreamOpen<S> = StreamOpen.opened(value)
+    override fun join(value: S): StreamOpen<S> = StreamOpen.Opened(value)
 
-    override fun foreign(failure: Failure): StreamOpen<S> = StreamOpen.notOpened(StreamOpen.NotOpened.Intercepted(failure))
+    override fun foreign(failure: Failure): StreamOpen<S> = StreamOpen.NotOpened.Intercepted(failure)
 
     /** A stream that waited out its deadline at the peer's limit may be opened again; a connection that ended may not. */
     override fun repeat(why: Failure): Repeat = if (why is QuicStreamRefused) Repeat.Always else Repeat.Never

@@ -123,7 +123,7 @@ class StreamOnThrowVirtualTests {
         var thrown: Throwable? = null
         scope.launch {
             try {
-                client.openStream(onThrow) {
+                client.openStream(onThrow = onThrow) {
                     assertIs<StreamWrite.Written>(send.seam.writeAndFree(payload()))
                     throw Boom()
                 }
@@ -270,7 +270,7 @@ class StreamOnThrowVirtualTests {
                 }
             var thrownAt: QuicStream? = null
             launch {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload()))
                 thrownAt = stream
             }

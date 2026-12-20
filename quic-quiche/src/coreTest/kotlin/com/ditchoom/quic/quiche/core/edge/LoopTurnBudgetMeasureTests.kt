@@ -134,8 +134,8 @@ class LoopTurnBudgetMeasureTests {
                 val a = aCore.connection.public()
                 val bCore = connectCore(server.port, loops = loops)
                 val b = bCore.connection.public()
-                val (aSend, aReceive) = a.openStream().getOrElse { error("no stream") }
-                val (bSend, bReceive) = b.openStream().getOrElse { error("no stream") }
+                val (aSend, aReceive) = a.open().getOrElse { error("no stream") }
+                val (bSend, bReceive) = b.open().getOrElse { error("no stream") }
                 val bFrame = frame()
                 val aFrame = frame()
                 val bReading: Job =

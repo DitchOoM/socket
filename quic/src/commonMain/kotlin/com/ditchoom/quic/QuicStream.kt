@@ -3,13 +3,16 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.BidiStream
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ByteOut
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.StoppableReceiveStream
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
@@ -33,14 +36,14 @@ sealed interface QuicIncomingStream {
  * A send's failure ends this direction, and every later call answers the same: [com.ditchoom.outcome.End.PeerReset] when the
  * peer asked to stop (STOP_SENDING) with its [QuicAppErrorCode], how the connection ended, or
  * [com.ditchoom.outcome.DeadlinePassed], after which the direction is reset so that the peer never reads a part as the
- * whole. So a sender may send without looking and read [finish]'s answer. [com.ditchoom.outcome.TooLarge] and
- * [com.ditchoom.outcome.Busy] took nothing and end nothing. After our own [finish] or [reset], a send answers
+ * whole. So a sender may send without looking and read [closeWrite]'s answer. [com.ditchoom.outcome.TooLarge] and
+ * [com.ditchoom.outcome.Busy] took nothing and end nothing. After our own [closeWrite] or [reset], a send answers
  * [com.ditchoom.outcome.End.WeFinished] or [com.ditchoom.outcome.End.WeReset].
  */
 @IoDsl
 @OptIn(InternalSocketApi::class)
 @SubclassOptInRequired(InternalSocketApi::class)
-interface QuicSendStream : ByteOut {
+interface QuicSendStream : ResettableSendStream<QuicAppErrorCode> {
     val id: QuicStreamId
 
     @InternalSocketApi
@@ -65,13 +68,13 @@ interface QuicSendStream : ByteOut {
     suspend fun awaitRoom(policy: Deadline = Deadline.UntilClosed): Outcome<Unit>
 
     /**
-     * Ends this direction after the sends made before it: the peer reads everything sent, then the end. Its failure is the one
-     * that ended this direction. Finishing twice answers the same.
+     * Ends this direction after the sends made before it (our FIN): the peer reads everything sent, then the end. Its failure
+     * is the one that ended this direction. Closing twice answers the same.
      */
-    suspend fun finish(): Outcome<Unit>
+    override suspend fun closeWrite(): Outcome<Unit>
 
     /** Abandons this direction with [code] (RESET_STREAM): the peer may never read what was sent. Once only. */
-    fun reset(code: QuicAppErrorCode)
+    override fun reset(code: QuicAppErrorCode)
 
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
     fun tryFinish(): Outcome<Unit>
@@ -143,9 +146,6 @@ sealed interface StreamReceive {
         /** A read or another receiver has the stream: a stream has one reader at a time. */
         data object AlreadyReading : NotReceiving
 
-        /** An early stream not marked replay-safe, before the handshake is confirmed: call [QuicReceiveStream.markReplaySafe] or wait. */
-        data object NotReplaySafe : NotReceiving
-
         /** The stream gives no more, as [end] says. */
         @Value
         class Ended(
@@ -168,24 +168,16 @@ sealed interface StreamReceive {
  * [QuicAppErrorCode], how the connection ended, or, after our own [stop], [com.ditchoom.outcome.End.WeReset]. A stream whose
  * messages cannot be read on is stopped with [QuicAbortCodes.brokenFrame].
  *
- * On a [QuicStreamOrigin.Early] stream not marked replay-safe, the first read waits for the handshake to be confirmed.
+ * A stream that arrived in 0-RTT is an [com.ditchoom.io.Arrival.Early] handle until the app confirms it or vouches for a replay;
+ * the receive half it hands out reads at once.
  */
 @OptIn(InternalSocketApi::class)
 @SubclassOptInRequired(InternalSocketApi::class)
 interface QuicReceiveStream :
     QuicIncomingStream,
-    ByteIn {
-    /** Whether what arrives on this stream can be a 0-RTT replay. */
-    val origin: QuicStreamOrigin
-
-    /**
-     * Lets reads of a [QuicStreamOrigin.Early] stream run before the handshake is confirmed. Call it only when handling
-     * the stream's bytes twice is harmless. Nothing changes on a [QuicStreamOrigin.Confirmed] stream.
-     */
-    fun markReplaySafe()
-
+    StoppableReceiveStream<QuicAppErrorCode> {
     /** Reads no more and tells the peer to stop sending, with [code] (STOP_SENDING). Once only. */
-    fun stop(code: QuicAppErrorCode)
+    override fun stop(code: QuicAppErrorCode)
 
     /**
      * Hands every byte of this stream from here on to [receiver], on the connection's handler lane, with no suspension:
@@ -204,7 +196,7 @@ interface QuicReceiveStream :
  * read and send verb is called as it is on a socket, and its two directions stay reachable as [send] and [receive].
  *
  * ```
- * connection.openStream { send(request); finish(); readEach { readInto(out) } }
+ * connection.openStream { send(request); closeWrite(); readEach { readInto(out) } }
  * ```
  *
  * A unidirectional stream is only its side: [QuicSendStream] is a [ByteOut], [QuicReceiveStream] a [ByteIn].
@@ -212,8 +204,9 @@ interface QuicReceiveStream :
 @OptIn(InternalIoApi::class)
 interface QuicStream :
     QuicIncomingStream,
-    ByteIn,
-    ByteOut {
+    BidiStream,
+    ResettableSendStream<QuicAppErrorCode>,
+    StoppableReceiveStream<QuicAppErrorCode> {
     val send: QuicSendStream
     val receive: QuicReceiveStream
 
@@ -229,14 +222,14 @@ interface QuicStream :
     @InternalIoApi
     override val scopedSends: ScopedSends get() = send.scopedSends
 
-    /** Ends the sending direction after the sends made before it, as [QuicSendStream.finish] does. */
-    suspend fun finish(): Outcome<Unit> = send.finish()
+    /** Ends the sending direction after the sends made before it, as [QuicSendStream.closeWrite] does. */
+    override suspend fun closeWrite(): Outcome<Unit> = send.closeWrite()
 
     /** Abandons the sending direction with [code], as [QuicSendStream.reset] does. */
-    fun reset(code: QuicAppErrorCode) = send.reset(code)
+    override fun reset(code: QuicAppErrorCode) = send.reset(code)
 
     /** Reads no more and tells the peer to stop sending, with [code], as [QuicReceiveStream.stop] does. */
-    fun stop(code: QuicAppErrorCode) = receive.stop(code)
+    override fun stop(code: QuicAppErrorCode) = receive.stop(code)
 
     operator fun component1(): QuicSendStream = send
 

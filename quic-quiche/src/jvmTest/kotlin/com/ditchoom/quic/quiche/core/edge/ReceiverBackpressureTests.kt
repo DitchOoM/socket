@@ -98,8 +98,8 @@ class ReceiverBackpressureTests {
                 }) { server ->
                     val slow = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
                     val fast = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
-                    val slowStream = slow.openStream().getOrElse { fail("not opened: $it") }
-                    val fastStream = fast.openStream().getOrElse { fail("not opened: $it") }
+                    val slowStream = slow.open().getOrElse { fail("not opened: $it") }
+                    val fastStream = fast.open().getOrElse { fail("not opened: $it") }
                     val slowQueued = AtomicLong()
                     val chunk = BufferFactory.Default.allocate(CHUNK.bytes)
                     val slowWriter =
@@ -123,7 +123,7 @@ class ReceiverBackpressureTests {
                         if (fastStream.send.seam.write(chunk) !== StreamWrite.Written) fail("the neighbour's write failed")
                         sent += CHUNK
                     }
-                    fastStream.send.finish()
+                    fastStream.send.closeWrite()
                     withTimeout(WAIT) { while (fastDelivered.get() < FAST_TOTAL) kotlinx.coroutines.delay(5) }
                     val queued = slowQueued.get()
                     val given = slowDelivered.get()

@@ -122,7 +122,7 @@ class BatchedSendMeasurement {
                     buffer.position(buffer.limit())
                 }
                 if (bytes == 1L) sendAll(send, values) else uploaded.send(bytes)
-                send.finish()
+                send.closeWrite()
             }
             withCoreServer(
                 bind = bind,
@@ -161,9 +161,9 @@ class BatchedSendMeasurement {
                                         Cell(
                                             "upload, client $mode",
                                             run = {
-                                                val (send, _) = connection.openStream().getOrElse { fail("no stream: $it") }
+                                                val (send, _) = connection.open().getOrElse { fail("no stream: $it") }
                                                 sendAll(send, values)
-                                                send.finish()
+                                                send.closeWrite()
                                                 val got = withTimeout(120.seconds) { uploaded.receive() }
                                                 if (got !=
                                                     values.toLong() * VALUE
@@ -180,9 +180,9 @@ class BatchedSendMeasurement {
                                         Cell(
                                             "download, server $mode",
                                             run = {
-                                                val (send, receive) = connection.openStream().getOrElse { fail("no stream: $it") }
+                                                val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
                                                 send.seam.tryWriteValue(REQUEST, Bytes)
-                                                send.finish()
+                                                send.closeWrite()
                                                 var got = 0L
                                                 withTimeout(120.seconds) {
                                                     receive.seam.readEach { buffer ->

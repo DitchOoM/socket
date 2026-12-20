@@ -119,7 +119,7 @@ private fun runLoad(
                     stream.receive.readExactly(64)
                 },
                 close = {
-                    stream.send.finish()
+                    stream.send.closeWrite()
                     req.freeIfNeeded()
                 },
             )
@@ -236,7 +236,7 @@ private fun bulkPhase(
                                     chunk.setLimit(CHUNK)
                                     send.writeBounded(chunk)
                                 }
-                                send.finish()
+                                send.closeWrite()
                                 receive.readToEnd()
                             }.getOrElse { error("no stream was opened: $it") }
                         if (phase.measuring()) bytes[i] += BULK_BYTES.toLong()

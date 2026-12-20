@@ -65,7 +65,7 @@ class CoreReceiverTests {
             val echoed = CountingEcho()
             withCoreServer(onConnection = { core -> core.public().handleStreams(echoed::echo) }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 val collected = Collected()
                 assertSame(StreamReceive.Receiving, receive.receive(collected))
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(big()), SendEnd.Finish))
@@ -102,7 +102,7 @@ class CoreReceiverTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 repeat(ROUNDS) { round ->
                     val message = ByteArray(MESSAGE) { (it + round).toByte() }
                     assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message)))
@@ -145,7 +145,7 @@ class CoreReceiverTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 coroutineScope {
                     launch {
                         val chunk = BufferFactory.deterministic().allocate(LARGE_CHUNK.bytes)
@@ -229,7 +229,7 @@ class CoreReceiverTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 coroutineScope {
                     launch {
                         val chunk = BufferFactory.deterministic().allocate(LARGE_CHUNK.bytes)
@@ -275,12 +275,12 @@ class CoreReceiverTests {
         recordedBlocking {
             withCoreServer(onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 val collected = Collected()
                 assertSame(StreamReceive.Receiving, receive.receive(collected))
                 assertSame(StreamReceive.NotReceiving.AlreadyReading, receive.receive(Collected()))
                 assertFailsWith<QuicStreamClosedException> { receive.seam.readEach { } }
-                send.finish()
+                send.closeWrite()
                 withTimeout(WAIT) { collected.end.await() }
                 client.close()
             }
@@ -294,7 +294,7 @@ class CoreReceiverTests {
                 connection.handleStreams { connection.abort(QuicError.ApplicationError(CLOSE_CODE)) }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 val collected = Collected()
                 receive.receive(collected)
                 send.seam.writeAndFree(bytes(ByteArray(MESSAGE)))
@@ -311,11 +311,11 @@ class CoreReceiverTests {
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     stream.receive.stop(QuicAppErrorCode(STOP_CODE))
-                    stream.send.finish()
+                    stream.send.closeWrite()
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 val chunk = ByteArray(MESSAGE)
                 val stopped =
                     withTimeout(WAIT) {
@@ -343,7 +343,7 @@ class CoreReceiverTests {
 
     private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
 
-    private fun <S> com.ditchoom.quic.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
+    private fun <S> com.ditchoom.io.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 
     private suspend fun echo(incoming: QuicIncomingStream) {
         when (incoming) {

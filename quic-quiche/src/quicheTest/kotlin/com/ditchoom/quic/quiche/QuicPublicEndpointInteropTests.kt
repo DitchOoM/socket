@@ -3,7 +3,9 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -12,7 +14,6 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.edge.incomingStreamsOf
@@ -139,9 +140,7 @@ class QuicPublicEndpointInteropTests {
         when (why) {
             is StreamOpen.NotOpened.ConnectionEnded -> {
                 val end = why.end
-                if (end is QuicConnectionEnd.ByASide.ByPeerApplication &&
-                    end.code == EDGE_CLOSE
-                ) {
+                if (end is End.PeerClosed && end.code == EDGE_CLOSE) {
                     PeerClose.ByItsApplication
                 } else {
                     PeerClose.NotSo

@@ -134,7 +134,7 @@ class FrameReceiveAllocationTests {
                             val tick = receive.read(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
                             send.write(tick, TickCodec)
                         }
-                        send.finish()
+                        send.closeWrite()
                     }
                 }) { server ->
                     val loops = LoopSet(1, sends = sends, stack = testNetStack)
@@ -178,7 +178,7 @@ class FrameReceiveAllocationTests {
         val (send, receive) =
             client.connection
                 .public()
-                .openStream()
+                .open()
                 .getOrElse { error("no stream was opened: $it") }
         for (round in 0 until WARM_UP / batch) echo(send, receive, batch)
         val codecBytes = codecOnly(threads)
@@ -194,7 +194,7 @@ class FrameReceiveAllocationTests {
         val callerBytes = (threads.getThreadAllocatedBytes(callerId) - callerBefore).toDouble() / MEASURED
         val loopBytes = (threads.getThreadAllocatedBytes(loopId) - loopBefore).toDouble() / MEASURED
         recording.stop()
-        send.finish()
+        send.closeWrite()
         return Report(loopBytes, callerBytes, codecBytes, where(recording, from))
     }
 

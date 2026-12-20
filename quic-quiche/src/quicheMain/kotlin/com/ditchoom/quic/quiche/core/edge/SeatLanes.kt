@@ -37,13 +37,28 @@ internal sealed class Seat(
         steps: StepWatch,
     ) : Seat(loop, workers, steps)
 
-    /** A [handleStreams] call runs. */
+    /** A [handleStreams] call runs, for the streams of [handled]. */
     class Handling(
         val lane: HandlerLane,
         loop: LoopLane,
         workers: WorkersLane,
         steps: StepWatch,
+        val handled: Handled,
     ) : Seat(loop, workers, steps)
+}
+
+/** Which streams of a connection a call handles: those the peer opened bidirectional, unidirectional, or both. */
+internal enum class Handled {
+    Bidirectional,
+    Unidirectional,
+    Both,
+    ;
+
+    /** Whether a call for [other] would take a stream this one takes already. */
+    fun overlaps(other: Handled): Boolean = this == Both || other == Both || this == other
+
+    /** The streams handled once [other] is handled too. */
+    operator fun plus(other: Handled): Handled = if (this == other) this else Both
 }
 
 /** Whether a connection's lane of its endpoint's workers is made yet, for a home that places each stream. */

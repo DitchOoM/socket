@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnection
@@ -14,7 +16,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.StreamOpen
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**
@@ -179,11 +180,11 @@ interface QuicEarlyDataScope {
     /** The connection's [QuicConnection.bufferFactory]. */
     val bufferFactory: BufferFactory
 
-    /** Opens a bidirectional stream; what is written to it here may travel as 0-RTT. */
-    suspend fun openStream(): StreamOpen<QuicStream>
+    /** Opens a bidirectional stream, waiting as [wait] allows; what is written to it here may travel as 0-RTT. */
+    suspend fun open(wait: Deadline = Deadline.UntilClosed): StreamOpen<QuicStream>
 
-    /** Opens a stream this side only sends on; what is written to it here may travel as 0-RTT. */
-    suspend fun openSendStream(): StreamOpen<QuicSendStream>
+    /** Opens a stream this side only sends on, waiting as [wait] allows; what is written to it here may travel as 0-RTT. */
+    suspend fun openUni(wait: Deadline = Deadline.UntilClosed): StreamOpen<QuicSendStream>
 }
 
 /** What happened to 0-RTT on a resumed connection. */

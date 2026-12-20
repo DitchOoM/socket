@@ -17,7 +17,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.public
@@ -83,7 +82,7 @@ class CoreImmediateCloseMidWriteTests {
                                     payload.freeIfNeeded()
                                 }
                             }
-                            val s = c.openStream().getOrElse { fail("no stream: $it") }
+                            val s = c.open().getOrElse { fail("no stream: $it") }
                             val heard = CompletableDeferred<Unit>()
                             // The server offers a connection to its handler only once it has seen the handshake complete ahead of
                             // anything that ends it: a client that closes in the flight that completes the handshake is never offered

@@ -7,7 +7,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.testshared.FixtureBuffers
@@ -55,9 +54,6 @@ internal class EndReadStream(
 ) : SeamReceiveStream() {
     override val id: QuicStreamId = QuicStreamId(3)
     override val readPolicy: Deadline = Deadline.Within(15.seconds)
-    override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
-
-    override fun markReplaySafe() {}
 
     private val lock = Any()
     private val work = ConcurrentLinkedQueue<(MutableList<() -> Unit>) -> Unit>()

@@ -28,6 +28,7 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamDelivered
+import com.ditchoom.quic.StreamEnd
 import com.ditchoom.quic.StreamOpened
 import com.ditchoom.quic.StreamReceived
 import com.ditchoom.quic.StreamWritten
@@ -35,7 +36,6 @@ import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.send
@@ -133,7 +133,7 @@ class QuicFactsTests {
                 ) {
                     ids += identity.session.toString()
                     ids += identity.wire.toString()
-                    val stream = openStream().getOrElse { fail("no stream: $it") }
+                    val stream = open().getOrElse { fail("no stream: $it") }
                     stream.send.write(PAYLOAD, TextCodec, SendEnd.Finish)
                     read.await()
                 }.orReturn { fail("not connected: $it") }
@@ -160,8 +160,8 @@ class QuicFactsTests {
         val opened = seen.filterIsInstance<StreamOpened>().single { it.by == Doer.Peer }
         val received = seen.filterIsInstance<StreamReceived>().filter { it.at == opened.at }
         val delivered = seen.filterIsInstance<StreamDelivered>().filter { it.at == opened.at }
-        assertTrue(received.any { it.fin }, "the FIN came in: $received")
-        assertTrue(delivered.any { it.fin }, "and went to the app with it: $delivered")
+        assertTrue(received.any { (it.end == StreamEnd.Fin) }, "the FIN came in: $received")
+        assertTrue(delivered.any { (it.end == StreamEnd.Fin) }, "and went to the app with it: $delivered")
         // The codec frames the text with its length: more bytes than the text, and the app got every one that quiche gave.
         val came = received.sumOf { it.bytes.inWholeBytes }
         assertTrue(came >= PAYLOAD.length, "$came bytes came in")
@@ -174,7 +174,7 @@ class QuicFactsTests {
         val client = exchange().client
         println("CLIENT FACTS\n" + client.joinToString("\n"))
         val written = client.filterIsInstance<StreamWritten>()
-        assertTrue(written.any { it.fin && it.taken == it.offered }, "the write that ended the stream: $written")
+        assertTrue(written.any { (it.end == StreamEnd.Fin) && it.taken == it.offered }, "the write that ended the stream: $written")
     }
 
     @Test

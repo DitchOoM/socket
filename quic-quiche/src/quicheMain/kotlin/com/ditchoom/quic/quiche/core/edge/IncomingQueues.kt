@@ -43,6 +43,14 @@ internal class IncomingQueues {
         }
     }
 
+    /** The next stream of the kinds [handled] names: of one kind, that kind's queue; of both, whichever is there first. Inline, as [receiveAny] is. */
+    suspend inline fun receive(handled: Handled): PeerStream =
+        when (handled) {
+            Handled.Bidirectional -> bidirectional.receive()
+            Handled.Unidirectional -> unidirectional.receive()
+            Handled.Both -> receiveAny()
+        }
+
     /** Every stream of either kind, as each arrives; it ends when the connection ends. */
     fun all(): Flow<PeerStream> = merge(bidirectional.consumeAsFlow(), unidirectional.consumeAsFlow())
 

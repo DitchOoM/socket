@@ -87,7 +87,7 @@ class WebTransportStreamAllocationTest {
         session { core, quic ->
             val send = (core.streams.openUni() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
             check(send.write(Tick, TickCodec) === WebTransportWrite.Written)
-            val raw = quic.openSendStream().getOrElse { fail("no stream was opened: $it") }
+            val raw = quic.openUni().getOrElse { fail("no stream was opened: $it") }
             val ours = ArrayList<Long>()
             val cores = ArrayList<Long>()
             repeat(WARM_UP + ROUNDS) { round ->
@@ -109,7 +109,7 @@ class WebTransportStreamAllocationTest {
             val stream = (core.streams.openBidi() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
             // Each stream's first value (ours with the header) has the peer answer with every frame of the test.
             check(stream.send.write(Tick, TickCodec, SendEnd.Finish) === WebTransportWrite.Written)
-            val (rawSend, raw) = quic.openStream().getOrElse { fail("no stream was opened: $it") }
+            val (rawSend, raw) = quic.open().getOrElse { fail("no stream was opened: $it") }
             check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
             var got = 0L
             val ours = ArrayList<Long>()
@@ -136,7 +136,7 @@ class WebTransportStreamAllocationTest {
         session { core, quic ->
             val stream = (core.streams.openBidi() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
             check(stream.send.write(Tick, TickCodec, SendEnd.Finish) === WebTransportWrite.Written)
-            val (rawSend, raw) = quic.openStream().getOrElse { fail("no stream was opened: $it") }
+            val (rawSend, raw) = quic.open().getOrElse { fail("no stream was opened: $it") }
             check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
             var oursTaken = 0L
             var coresTaken = 0L
@@ -224,7 +224,7 @@ class WebTransportStreamAllocationTest {
                 repeat((WARM_UP + ROUNDS) * RECEIVES) {
                     if (incoming.send.seam.writeValue(Tick, TickCodec) !== StreamWrite.Written) return
                 }
-                incoming.send.finish()
+                incoming.send.closeWrite()
             }
         }
     }

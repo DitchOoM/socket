@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
@@ -14,7 +15,6 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
@@ -100,7 +100,7 @@ class ValueSendTests {
             val got = Channel<Frames>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { got.send(framesOf(receiveOf(this))) } }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 body(send) { withTimeout(WAIT) { got.receive() } }
                 client.close()
             }

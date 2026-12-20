@@ -7,12 +7,13 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
+import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.ReplaySafe
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
@@ -23,7 +24,6 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.forEach
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -34,6 +34,7 @@ import com.ditchoom.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.BufferedWriter
@@ -341,12 +342,12 @@ internal suspend fun serveInteropConnection(
     connection: QuicConnection,
     www: File,
 ) {
-    connection.handleStreams {
-        when (this) {
-            is QuicStream -> serveRequest(connection, this, www)
-            // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
-            is QuicReceiveStream -> seam.readEach { }
-        }
+    // hq-interop GETs are replay-safe: serving a file twice changes nothing, so a request that arrived as 0-RTT is answered
+    // at once rather than after the handshake is confirmed.
+    coroutineScope {
+        // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
+        launch { connection.acceptUniEach { arrival -> replaySafe(arrival).seam.readEach { } } }
+        connection.acceptEach { arrival -> serveRequest(connection, replaySafe(arrival), www) }
     }
 }
 
@@ -357,9 +358,6 @@ private suspend fun serveRequest(
     www: File,
 ) {
     val (send, receive) = stream
-    // hq-interop GETs are replay-safe: serving a file twice changes nothing, so a request that
-    // arrived as 0-RTT is answered at once rather than after the handshake is confirmed.
-    receive.markReplaySafe()
     val request = StringBuilder()
     while (!request.contains('\n')) {
         val read = receive.seam.read { bytes -> request.append(bytes.readText(bytes.remaining())) }
@@ -594,3 +592,9 @@ private fun awaitNetwork(hostPort: String) {
 
 private val NETWORK_WAIT = 30.seconds
 private val NETWORK_POLL = 10.milliseconds
+
+private fun <S> replaySafe(arrival: Arrival<S>): S =
+    when (arrival) {
+        is Arrival.Confirmed -> arrival.stream
+        is Arrival.Early -> arrival.acceptReplay(ReplaySafe.Idempotent)
+    }

@@ -53,7 +53,7 @@ class StreamFinWithDataVirtualTests {
             val (send, receive) =
                 pair.client.connection
                     .public()
-                    .openStream()
+                    .open()
                     .getOrElse { error("no stream: $it") }
             val stream = receive as CoreReceiveStream
             var stateAtReturn: ReadHold? = null
@@ -82,7 +82,7 @@ class StreamFinWithDataVirtualTests {
             val (send, receive) =
                 pair.client.connection
                     .public()
-                    .openStream()
+                    .open()
                     .getOrElse { error("no stream: $it") }
             val stream = receive as CoreReceiveStream
             var got = 0
@@ -100,7 +100,7 @@ class StreamFinWithDataVirtualTests {
             pair.runFor(300.milliseconds)
             assertEquals(REQUEST, got, "the echo of the bytes came before any end")
             assertEquals(null, ended)
-            launch { send.finish() }
+            launch { send.closeWrite() }
             pair.runUntil { ended != null }
             assertIs<StreamEnd.PeerFinished>(ended)
             assertEquals(REQUEST, got)
@@ -121,7 +121,7 @@ class StreamFinWithDataVirtualTests {
             val (send, receive) =
                 pair.client.connection
                     .public()
-                    .openStream()
+                    .open()
                     .getOrElse { error("no stream: $it") }
             val stream = receive as CoreReceiveStream
             var got = 0
@@ -152,7 +152,7 @@ class StreamFinWithDataVirtualTests {
             val (send, receive) =
                 pair.client.connection
                     .public()
-                    .openStream()
+                    .open()
                     .getOrElse { error("no stream: $it") }
             val stream = receive as CoreReceiveStream
             var got = 0
@@ -217,7 +217,7 @@ class StreamFinWithDataVirtualTests {
         val (send, receive) =
             pair.client.connection
                 .public()
-                .openStream()
+                .open()
                 .getOrElse { error("no stream: $it") }
         send.write(request(), SendEnd.Finish)
         val stream = receive as CoreReceiveStream

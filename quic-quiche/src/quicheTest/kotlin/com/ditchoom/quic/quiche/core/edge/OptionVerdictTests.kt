@@ -9,7 +9,6 @@ import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.StandbyLink
-import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
@@ -18,7 +17,6 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * What the core does with every value of each option it decides. Each option's values are listed by an exhaustive `when`,
@@ -118,16 +116,6 @@ class OptionVerdictTests {
                         refusalOf(unlisted),
                     )
                 }
-            }
-        }
-    }
-
-    @Test
-    fun everyStreamOpenPolicyIsDecided() {
-        for (policy in listOf(StreamOpenPolicy.UntilClosed, StreamOpenPolicy.Bounded(5.seconds))) {
-            val verdict = verdictOn(base.copy(streamOpenPolicy = policy), StandbySource.None)
-            when (policy) {
-                StreamOpenPolicy.UntilClosed, is StreamOpenPolicy.Bounded -> assertHonoured(verdict)
             }
         }
     }

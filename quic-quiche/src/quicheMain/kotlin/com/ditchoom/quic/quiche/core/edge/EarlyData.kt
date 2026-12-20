@@ -2,10 +2,11 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.quiche.core.conn.FirstFlight
 import com.ditchoom.quic.quiche.core.conn.Offer
 import com.ditchoom.quic.quiche.core.conn.forgetParams
@@ -103,9 +104,9 @@ private class CoreEarlyDataScope(
 
     override val bufferFactory: BufferFactory get() = connection.bufferFactory
 
-    override suspend fun openStream(): StreamOpen<QuicStream> = streams.openBoth(connection)
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = streams.openBoth(connection, wait)
 
-    override suspend fun openSendStream(): StreamOpen<QuicSendStream> = streams.openSending(connection)
+    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> = streams.openSending(connection, wait)
 }
 
 private fun flightOf(offer: Offer): FirstFlight =

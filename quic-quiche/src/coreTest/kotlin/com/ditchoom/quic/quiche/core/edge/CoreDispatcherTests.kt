@@ -88,7 +88,7 @@ class CoreDispatcherTests {
                 buffer.resetForRead()
                 stream.send.seam.write(buffer, policy = WRITE)
             }
-            stream.send.finish()
+            stream.send.closeWrite()
         } finally {
             // The write copies what it is given: the buffer stays the handler's, and goes back to its pool.
             buffer.freeNativeMemory()
@@ -100,7 +100,7 @@ class CoreDispatcherTests {
         on: LoopSet = loops,
     ): QuicConnection = connectCore(port, loops = on, factory = leakedMemory()).connection.public()
 
-    private suspend fun QuicConnection.open(): QuicStream = openStream().getOrElse { fail("$it") }
+    private suspend fun QuicConnection.openOrFail(): QuicStream = open().getOrElse { fail("$it") }
 
     private fun bytes(size: Int): PlatformBuffer =
         BufferFactory.deterministic().allocate(size.bytes).apply {
@@ -123,9 +123,9 @@ class CoreDispatcherTests {
 
     /** One echo on a stream of its own, which ends. */
     private suspend fun tripOn(connection: QuicConnection) {
-        val stream = connection.open()
+        val stream = connection.openOrFail()
         trip(stream)
-        stream.send.finish()
+        stream.send.closeWrite()
         stream.receive.seam
             .read(READ) { it.position(it.limit()) }
             .fold({ fail("more than was sent") }, { })
@@ -141,7 +141,7 @@ class CoreDispatcherTests {
             val c = connect(port)
             val seen = HashSet<Long>()
             withContext(c.dispatcher) {
-                val s = c.open()
+                val s = c.openOrFail()
                 repeat(200) {
                     trip(s)
                     seen += currentThreadId()
@@ -172,7 +172,7 @@ class CoreDispatcherTests {
     fun aDelayAndATimeoutResumeOnTheLoopsThread() =
         run { port ->
             val c = connect(port)
-            val s = c.open()
+            val s = c.openOrFail()
             withContext(c.dispatcher) {
                 val loop = currentThreadId()
                 delay(10)
@@ -218,9 +218,9 @@ class CoreDispatcherTests {
         run(handler = { if (it.id.id % 8L == 0L) echo(it) else delay(60.seconds) }) { port ->
             val c = connect(port)
             try {
-                val echoed = c.open()
+                val echoed = c.openOrFail()
                 trip(echoed)
-                val unread = c.open()
+                val unread = c.openOrFail()
                 coroutineScope {
                     cancelled(c, "read") { unread.receive.seam.read(Deadline.Within(60.seconds)) { it.position(it.limit()) } }
                     cancelled(c, "write past the room") {
@@ -246,7 +246,7 @@ class CoreDispatcherTests {
             val a = connect(port)
             val b = connect(port)
             a
-                .open()
+                .openOrFail()
                 .send.seam
                 .write(bytes(64), policy = WRITE)
             while (first.load() == 0) delay(1)
@@ -270,7 +270,7 @@ class CoreDispatcherTests {
             val b = connect(port, oneLoop)
             val loop = withContext(a.dispatcher) { currentThreadId() }
             coroutineScope {
-                val trips = async(b.dispatcher) { b.open().let { s -> repeat(300) { trip(s) } } }
+                val trips = async(b.dispatcher) { b.openOrFail().let { s -> repeat(300) { trip(s) } } }
                 launch(a.dispatcher) {
                     repeat(50) { tripOn(a) }
                     a.close(Shutdown.Immediate)
@@ -289,7 +289,7 @@ class CoreDispatcherTests {
             val endless = launch(busy.dispatcher) { while (true) yield() }
             for (c in listOf(busy, quiet)) {
                 withContext(c.dispatcher) {
-                    val s = c.open()
+                    val s = c.openOrFail()
                     repeat(50) { trip(s) }
                     delay(10)
                 }
@@ -324,7 +324,7 @@ class CoreDispatcherTests {
     fun aConnectionClosedUnderABlockEndsItsWaitAndLaterBlocksStillRunOnTheLoopsThread() =
         run { port ->
             val c = connect(port)
-            val s = c.open()
+            val s = c.openOrFail()
             val ended = CompletableDeferred<Unit>()
             val job =
                 launch(c.dispatcher) {
@@ -342,7 +342,7 @@ class CoreDispatcherTests {
     fun aBlockOfAStoppedLoopStillEndsAndLaterBlocksRunOffIt() =
         run { port ->
             val c = connect(port)
-            val s = c.open()
+            val s = c.openOrFail()
             val ended = CompletableDeferred<Unit>()
             launch(c.dispatcher) {
                 try {

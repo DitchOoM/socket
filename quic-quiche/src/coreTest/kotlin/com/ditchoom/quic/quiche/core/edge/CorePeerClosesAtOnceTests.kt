@@ -160,7 +160,7 @@ class CorePeerClosesAtOnceTests {
                         resumption =
                             QuicResumption.ResumeWithEarlyData(unusable) {
                                 ran = true
-                                openStream()
+                                open()
                                     .orFail()
                                     .send.seam
                                     .write(BufferPool.io.allocate(4.bytes).also { it.resetForRead() })

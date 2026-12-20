@@ -66,7 +66,7 @@ class PublicFinWithDataTests {
                         core.public().handleStreams {
                             val stream = this as QuicStream
                             stream.receive.seam.readEach { }
-                            stream.send.finish()
+                            stream.send.closeWrite()
                         }
                     }) { server ->
                         val offers = ConcurrentLinkedQueue<Offer>()
@@ -78,7 +78,7 @@ class PublicFinWithDataTests {
                                 resetForRead()
                             }
                         repeat(REQUESTS) {
-                            val stream = client.openStream().getOrElse { fail("not opened: $it") }
+                            val stream = client.open().getOrElse { fail("not opened: $it") }
                             request.position(0)
                             if (stream.send.seam.write(request, SendEnd.Finish) !== StreamWrite.Written) fail("request $it was not written")
                             stream.receive.seam.readEach { }

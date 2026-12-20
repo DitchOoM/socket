@@ -225,7 +225,7 @@ class CoreOptionRefusalTests {
      */
     @Test
     fun everyQuicOptionsPropertyIsPlacedAsDecidedOrHonoured() {
-        val decided = setOf("migration", "streamOpenPolicy", "standbyLink", "trace", "maxUdpPayloadSize")
+        val decided = setOf("migration", "standbyLink", "trace", "maxUdpPayloadSize")
         val honoured =
             setOf(
                 "applicationProtocols",

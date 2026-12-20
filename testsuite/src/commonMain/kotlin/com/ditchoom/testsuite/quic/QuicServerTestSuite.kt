@@ -652,7 +652,7 @@ abstract class QuicServerTestSuite {
                         }
                     try {
                         withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) { connection ->
-                            val (send, _) = connection.openStream().orFail()
+                            val (send, _) = connection.open().orFail()
                             assertIs<StreamWrite.Written>(send.writeText("hello"))
                             clientMayReset.await()
                             send.reset(QuicAppErrorCode(STREAM_RESET_CODE.value))
@@ -701,7 +701,7 @@ abstract class QuicServerTestSuite {
                         }
                     try {
                         withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) { connection ->
-                            val (s1, _) = connection.openStream().orFail()
+                            val (s1, _) = connection.open().orFail()
                             assertIs<StreamWrite.Written>(s1.writeText("hello"))
                             serverReadFirst.await()
 
@@ -782,7 +782,7 @@ abstract class QuicServerTestSuite {
                         }
                     try {
                         withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) { connection ->
-                            val (send, _) = connection.openStream().orFail()
+                            val (send, _) = connection.open().orFail()
                             assertIs<StreamWrite.Written>(send.writeText("hello"))
                             val end = withTimeout(10.seconds) { connection.awaitEnd() }
                             assertConnectionCloseErrorObservedByPeer(end)

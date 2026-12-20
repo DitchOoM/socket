@@ -1,12 +1,12 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.Default
-import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.StalledStream
+import com.ditchoom.http.h3.h3StreamOf
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
@@ -27,7 +27,7 @@ class WebTransportStreamSignalTests {
         recordedTest {
             // The 2-byte 0x41 and nothing after it: a reader that wanted a length would wait out its deadline instead.
             val stream =
-                H3Stream.incoming(
+                h3StreamOf(
                     peerStream(0, StalledStream(listOf(0x40, 0x41))),
                     FixtureBuffers,
                     TransportConfig.Default.leaked(),
@@ -43,7 +43,7 @@ class WebTransportStreamSignalTests {
         recordedTest {
             // The same type in a longer varint encoding (RFC 9000 §16 allows any): the value, not the bytes, is refused.
             val stream =
-                H3Stream.incoming(
+                h3StreamOf(
                     peerStream(0, StalledStream(listOf(0x80, 0x00, 0x00, 0x41))),
                     FixtureBuffers,
                     TransportConfig.Default.leaked(),

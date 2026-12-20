@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.Gone
@@ -18,7 +19,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SizedEncoder
-import com.ditchoom.quic.StreamOpen
 
 // The WebTransport half of the one place HTTP/3 touches QUIC (QuicSeam.kt is the other): a stream handed past HTTP/3's
 // framing, and the connection's datagrams.
@@ -68,10 +68,10 @@ internal sealed interface StreamHandOver {
 }
 
 /** Opens a bidirectional stream for a WebTransport session: the core's own, with no HTTP/3 type around it. */
-internal suspend fun QuicLink.openRawStream(): StreamOpen<QuicStream> = connection.openStream()
+internal suspend fun QuicLink.openRawStream(): StreamOpen<QuicStream> = connection.open()
 
 /** Opens a stream this side only sends on, for a WebTransport session, as [openRawStream] does. */
-internal suspend fun QuicLink.openRawSendStream(): StreamOpen<QuicSendStream> = connection.openSendStream()
+internal suspend fun QuicLink.openRawSendStream(): StreamOpen<QuicSendStream> = connection.openUni()
 
 /**
  * Queues [value] as one datagram behind its session's Quarter Stream ID, [prefixed], encoded straight into the core's

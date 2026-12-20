@@ -28,13 +28,13 @@ import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.InternalQuicApi
-import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
@@ -193,7 +193,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                             clientQuicOptions,
                             config.withConnectTimeout(15.seconds.scaled),
                         ) {
-                            openStream()
+                            open()
                         }.orReturn { fail("not connected: $it") }
                     val why = opened.fold({ fail("a stream opened") }, { it })
                     assertEquals(BusyKind.Queue, assertIs<Busy>(assertIs<StreamOpen.NotOpened.Intercepted>(why).failure).what)

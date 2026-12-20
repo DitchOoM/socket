@@ -228,7 +228,7 @@ class QuicObserverEventsTests {
                 // The client leaves once the held step is told, not when the server's connection idles out.
                 val (accepted, held) =
                     connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) {
-                        openStream().orFail().send.finishOrFail()
+                        open().orFail().send.finishOrFail()
                         seen.firstOf<QuicAccepted>() to seen.firstOf<QuicStepHeld>()
                     }.orReturn { fail("not connected: $it") }
                 assertEquals(20.milliseconds, held.bound)

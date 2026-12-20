@@ -59,10 +59,11 @@ internal value class HandlerResetCode(
  */
 internal suspend fun <S> CoreConnection.handleStreams(
     resetCode: HandlerResetCode,
+    handled: Handled,
     shape: (IncomingStream) -> S,
     handler: suspend (S) -> Unit,
 ): StreamsHandled =
-    when (val claimed = handlers.claim()) {
+    when (val claimed = handlers.claim(handled)) {
         is HandlerClaim.Taken -> StreamsHandled.AlreadyHandling
         is HandlerClaim.Refused -> withContext(Dispatchers.Default) { StreamsHandled.Ended(edge.closed.await().end) }
         is HandlerClaim.Claimed ->
@@ -71,7 +72,7 @@ internal suspend fun <S> CoreConnection.handleStreams(
                 withContext(claimed.after) {
                     withContext(claimed.lane + HandlerSite.Accepting) {
                         supervisorScope {
-                            val acceptor = Acceptor(this@handleStreams, claimed.lane, resetCode, handler, this)
+                            val acceptor = Acceptor(this@handleStreams, claimed.lane, resetCode, handled, handler, this)
                             while (acceptor.acceptOne(shape) == Accepting.More) Unit
                         }
                         StreamsHandled.Ended(edge.closed.await().end)
@@ -90,6 +91,8 @@ private class Acceptor<S>(
     val connection: CoreConnection,
     val lane: HandlerLane,
     val resetCode: HandlerResetCode,
+    /** Which of the peer's streams it takes. */
+    val handled: Handled,
     val handler: suspend (S) -> Unit,
     /** The acceptor's own scope, which ends its accepting once it is cancelled. */
     val accepting: CoroutineScope,
@@ -106,7 +109,7 @@ private class Acceptor<S>(
 private suspend inline fun <S> Acceptor<S>.acceptOne(shape: (IncomingStream) -> S): Accepting =
     handlerCode(failed = { failure -> acceptFailed(failure) }) {
         // A plain receive resumes with the stream itself, where a catching one would box its result per stream.
-        val incoming = connection.shaped(connection.edge.incoming.receiveAny())
+        val incoming = connection.shaped(connection.edge.incoming.receive(handled))
         val stream = shape(incoming)
         // Started at once, on this thread and this step: the handler's coroutine is made here, on the pool.
         val site = HandlerSite.Stream(incoming.id.id)

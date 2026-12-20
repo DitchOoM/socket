@@ -62,7 +62,7 @@ suspend fun QuicSide.heartbeat(
                 delay(maxOf(0L, 1000L - rtt))
             }
             Watchtower.heartbeatGone(name)
-            runCatching { s.send.finish() }
+            runCatching { s.send.closeWrite() }
         }
         if (!stop()) delay(1000)
     }

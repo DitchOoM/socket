@@ -65,7 +65,7 @@ class QuicStreamEnder(
     private val connection: QuicConnection?,
 ) : Ender {
     override suspend fun close() {
-        s.send.finish()
+        s.send.closeWrite()
     }
 
     override fun abort() {

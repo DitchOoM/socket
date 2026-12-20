@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.quiche.core.edge.Handled
 import com.ditchoom.quic.quiche.core.edge.HandlerClaim
 import com.ditchoom.quic.quiche.core.edge.HandlerSeat
 import com.ditchoom.quic.quiche.core.time.LoopClock
@@ -221,15 +222,15 @@ class HandlerPoolDrivenTests {
     fun aRefusedClaimLeavesTheSeatAsItWasSoTheNextCallIsRefusedToo() {
         val seat = HandlerSeat(HandlerHome.Workers(pool), loop, QuicSessionId("seat"))
         pool.stop()
-        assertEquals(HandlerClaim.Refused, seat.claim())
-        assertEquals(HandlerClaim.Refused, seat.claim(), "not Taken: no call handles the streams")
+        assertEquals(HandlerClaim.Refused, seat.claim(Handled.Both))
+        assertEquals(HandlerClaim.Refused, seat.claim(Handled.Both), "not Taken: no call handles the streams")
     }
 
     @Test
     fun aSecondClaimIsTakenAndTheFirstKeepsItsLane() {
         val seat = HandlerSeat(HandlerHome.Workers(pool), loop, QuicSessionId("seat"))
-        assertIs<HandlerClaim.Claimed>(seat.claim())
-        assertEquals(HandlerClaim.Taken, seat.claim())
+        assertIs<HandlerClaim.Claimed>(seat.claim(Handled.Both))
+        assertEquals(HandlerClaim.Taken, seat.claim(Handled.Both))
         assertEquals(Uses.None.added(), assertIs<PoolLife.Running>(pool.life()).uses, "a taken claim does not enter the pool")
     }
 

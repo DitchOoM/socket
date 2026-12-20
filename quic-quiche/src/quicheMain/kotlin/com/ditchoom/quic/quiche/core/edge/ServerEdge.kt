@@ -93,7 +93,6 @@ internal class ServerEdge(
                 QuicConnectionIdentity(QuicSessionId(id), QuicWireConnectionId.Known(id)),
                 readPolicy,
                 writePolicy,
-                options.streamOpenPolicy.toDeadline(),
                 scope,
                 seat,
                 options.abortCodes,

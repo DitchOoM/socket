@@ -162,7 +162,7 @@ private val readerPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded,
 internal fun h3StreamOver(
     double: OwnedStream,
     id: Long = 3,
-): H3Stream = H3Stream.incoming(FakeReceive(id, double), readerPool, TransportConfig.Default.leaked())
+): H3Stream = h3StreamOf(FakeReceive(id, double), readerPool, TransportConfig.Default.leaked())
 
 /** A frame reader over [double]'s bytes, through the seam. */
 internal fun frameReaderOver(double: OwnedStream): Http3StreamReader = Http3StreamReader(h3StreamOver(double))

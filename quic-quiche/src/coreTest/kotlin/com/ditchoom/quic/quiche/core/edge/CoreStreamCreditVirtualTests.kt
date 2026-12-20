@@ -165,7 +165,7 @@ class CoreStreamCreditVirtualTests {
                         Shape.PeerUnidirectional -> null
                     }
                 if (sendEarly && ourSend != null) {
-                    launch { ourSend.finish() }
+                    launch { ourSend.closeWrite() }
                     pair.runFor(pair.oneWay * 4)
                 }
                 val arrive: suspend () -> Unit = {
@@ -196,7 +196,7 @@ class CoreStreamCreditVirtualTests {
                         arrive()
                     }
                 }
-                if (!sendEarly && ending != Ending.Returned && ourSend != null) launch { ourSend.finish() }
+                if (!sendEarly && ending != Ending.Returned && ourSend != null) launch { ourSend.closeWrite() }
                 if (shape == Shape.OursBidirectional && ending != Ending.Returned) gateOurs.complete(Unit)
                 if (shape != Shape.OursBidirectional) {
                     gateOurs.complete(Unit)

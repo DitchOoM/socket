@@ -27,7 +27,6 @@ import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.listenedOn
-import com.ditchoom.quic.openStream
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -184,7 +183,7 @@ class RollingDeployQuicheVirtualTests {
             pair.hold(End.Server)
             var written = false
             launch {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload()))
                 written = true
             }

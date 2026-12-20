@@ -110,7 +110,7 @@ class ZeroRttLimitsVirtualTests {
         VirtualPair.with(options(reachedUnder), tls = tls) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(checkNotNull(issued)) {
-                    openSendStream().orFail().sendAndFinish(bytes(), 1.hours)
+                    openUni().orFail().sendAndFinish(bytes(), 1.hours)
                 }
             val client = pair.reconnect(options(reachedUnder).copy(resumption = resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }

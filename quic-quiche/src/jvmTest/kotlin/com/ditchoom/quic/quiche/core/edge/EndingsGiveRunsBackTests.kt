@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -31,7 +32,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
@@ -437,13 +437,7 @@ class EndingsGiveRunsBackTests {
 
         val echo: suspend QuicConnection.() -> Unit = {
             unread(this)
-            handleStreams {
-                val s = this
-                if (s is QuicStream) {
-                    s.receive.markReplaySafe()
-                    s.readEach { s.write(this).let { } }
-                }
-            }.let { }
+            acceptReplaySafe { s, _ -> s.readEach { s.write(this).let { } } }.let { }
         }
 
         val leaves: suspend QuicConnection.() -> Unit = { unread(this) }
@@ -489,10 +483,10 @@ class EndingsGiveRunsBackTests {
     private suspend fun <S> StreamOpen<S>.opened(): S = getOrElse { fail("no stream: $it") }
 
     private suspend fun QuicConnection.echoOnce() {
-        val s = openStream().opened()
+        val s = open().opened()
         s.say(PAYLOAD)
         s.hear(PAYLOAD)
-        s.finish().let { }
+        s.closeWrite().let { }
     }
 
     // ---- the endings ----
@@ -634,10 +628,10 @@ class EndingsGiveRunsBackTests {
                     launch {
                         connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, env.options(), env.config("client")) {
                             env.unread(this)
-                            val first = openStream().opened()
+                            val first = open().opened()
                             first.sayAnyway(1)
                             held.complete(Unit)
-                            openStream().opened()
+                            open().opened()
                         }
                     }
                 held.await()
@@ -736,7 +730,7 @@ class EndingsGiveRunsBackTests {
             onServer("bulk transfer cut off in the middle", options = shortIdle) { port, _ ->
                 val c = env.dial(port)
                 env.unread(c)
-                val s = c.openStream().opened()
+                val s = c.open().opened()
                 val heard = CompletableDeferred<Unit>()
                 val reader = launch { s.hear(Int.MAX_VALUE) }
                 val writer =
@@ -885,7 +879,7 @@ class EndingsGiveRunsBackTests {
         env.serving(env.options(), handler) { listener ->
             val c = env.dial(listener.port.number)
             env.unread(c)
-            val s = c.openStream().opened()
+            val s = c.open().opened()
             s.say(PAYLOAD)
             serverHas.await()
             if (first == StreamFirst.ServerStops || first == StreamFirst.ServerResets) serverDone.await()
@@ -933,9 +927,9 @@ class EndingsGiveRunsBackTests {
             val ticket = withTimeout(WAIT) { cache.kept.await() }
             val resume =
                 QuicResumption.ResumeWithEarlyData(ticket) {
-                    val s = openStream().opened()
+                    val s = open().opened()
                     s.say(PAYLOAD)
-                    s.finish().let { }
+                    s.closeWrite().let { }
                 }
             val c = env.dial(listener.port.number, env.options { it.copy(resumption = resume) })
             env.unread(c)

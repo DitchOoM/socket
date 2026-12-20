@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -237,7 +238,12 @@ class CoreServerCheckVirtualTests {
         also: () -> Unit,
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
-        openStream().fold({ it.send.seam.write(text(REQUEST), SendEnd.Finish, Deadline.Within(REPLAY_DEADLINE)) }, { })
+        when (val opened = open()) {
+            is StreamOpen.Opened ->
+                opened.stream.send.seam
+                    .write(text(REQUEST), SendEnd.Finish, Deadline.Within(REPLAY_DEADLINE))
+            is StreamOpen.NotOpened -> Unit
+        }
     }
 
     /** What every connection the server offers received on its streams. */

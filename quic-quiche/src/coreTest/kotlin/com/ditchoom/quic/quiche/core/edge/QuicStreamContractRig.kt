@@ -1,0 +1,389 @@
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.UniStreams
+import com.ditchoom.io.read
+import com.ditchoom.io.testkit.contract.BidiConnection
+import com.ditchoom.io.testkit.contract.BidiPair
+import com.ditchoom.io.testkit.contract.ResettablePair
+import com.ditchoom.io.testkit.contract.StoppablePair
+import com.ditchoom.io.testkit.contract.UniConnection
+import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.ObservableQuicLink
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicReceiveStream
+import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.quiche.HandshakeHoldApi
+import com.ditchoom.quic.quiche.candidatesDial
+import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.demux.loopbackV4
+import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.resolveStreamReadPolicy
+import com.ditchoom.quic.quiche.resolveStreamWritePolicy
+import com.ditchoom.quic.session.QuicEarlyDataScope
+import com.ditchoom.quic.session.QuicResumption
+import com.ditchoom.quic.session.QuicSessionCache
+import com.ditchoom.quic.session.QuicSessionKey
+import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.quic.session.QuicSessionTicket
+import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.sansio.Watch
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The real quiche engine behind the io stream contracts (O2): a loopback server and client, built per fixture and closed by
+ * [close]. A contract asks for a fixture and runs its own checks on it, so everything here is set up before the first verb.
+ *
+ * The two ends of one stream are made visible to each other first, as QUIC requires: a stream does not exist at the peer
+ * until a frame of it arrives, so the pairs prime the stream with one byte the accepting end reads and drops.
+ */
+internal class QuicStreamContractRig {
+    private val loops = LoopSet(1, stack = testNetStack)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val closing = ArrayList<suspend () -> Unit>()
+
+    /** The pairs' accepting handlers end first: a stream lives as long as the `each` block it was handed to. */
+    private val streamsLetGo = ArrayList<suspend () -> Unit>()
+
+    /** The dialing ends close before the serving ones: a connection its peer ended first keeps its memory until closed. */
+    private val clientClosing = ArrayList<suspend () -> Unit>()
+
+    private val options =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            peerVerification = PeerVerification.Skipped,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            sessionStore = QuicSessionStore.NotKept,
+            incomingStreams =
+                com.ditchoom.quic.IncomingStreams
+                    .Accept(),
+            // The suites run on a test scheduler's virtual clock, which fires a bounded read's timeout at once while the real
+            // network is still answering: a read here waits for its data.
+            streamReadPolicy = Deadline.UntilClosed,
+        )
+
+    /** Closes every fixture this rig made. */
+    suspend fun close() {
+        for (close in streamsLetGo + clientClosing.asReversed() + closing.asReversed()) runCatching { close() }
+        scope.cancel()
+        loops.close()
+    }
+
+    /** A connected client and the server's end of its connection, handshake complete. */
+    private class Connected(
+        val client: QuicConnection,
+        val server: QuicConnection,
+    )
+
+    private suspend fun connected(): Connected {
+        val hold = HandshakeHoldApi(platformQuicheApi())
+        val listener = listener(hold, options)
+        val client = dial(listener.port.number, options)
+        val server = withTimeout(WAIT) { (listener.accept() as com.ditchoom.quic.QuicAccept.Accepted).connection }
+        return Connected(client, server)
+    }
+
+    private suspend fun listener(
+        hold: HandshakeHoldApi,
+        serverOptions: QuicOptions,
+    ): CoreListener {
+        val listener =
+            CoreListener(
+                coreServe(
+                    bind = loopbackV4(),
+                    tls = platformTlsConfig(),
+                    options = serverOptions,
+                    factory = leakedMemory(),
+                    api = hold,
+                    readPolicy = resolveStreamReadPolicy(serverOptions),
+                    writePolicy = resolveStreamWritePolicy(serverOptions),
+                    stack = testNetStack,
+                ),
+            )
+        closing += { listener.closeAll() }
+        return listener
+    }
+
+    private suspend fun dial(
+        port: Int,
+        clientOptions: QuicOptions,
+    ): QuicConnection {
+        val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
+        val transport = TransportConfig.Default.leaked()
+        val connect = connectQuicOnCore(peer, clientOptions, transport, WAIT)
+        val client = (connect as? QuicConnect.Connected)?.value ?: error("the client did not connect: $connect")
+        told(client, transport)
+        clientClosing += {
+            client.close(Shutdown.Graceful())
+            client.awaitEnd()
+        }
+        return client
+    }
+
+    /**
+     * The connect here goes below the public `connectQuic` (which tells the config's observer of the connection it made), so the
+     * observer is told here, as the public connect does: without it a connection's end is never seen by an observer of its config.
+     */
+    private fun told(
+        connection: QuicConnection,
+        transport: TransportConfig,
+    ) {
+        when (val watch = transport.watch) {
+            Watch.Off -> Unit
+            is Watch.On -> (connection as ObservableQuicLink).observe(watch, LinkNames.next("quic"), transport.slowStep)
+        }
+    }
+
+    // ---- one stream, both ends --------------------------------------------------------------------------------
+
+    /** One bidirectional stream: [left] opened by the client, [right] accepted by the server, primed and clean. */
+    suspend fun streamPair(): Pair<QuicStream, QuicStream> = withContext(Dispatchers.Default) { streamPairOnTheClock() }
+
+    private suspend fun streamPairOnTheClock(): Pair<QuicStream, QuicStream> {
+        val both = connected()
+        val arrivals = kotlinx.coroutines.channels.Channel<QuicStream>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        // The accepted end lives as long as the `each` block that was handed it. A pair is used by the whole contract case, so its
+        // block ends when the fixture is closed (and the stream with it), before either connection is closed.
+        val letGo = CompletableDeferred<Unit>()
+        val returned = CompletableDeferred<Unit>()
+        val accepting =
+            scope.async {
+                both.server.acceptEach { arrival ->
+                    try {
+                        when (arrival) {
+                            is com.ditchoom.io.Arrival.Confirmed -> arrivals.send(arrival.stream)
+                            is com.ditchoom.io.Arrival.Early -> arrivals.send(arrival.acceptReplay(com.ditchoom.io.ReplaySafe.Idempotent))
+                        }
+                        letGo.await()
+                    } finally {
+                        returned.complete(Unit)
+                    }
+                }
+            }
+        streamsLetGo +=
+            {
+                letGo.complete(Unit)
+                returned.await()
+            }
+        closing += {
+            both.server.close(Shutdown.Graceful())
+            accepting.await()
+        }
+        val left = (both.client.open() as StreamOpen.Opened).stream
+        val prime = BufferFactory.deterministic().allocate(PRIME.length.bytes)
+        prime.writeText(PRIME)
+        prime.resetForRead()
+        left.write(prime).fold({ }, { error("priming write failed: $it") })
+        val right = withTimeout(WAIT) { arrivals.receive() }
+        right.read<String> { readString(PRIME.length) }.fold({ }, { error("priming read failed: $it") })
+        return left to right
+    }
+
+    suspend fun bidiPair(): BidiPair = streamPair().let { (left, right) -> BidiPair(left, right) }
+
+    suspend fun resettablePair(): ResettablePair<QuicAppErrorCode, QuicStream> =
+        streamPair().let { (left, right) -> ResettablePair(left, right, ::QuicAppErrorCode) }
+
+    suspend fun stoppablePair(): StoppablePair<QuicAppErrorCode, QuicStream> =
+        streamPair().let { (left, right) -> StoppablePair(left, right, ::QuicAppErrorCode) }
+
+    // ---- one connection, before its handshake completes ---------------------------------------------------------
+
+    /**
+     * A resumed client whose first flight is held until a stream it opened is finished, and a server that accepts its 0-RTT
+     * while its own handshake is held: a stream the client opens and finishes arrives [com.ditchoom.io.Arrival.Early]; after
+     * [Early.completeHandshake], [com.ditchoom.io.Arrival.Confirmed].
+     */
+    suspend fun early(): Early = withContext(Dispatchers.Default) { earlyOnTheClock() }
+
+    private suspend fun earlyOnTheClock(): Early {
+        val hold = HandshakeHoldApi(platformQuicheApi())
+        val serverOptions = options.copy(earlyData = ServerEarlyData.Accepted)
+        val listener = listener(hold, serverOptions)
+        val cache = FirstTicket()
+        val first = dial(listener.port.number, options.copy(sessionStore = QuicSessionStore.Supplied(cache)))
+        val firstServer = withTimeout(WAIT) { (listener.accept() as com.ditchoom.quic.QuicAccept.Accepted).connection }
+        val ticket = withTimeout(WAIT) { cache.issued.await() }
+        first.close(Shutdown.Immediate)
+        firstServer.close(Shutdown.Immediate)
+
+        hold.holdHandshakes()
+        val flight = CompletableDeferred<Unit>()
+        val scopes = CompletableDeferred<QuicEarlyDataScope>()
+        val connection =
+            scope.async {
+                val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port.number))), "localhost")
+                val resumed =
+                    options.copy(
+                        resumption =
+                            QuicResumption.ResumeWithEarlyData(ticket) {
+                                scopes.complete(this)
+                                flight.await()
+                            },
+                    )
+                val transport = TransportConfig.Default.leaked()
+                val connect = connectQuicOnCore(peer, resumed, transport, WAIT)
+                ((connect as? QuicConnect.Connected)?.value ?: error("the resumed client did not connect: $connect")).also {
+                    told(it, transport)
+                    clientClosing += { it.close(Shutdown.Immediate) }
+                }
+            }
+        val server =
+            scope.async { withTimeout(WAIT) { (listener.accept() as com.ditchoom.quic.QuicAccept.Accepted).connection } }
+        closing += { server.await().close(Shutdown.Immediate) }
+        return Early(hold, flight, scopes, connection, server)
+    }
+
+    /** The pair of ends [early] made. */
+    inner class Early(
+        private val hold: HandshakeHoldApi,
+        private val flight: CompletableDeferred<Unit>,
+        private val scopes: CompletableDeferred<QuicEarlyDataScope>,
+        private val client: kotlinx.coroutines.Deferred<QuicConnection>,
+        private val server: kotlinx.coroutines.Deferred<QuicConnection>,
+    ) {
+        /** Lets the server's handshake complete, and the first flight leave if it has not. */
+        fun completeHandshake() {
+            flight.complete(Unit)
+            hold.release()
+        }
+
+        /** The client closes the connection. */
+        fun endConnection() {
+            flight.complete(Unit)
+            // The verb does not suspend, and the suites open and accept right after it: the close is done when it returns.
+            recordedBlocking { withContext(Dispatchers.Default) { client.await().close(Shutdown.Immediate) } }
+        }
+
+        val local: LocalEnd = LocalEnd()
+        val remote: RemoteEnd = RemoteEnd(server)
+
+        inner class LocalEnd :
+            com.ditchoom.io.BidiStreams<QuicStream>,
+            UniStreams<QuicSendStream, QuicReceiveStream> {
+            override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
+                if (flight.isCompleted) {
+                    client.await().open(wait)
+                } else {
+                    when (val opened = scopes.await().open(wait)) {
+                        is StreamOpen.Opened -> StreamOpen.Opened(FlightGatedStream(opened.stream) { flight.complete(Unit) })
+                        is StreamOpen.NotOpened -> opened
+                    }
+                }
+
+            override suspend fun acceptEach(each: suspend (com.ditchoom.io.Arrival<QuicStream>) -> Unit): End =
+                client.await().acceptEach(each)
+
+            override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> =
+                if (flight.isCompleted) {
+                    client.await().openUni(wait)
+                } else {
+                    when (val opened = scopes.await().openUni(wait)) {
+                        is StreamOpen.Opened -> StreamOpen.Opened(FlightGatedSend(opened.stream) { flight.complete(Unit) })
+                        is StreamOpen.NotOpened -> opened
+                    }
+                }
+
+            override suspend fun acceptUniEach(each: suspend (com.ditchoom.io.Arrival<QuicReceiveStream>) -> Unit): End =
+                client.await().acceptUniEach(each)
+        }
+    }
+
+    fun bidiConnection(early: Early): BidiConnection<QuicStream> =
+        BidiConnection(early.local, early.remote, early::completeHandshake, early::endConnection, End.Lost::class)
+
+    fun uniConnection(early: Early): UniConnection<QuicSendStream, QuicReceiveStream> =
+        UniConnection(early.local, early.remote, early::completeHandshake, early::endConnection)
+
+    /** Hands the first ticket a server issues to [issued]. */
+    private class FirstTicket : QuicSessionCache {
+        val issued = CompletableDeferred<QuicSessionTicket>()
+
+        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+
+        override fun keep(
+            server: QuicSessionKey,
+            ticket: QuicSessionTicket,
+        ) {
+            issued.complete(ticket)
+        }
+
+        override fun restore(
+            server: QuicSessionKey,
+            ticket: QuicSessionTicket,
+        ) = Unit
+    }
+
+    private companion object {
+        const val LOOPBACK = "127.0.0.1"
+        const val PRIME = "."
+        val WAIT = 10.seconds
+    }
+}
+
+/** The server's end of the early connection: both openers, on the connection once the server offers it. */
+internal class RemoteEnd(
+    private val server: kotlinx.coroutines.Deferred<QuicConnection>,
+) : com.ditchoom.io.BidiStreams<QuicStream>,
+    UniStreams<QuicSendStream, QuicReceiveStream> {
+    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = server.await().open(wait)
+
+    override suspend fun acceptEach(each: suspend (com.ditchoom.io.Arrival<QuicStream>) -> Unit): End = server.await().acceptEach(each)
+
+    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> = server.await().openUni(wait)
+
+    override suspend fun acceptUniEach(each: suspend (com.ditchoom.io.Arrival<QuicReceiveStream>) -> Unit): End =
+        server.await().acceptUniEach(each)
+}
+
+/** A stream opened inside the 0-RTT block: finishing its send half is what lets the first flight leave. */
+private class FlightGatedStream(
+    private val inner: QuicStream,
+    private val release: () -> Unit,
+) : QuicStream {
+    override val id get() = inner.id
+    override val send: QuicSendStream = FlightGatedSend(inner.send, release)
+    override val receive: QuicReceiveStream get() = inner.receive
+}
+
+private class FlightGatedSend(
+    private val inner: QuicSendStream,
+    private val release: () -> Unit,
+) : QuicSendStream by inner {
+    override suspend fun closeWrite(): Outcome<Unit> = inner.closeWrite().also { release() }
+}

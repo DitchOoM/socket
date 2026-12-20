@@ -25,7 +25,6 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.read
@@ -141,7 +140,7 @@ abstract class QuicIdleTimeoutTestSuite {
         channel: DeafenableChannel,
         confirmLive: () -> Unit,
     ) {
-        val (send, receive) = connection.openStream().orFail()
+        val (send, receive) = connection.open().orFail()
         // Warmup round-trip proves the connection isn't wedged; the idle-out assertion can only
         // surface after confirmLive() and is never retried.
         echoOnce(send, receive, "warmup").let { if (it != "warmup") retryConnection(it) }

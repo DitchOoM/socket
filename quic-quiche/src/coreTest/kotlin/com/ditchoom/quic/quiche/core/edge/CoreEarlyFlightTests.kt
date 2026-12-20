@@ -11,13 +11,10 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -76,20 +73,14 @@ class CoreEarlyFlightTests {
                         stack = testNetStack,
                     ),
                 )
-            val origins = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
+            val origins = Channel<ByteStreamOrigin>(Channel.UNLIMITED)
             val serving =
                 launch {
                     listener.serve {
                         val connection = this
-                        connection.handleStreams {
-                            when (this) {
-                                is QuicStream -> {
-                                    receive.markReplaySafe()
-                                    origins.send(receive.origin)
-                                    receive.seam.readEach { }
-                                }
-                                is QuicReceiveStream -> seam.readEach { }
-                            }
+                        connection.acceptReplaySafe { stream, origin ->
+                            origins.send(origin)
+                            stream.receive.seam.readEach { }
                         }
                     }
                 }
@@ -109,7 +100,7 @@ class CoreEarlyFlightTests {
                 val early =
                     QuicResumption.ResumeWithEarlyData(withTimeout(WAIT) { cache.issued.await() }) {
                         repeat(STREAMS) { i ->
-                            val stream = openStream().orFail()
+                            val stream = open().orFail()
                             val request = bufferFactory.allocate(REQUEST.bytes)
                             request.writeText("$i:".padEnd(REQUEST, 'x'))
                             request.resetForRead()
@@ -119,13 +110,13 @@ class CoreEarlyFlightTests {
                     }
                 val resumed =
                     connectQuicOnCore(peer, options.copy(resumption = early), TransportConfig.Default.leaked(), WAIT) { connection ->
-                        val seen = ArrayList<QuicStreamOrigin>(STREAMS)
+                        val seen = ArrayList<ByteStreamOrigin>(STREAMS)
                         withTimeoutOrNull(WAIT) { repeat(STREAMS) { seen += origins.receive() } }
                         assertTrue(hold.holding, "the server's handshake was held while the streams arrived")
                         hold.release()
                         val waited = STREAMS - seen.size
                         assertEquals(0, waited, "$waited of $STREAMS streams the 0-RTT block wrote waited for the handshake")
-                        val late = seen.count { it !is QuicStreamOrigin.Early }
+                        val late = seen.count { it !is ByteStreamOrigin.Early }
                         assertEquals(0, late, "$late of $STREAMS streams the 0-RTT block wrote arrived after the handshake: $seen")
                         connection.handshake.resumption
                     }

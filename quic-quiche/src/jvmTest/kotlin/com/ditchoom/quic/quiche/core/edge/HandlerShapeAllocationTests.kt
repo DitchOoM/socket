@@ -200,7 +200,7 @@ class HandlerShapeAllocationTests {
 
         suspend fun echoes(label: String) {
             threads = Threads(threadId(client.loop.name), Thread.currentThread().id, threadsNamed(CLIENT_LANE_PREFIX))
-            val stream = connection.openStream().getOrElse { fail("not opened: $it") }
+            val stream = connection.open().getOrElse { fail("not opened: $it") }
             val reader = register(stream, EchoCount(ECHO, signal))
             repeat(ECHO_WARM_UP) { echo(stream) }
             // The handler lane's threads start with the first handler: counted from the warm-up's end.
@@ -209,7 +209,7 @@ class HandlerShapeAllocationTests {
             val from = snapshot()
             repeat(ECHOES) { echo(stream) }
             rows += from.row(label, before, stats(), ECHOES.toLong())
-            stream.send.finish()
+            stream.send.closeWrite()
             reader.awaitEnd()
         }
 
@@ -231,7 +231,7 @@ class HandlerShapeAllocationTests {
         }
 
         suspend fun download(label: String) {
-            val stream = connection.openStream().getOrElse { fail("not opened: $it") }
+            val stream = connection.open().getOrElse { fail("not opened: $it") }
             val before = stats()
             val count = ReadCount(WarmCount(WARM_READS * CHUNK) { snapshot() })
             if (stream.send.seam.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("not written")
@@ -252,7 +252,7 @@ class HandlerShapeAllocationTests {
         }
 
         private suspend fun newStreamEcho() {
-            val stream = connection.openStream().getOrElse { fail("not opened: $it") }
+            val stream = connection.open().getOrElse { fail("not opened: $it") }
             payload.position(0)
             when (shape) {
                 is Shape.Suspend -> {
@@ -583,7 +583,7 @@ class HandlerShapeAllocationTests {
                     resumes.get()
                 }, { resumes.get() }, { 0L })
 
-            val stream = connection.openStream().getOrElse { fail("not opened: $it") }
+            val stream = connection.open().getOrElse { fail("not opened: $it") }
 
             suspend fun echo() {
                 payload.position(0)
@@ -601,9 +601,9 @@ class HandlerShapeAllocationTests {
             var from = snapshot()
             repeat(ECHOES) { echo() }
             rows += from.row("$row | echo 64 B", before, stats(), ECHOES.toLong())
-            stream.send.finish()
+            stream.send.closeWrite()
 
-            val upload = connection.openStream().getOrElse { fail("not opened: $it") }
+            val upload = connection.open().getOrElse { fail("not opened: $it") }
             upload.send.seam.write(byteOf(UPLOAD))
             repeat(WARM_READS.toInt()) {
                 chunk.position(0)
@@ -616,12 +616,12 @@ class HandlerShapeAllocationTests {
                 chunk.position(0)
                 upload.send.seam.write(chunk)
             }
-            upload.send.finish()
+            upload.send.closeWrite()
             upload.receive.seam.read { Unit }
             rows += from.row("$row | 16 MiB one way", before, stats(), reads.get() - readsFrom)
 
             suspend fun one() {
-                val s = connection.openStream().getOrElse { fail("not opened: $it") }
+                val s = connection.open().getOrElse { fail("not opened: $it") }
                 payload.position(0)
                 s.send.seam.write(payload, SendEnd.Finish)
                 while (true) {

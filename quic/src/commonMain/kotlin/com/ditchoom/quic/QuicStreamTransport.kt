@@ -11,12 +11,14 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.WireCode
@@ -62,10 +64,10 @@ private class QuicStreamTransport(
     override val memory: BufferFactory get() = connection.bufferFactory
 
     override suspend fun run(session: Driven): Failure =
-        connection.openStream().fold(
-            { stream -> drive(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes) },
-            { why -> why.asFailure(connection.handshake.applicationProtocol) },
-        )
+        when (val opened = connection.open()) {
+            is StreamOpen.Opened -> drive(QuicStreamLink(opened.stream), session, clock, Limits.Default, CHUNK_BYTES.bytes)
+            is StreamOpen.NotOpened -> opened.asFailure(connection.handshake.applicationProtocol)
+        }
 
     override fun toString(): String = "QuicStreamTransport(${connection.identity})"
 
@@ -118,7 +120,7 @@ internal class QuicStreamLink(
     }
 
     override suspend fun finish(to: LinkWrites) {
-        val finished = stream.send.finish()
+        val finished = stream.send.closeWrite()
         mark(SENT)
         finished.fold({ to.written() }, { to.ended(it.asEnd()) })
     }
@@ -165,7 +167,7 @@ internal fun StreamOpen.NotOpened.asFailure(agreed: ApplicationProtocol): Failur
 
 /** The connection a run is on ended in its handshake, as [end] says: no connection was made, and a later dial may make one. */
 internal class QuicConnectionNeverMade(
-    val end: QuicConnectionEnd,
+    val end: End,
 ) : Unavailable {
     override fun toString(): String = "Failure/Unavailable/Quic/ConnectionNeverMade($end)"
 }
@@ -183,11 +185,17 @@ internal class QuicStreamRefused(
  */
 internal fun connectionEnd(
     agreed: ApplicationProtocol,
-    end: QuicConnectionEnd,
+    end: End,
 ): Failure =
     when (end) {
-        is QuicConnectionEnd.Refused, is QuicConnectionEnd.TimedOut.Handshake -> QuicConnectionNeverMade(end)
-        else -> end.asEnd()
+        is End.Lost ->
+            when (end.why) {
+                LossKind.HandshakeUnanswered, QuicLoss.AccessDenied, QuicLoss.ServerCertificateRefused,
+                QuicLoss.EarlyDataRefused, QuicLoss.HandshakeSendRefused,
+                -> QuicConnectionNeverMade(end)
+                else -> end
+            }
+        else -> end
     }
 
 /** The number [this] goes on the wire as; a link that ends without a code sends 0. */

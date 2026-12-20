@@ -100,7 +100,7 @@ class ConnectionsReturnTheirMemoryTests {
                     repeat(connections) {
                         val c: QuicConnection = connectCore(server.port, loops = loops).connection.public()
                         if (echo) {
-                            val s = c.openStream().getOrElse { error("$it") }
+                            val s = c.open().getOrElse { error("$it") }
                             repeat(echoes) {
                                 val out = BufferPool.io.allocate(64.bytes)
                                 repeat(64) { out.writeByte(1) }
@@ -115,7 +115,7 @@ class ConnectionsReturnTheirMemoryTests {
                                     }
                                 }
                             }
-                            if (!abort) s.send.finish()
+                            if (!abort) s.send.closeWrite()
                         }
                         c.close(if (abort) Shutdown.Immediate else Shutdown.Graceful())
                     }
@@ -134,7 +134,7 @@ class ConnectionsReturnTheirMemoryTests {
                     .fold({ true }, { false })
             if (!more) break
         }
-        stream.send.finish()
+        stream.send.closeWrite()
     }
 
     private companion object {

@@ -25,6 +25,7 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -196,12 +197,13 @@ fun memoryStreamPair(): Pair<MemoryStream, MemoryStream> {
 /**
  * Two ends of one in-memory connection, [local] and [remote], each opening streams the other accepts. A stream opened while
  * the handshake is not complete ([completeHandshake]) arrives [Arrival.Early]; one opened after it arrives
- * [Arrival.Confirmed]. [endsWith] ends the connection: accepting returns that [End], later opens fail with it, and a
- * waiting [Arrival.Early.confirmed] fails with it. There is no stream limit, so an open never waits.
+ * [Arrival.Confirmed]. [closedByLocal] ends the connection from [local]: [local] sees [End.WeClosed] and [remote] [End.PeerClosed]
+ * (accepting returns that end, later opens fail with it, and a waiting [Arrival.Early.confirmed] fails with it). There is no
+ * stream limit, so an open never waits.
  */
 class MemoryConnection {
     private val handshake = CompletableDeferred<Outcome<Unit>>()
-    private var ended: Ending = Ending.Open
+    private var closed = false
     private var shaken = false
 
     val local: MemoryStreamHost = MemoryStreamHost(this)
@@ -214,24 +216,34 @@ class MemoryConnection {
 
     /** The handshake finished: streams opened from now on are confirmed, and every early one can be confirmed. */
     fun completeHandshake() {
-        if (ended is Ending.Open && !shaken) {
+        if (!closed && !shaken) {
             shaken = true
             handshake.complete(Outcome.Ok)
         }
     }
 
-    /** The connection ends with [how]. */
-    fun endsWith(how: End) {
-        if (ended !is Ending.Open) return
-        ended = Ending.Ended(how)
-        handshake.complete(Outcome.failed(how))
-        local.inboundBidi.trySend(MemoryStreamHost.Incoming.Over(how))
-        local.inboundUni.trySend(MemoryStreamHost.Incoming.Over(how))
-        remote.inboundBidi.trySend(MemoryStreamHost.Incoming.Over(how))
-        remote.inboundUni.trySend(MemoryStreamHost.Incoming.Over(how))
+    /** [local] closes the connection: it sees [End.WeClosed], [remote] sees [End.PeerClosed]. */
+    fun closedByLocal() {
+        if (closed) return
+        closed = true
+        handshake.complete(Outcome.failed(End.WeClosed(EndCode.None)))
+        local.inboundBidi.trySend(MemoryStreamHost.Incoming.Over(endFor(local)))
+        local.inboundUni.trySend(MemoryStreamHost.Incoming.Over(endFor(local)))
+        remote.inboundBidi.trySend(MemoryStreamHost.Incoming.Over(endFor(remote)))
+        remote.inboundUni.trySend(MemoryStreamHost.Incoming.Over(endFor(remote)))
     }
 
-    internal fun ending(): Ending = ended
+    /** What [host] sees of the end: the closer's own close, or the peer's. */
+    internal fun endFor(host: MemoryStreamHost): End =
+        if (host ===
+            local
+        ) {
+            End.WeClosed(EndCode.None)
+        } else {
+            End.PeerClosed(EndCode.None, PeerReason.None)
+        }
+
+    internal fun ending(): Ending = if (closed) Ending.Ended(End.WeClosed(EndCode.None)) else Ending.Open
 
     internal fun isShaken(): Boolean = shaken
 
@@ -260,19 +272,22 @@ class MemoryStreamHost internal constructor(
     private class Early<S>(
         private val stream: S,
         private val connection: MemoryConnection,
+        private val host: MemoryStreamHost,
     ) : Arrival.Early<S>() {
-        override suspend fun confirmed(): Outcome<S> = connection.awaitHandshake().fold({ Outcome.ok(stream) }, { Outcome.failed(it) })
+        override suspend fun confirmed(): Outcome<S> =
+            connection.awaitHandshake().fold({ Outcome.ok(stream) }, { Outcome.failed(connection.endFor(host)) })
 
         override fun acceptReplay(safe: ReplaySafe): S = stream
     }
 
-    private fun <S> arrival(stream: S): Arrival<S> = if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection)
+    private fun <S> arrival(stream: S): Arrival<S> =
+        if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection, this)
 
     override suspend fun open(wait: Deadline): StreamOpen<MemoryStream> {
         val over = connection.ending()
-        if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(over.end)
+        if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(connection.endFor(this))
         val (mine, theirs) = memoryStreamPair()
-        peer.inboundBidi.trySend(Incoming.Arrived(arrival(theirs)))
+        peer.inboundBidi.trySend(Incoming.Arrived(peer.arrival(theirs)))
         return StreamOpen.Opened(mine)
     }
 
@@ -280,9 +295,9 @@ class MemoryStreamHost internal constructor(
 
     override suspend fun openUni(wait: Deadline): StreamOpen<MemorySendStream> {
         val over = connection.ending()
-        if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(over.end)
+        if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(connection.endFor(this))
         val pipe = MemoryPipe()
-        peer.inboundUni.trySend(Incoming.Arrived(arrival(MemoryReceiveStream(pipe))))
+        peer.inboundUni.trySend(Incoming.Arrived(peer.arrival(MemoryReceiveStream(pipe))))
         return StreamOpen.Opened(MemorySendStream(pipe))
     }
 

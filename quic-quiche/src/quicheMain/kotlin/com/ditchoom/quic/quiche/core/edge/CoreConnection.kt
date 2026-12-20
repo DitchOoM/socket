@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.SocketAddress
@@ -10,6 +12,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.decode.DecodePolicy
+import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAbortCodes
@@ -24,6 +27,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicUnreadAtClose
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
+import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
@@ -54,6 +58,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
@@ -63,6 +69,7 @@ import kotlin.time.Duration
  * thread. A caller on a main dispatcher leaves its work for the loop; any other caller runs it in place when the
  * connection is free.
  */
+@Published
 internal class CoreConnection(
     internal val conn: Conn,
     internal val edge: EdgeState,
@@ -71,8 +78,6 @@ internal class CoreConnection(
     val identity: QuicConnectionIdentity,
     internal val readPolicy: Deadline,
     internal val writePolicy: Deadline,
-    /** How long an open waits at the peer's stream limit. */
-    private val openBound: Duration,
     scope: CoroutineScope,
     internal val handlers: HandlerSeat,
     /** The codes the library resets a stream with on the application's behalf. */
@@ -95,10 +100,52 @@ internal class CoreConnection(
         return identity.session.hex
     }
 
-    // One memory for every stream's builder writes, made by the first: a stream holds none of its own.
-    private val builds by lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(bufferFactory) }
+    /**
+     * The connection's staging, one memory for every stream's builder writes: made by the first, and ended with the connection. A
+     * staging over a plain factory keeps the runs given back to it in a pool of its own, which gives them to the factory when it
+     * ends, so a connection that ended without ending it would hold them for good. One made after the end is made ended.
+     */
+    private sealed interface Builds {
+        data object NotMade : Builds
 
-    override fun chain(): ChainedWriteBuffer = builds.chain()
+        class Made(
+            val staging: Staging,
+        ) : Builds
+
+        data object Ended : Builds
+    }
+
+    private val builds = AtomicReference<Builds>(Builds.NotMade)
+
+    init {
+        edge.closed.invokeOnCompletion { endBuilds() }
+    }
+
+    private fun staging(): Staging {
+        while (true) {
+            when (val now = builds.load()) {
+                is Builds.Made -> return now.staging
+                is Builds.NotMade -> Builds.Made(Staging(bufferFactory)).let { if (builds.compareAndSet(now, it)) return it.staging }
+                is Builds.Ended -> Builds.Made(Staging.ended(bufferFactory)).let { if (builds.compareAndSet(now, it)) return it.staging }
+            }
+        }
+    }
+
+    /** The connection ended: what its staging keeps idle goes back to the factory, and a run still out is freed when it is given back. */
+    private fun endBuilds() {
+        while (true) {
+            when (val now = builds.load()) {
+                is Builds.Made -> {
+                    now.staging.close()
+                    return
+                }
+                is Builds.NotMade -> if (builds.compareAndSet(now, Builds.Ended)) return
+                is Builds.Ended -> return
+            }
+        }
+    }
+
+    override fun chain(): ChainedWriteBuffer = staging().chain()
 
     override val chunkFactory: BufferFactory
         get() {
@@ -163,6 +210,22 @@ internal class CoreConnection(
                 when (end.handshake) {
                     is HandshakeFate.Completed -> Unit
                     is HandshakeFate.NotCompleted -> raise(connectEnded(end.end), QuicCloseCircumstance.HandshakeFailed)
+                }
+        }
+    }
+
+    /**
+     * As [established], with the end of a connection whose handshake never completed as a value: the success once the handshake
+     * completed, whatever ended the connection since.
+     */
+    suspend fun confirmedOutcome(): Outcome<Unit> {
+        state.first { it !is ConnectionPhase.Handshaking }
+        return when (val end = edge.end()) {
+            is EdgeEnd.Open -> Outcome.Ok
+            is EdgeEnd.Ended ->
+                when (end.handshake) {
+                    is HandshakeFate.Completed -> Outcome.Ok
+                    is HandshakeFate.NotCompleted -> Outcome.failed(publicEndOf(end.end).asEnd())
                 }
         }
     }
@@ -265,21 +328,28 @@ internal class CoreConnection(
         nothing: Runnable,
     ) = conn.submit(LookWork(stream, nothing), CallerPlace.HandToLoop)
 
-    /** Opens the next stream of [kind] under the connection's open policy; the id of the stream it made. */
-    internal suspend fun open(kind: StreamKind): QuicStreamId {
-        val open = OpenOp(kind, openBound, deadlines, conn)
+    /** Opens the next stream of [kind], waiting at the peer's stream limit for [wait]; the id of the stream it made. */
+    internal suspend fun open(
+        kind: StreamKind,
+        wait: Duration,
+    ): QuicStreamId {
+        val open = OpenOp(kind, wait, deadlines, conn)
         conn.ops.submitted(open.mark, 0L) { conn.placed(open, placeOf(currentCoroutineContext())) }
         return QuicStreamId(open.answer())
     }
 
     /** [open] with a refused open as a value. */
-    internal suspend fun opened(kind: StreamKind): OpenSettled = opening(kind, currentCoroutineContext()).settled()
+    internal suspend fun opened(
+        kind: StreamKind,
+        wait: Duration,
+    ): OpenSettled = opening(kind, wait, currentCoroutineContext()).settled()
 
-    /** An open of a stream of [kind] handed to the connection for a caller in [caller]; the caller takes the answer. */
+    /** An open of a stream of [kind] waiting [wait] at the peer's limit, handed to the connection for a caller in [caller]; the caller takes the answer. */
     internal fun opening(
         kind: StreamKind,
+        wait: Duration,
         caller: CoroutineContext,
-    ): OpenOp = OpenOp(kind, openBound, deadlines, conn).also { conn.ops.submitted(it.mark, 0L) { conn.placed(it, placeOf(caller)) } }
+    ): OpenOp = OpenOp(kind, wait, deadlines, conn).also { conn.ops.submitted(it.mark, 0L) { conn.placed(it, placeOf(caller)) } }
 
     /** Read inside the connection when asked; nothing is counted for it otherwise. */
     suspend fun stats(): QuicStatsRead =

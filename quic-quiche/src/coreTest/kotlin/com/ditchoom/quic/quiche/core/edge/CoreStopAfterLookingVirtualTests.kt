@@ -60,7 +60,7 @@ class CoreStopAfterLookingVirtualTests {
             }
             var finished = false
             launch {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(), SendEnd.Finish))
                 finished = true
             }
@@ -125,7 +125,7 @@ class CoreStopAfterLookingVirtualTests {
         var sent = false
         val sender = CompletableDeferred<com.ditchoom.quic.QuicSendStream>()
         launch {
-            val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+            val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             val end = if (peer == Peer.FinishedWithTheBytes) SendEnd.Finish else SendEnd.More
             assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(), end))
             sender.complete(stream.send)
@@ -186,7 +186,7 @@ class CoreStopAfterLookingVirtualTests {
             }
             var opened = false
             launch {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(stream.send.seam.write(bytes()))
                 opened = true
             }

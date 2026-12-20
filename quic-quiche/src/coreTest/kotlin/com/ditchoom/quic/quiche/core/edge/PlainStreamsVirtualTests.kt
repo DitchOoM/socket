@@ -50,9 +50,9 @@ class PlainStreamsVirtualTests {
             try {
                 var done = false
                 launch {
-                    var previous = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                    var previous = client.open().getOrElse { throw AssertionError("no stream: $it") }
                     repeat(STREAMS) {
-                        val next = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                        val next = client.open().getOrElse { throw AssertionError("no stream: $it") }
                         finish(previous)
                         previous = next
                     }

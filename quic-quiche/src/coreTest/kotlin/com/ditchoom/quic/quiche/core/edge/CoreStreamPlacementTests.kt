@@ -119,7 +119,7 @@ class CoreStreamPlacementTests {
                         stream.receive.seam
                             .read(READ) { message.write(it) }
                             .fold({ true }, { false })
-                    if (!more) return stream.send.finish().let { }
+                    if (!more) return stream.send.closeWrite().let { }
                 }
                 message.resetForRead()
                 if (serving.incrementAndFetch() != 1) fail("two steps of one stream ran at once")
@@ -168,7 +168,7 @@ class CoreStreamPlacementTests {
 
     private fun onTheServersLoop(): Boolean = currentThreadName().startsWith(SERVER_THREAD) && !currentThreadName().contains("handler")
 
-    private suspend fun QuicConnection.open(): QuicStream = openStream().getOrElse { fail("$it") }
+    private suspend fun QuicConnection.openOrFail(): QuicStream = open().getOrElse { fail("$it") }
 
     /** Sends message [seq] with [command] and waits for it to come back whole and unchanged. */
     private suspend fun QuicStream.trip(
@@ -200,9 +200,9 @@ class CoreStreamPlacementTests {
      * own streams: a first step that loads classes can run long enough to move its stream.
      */
     private suspend fun warmUp(connection: QuicConnection) {
-        val s = connection.open()
+        val s = connection.openOrFail()
         repeat(WARM_UP) { s.trip(it) }
-        s.send.finish()
+        s.send.closeWrite()
         served.store(Served("", emptyMap()))
     }
 
@@ -235,11 +235,11 @@ class CoreStreamPlacementTests {
      * step that reads the loop's last window; the pause between them is what lets the windows be calm.
      */
     private suspend fun settled(connection: QuicConnection): CrowdWord {
-        val s = connection.open()
+        val s = connection.openOrFail()
         var seq = 0
         while (true) {
             val now = together()
-            if (now.side == StreamSide.Loop) return now.also { s.send.finish() }
+            if (now.side == StreamSide.Loop) return now.also { s.send.closeWrite() }
             s.trip(seq++)
             paced()
         }
@@ -291,7 +291,7 @@ class CoreStreamPlacementTests {
     @Test
     fun aStreamsHandlerStartsOnItsConnectionsLoop() =
         runDriven { c, _ ->
-            val s = c.open()
+            val s = c.openOrFail()
             repeat(50) {
                 s.trip(it)
             }
@@ -303,7 +303,7 @@ class CoreStreamPlacementTests {
     @Test
     fun aStreamWhoseStepRunsLongMovesToTheWorkersAndKeepsItsOrder() =
         runDriven { c, _ ->
-            val s = c.open()
+            val s = c.openOrFail()
             repeat(20) {
                 s.trip(it)
             }
@@ -336,7 +336,7 @@ class CoreStreamPlacementTests {
     fun aStreamOnTheWorkersComesBackToTheLoopAfterItsCalmWindowsAndKeepsItsOrder() =
         run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds)) { c ->
             onACalmLoop(c) {
-                val s = c.open()
+                val s = c.openOrFail()
                 repeat(20) {
                     s.trip(it)
                     paced()
@@ -405,8 +405,8 @@ class CoreStreamPlacementTests {
     @Test
     fun aMovedStreamsOwnCoroutinesNeverOverlapAndTheConnectionsOtherStreamsStayOnTheLoop() =
         runDriven(handler = withPacedSibling) { c, _ ->
-            val busy = c.open()
-            val quiet = c.open()
+            val busy = c.openOrFail()
+            val quiet = c.openOrFail()
             busy.trip(0, WITH_SIBLING)
             quiet.trip(0)
             // Two long steps with no window of short ones between them: the spins take what they say on the loop's clock, and
@@ -423,8 +423,8 @@ class CoreStreamPlacementTests {
                 // Real time only for the sibling's steps to interleave with the stream's; no claim depends on it.
                 delay(10.milliseconds)
             }
-            busy.send.finish()
-            quiet.send.finish()
+            busy.send.closeWrite()
+            quiet.send.closeWrite()
             val now = served.load()
             val busySteps = now.of[busy.id.id].orEmpty()
             val quietSteps = now.of[quiet.id.id].orEmpty()
@@ -460,7 +460,7 @@ class CoreStreamPlacementTests {
     @Test
     fun aHandlerInTheConnectionsDispatcherIsPinnedToTheLoop() =
         run(handler = { connection, stream -> withContext(connection.dispatcher) { serve(stream) } }) { c ->
-            val s = c.open()
+            val s = c.openOrFail()
             repeat(10) { s.trip(it, SPIN) }
             repeat(10) { s.trip(10 + it) }
             assertEquals("L".repeat(20), servedNow(), "long steps did not move a handler pinned to the loop")
@@ -469,7 +469,7 @@ class CoreStreamPlacementTests {
     @Test
     fun aHandlerInADispatcherOfItsOwnIsPinnedOffTheLoop() =
         run(handler = { _, stream -> withContext(Dispatchers.Default) { serve(stream) } }) { c ->
-            val s = c.open()
+            val s = c.openOrFail()
             repeat(20) { s.trip(it) }
             assertEquals("W".repeat(20), servedNow(), "short steps did not bring a handler pinned off the loop to it")
         }
@@ -477,7 +477,7 @@ class CoreStreamPlacementTests {
     @Test
     fun theConnectionsTrailRecordsAHeldStepAndAMove() =
         runDriven(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = 1.milliseconds)) { c, _ ->
-            val s = c.open()
+            val s = c.openOrFail()
             s.trip(0)
             s.trip(1, SPIN)
             s.trip(2, SPIN)

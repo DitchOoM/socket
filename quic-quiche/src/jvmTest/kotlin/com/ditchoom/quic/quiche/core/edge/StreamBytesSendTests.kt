@@ -75,7 +75,7 @@ class StreamBytesSendTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().getOrElse { fail("no stream was opened: $it") }
+                val (send, _) = client.open().getOrElse { fail("no stream was opened: $it") }
                 body(send) { withTimeout(ValueSendTests.WAIT) { got.await() } }
                 client.close()
             }
@@ -90,7 +90,7 @@ class StreamBytesSendTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().getOrElse { fail("no stream was opened: $it") }
+                val (send, _) = client.open().getOrElse { fail("no stream was opened: $it") }
                 body(send)
                 client.close()
             }
@@ -102,7 +102,7 @@ class StreamBytesSendTests {
             val done = CompletableDeferred<Unit>()
             withCoreServer(onConnection = { core -> core.public().handleStreams { done.await() } }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().getOrElse { fail("no stream was opened: $it") }
+                val (send, _) = client.open().getOrElse { fail("no stream was opened: $it") }
                 body(send)
                 done.complete(Unit)
                 client.close()

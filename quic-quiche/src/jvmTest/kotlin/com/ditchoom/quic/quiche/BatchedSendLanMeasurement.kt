@@ -156,7 +156,7 @@ class BatchedSendLanMeasurement {
                 else -> fail("unknown ask ${head[0]} of $bytes B")
             }
         }
-        send.finish()
+        send.closeWrite()
     }
 
     private fun measure() {
@@ -250,9 +250,9 @@ class BatchedSendLanMeasurement {
         connection: QuicConnection,
         mib: Int,
     ) {
-        val (send, receive) = connection.openStream().getOrElse { fail("no stream: $it") }
+        val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
         push(connection, send, mib.toLong() * MIB)
-        send.finish()
+        send.closeWrite()
         drain(receive) { it.position(it.limit()) }
     }
 
@@ -283,7 +283,7 @@ class BatchedSendLanMeasurement {
         argument: Int,
         onChunk: (com.ditchoom.buffer.ReadBuffer) -> Unit = { it.position(it.limit()) },
     ) {
-        val (send, receive) = connection.openStream().getOrElse { fail("no stream: $it") }
+        val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
         val request = connection.bufferFactory.allocate(5.bytes)
         try {
             request.writeByte(what.tag)
@@ -293,7 +293,7 @@ class BatchedSendLanMeasurement {
         } finally {
             request.freeIfNeeded()
         }
-        send.finish()
+        send.closeWrite()
         drain(receive, onChunk)
     }
 

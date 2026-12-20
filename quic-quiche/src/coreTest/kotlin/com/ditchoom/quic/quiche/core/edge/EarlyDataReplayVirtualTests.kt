@@ -19,8 +19,8 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
@@ -77,7 +77,7 @@ class EarlyDataReplayVirtualTests {
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     runs++
-                    val stream = openStream().orFail()
+                    val stream = open().orFail()
                     stream.send.sendAndFinish(text(REQUEST), 1.hours)
                     early = stream
                 }
@@ -93,7 +93,7 @@ class EarlyDataReplayVirtualTests {
                 QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.NotAccepted(QuicEarlyDataRejection.DeclinedByPeer)),
                 client.connection.resumption,
             )
-            assertEquals(listOf(Read(REQUEST, QuicStreamOrigin.Confirmed)), serving.read, "the bytes arrived once, in 1-RTT")
+            assertEquals(listOf(Read(REQUEST, ByteStreamOrigin.Confirmed)), serving.read, "the bytes arrived once, in 1-RTT")
             assertEquals("ack:$REQUEST", reply, "the server answered on the stream the block opened")
             assertEquals(1, runs, "the block ran once")
             var read: QuicStatsRead = QuicStatsRead.Ended
@@ -118,7 +118,7 @@ class EarlyDataReplayVirtualTests {
             pair.runUntil { serving.read.isNotEmpty() }
             pair.runFor(pair.oneWay * 6)
             assertIs<QuicEarlyDataOutcome.NotAccepted>(assertIs<QuicResumptionOutcome.Resumed>(client.connection.resumption).earlyData)
-            assertEquals(listOf(Read(REQUEST, QuicStreamOrigin.Confirmed)), serving.read)
+            assertEquals(listOf(Read(REQUEST, ByteStreamOrigin.Confirmed)), serving.read)
             assertIs<EdgeEnd.Open>(client.connection.end())
             serving.job.cancel()
         }
@@ -170,7 +170,7 @@ class EarlyDataReplayVirtualTests {
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
         repeat(count) {
-            openSendStream().orFail().sendAndFinish(text(REQUEST), 1.hours)
+            openUni().orFail().sendAndFinish(text(REQUEST), 1.hours)
         }
     }
 
@@ -186,7 +186,7 @@ class EarlyDataReplayVirtualTests {
 
     private data class Read(
         val text: String,
-        val origin: QuicStreamOrigin,
+        val origin: ByteStreamOrigin,
     )
 
     private class Serving(

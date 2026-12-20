@@ -103,7 +103,7 @@ class CoreAllocationGates {
                 val (send, receive) =
                     client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { fail("not opened: $it") }
                 val payload = payloadOf(ECHO_PAYLOAD)
                 gate.check(
@@ -112,7 +112,7 @@ class CoreAllocationGates {
                         override suspend fun op() = publicRoundTrip(send, receive, payload)
                     },
                 )
-                send.finish()
+                send.closeWrite()
                 client.connection.close(QuicError.NoError)
             }
         }
@@ -126,7 +126,7 @@ class CoreAllocationGates {
                 val stream =
                     client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { fail("not opened: $it") }
                 val source = payloadOf(VALUE_SEND)
                 gate.check(
@@ -159,7 +159,7 @@ class CoreAllocationGates {
             val (send, receive) =
                 client.connection
                     .public()
-                    .openStream()
+                    .open()
                     .getOrElse { fail("not opened: $it") }
             gate.check(
                 which,
@@ -167,7 +167,7 @@ class CoreAllocationGates {
                     override suspend fun op() = frameEcho(send, receive, batch)
                 },
             )
-            send.finish()
+            send.closeWrite()
             client.connection.close(QuicError.NoError)
         }
     }
@@ -251,7 +251,7 @@ class CoreAllocationGates {
                 val tick = receive.read(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
                 send.write(tick, TickCodec)
             }
-            send.finish()
+            send.closeWrite()
         }
     }
 

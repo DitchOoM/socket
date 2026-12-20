@@ -12,7 +12,6 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedTest
@@ -29,17 +28,17 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** The read gate of a [QuicStreamOrigin.Early] stream, against a scripted confirmation. */
-class QuicStreamOriginTests {
+/** The read gate of a [ByteStreamOrigin.Early] stream, against a scripted confirmation. */
+class ByteStreamOriginTests {
     /** A stream over an in-memory pair whose peer has already written "hi", gated by [confirmation]. */
-    private suspend fun stream(origin: (CompletableDeferred<Unit>) -> QuicStreamOrigin): Pair<QuicByteStream, CompletableDeferred<Unit>> {
+    private suspend fun stream(origin: (CompletableDeferred<Unit>) -> ByteStreamOrigin): Pair<QuicByteStream, CompletableDeferred<Unit>> {
         val (local, peer) = MemoryByteStreams.createPair(TransportConfig.Default.leaked().withBufferFactory(BufferFactory.Default))
         peer.writeAvailable(hi())
         val confirmation = CompletableDeferred<Unit>()
         return QuicByteStream(QuicStreamId(0), local, origin(confirmation)) to confirmation
     }
 
-    private fun early(confirmation: CompletableDeferred<Unit>) = QuicStreamOrigin.Early { confirmation.await() }
+    private fun early(confirmation: CompletableDeferred<Unit>) = ByteStreamOrigin.Early { confirmation.await() }
 
     private fun hi() =
         BufferFactory.Default.allocate(2.bytes).also {
@@ -54,10 +53,10 @@ class QuicStreamOriginTests {
     @Test
     fun aConfirmedStreamReadsAtOnceAndMarkingItReplaySafeChangesNothing() =
         recordedTest {
-            val (stream, _) = stream { QuicStreamOrigin.Confirmed }
+            val (stream, _) = stream { ByteStreamOrigin.Confirmed }
             stream.markReplaySafe()
             assertIs<ReadBuffer>(stream.read(5.seconds).also { it.release() }.bufferOrNull())
-            assertSame(QuicStreamOrigin.Confirmed, stream.origin)
+            assertSame(ByteStreamOrigin.Confirmed, stream.origin)
         }
 
     @Test
@@ -86,7 +85,7 @@ class QuicStreamOriginTests {
     fun aHandshakeThatFailsFailsTheWaitingReadWithTheClose() =
         recordedTest {
             val close = QuicCloseException(QuicConnectionEnd.Network.Lost, QuicCloseCircumstance.HandshakeFailed)
-            val (stream, _) = stream { QuicStreamOrigin.Early { throw close } }
+            val (stream, _) = stream { ByteStreamOrigin.Early { throw close } }
             val thrown = assertFailsWith<QuicCloseException> { stream.read(5.seconds) }
             assertEquals(close.end, thrown.end)
         }

@@ -3,6 +3,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -39,7 +40,7 @@ data class StreamOpened
     }
 
 /**
- * quiche gave the connection [bytes] of the stream [at], and [fin] says the peer's FIN came with them: the data is the
+ * quiche gave the connection [bytes] of the stream [at], and [end] says whether the peer's FIN came with them: the data is the
  * connection's from here, whether a reader takes it or it is dropped ([StreamDiscarded]). A [Level.Debug] fact.
  */
 @ConsistentCopyVisibility
@@ -48,32 +49,32 @@ data class StreamReceived
     constructor(
         override val at: Where.Stream,
         val bytes: ByteCount,
-        val fin: Boolean,
+        val end: StreamEnd,
     ) : Fact(),
         QuicObserved {
         override val level: Level get() = Level.Debug
 
         override fun write(out: FactWriter) {
             out.put("bytes", bytes)
-            out.put("fin", Shown(fin.toString()))
+            out.put("fin", Shown((end == StreamEnd.Fin).toString()))
         }
     }
 
-/** [bytes] of the stream [at] were handed to the app, with the peer's FIN when [fin]. A [Level.Debug] fact. */
+/** [bytes] of the stream [at] were handed to the app, with the peer's FIN when [end] is [StreamEnd.Fin]. A [Level.Debug] fact. */
 @ConsistentCopyVisibility
 data class StreamDelivered
     @InternalQuicApi
     constructor(
         override val at: Where.Stream,
         val bytes: ByteCount,
-        val fin: Boolean,
+        val end: StreamEnd,
     ) : Fact(),
         QuicObserved {
         override val level: Level get() = Level.Debug
 
         override fun write(out: FactWriter) {
             out.put("bytes", bytes)
-            out.put("fin", Shown(fin.toString()))
+            out.put("fin", Shown((end == StreamEnd.Fin).toString()))
         }
     }
 
@@ -98,7 +99,7 @@ data class StreamReadGivenBack
         }
     }
 
-/** The app offered [offered] to the stream [at]; quiche took [taken], and our FIN went with it when [fin]. A [Level.Debug] fact. */
+/** The app offered [offered] to the stream [at]; quiche took [taken], and our FIN went with it when [end] is [StreamEnd.Fin]. A [Level.Debug] fact. */
 @ConsistentCopyVisibility
 data class StreamWritten
     @InternalQuicApi
@@ -106,7 +107,7 @@ data class StreamWritten
         override val at: Where.Stream,
         val offered: ByteCount,
         val taken: ByteCount,
-        val fin: Boolean,
+        val end: StreamEnd,
     ) : Fact(),
         QuicObserved {
         override val level: Level get() = Level.Debug
@@ -114,9 +115,32 @@ data class StreamWritten
         override fun write(out: FactWriter) {
             out.put("offered", offered)
             out.put("taken", taken)
-            out.put("fin", Shown(fin.toString()))
+            out.put("fin", Shown((end == StreamEnd.Fin).toString()))
         }
     }
+
+/** Whether a stream's FIN rode with the bytes of a fact. */
+enum class StreamEnd {
+    /** The stream goes on: no FIN with these bytes. */
+    More,
+
+    /** The FIN came with these bytes. */
+    Fin,
+}
+
+/** The application error code a [StreamAborted] carries, or that quiche no longer says. */
+sealed interface AbortCode {
+    /** The code the RESET_STREAM or STOP_SENDING carried. */
+    @Value
+    class Reported(
+        val code: QuicAppErrorCode,
+    ) : AbortCode {
+        override fun toString(): String = "Reported($code)"
+    }
+
+    /** No code: a peer's STOP_SENDING seen from a refused write. */
+    data object Unreported : AbortCode
+}
 
 /** How a stream was cut: a RESET_STREAM ended a sending side, a STOP_SENDING asked the peer to stop. */
 enum class AbortKind { Reset, Stop }
@@ -146,8 +170,8 @@ data class StreamAborted
         override val at: Where.Stream,
         val kind: AbortKind,
         val by: Doer,
-        /** The application error code; none when quiche no longer says (a peer's STOP_SENDING seen from a refused write). */
-        val code: QuicAppErrorCode?,
+        /** The application error code, or [AbortCode.Unreported] when quiche no longer says (a peer's STOP_SENDING seen from a refused write). */
+        val code: AbortCode,
         val why: AbortWhy,
     ) : Fact(),
         QuicObserved {
@@ -156,7 +180,10 @@ data class StreamAborted
         override fun write(out: FactWriter) {
             out.put("kind", Shown(kind.name))
             out.put("by", Shown(by.name))
-            if (code != null) out.put("code", code.value)
+            when (code) {
+                is AbortCode.Reported -> out.put("code", code.code.value)
+                AbortCode.Unreported -> Unit
+            }
             out.put("why", Shown(why.name))
         }
     }
@@ -197,7 +224,7 @@ enum class DiscardWhy {
 }
 
 /**
- * Data of the stream [at] was read from quiche and dropped, [bytes] of it, with the peer's FIN when [fin]: a reader that
+ * Data of the stream [at] was read from quiche and dropped, [bytes] of it, with the peer's FIN when [end] is [StreamEnd.Fin]: a reader that
  * comes later finds it gone. The peer will not send it again.
  */
 @ConsistentCopyVisibility
@@ -206,7 +233,7 @@ data class StreamDiscarded
     constructor(
         override val at: Where.Stream,
         val bytes: ByteCount,
-        val fin: Boolean,
+        val end: StreamEnd,
         val why: DiscardWhy,
     ) : Fact(),
         QuicObserved {
@@ -214,7 +241,7 @@ data class StreamDiscarded
 
         override fun write(out: FactWriter) {
             out.put("bytes", bytes)
-            out.put("fin", Shown(fin.toString()))
+            out.put("fin", Shown((end == StreamEnd.Fin).toString()))
             out.put("why", Shown(why.name))
         }
     }
