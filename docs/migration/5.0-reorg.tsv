@@ -930,8 +930,10 @@ type	com.ditchoom.socket.quic.StandbyLink	com.ditchoom.quic.StandbyLink
 type	com.ditchoom.socket.quic.StandbyLinkChange	com.ditchoom.quic.StandbyLinkChange
 type	com.ditchoom.socket.quic.StreamEnded	com.ditchoom.quic.StreamEnded
 type	com.ditchoom.socket.quic.StreamOpen	com.ditchoom.io.StreamOpen
+type	com.ditchoom.socket.quic.StreamOpen.Kept	com.ditchoom.io.StreamOpen.Opened
 type	com.ditchoom.socket.quic.StreamOpenPolicy	com.ditchoom.io.Deadline (the open's own wait: open(wait = Deadline.Within(..)); there is no connection-wide default)
 type	com.ditchoom.socket.quic.StreamReceive	com.ditchoom.quic.StreamReceive
+type	com.ditchoom.socket.quic.StreamReceive.NotReceiving.NotReplaySafe	internal
 type	com.ditchoom.socket.quic.StreamRoom	com.ditchoom.quic.StreamRoom
 type	com.ditchoom.socket.quic.StreamRoomWait	com.ditchoom.quic.StreamRoomWait
 type	com.ditchoom.socket.quic.StreamSend	com.ditchoom.quic.StreamSend
