@@ -47,7 +47,7 @@ private suspend fun runNoTimeSkipping(
 ) {
     run {
         FailureDetail.clear()
-        assertNoSocketsOfEarlierTests()
+        withTimeout(timeout) { assertNoSocketsOfEarlierTests() }
         FirstLeak.previous.value = site.stackTraceToString().lines().take(FirstLeak.PREVIOUS_FRAMES).joinToString("\n")
         val socketsBefore = IoUringManager.activeSockets
         try {
@@ -157,10 +157,13 @@ private fun assertSocketCountReturns(before: Int) {
 }
 
 /**
- * A test starts from the sockets earlier tests were reported for, and no more: each test ends only after the closes it began
- * ended, so a count above that is a leak, told as the earlier test's. No wait.
+ * A test starts from the sockets earlier tests were reported for, and no more. A test of this runner ends only after the closes it
+ * began ended; one that does not (a contract suite's own `runTest`) may leave closes in flight, so those are awaited by the
+ * library's event first. A count above the baseline after that is a leak, told as the earlier test's.
  */
-internal fun assertNoSocketsOfEarlierTests() {
+internal suspend fun assertNoSocketsOfEarlierTests() {
+    // A test that does not run through here (a contract suite's `runTest`) ends with its closes in flight: told by the library, not slept for.
+    IoUringManager.awaitClosesEnded()
     // One an earlier test was reported for may have closed since: the baseline follows it down.
     reportedOpen.value = minOf(reportedOpen.value, IoUringManager.activeSockets)
     if (IoUringManager.activeSockets > reportedOpen.value) {
