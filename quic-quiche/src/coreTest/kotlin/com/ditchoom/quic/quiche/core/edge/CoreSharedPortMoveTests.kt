@@ -27,7 +27,6 @@ import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -60,7 +59,7 @@ class CoreSharedPortMoveTests {
                     .bind(
                         BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 val client =

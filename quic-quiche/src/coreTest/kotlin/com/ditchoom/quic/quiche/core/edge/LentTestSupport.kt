@@ -6,8 +6,10 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.handleStreams
@@ -16,10 +18,14 @@ import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.udp.IoDrops
 import com.ditchoom.quic.quiche.core.udp.LentDrop
+import com.ditchoom.quic.quiche.link.QuicClaim
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.udp.SharedPort
+import com.ditchoom.udp.Unclaimed
+import com.ditchoom.udp.share
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.assertIs
@@ -80,3 +86,26 @@ internal fun claimable(channel: AnyPeerDatagramChannel): Boolean =
         is Claimed.Lent -> true.also { claimed.channel.claim.entryFailed() }
         is Claimed.InUse -> false
     }
+
+/** A UDP port a test shares with QUIC alone: [quic] is QUIC's handle from `share { claim(QuicClaim) }`, and [close] ends the port. */
+internal class SharedQuic(
+    val quic: AnyPeerDatagramChannel,
+    private val port: SharedPort<*>,
+) {
+    /** The bound local endpoint the handle shares. */
+    val localAddress: SocketAddress get() = port.localAddress
+
+    /** Closes the socket and ends the handle. */
+    fun close() = port.close()
+}
+
+/** Shares this bound port with QUIC alone, its reader on [scope]. */
+internal fun AnyPeerDatagramChannel.shareQuic(scope: CoroutineScope): SharedQuic {
+    val shared =
+        share(scope) {
+            val quic = claim(QuicClaim)
+            unclaimed(Unclaimed.Drop)
+            quic
+        }.getOrElse { throw AssertionError("the QUIC claim was refused: $it") }
+    return SharedQuic(shared.handles, shared)
+}

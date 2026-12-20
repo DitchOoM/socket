@@ -21,7 +21,6 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertIs
@@ -51,7 +50,7 @@ class CoreSharedPortLoopTests {
                     .bind(
                         BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             try {
                 // An owned socket first: its reads arm the loop's receive buffers.
                 val owned = connectCore(listener.port.number, loops = loops)

@@ -193,8 +193,8 @@ private suspend fun connected(
     }
 
 /**
- * `connectQuic` over [channel] on the core: a channel the caller bound and keeps, such as the QUIC branch of a port it
- * shares with ICE and STUN (`MultiplexedUdpSocket.quic`). The connection dials [peer] once, presents [identity], and
+ * `connectQuic` over [channel] on the core: a channel the caller bound and keeps, such as the handle `QuicClaim` gives of a port it
+ * shares with ICE and STUN (`share { claim(QuicClaim) }`). The connection dials [peer] once, presents [identity], and
  * runs with GREASE of the fixed bit off (RFC 9443 section 3). It never closes [channel] and never moves off it: closing
  * the connection leaves the port serving everything else on it. A channel carries one QUIC role at a time: while a
  * connection or listener holds it, another connect or serve on it is refused with [QuicRefusal.InUse.Channel].

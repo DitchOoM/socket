@@ -26,7 +26,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -55,7 +54,7 @@ class CoreLentServerPeersAllocationTests {
                             .bind(
                                 BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                                 bufferFactory = BufferPool.io,
-                            ).demultiplex(demux)
+                            ).shareQuic(demux)
                     val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(shared.quic, platformTlsConfig(), on)).value
                     val echoing =
                         launch(Dispatchers.Default) {

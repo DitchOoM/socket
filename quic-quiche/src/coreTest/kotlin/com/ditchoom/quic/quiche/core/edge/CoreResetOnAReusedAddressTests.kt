@@ -28,7 +28,6 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -64,7 +63,7 @@ class CoreResetOnAReusedAddressTests {
                         .bind(
                             BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                             bufferFactory = leakedMemory(),
-                        ).demultiplex(this)
+                        ).shareQuic(this)
                 val channel = LastShortHeader(shared.quic)
                 try {
                     val first = connectOn(channel, server.port, store)

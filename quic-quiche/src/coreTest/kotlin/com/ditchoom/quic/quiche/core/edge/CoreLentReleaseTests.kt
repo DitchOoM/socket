@@ -25,7 +25,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -46,7 +45,7 @@ class CoreLentReleaseTests {
                     .bind(
                         BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             try {
                 repeat(ROUNDS) { round ->
                     val connection = dial(shared.quic, listener.port.number)
@@ -69,7 +68,7 @@ class CoreLentReleaseTests {
                     .bind(
                         BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             // The listener's last sends, its CONNECTION_CLOSEs, never return: its pump lets go only at its drain bound.
             val hanging = AtomicInt(0)
             val faulty = FaultyChannel(shared.quic) { _, _ -> if (hanging.load() == 1) SendFault.Hangs else SendFault.Passes }

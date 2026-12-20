@@ -32,7 +32,6 @@ import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,7 +51,7 @@ class CoreLentClaimTests {
                     .bind(
                         BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             try {
                 val (listener, handlers) = echoingListener(shared.quic)
                 val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(1))
@@ -83,7 +82,7 @@ class CoreLentClaimTests {
                     .bind(
                         BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             val sender = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             val loops = LoopSet(1, stack = testNetStack)
             try {

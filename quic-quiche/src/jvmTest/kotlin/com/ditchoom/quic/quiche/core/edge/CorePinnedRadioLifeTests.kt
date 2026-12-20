@@ -52,7 +52,6 @@ import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -243,7 +242,7 @@ class CorePinnedRadioLifeTests {
                     .bind(
                         BindTo.at(IpAddress(RIG_LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             try {
                 val radios = FakeRadios()
                 val refused =

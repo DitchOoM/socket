@@ -12,7 +12,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
@@ -27,6 +26,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
@@ -39,11 +39,12 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.MultiplexedDatagram
-import com.ditchoom.udp.MultiplexedProtocol
-import com.ditchoom.udp.MultiplexedUdpSocket
+import com.ditchoom.udp.Unclaimed
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
+import com.ditchoom.udp.share
+import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.testkit.udp.Rfc9443Claims
+import com.ditchoom.quic.quiche.link.QuicClaim
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -109,14 +110,15 @@ class CoreSharedPortTests {
             }
         }
 
-    /** One demultiplexed socket, and the STUN its other branch received. */
-    private class SharedPort(
-        val socket: MultiplexedUdpSocket,
-        val stun: Channel<MultiplexedDatagram>,
+    /** One shared socket: QUIC's handle, STUN's handle, and the STUN datagrams (as copied lengths) the STUN handle received. */
+    private class SharedPorts(
+        val socket: SharedQuic,
+        val stunHandle: AnyPeerDatagramChannel,
+        val stun: Channel<Int>,
     )
 
-    /** Two demultiplexed loopback sockets, closed once [body] returns. */
-    private suspend fun CoroutineScope.sharedPorts(body: suspend (server: SharedPort, client: SharedPort) -> Unit) {
+    /** Two shared loopback sockets, closed once [body] returns. */
+    private suspend fun CoroutineScope.sharedPorts(body: suspend (server: SharedPorts, client: SharedPorts) -> Unit) {
         val server = sharedPort()
         val client = sharedPort()
         try {
@@ -127,21 +129,29 @@ class CoreSharedPortTests {
         }
     }
 
-    private suspend fun CoroutineScope.sharedPort(): SharedPort {
-        val socket = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
-        val stun = Channel<MultiplexedDatagram>(Channel.UNLIMITED)
-        launch { socket.datagrams.collect { stun.send(it) } }
-        return SharedPort(socket, stun)
+    private suspend fun CoroutineScope.sharedPort(): SharedPorts {
+        val channel = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
+        val shared =
+            channel
+                .share(this, bufferFactory = leakedMemory()) {
+                    val quic = claim(QuicClaim)
+                    val stun = claim(Rfc9443Claims.Stun)
+                    unclaimed(Unclaimed.Drop)
+                    quic to stun
+                }.outcomeGetOrElse { throw AssertionError("the shared port was refused: $it") }
+        val stun = Channel<Int>(Channel.UNLIMITED)
+        launch { shared.handles.second.receiveEach { stun.trySend(it.payload.remaining()) } }
+        return SharedPorts(SharedQuic(shared.handles.first, shared), shared.handles.second, stun)
     }
 
-    private suspend fun serving(server: SharedPort): QuicListener =
+    private suspend fun serving(server: SharedPorts): QuicListener =
         assertIs<QuicServe.Serving<QuicListener>>(
             serveQuicOnCore(server.socket.quic, platformTlsConfig(), options, memory = leakedMemory()),
         ).value
 
     private suspend fun dial(
-        client: SharedPort,
-        server: SharedPort,
+        client: SharedPorts,
+        server: SharedPorts,
     ): QuicConnection {
         val at = SocketAddress(IpAddress(LOOPBACK), Port(server.socket.localAddress.port.number))
         return connectQuicOnCore(client.socket.quic, at, Host("localhost"), options, WAIT, memory = leakedMemory())
@@ -150,14 +160,11 @@ class CoreSharedPortTests {
 
     /** A STUN Binding request sent from [from]'s socket arrives on [to]'s STUN branch, not its QUIC one. */
     private suspend fun assertStunCrosses(
-        from: SharedPort,
-        to: SharedPort,
+        from: SharedPorts,
+        to: SharedPorts,
     ) {
-        from.socket.send(to.socket.localAddress, stunRequest())
-        val got = withTimeout(WAIT) { to.stun.receive() }
-        assertEquals<MultiplexedProtocol>(MultiplexedProtocol.Stun, got.protocol)
-        assertEquals(STUN_REQUEST.size, got.payload.remaining())
-        got.payload.freeIfNeeded()
+        from.stunHandle.send(to.socket.localAddress, stunRequest())
+        assertEquals(STUN_REQUEST.size, withTimeout(WAIT) { to.stun.receive() }, "the STUN request reached the STUN handle whole")
     }
 
     private fun stunRequest(): ReadBuffer = bytes(STUN_REQUEST)

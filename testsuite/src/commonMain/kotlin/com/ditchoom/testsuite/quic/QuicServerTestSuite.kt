@@ -56,6 +56,9 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.testkit.udp.CopiedDatagram
 import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.Rfc9443Claims
+import com.ditchoom.quic.quiche.link.QuicClaim
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -65,9 +68,9 @@ import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.MultiplexedProtocol
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
+import com.ditchoom.udp.share
+import com.ditchoom.udp.Unclaimed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -283,8 +286,8 @@ abstract class QuicServerTestSuite {
     /**
      * QUIC and a non-QUIC protocol on the SAME UDP port, demultiplexed per RFC 9443.
      *
-     * The port is bound by `:udp` and owned by the demultiplexer, not by QUIC: the QUIC listener is served over
-     * `MultiplexedUdpSocket.quic`, and everything that is not QUIC surfaces on `MultiplexedUdpSocket.datagrams`. A
+     * The port is bound by `:udp` and owned by the shared port, not by QUIC: the QUIC listener is served over the handle
+     * `claim(QuicClaim)` returns, and the STUN claim's handle receives everything that is not QUIC. A
      * STUN-shaped probe (first byte 0x00) and a real QUIC handshake are driven at that one port, and each must reach its
      * own stack: the QUIC client completes a stream round trip while the probe is answered from the same port.
      */
@@ -292,19 +295,26 @@ abstract class QuicServerTestSuite {
     fun sharedPort_quicAndANonQuicProtocolCoexist() =
         runQuicTest {
             wrapTestBody {
-                val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-                val mux = socket.demultiplex(this)
-                val port = mux.localAddress.port.number
+                val shared =
+                    UdpSocket
+                        .bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+                        .share(this) {
+                            val quic = claim(QuicClaim)
+                            val stun = claim(Rfc9443Claims.Stun)
+                            unclaimed(Unclaimed.Drop)
+                            quic to stun
+                        }.getOrElse { throw AssertionError("the port was not shared: $it") }
+                val (quicHandle, stunHandle) = shared.handles
+                val port = shared.localAddress.port.number
 
-                // The media half: one collector, echoing each probe back from the shared port.
-                val seen = Channel<MultiplexedProtocol.NonQuic>(Channel.UNLIMITED)
+                // The media half: one receiver, echoing each probe back from the shared port.
+                val seen = Channel<Int>(Channel.UNLIMITED)
                 val media =
                     launch {
-                        mux.datagrams.collect { received ->
-                            seen.send(received.protocol)
+                        stunHandle.receiveEach { received ->
+                            seen.trySend(received.payload.remaining())
                             val reply = nativeText("pong")
-                            mux.send(received.peer, reply)
-                            received.payload.freeIfNeeded()
+                            stunHandle.send(received.peer, reply)
                         }
                     }
 
@@ -317,7 +327,7 @@ abstract class QuicServerTestSuite {
                     launch {
                         connectionScope {
                             val listener =
-                                bindQuic(Quiche, mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
+                                bindQuic(Quiche, quicHandle, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
                                     throw AssertionError("not served: $it")
                                 }
                             val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
@@ -333,9 +343,9 @@ abstract class QuicServerTestSuite {
                     try {
                         prober.send(stunProbe())
                         assertEquals(
-                            MultiplexedProtocol.Stun,
+                            STUN_PROBE_BYTES,
                             withTimeout(5.seconds.scaled) { seen.receive() },
-                            "the probe reached the non-QUIC branch, not the QUIC stack",
+                            "the probe reached the STUN handle, not the QUIC stack",
                         )
                         val answered = assertIs<CopiedReceive.Received>(withTimeout(5.seconds.scaled) { prober.receiveCopied() })
                         assertEquals(
@@ -357,14 +367,14 @@ abstract class QuicServerTestSuite {
                     ownerEnd.complete(Unit)
                     owner.join()
                     media.cancel()
-                    mux.close()
+                    shared.close()
                 }
             }
         }
 
     /**
      * The **client** half of RFC 9443 port sharing: a QUIC client whose local endpoint is a UDP port it does not own,
-     * the QUIC branch of a demultiplexed socket handed to `QuicConnection.connect` as its channel — one socket carrying QUIC and
+     * the QUIC claim's handle of a shared port handed to `QuicConnection.connect` as its channel — one socket carrying QUIC and
      * the WebRTC family at once.
      *
      * Asserted: the handshake and a stream round trip complete over the shared branch; and a non-QUIC datagram sent to
@@ -381,15 +391,18 @@ abstract class QuicServerTestSuite {
                     val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
 
                     // The client's own port, bound and demultiplexed by something that is not QUIC.
-                    val mux = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).demultiplex(this)
-                    val seen = Channel<MultiplexedProtocol.NonQuic>(Channel.UNLIMITED)
-                    val media =
-                        launch {
-                            mux.datagrams.collect { received ->
-                                seen.send(received.protocol)
-                                received.payload.freeIfNeeded()
-                            }
-                        }
+                    val shared =
+                        UdpSocket
+                            .bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+                            .share(this) {
+                                val quic = claim(QuicClaim)
+                                val stun = claim(Rfc9443Claims.Stun)
+                                unclaimed(Unclaimed.Drop)
+                                quic to stun
+                            }.getOrElse { throw AssertionError("the port was not shared: $it") }
+                    val (quicHandle, stunHandle) = shared.handles
+                    val seen = Channel<Int>(Channel.UNLIMITED)
+                    val media = launch { stunHandle.receiveEach { received -> seen.trySend(received.payload.remaining()) } }
                     try {
                         // 127.0.0.1 rather than "localhost": the shared adapter matches each datagram's source against
                         // the peer, and a name that resolved to ::1 while the server bound 127.0.0.1 would look like a
@@ -398,7 +411,7 @@ abstract class QuicServerTestSuite {
                         val reply =
                             connectionScope {
                                 val connection =
-                                    connectQuic(Quiche, mux.quic, peer, Host("localhost"), Alpn("client-shared"), options, 10.seconds)
+                                    connectQuic(Quiche, quicHandle, peer, Host("localhost"), Alpn("client-shared"), options, 10.seconds)
                                         .getOrElse { throw AssertionError("not connected over the shared branch: $it") }
                                 try {
                                     pingOn(connection)
@@ -412,13 +425,13 @@ abstract class QuicServerTestSuite {
                         // than being swallowed by the QUIC connection that was on the same port.
                         val prober =
                             UdpSocket.connect(
-                                Dial("127.0.0.1", mux.localAddress.port.number),
+                                Dial("127.0.0.1", shared.localAddress.port.number),
                                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
                             )
                         try {
                             prober.send(stunProbe())
                             assertEquals(
-                                MultiplexedProtocol.Stun,
+                                STUN_PROBE_BYTES,
                                 withTimeout(5.seconds.scaled) { seen.receive() },
                                 "the client's port still serves its owner while QUIC is on it",
                             )
@@ -428,11 +441,13 @@ abstract class QuicServerTestSuite {
                     } finally {
                         serving.cancel()
                         media.cancel()
-                        mux.close()
+                        shared.close()
                     }
                 }
             }
         }
+
+    private val STUN_PROBE_BYTES = 8
 
     /** A STUN-shaped datagram: first two bits zero (RFC 8489 / RFC 9443), the rest padding. */
     private fun stunProbe() =

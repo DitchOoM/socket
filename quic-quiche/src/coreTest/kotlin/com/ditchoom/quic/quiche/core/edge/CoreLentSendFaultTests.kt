@@ -16,7 +16,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.demultiplex
 import kotlinx.coroutines.async
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -39,7 +38,7 @@ class CoreLentSendFaultTests {
                     .bind(
                         BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             // The first peer the server answers is served; every other is unreachable, as after an ICMP port unreachable.
             val served = AtomicReference<SocketAddress>(shared.localAddress)
             val faulty =
@@ -72,7 +71,7 @@ class CoreLentSendFaultTests {
                     .bind(
                         BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             val faulty =
                 FaultyChannel(shared.quic) { n, _ ->
                     if (n > HANDSHAKE_SENDS &&
@@ -106,7 +105,7 @@ class CoreLentSendFaultTests {
                     .bind(
                         BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                         bufferFactory = leakedMemory(),
-                    ).demultiplex(this)
+                    ).shareQuic(this)
             val hangFrom = AtomicInt(Int.MAX_VALUE)
             val faulty = FaultyChannel(shared.quic) { n, _ -> if (n >= hangFrom.load()) SendFault.Hangs else SendFault.Passes }
             val loops = LoopSet(1, stack = testNetStack)
