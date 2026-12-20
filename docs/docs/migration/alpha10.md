@@ -157,6 +157,10 @@ Options and configuration types are never data classes either: a private constru
 | `QuicAbortCodes(writeCut = c)` | `QuicAbortCodes.Default.withWriteCut(c)` |
 | `WebTransportLimits(sessions = 4u)` | `WebTransportLimits.Default.withSessions(4u)` |
 | `flowControl.copy(...)` | the `with` functions of `FlowControl` |
+| `FlowControl.Default.withMaxStreamWindow(size)` | `withMaxStreamWindow((FlowWindow.of(size) as FlowWindow.Made.Ok).window)`: `of` answers `Made.NotPositive` for a size of zero, so no exception |
+| `QuicOptions(...)`, `options.copy(...)` | `QuicOptions.Default` and its `with` functions |
+| `QuicTraceCapture(sink = s)`, `QuicTraceCapture(sinkFor = f)`, `QuicTraceCapture(captureFor = c, qlog = q)` | `QuicTraceCapture.sharing(s)`, `.perConnection(f)`, `.minting(c, q)` |
+| `QuicTraceCapture(..., recordNetworkObservations = true)` | `.withNetworkObservations(NetworkObservations.Recorded)` |
 | `TlsConfig.copy(...)`, `TlsServerConfig.copy(...)` | the `with` functions they already had |
 
 ## Typed failures
