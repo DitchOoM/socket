@@ -34,8 +34,18 @@ internal actual fun runTestNoTimeSkipping(
     timeout: Duration,
     block: suspend CoroutineScope.() -> Unit,
 ): TestRunResult =
-    runBlocking {
-        val site = Throwable()
+    // Made before the coroutine starts: inside it, the frames name the machinery and not the test that called.
+    Throwable().let { site ->
+        runBlocking { runNoTimeSkipping(site, count, timeout, block) }
+    }
+
+private suspend fun runNoTimeSkipping(
+    site: Throwable,
+    count: Int,
+    timeout: Duration,
+    block: suspend CoroutineScope.() -> Unit,
+) {
+    run {
         FailureDetail.clear()
         assertNoSocketsOfEarlierTests()
         FirstLeak.previous.value = site.stackTraceToString().lines().take(FirstLeak.PREVIOUS_FRAMES).joinToString("\n")
@@ -85,6 +95,7 @@ internal actual fun runTestNoTimeSkipping(
             throw leak
         }
     }
+}
 
 /** What an earlier test of this run was already reported for leaving; the next test starts from it, not from none. */
 private val reportedOpen = kotlin.concurrent.AtomicInt(0)
@@ -114,7 +125,7 @@ internal object FirstLeak {
     /** Where the test that ran last was started, so a socket that appears after it ended names it. */
     val previous = kotlin.concurrent.AtomicReference("none")
 
-    const val PREVIOUS_FRAMES = 14
+    const val PREVIOUS_FRAMES = 8
 
     fun told(): String = first.value ?: "not recorded: the socket was left by something that is not a test of this run"
 
