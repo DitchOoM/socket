@@ -167,7 +167,7 @@ internal fun assertNoSocketsOfEarlierTests() {
         throw AssertionError(
             "an earlier test left ${IoUringManager.activeSockets - reportedOpen.value} more socket(s) counted open " +
                 "than the ${reportedOpen.value} it was reported for\n" +
-                "${IoUringManager.diagnosticSnapshot()}\nThe test that ran last was started at\n${FirstLeak.previous.value}\n" +
+                "${openSocketsReport()}\nThe test that ran last was started at\n${FirstLeak.previous.value}\n" +
                 "The first leak of this run was ${FirstLeak.told()}",
         )
     }
