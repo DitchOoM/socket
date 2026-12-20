@@ -124,6 +124,8 @@ private sealed interface Waiter {
 
 private val NO_PEER: SocketAddress = SocketAddress(IpAddress.V4(0), Port(1))
 
+private const val NO_HOP_LIMIT = -1
+
 /**
  * One claim's handle: an [AnyPeerDatagramChannel] over the shared socket. Its inbox is a ring of preallocated slots with ONE
  * producer (the port's reader) and ONE consumer (the stack's one receiver): the two meet only at two counters, so the ring
@@ -142,8 +144,10 @@ internal class Lane(
     private val slots: Array<PlatformBuffer> = Array(slotCount) { factory.allocate(limits.slotBytes) }
     private val peers = Array(slotCount) { NO_PEER }
     private val ecns = Array<Ecn>(slotCount) { Ecn.Unknown }
-    private val locals = Array<LocalAddress>(slotCount) { LocalAddress.Unknown }
-    private val hops = Array<HopLimit>(slotCount) { HopLimit.Unknown }
+
+    // The two value types are kept as what they hold: an array of them would box each one stored, one object per datagram.
+    private val locals = Array(slotCount) { NO_PEER }
+    private val hops = IntArray(slotCount) { NO_HOP_LIMIT }
 
     /** Datagrams taken from the ring so far. */
     private val head = AtomicLong(0)
@@ -191,8 +195,8 @@ internal class Lane(
         slots[index].resetForRead()
         peers[index] = datagram.peer
         ecns[index] = datagram.ecn
-        locals[index] = datagram.localAddress
-        hops[index] = datagram.hopLimit
+        locals[index] = datagram.localAddress.fold(known = { it }, unknown = { NO_PEER })
+        hops[index] = datagram.hopLimit.fold(known = { it }, unknown = { NO_HOP_LIMIT })
         tail.store(t + 1)
         wake()
     }
@@ -208,7 +212,7 @@ internal class Lane(
                     if (h < tail.load()) {
                         val index = (h % slotCount).toInt()
                         try {
-                            return lender.lend(slots[index], peers[index], ecns[index], locals[index], hops[index], handler)
+                            return lender.lend(slots[index], peers[index], ecns[index], localOf(index), hopLimitOf(index), handler)
                         } finally {
                             head.store(h + 1)
                         }
@@ -222,6 +226,10 @@ internal class Lane(
             receiving.store(0)
         }
     }
+
+    private fun localOf(index: Int): LocalAddress = if (locals[index] === NO_PEER) LocalAddress.Unknown else LocalAddress.of(locals[index])
+
+    private fun hopLimitOf(index: Int): HopLimit = if (hops[index] == NO_HOP_LIMIT) HopLimit.Unknown else HopLimit.of(hops[index])
 
     private suspend fun park() {
         suspendCancellableCoroutine { continuation ->

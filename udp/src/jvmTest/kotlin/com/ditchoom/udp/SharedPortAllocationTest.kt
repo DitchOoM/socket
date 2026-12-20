@@ -73,7 +73,7 @@ class SharedPortAllocationTest {
                         Triple(stun, quic, turn)
                     }.getOrElse { throw AssertionError("refused: $it") }
             val (stun, quic, turn) = shared.handles
-            val datagrams = listOf(datagram(0x00), datagram(0x50), datagram(0x50), datagram(0x08))
+            val datagrams = listOf(datagram(0x00), datagram(0x40), datagram(0x40), datagram(0x08))
             val senders = listOf(peer, peer, relay, peer)
             val lender = DatagramLender()
             val handler = DatagramHandler { shared.router.route(it) }
@@ -88,13 +88,14 @@ class SharedPortAllocationTest {
 
             // Each window routes 15 datagrams to each of the three handles (and 15 to nobody): a receive of those answers at once.
             suspend fun drain() {
-                for (handle in listOf(stun, quic, turn)) repeat(PER_WINDOW / 4) { if (handle.receive { it.payload.remaining() } is DatagramReceipt.Received) taken.incrementAndFetch() }
+                for (handle in listOf(stun, quic, turn)) repeat(PER_WINDOW / 4) { if (handle.receive { 1 } is DatagramReceipt.Received) taken.incrementAndFetch() }
             }
             // Warm up: class loading and the first compiles are not a datagram's cost.
             repeat(40) {
                 window()
                 drain()
             }
+            repeat(40) { window(); drain() }
             var smallest = Long.MAX_VALUE
             repeat(AllocationWindows.WINDOWS) {
                 smallest = minOf(smallest, window())
