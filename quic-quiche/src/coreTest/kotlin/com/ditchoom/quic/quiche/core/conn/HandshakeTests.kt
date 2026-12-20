@@ -72,7 +72,7 @@ class HandshakeTests {
         confirmed = true
         assertEquals(HandshakeStep.JustEstablished, handshake.step(Nanos(300L)))
         assertEquals(HandshakeStep.Established, handshake.step(Nanos(400L)))
-        assertEquals(400L, handshake.report(Nanos(500L), path.read(), FULL).handshakeNanos)
+        assertEquals(400L, handshake.report(Nanos(500L), path.read(), FULL, Datagrams.Off).handshakeNanos)
     }
 
     /**
@@ -93,7 +93,7 @@ class HandshakeTests {
         confirmed = true
         assertEquals(HandshakeStep.Established, handshake.step(Nanos(80 * ms)))
         assertEquals(listOf(rule), ceilings(), "never set again")
-        assertEquals(4, handshake.report(Nanos(90 * ms), path.read(), FULL).probes, "the expiries are counted for the report")
+        assertEquals(4, handshake.report(Nanos(90 * ms), path.read(), FULL, Datagrams.Off).probes, "the expiries are counted for the report")
         assertEquals(Confirmation.Confirmed, handshake.confirmation())
         assertEquals(HandshakeStep.Established, handshake.step(Nanos(20_000 * ms)), "no deadline after confirmation")
         val sink = WakeSink()
@@ -175,7 +175,7 @@ class HandshakeTests {
             val handshake = handshake()
             handshake.step(Nanos(tookMs * ms))
             quicheSays(probes, rtt, received = 4)
-            return handshake.report(Nanos(tookMs * ms), path.read(), FULL).pace
+            return handshake.report(Nanos(tookMs * ms), path.read(), FULL, Datagrams.Off).pace
         }
         assertIs<ConnectPace.AsExpected>(reportAfter(tookMs = 30, probes = 0, rtt = 20.milliseconds))
         assertEquals(SlowConnect.RttAbovePrior, assertIs<ConnectPace.Slow>(reportAfter(2_100, 0, 2.seconds)).why)

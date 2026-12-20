@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -77,7 +78,7 @@ class CoreImmediateCloseMidWriteTests {
                                     val payload = c.bufferFactory.allocate(64.bytes)
                                     repeat(64) { payload.writeByte(1) }
                                     payload.resetForRead()
-                                    c.datagrams.send(payload).let { }
+                                    c.datagrams.negotiated().send(payload).let { }
                                     payload.freeIfNeeded()
                                 }
                             }

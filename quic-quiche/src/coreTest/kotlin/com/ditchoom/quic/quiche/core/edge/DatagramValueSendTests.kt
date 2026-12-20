@@ -1,11 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -17,6 +19,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 
@@ -37,10 +40,10 @@ class DatagramValueSendTests {
         recordedBlocking {
             val got = Channel<String>(Channel.UNLIMITED)
             withCoreServer(options = on, onConnection = { core ->
-                core.public().datagrams.receiveEach { got.trySend(Framed.decode(it.unguarded(), DecodeContext.Empty)) }
+                core.public().datagrams.negotiated().receiveEach { got.trySend(Framed.decode(it.unguarded(), DecodeContext.Empty)) }
             }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
-                val datagrams = client.connection.public().encodedDatagrams
+                val datagrams = assertIs<EncodedDatagramNegotiation.Negotiated>(client.connection.public().encodedDatagrams).encoded
                 // A datagram may be lost: it is sent again until one arrives.
                 val value =
                     withTimeout(ValueSendTests.WAIT) {
@@ -62,7 +65,7 @@ class DatagramValueSendTests {
         recordedBlocking {
             withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
-                val datagrams = client.connection.public().encodedDatagrams
+                val datagrams = assertIs<EncodedDatagramNegotiation.Negotiated>(client.connection.public().encodedDatagrams).encoded
                 val max =
                     client.connection.coreDatagrams.maxPayload
                         .toIntOrThrow()

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -137,7 +138,7 @@ class CoreNativeCrossingTests {
                 val served = CompletableDeferred<CoreConnection>()
                 withCoreServer(api = count.api, options = options, onConnection = { connection ->
                     served.complete(connection)
-                    connection.public().datagrams.receiveEach { delivered.incrementAndGet() }
+                    connection.public().datagrams.negotiated().receiveEach { delivered.incrementAndGet() }
                 }) { server ->
                     val client = connectCore(server.port, loops = loops, api = count.api, options = options)
                     val channel = client.connection.coreDatagrams
