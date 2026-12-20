@@ -62,27 +62,6 @@ sealed interface WebTransportFailure {
         override fun describe(): String = "datagrams are not enabled on this WebTransport connection"
     }
 
-    /**
-     * A WebTransport **stream** was aborted by the peer (RESET_STREAM / STOP_SENDING) — carries the
-     * 32-bit unsigned WebTransport application [errorCode] (draft §4.3). This is the failure behind
-     * [WebTransportStreamException].
-     */
-    @Value
-    class StreamAborted(
-        val errorCode: UInt,
-    ) : WebTransportFailure {
-        override fun describe(): String = "WebTransport stream aborted by peer (code $errorCode)"
-    }
-
-    /**
-     * A WebTransport **stream** was aborted by the peer and the platform did not report the peer's code
-     * (Chrome, when a send stream's data pipe closes before its STOP_SENDING notification). This is the
-     * failure behind [WebTransportStreamAbortedWithoutCodeException].
-     */
-    data object StreamAbortedWithoutCode : WebTransportFailure {
-        override fun describe(): String = "WebTransport stream aborted by peer (code not reported by the platform)"
-    }
-
     /** The peer's certificate was rejected while establishing the session: untrusted chain, hostname mismatch, expiry or pin mismatch. [detail] is the underlying diagnostic. */
     @Value
     class TlsBadCertificate(
@@ -195,34 +174,6 @@ sealed interface WebTransportFailure {
         val size: ByteCount,
     ) : WebTransportFailure {
         override fun describe(): String = "close reason of $size is too long"
-    }
-
-    /** The peer's stream limit held a stream open past its deadline. */
-    data object StreamOpenDeadlinePassed : WebTransportFailure {
-        override fun describe(): String = "the peer's stream limit held the open past its deadline"
-    }
-
-    /** A received frame broke its rule; [frame] is the transport's rendering of which. */
-    @Value
-    class StreamBroken(
-        val frame: PlatformDetail,
-    ) : WebTransportFailure {
-        override fun describe(): String = "the stream is broken" + frame.suffix()
-    }
-
-    /** The stream's sending side is finished. */
-    data object StreamSendFinished : WebTransportFailure {
-        override fun describe(): String = "the stream's sending side is finished"
-    }
-
-    /** The write deadline passed. */
-    data object WriteDeadlinePassed : WebTransportFailure {
-        override fun describe(): String = "the write deadline passed"
-    }
-
-    /** Another write is in flight on the stream. */
-    data object WriterBusy : WebTransportFailure {
-        override fun describe(): String = "another write is in flight on the stream"
     }
 
     /**

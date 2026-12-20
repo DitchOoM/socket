@@ -1,9 +1,12 @@
-@file:OptIn(ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class, com.ditchoom.io.ExperimentalIoApi::class)
 
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
@@ -14,12 +17,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlin.js.ExperimentalWasmJsInterop
+import kotlin.js.JsAny
 
 /**
  * The browser WebTransport session (wasmJs): the platform's own `WebTransport` object, which does HTTP/3 itself, so this source set pulls
@@ -89,21 +94,83 @@ internal class BrowserWebTransportSession(
 
     override suspend fun awaitEnd(): End = ended.await()
 
-    override suspend fun openBidiStream(): WebTransportBidi = BrowserBidiStream(wt.createBidirectionalStream().await(), ended)
+    override suspend fun open(wait: Deadline): StreamOpen<WebTransportStream> =
+        opened(wait) { BrowserBidiStream(wt.createBidirectionalStream().await(), ended) }
 
-    override suspend fun openUniStream(): WebTransportOut = BrowserSendStream(wt.createUnidirectionalStream().await().getWriter())
+    override suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> =
+        opened(wait) { BrowserSendStream(wt.createUnidirectionalStream().await().getWriter(), ended) }
 
-    override val incomingBidiStreams: Flow<WebTransportBidi>
-        get() =
-            readableStreamFlow(wt.incomingBidirectionalStreams) {
-                BrowserBidiStream(it.unsafeCast<WebTransportBidirectionalStreamJs>(), ended)
+    // The browser creates a stream once the peer's stream limit has room; a session that ended answers the open with its end.
+    private suspend fun <S> opened(
+        wait: Deadline,
+        create: suspend () -> S,
+    ): StreamOpen<S> =
+        try {
+            StreamOpen.Opened(withTimeout(wait.toDuration()) { create() })
+        } catch (_: TimeoutCancellationException) {
+            StreamOpen.NotOpened.DeadlinePassed
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            try {
+                StreamOpen.NotOpened.ConnectionEnded(withTimeout(wait.toDuration()) { ended.await() })
+            } catch (_: TimeoutCancellationException) {
+                StreamOpen.NotOpened.DeadlinePassed
             }
+        }
 
-    override val incomingUniStreams: Flow<WebTransportIn>
-        get() =
-            readableStreamFlow(wt.incomingUnidirectionalStreams) {
-                BrowserReceiveStream(it.unsafeCast<ReadableStreamJs>().getReader(), ended)
+    // One reader per kind of peer-opened stream (getReader locks the stream): a session has one accept loop of each kind.
+    private val incomingBidi by lazy { wt.incomingBidirectionalStreams.getReader() }
+    private val incomingUni by lazy { wt.incomingUnidirectionalStreams.getReader() }
+
+    override suspend fun acceptEach(each: suspend (Arrival<WebTransportStream>) -> Unit): End =
+        accepting(incomingBidi, each) { BrowserBidiStream(it.unsafeCast<WebTransportBidirectionalStreamJs>(), ended) }
+
+    override suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End =
+        accepting(incomingUni, each) { BrowserReceiveStream(it.unsafeCast<ReadableStreamJs>().getReader(), ended) }
+
+    /**
+     * Hands every stream the peer opens to [each], each in a child coroutine, in the order they arrive; the stream ends when its
+     * block returns. Answers the session's end once the browser has no more streams and every block returned.
+     */
+    private suspend fun <S : Any> accepting(
+        reader: ReadableStreamDefaultReaderJs,
+        each: suspend (Arrival<S>) -> Unit,
+        make: (JsAny) -> S,
+    ): End {
+        coroutineScope {
+            try {
+                while (true) {
+                    val chunk = reader.read().await()
+                    if (chunk.done) break
+                    val stream = make(chunk.value!!)
+                    launch {
+                        try {
+                            each(Arrival.Confirmed(stream))
+                        } finally {
+                            release(stream)
+                        }
+                    }
+                }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                // The session ended under the reader: the end below says how.
             }
+        }
+        return ended.await()
+    }
+
+    // The stream's block returned: a sending direction still open is finished, a receiving one not read to its end is stopped.
+    private suspend fun release(stream: Any) {
+        when (stream) {
+            is BrowserBidiStream -> {
+                stream.send.closeWrite().fold({ }, { })
+                stream.receive.stop(WebTransportAppErrorCode(0u))
+            }
+            is BrowserReceiveStream -> stream.stop(WebTransportAppErrorCode(0u))
+        }
+    }
 
     override suspend fun sendDatagram(payload: ReadBuffer) {
         val n = payload.remaining()
@@ -154,25 +221,3 @@ internal class BrowserWebTransportSession(
         scope.cancel()
     }
 }
-
-/**
- * Drive a WHATWG `ReadableStream` as a cold [Flow]: acquire a reader on collection, loop `read()` until
- * `done`, and map each chunk. On early collector cancellation the reader is cancelled (fire-and-forget,
- * since we may already be in a cancelled context).
- */
-private fun <T> readableStreamFlow(
-    stream: ReadableStreamJs,
-    map: (JsAny) -> T,
-): Flow<T> =
-    flow {
-        val reader = stream.getReader()
-        try {
-            while (true) {
-                val chunk = reader.read().await()
-                if (chunk.done) break
-                emit(map(chunk.value!!))
-            }
-        } finally {
-            runCatching { reader.cancel(null) } // fire-and-forget; do not await in a (possibly) cancelled finally
-        }
-    }

@@ -1,66 +1,68 @@
+@file:OptIn(InternalIoApi::class, ExperimentalIoApi::class)
+
 package com.ditchoom.webtransport
 
-import com.ditchoom.io.ByteSink
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.BidiStream
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.Lent
-import com.ditchoom.io.Resettable
-import com.ditchoom.outcome.DeadlinePassed
-import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ResettableSendStream
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.StoppableReceiveStream
 import com.ditchoom.outcome.Outcome
 
 /**
- * The receiving half of a WebTransport stream (draft §4.1, §4.2), read in place: [read] lends the next bytes to a block
- * and nothing is handed out to keep. Resettable: [reset] cancels the half (`STOP_SENDING`).
+ * The sending half of a WebTransport stream (draft-ietf-webtrans-http3 section 4.1, 4.2): the write verbs of a
+ * [com.ditchoom.io.ByteOut], [closeWrite][com.ditchoom.io.SendStream.closeWrite] for the FIN, and
+ * [reset][ResettableSendStream.reset] with a [WebTransportAppErrorCode] for `RESET_STREAM`.
  *
- * The bytes are valid only while the block runs ([Lent.copy] keeps them, [Lent.retain] keeps them without a copy where the
- * stream can let them go); a use after throws [com.ditchoom.io.LentAfterScope]. On the browser backing the bytes were a
- * JavaScript `Uint8Array` and are lent from where they landed.
+ * A write that failed says why as a value: [com.ditchoom.outcome.End.PeerReset] with the peer's code when it sent
+ * `STOP_SENDING`, the session's end when the session ended under it, [com.ditchoom.outcome.End.WeFinished] or
+ * [com.ditchoom.outcome.End.WeReset] after our own [closeWrite][com.ditchoom.io.SendStream.closeWrite] or reset.
  */
-interface WebTransportIn : Resettable {
-    /** How long a [read] waits when the call names no other policy. */
-    val readPolicy: Deadline
-
-    /**
-     * Waits for the next bytes, within [policy], and runs [block] on them, answering its value. The failure is the [End] the
-     * stream came to ([End.PeerFinished] for a clean finish, [End.PeerReset] for a reset) or [DeadlinePassed], after which the
-     * stream can be read again. Bytes [block] leaves unread are dropped.
-     */
-    suspend fun <R> read(
-        policy: Deadline = readPolicy,
-        block: Lent.() -> R,
-    ): Outcome<R>
-}
+interface WebTransportSendStream : ResettableSendStream<WebTransportAppErrorCode>
 
 /**
- * [WebTransportIn.read] again and again until the stream ends, and answers how. With a bounded [policy], a wait that passes it
- * ends the loop as [DeadlinePassed] (the stream is still open then).
+ * The receiving half of a WebTransport stream: the read verbs of a [com.ditchoom.io.ByteIn], and
+ * [stop][StoppableReceiveStream.stop] with a [WebTransportAppErrorCode] for `STOP_SENDING`. Reads lend the bytes to their block:
+ * valid only while it runs, `copy()` keeps them.
+ *
+ * A read ends with [com.ditchoom.outcome.End.PeerFinished] when the peer finished the stream,
+ * [com.ditchoom.outcome.End.PeerReset] with the peer's code when it reset it, or the session's end when the session ended under it.
+ * What the peer sent is reset on a browser as the browser reports it: a reset the page cannot read the code of is
+ * `End.PeerReset(EndCode.None)`.
  */
-suspend fun WebTransportIn.readEach(
-    policy: Deadline = Deadline.UntilClosed,
-    block: Lent.() -> Unit,
-): Failure {
-    while (true) read(policy, block).fold({ }, { return it })
-}
+interface WebTransportReceiveStream : StoppableReceiveStream<WebTransportAppErrorCode>
 
 /**
- * The sending half of a WebTransport stream: the writes of a [ByteSink] (`writeFully`, `write { }` over the stream's own memory
- * is the HTTP/3 module's), [finishWriting] to finish it, and [reset] to abort it with an application code.
+ * A bidirectional WebTransport stream (draft section 4.2): both halves, which are also reachable as [send] and [receive]. It lives as
+ * long as the block of the `acceptEach` that handed it out, or until both of its directions ended, for one this side opened.
  */
-interface WebTransportOut :
-    ByteSink,
-    Resettable {
-    /** Finishes the send side so the peer sees [End.PeerFinished]. Idempotent; writes after it fail. */
-    suspend fun finishWriting()
-}
+interface WebTransportStream :
+    BidiStream,
+    ResettableSendStream<WebTransportAppErrorCode>,
+    StoppableReceiveStream<WebTransportAppErrorCode> {
+    val send: WebTransportSendStream
+    val receive: WebTransportReceiveStream
 
-/**
- * A bidirectional WebTransport stream (draft §4.2): [WebTransportIn] and [WebTransportOut]. [close] ends both directions: the
- * send side finishes and the receive side stops. [reset] aborts both with the code.
- */
-interface WebTransportBidi :
-    WebTransportIn,
-    WebTransportOut {
-    /** Closes the whole stream. */
-    override suspend fun close()
+    override val readPolicy: Deadline get() = receive.readPolicy
+    override val maxFrameBytes: ByteCount get() = receive.maxFrameBytes
+
+    @InternalIoApi
+    override val scopedReads: ScopedReads get() = receive.scopedReads
+    override val writePolicy: Deadline get() = send.writePolicy
+
+    @InternalIoApi
+    override val scopedSends: ScopedSends get() = send.scopedSends
+
+    /** Ends the sending direction after the writes made before it, as [WebTransportSendStream]'s `closeWrite` does. */
+    override suspend fun closeWrite(): Outcome<Unit> = send.closeWrite()
+
+    /** Abandons the sending direction with [code], as [WebTransportSendStream.reset] does. */
+    override fun reset(code: WebTransportAppErrorCode) = send.reset(code)
+
+    /** Reads no more and asks the peer to stop sending, with [code], as [WebTransportReceiveStream.stop] does. */
+    override fun stop(code: WebTransportAppErrorCode) = receive.stop(code)
 }

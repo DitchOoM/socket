@@ -22,8 +22,6 @@ class WebTransportFailureTests {
             is WebTransportFailure.ConnectRejected -> "connect-rejected"
             is WebTransportFailure.PeerSessionLimit -> "peer-session-limit"
             WebTransportFailure.DatagramsNotEnabled -> "datagrams-not-enabled"
-            is WebTransportFailure.StreamAborted -> "stream-aborted"
-            WebTransportFailure.StreamAbortedWithoutCode -> "stream-aborted-without-code"
             is WebTransportFailure.TlsBadCertificate -> "tls-bad-certificate"
             is WebTransportFailure.TlsHandshakeFailed -> "tls-handshake-failed"
             is WebTransportFailure.SessionLimitReached -> "session-limit-reached"
@@ -40,11 +38,6 @@ class WebTransportFailureTests {
             is WebTransportFailure.PayloadTooLarge -> "payload-too-large"
             WebTransportFailure.DatagramReceiverBusy -> "datagram-receiver-busy"
             is WebTransportFailure.CloseReasonTooLong -> "close-reason-too-long"
-            WebTransportFailure.StreamOpenDeadlinePassed -> "stream-open-deadline-passed"
-            is WebTransportFailure.StreamBroken -> "stream-broken"
-            WebTransportFailure.StreamSendFinished -> "stream-send-finished"
-            WebTransportFailure.WriteDeadlinePassed -> "write-deadline-passed"
-            WebTransportFailure.WriterBusy -> "writer-busy"
             is WebTransportFailure.PlatformFailed -> "platform-failed"
         }
 
@@ -55,8 +48,6 @@ class WebTransportFailureTests {
             WebTransportFailure.ConnectRejected(status = 401),
             WebTransportFailure.PeerSessionLimit(attempts = 4),
             WebTransportFailure.DatagramsNotEnabled,
-            WebTransportFailure.StreamAborted(errorCode = 7u),
-            WebTransportFailure.StreamAbortedWithoutCode,
             WebTransportFailure.TlsBadCertificate(PlatformDetail.Text("untrusted")),
             WebTransportFailure.TlsHandshakeFailed(PlatformDetail.Text("alert")),
             WebTransportFailure.SessionLimitReached(2u),
@@ -73,11 +64,6 @@ class WebTransportFailureTests {
             WebTransportFailure.PayloadTooLarge(2.bytes, 1.bytes),
             WebTransportFailure.DatagramReceiverBusy,
             WebTransportFailure.CloseReasonTooLong(2000.bytes),
-            WebTransportFailure.StreamOpenDeadlinePassed,
-            WebTransportFailure.StreamBroken(PlatformDetail.None),
-            WebTransportFailure.StreamSendFinished,
-            WebTransportFailure.WriteDeadlinePassed,
-            WebTransportFailure.WriterBusy,
             WebTransportFailure.PlatformFailed(PlatformDetail.Text("dropped")),
         )
 
@@ -90,11 +76,6 @@ class WebTransportFailureTests {
     @Test
     fun describe_isStableAndRenderedFromTypedFields() {
         assertEquals("WebTransport session was rejected with status 401", WebTransportFailure.ConnectRejected(401).describe())
-        assertEquals("WebTransport stream aborted by peer (code 7)", WebTransportFailure.StreamAborted(7u).describe())
-        assertEquals(
-            "WebTransport stream aborted by peer (code not reported by the platform)",
-            WebTransportFailure.StreamAbortedWithoutCode.describe(),
-        )
         assertTrue(WebTransportFailure.TlsBadCertificate(PlatformDetail.Text("untrusted")).describe().contains("certificate"))
         assertTrue(WebTransportFailure.TlsHandshakeFailed(PlatformDetail.Text("alert")).describe().contains("handshake"))
     }
@@ -103,19 +84,7 @@ class WebTransportFailureTests {
     fun dataVariants_areStructurallyDeterministic() {
         assertEquals(WebTransportFailure.ConnectRejected(401), WebTransportFailure.ConnectRejected(401))
         assertNotEquals(WebTransportFailure.ConnectRejected(401), WebTransportFailure.ConnectRejected(404))
-        assertEquals(WebTransportFailure.StreamAborted(7u), WebTransportFailure.StreamAborted(7u))
         // typed fields are first-class
-        assertEquals(7u, WebTransportFailure.StreamAborted(7u).errorCode)
         assertEquals(PlatformDetail.Text("x"), WebTransportFailure.TlsBadCertificate(PlatformDetail.Text("x")).detail)
-    }
-
-    @Test
-    fun bothStreamAbortExceptions_areCaughtAsOneType_andCarryTheirFailure() {
-        val aborts: List<WebTransportStreamAbortException> =
-            listOf(WebTransportStreamException(7u), WebTransportStreamAbortedWithoutCodeException())
-        assertEquals(
-            listOf(WebTransportFailure.StreamAborted(7u), WebTransportFailure.StreamAbortedWithoutCode),
-            aborts.map { it.failure },
-        )
     }
 }

@@ -1,17 +1,25 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.StreamCode
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
 /**
- * An application's 32-bit error code on a WebTransport stream, as [com.ditchoom.quic.QuicAppErrorCode] is QUIC's:
- * what a reset or stop sends, before it is mapped into HTTP/3's code space. What a peer's arrived as is a
- * [WebTransportStreamCode].
+ * An application's 32-bit error code on a WebTransport stream (draft-ietf-webtrans-http3-17 section 4.3, the `unsigned long` the
+ * browser's `WebTransportError.streamErrorCode` is), as a QUIC stream's code is QUIC's: what a reset or stop sends, before it is
+ * mapped into HTTP/3's code space (`first + n + floor(n / 0x1e)`, the mapping the HTTP/3 module owns). What a peer's arrived as is a
+ * [WebTransportStreamCode]. The code the other side's read or write fails with is [end]: the application number itself.
  */
+@OptIn(ExperimentalIoApi::class)
 @JvmInline
 value class WebTransportAppErrorCode(
     val value: UInt,
-)
+) : StreamCode {
+    override val end: EndCode get() = RawCode(value.toLong())
+}
 
 /** What a peer's RESET_STREAM or STOP_SENDING carried on a session's stream: an [Application] code, or one of WebTransport's own. */
 sealed interface WebTransportStreamCode {
@@ -33,3 +41,29 @@ sealed interface WebTransportStreamCode {
         val wire: Long,
     ) : WebTransportStreamCode
 }
+
+/**
+ * The stream error codes draft-ietf-webtrans-http3-17 section 9.5 registers for WebTransport itself, in HTTP/3's code space
+ * (the codes an application sends are the `unsigned long` [WebTransportAppErrorCode], mapped in by the HTTP/3 module).
+ */
+object WebTransportErrorCodes {
+    /** `WT_BUFFERED_STREAM_REJECTED`: a data stream with no session to join was refused. */
+    const val BUFFERED_STREAM_REJECTED: Long = 0x3994bd84
+
+    /** `WT_SESSION_GONE`: the stream's session ended. */
+    const val SESSION_GONE: Long = 0x170d7b68
+}
+
+/**
+ * The code as a read or write fails with it, `End.PeerReset(end)`: an application code as its number, [WebTransportStreamCode.SessionGone]
+ * and [WebTransportStreamCode.BufferedStreamRejected] as the numbers [WebTransportErrorCodes] registers, and a code outside
+ * WebTransport's slice as the wire number it carried.
+ */
+val WebTransportStreamCode.end: EndCode
+    get() =
+        when (this) {
+            is WebTransportStreamCode.Application -> code.end
+            WebTransportStreamCode.SessionGone -> RawCode(WebTransportErrorCodes.SESSION_GONE)
+            WebTransportStreamCode.BufferedStreamRejected -> RawCode(WebTransportErrorCodes.BUFFERED_STREAM_REJECTED)
+            is WebTransportStreamCode.Other -> RawCode(wire)
+        }
