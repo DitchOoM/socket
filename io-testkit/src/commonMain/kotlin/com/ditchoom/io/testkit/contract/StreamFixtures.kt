@@ -67,7 +67,7 @@ class UniConnection<Out : SendStream, In : ReceiveStream>(
     val endConnection: (End) -> Unit,
 )
 
-/** The arrivals [acceptor] hands over, in order, while the connection lives. */
+/** The arrivals an accept loop hands over, in order, while the connection lives. */
 internal class Accepting<S>(
     val arrivals: Channel<Arrival<S>>,
 )
@@ -75,8 +75,7 @@ internal class Accepting<S>(
 internal fun <S> CoroutineScope.accepting(accept: suspend (suspend (Arrival<S>) -> Unit) -> End): Accepting<S> {
     val arrivals = Channel<Arrival<S>>(Channel.UNLIMITED)
     launch {
-        accept { arrivals.send(it) }
-        arrivals.close()
+        accept { arrivals.send(it) }.let { arrivals.close() }
     }
     return Accepting(arrivals)
 }

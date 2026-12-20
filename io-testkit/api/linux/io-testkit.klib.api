@@ -836,30 +836,6 @@ sealed interface com.ditchoom.io.testkit.echo/StreamReply { // com.ditchoom.io.t
 abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract/BidiStreamsContract { // com.ditchoom.io.testkit.contract/BidiStreamsContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiConnection<#A>>) // com.ditchoom.io.testkit.contract/BidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiConnection<1:0>>){}[0]
 
-    // Targets: [apple]
-    final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed|aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(){}[0]
-
-    // Targets: [apple]
-    final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads|aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(){}[0]
-
-    // Targets: [apple]
-    final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes() // com.ditchoom.io.testkit.contract/BidiStreamsContract.acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes|acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(){}[0]
-
-    // Targets: [apple]
-    final fun afterTheConnectionEndedAnOpenFailsWithItsEnd() // com.ditchoom.io.testkit.contract/BidiStreamsContract.afterTheConnectionEndedAnOpenFailsWithItsEnd|afterTheConnectionEndedAnOpenFailsWithItsEnd(){}[0]
-
-    // Targets: [apple]
-    final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes() // com.ditchoom.io.testkit.contract/BidiStreamsContract.anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes|anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes(){}[0]
-
-    // Targets: [apple]
-    final fun confirmedAndAcceptReplayAnswerTheSameStream() // com.ditchoom.io.testkit.contract/BidiStreamsContract.confirmedAndAcceptReplayAnswerTheSameStream|confirmedAndAcceptReplayAnswerTheSameStream(){}[0]
-
-    // Targets: [apple]
-    final fun streamsArriveInTheOrderThePeerOpenedThem() // com.ditchoom.io.testkit.contract/BidiStreamsContract.streamsArriveInTheOrderThePeerOpenedThem|streamsArriveInTheOrderThePeerOpenedThem(){}[0]
-
-    // Targets: [apple]
-    final fun theAcceptLoopEndsWithTheConnectionsEnd() // com.ditchoom.io.testkit.contract/BidiStreamsContract.theAcceptLoopEndsWithTheConnectionsEnd|theAcceptLoopEndsWithTheConnectionsEnd(){}[0]
-
     // Targets: [js, wasmJs]
     final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed|aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(){}[0]
 
@@ -883,19 +859,34 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
 
     // Targets: [js, wasmJs]
     final fun theAcceptLoopEndsWithTheConnectionsEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.theAcceptLoopEndsWithTheConnectionsEnd|theAcceptLoopEndsWithTheConnectionsEnd(){}[0]
+
+    // Targets: [linux]
+    final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed|aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(){}[0]
+
+    // Targets: [linux]
+    final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads|aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(){}[0]
+
+    // Targets: [linux]
+    final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes() // com.ditchoom.io.testkit.contract/BidiStreamsContract.acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes|acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(){}[0]
+
+    // Targets: [linux]
+    final fun afterTheConnectionEndedAnOpenFailsWithItsEnd() // com.ditchoom.io.testkit.contract/BidiStreamsContract.afterTheConnectionEndedAnOpenFailsWithItsEnd|afterTheConnectionEndedAnOpenFailsWithItsEnd(){}[0]
+
+    // Targets: [linux]
+    final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes() // com.ditchoom.io.testkit.contract/BidiStreamsContract.anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes|anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes(){}[0]
+
+    // Targets: [linux]
+    final fun confirmedAndAcceptReplayAnswerTheSameStream() // com.ditchoom.io.testkit.contract/BidiStreamsContract.confirmedAndAcceptReplayAnswerTheSameStream|confirmedAndAcceptReplayAnswerTheSameStream(){}[0]
+
+    // Targets: [linux]
+    final fun streamsArriveInTheOrderThePeerOpenedThem() // com.ditchoom.io.testkit.contract/BidiStreamsContract.streamsArriveInTheOrderThePeerOpenedThem|streamsArriveInTheOrderThePeerOpenedThem(){}[0]
+
+    // Targets: [linux]
+    final fun theAcceptLoopEndsWithTheConnectionsEnd() // com.ditchoom.io.testkit.contract/BidiStreamsContract.theAcceptLoopEndsWithTheConnectionsEnd|theAcceptLoopEndsWithTheConnectionsEnd(){}[0]
 }
 
 abstract class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStream> com.ditchoom.io.testkit.contract/UniStreamsContract { // com.ditchoom.io.testkit.contract/UniStreamsContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/UniConnection<#A, #B>>) // com.ditchoom.io.testkit.contract/UniStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.UniConnection<1:0,1:1>>){}[0]
-
-    // Targets: [apple]
-    final fun afterTheConnectionEndedOpenUniFailsWithItsEnd() // com.ditchoom.io.testkit.contract/UniStreamsContract.afterTheConnectionEndedOpenUniFailsWithItsEnd|afterTheConnectionEndedOpenUniFailsWithItsEnd(){}[0]
-
-    // Targets: [apple]
-    final fun anEarlyUniStreamIsGatedLikeABidiOne() // com.ditchoom.io.testkit.contract/UniStreamsContract.anEarlyUniStreamIsGatedLikeABidiOne|anEarlyUniStreamIsGatedLikeABidiOne(){}[0]
-
-    // Targets: [apple]
-    final fun theOpenerOnlyWritesAndTheAccepterOnlyReads() // com.ditchoom.io.testkit.contract/UniStreamsContract.theOpenerOnlyWritesAndTheAccepterOnlyReads|theOpenerOnlyWritesAndTheAccepterOnlyReads(){}[0]
 
     // Targets: [js, wasmJs]
     final fun afterTheConnectionEndedOpenUniFailsWithItsEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/UniStreamsContract.afterTheConnectionEndedOpenUniFailsWithItsEnd|afterTheConnectionEndedOpenUniFailsWithItsEnd(){}[0]
@@ -905,22 +896,19 @@ abstract class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStrea
 
     // Targets: [js, wasmJs]
     final fun theOpenerOnlyWritesAndTheAccepterOnlyReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/UniStreamsContract.theOpenerOnlyWritesAndTheAccepterOnlyReads|theOpenerOnlyWritesAndTheAccepterOnlyReads(){}[0]
+
+    // Targets: [linux]
+    final fun afterTheConnectionEndedOpenUniFailsWithItsEnd() // com.ditchoom.io.testkit.contract/UniStreamsContract.afterTheConnectionEndedOpenUniFailsWithItsEnd|afterTheConnectionEndedOpenUniFailsWithItsEnd(){}[0]
+
+    // Targets: [linux]
+    final fun anEarlyUniStreamIsGatedLikeABidiOne() // com.ditchoom.io.testkit.contract/UniStreamsContract.anEarlyUniStreamIsGatedLikeABidiOne|anEarlyUniStreamIsGatedLikeABidiOne(){}[0]
+
+    // Targets: [linux]
+    final fun theOpenerOnlyWritesAndTheAccepterOnlyReads() // com.ditchoom.io.testkit.contract/UniStreamsContract.theOpenerOnlyWritesAndTheAccepterOnlyReads|theOpenerOnlyWritesAndTheAccepterOnlyReads(){}[0]
 }
 
 abstract class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream & com.ditchoom.io/ResettableSendStream<#A>> com.ditchoom.io.testkit.contract/ResettableSendStreamContract { // com.ditchoom.io.testkit.contract/ResettableSendStreamContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/ResettablePair<#A, #B>>) // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.ResettablePair<1:0,1:1>>){}[0]
-
-    // Targets: [apple]
-    final fun afterTheResetOurWritesFailWeReset() // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.afterTheResetOurWritesFailWeReset|afterTheResetOurWritesFailWeReset(){}[0]
-
-    // Targets: [apple]
-    final fun resettingTwiceKeepsTheFirstCode() // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.resettingTwiceKeepsTheFirstCode|resettingTwiceKeepsTheFirstCode(){}[0]
-
-    // Targets: [apple]
-    final fun theOtherDirectionGoesOn() // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.theOtherDirectionGoesOn|theOtherDirectionGoesOn(){}[0]
-
-    // Targets: [apple]
-    final fun theResetEndsThePeersReadAtOnceWithTheCode() // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.theResetEndsThePeersReadAtOnceWithTheCode|theResetEndsThePeersReadAtOnceWithTheCode(){}[0]
 
     // Targets: [js, wasmJs]
     final fun afterTheResetOurWritesFailWeReset(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.afterTheResetOurWritesFailWeReset|afterTheResetOurWritesFailWeReset(){}[0]
@@ -933,22 +921,22 @@ abstract class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream &
 
     // Targets: [js, wasmJs]
     final fun theResetEndsThePeersReadAtOnceWithTheCode(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.theResetEndsThePeersReadAtOnceWithTheCode|theResetEndsThePeersReadAtOnceWithTheCode(){}[0]
+
+    // Targets: [linux]
+    final fun afterTheResetOurWritesFailWeReset() // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.afterTheResetOurWritesFailWeReset|afterTheResetOurWritesFailWeReset(){}[0]
+
+    // Targets: [linux]
+    final fun resettingTwiceKeepsTheFirstCode() // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.resettingTwiceKeepsTheFirstCode|resettingTwiceKeepsTheFirstCode(){}[0]
+
+    // Targets: [linux]
+    final fun theOtherDirectionGoesOn() // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.theOtherDirectionGoesOn|theOtherDirectionGoesOn(){}[0]
+
+    // Targets: [linux]
+    final fun theResetEndsThePeersReadAtOnceWithTheCode() // com.ditchoom.io.testkit.contract/ResettableSendStreamContract.theResetEndsThePeersReadAtOnceWithTheCode|theResetEndsThePeersReadAtOnceWithTheCode(){}[0]
 }
 
 abstract class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream & com.ditchoom.io/StoppableReceiveStream<#A>> com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract { // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/StoppablePair<#A, #B>>) // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.StoppablePair<1:0,1:1>>){}[0]
-
-    // Targets: [apple]
-    final fun aStopAfterThePeerFinishedChangesNothing() // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.aStopAfterThePeerFinishedChangesNothing|aStopAfterThePeerFinishedChangesNothing(){}[0]
-
-    // Targets: [apple]
-    final fun afterTheStopOurReadsEndByUs() // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.afterTheStopOurReadsEndByUs|afterTheStopOurReadsEndByUs(){}[0]
-
-    // Targets: [apple]
-    final fun ourSendHalfGoesOn() // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.ourSendHalfGoesOn|ourSendHalfGoesOn(){}[0]
-
-    // Targets: [apple]
-    final fun theStopFailsThePeersWriteWithTheCode() // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.theStopFailsThePeersWriteWithTheCode|theStopFailsThePeersWriteWithTheCode(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aStopAfterThePeerFinishedChangesNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.aStopAfterThePeerFinishedChangesNothing|aStopAfterThePeerFinishedChangesNothing(){}[0]
@@ -961,31 +949,22 @@ abstract class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/BidiStream &
 
     // Targets: [js, wasmJs]
     final fun theStopFailsThePeersWriteWithTheCode(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.theStopFailsThePeersWriteWithTheCode|theStopFailsThePeersWriteWithTheCode(){}[0]
+
+    // Targets: [linux]
+    final fun aStopAfterThePeerFinishedChangesNothing() // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.aStopAfterThePeerFinishedChangesNothing|aStopAfterThePeerFinishedChangesNothing(){}[0]
+
+    // Targets: [linux]
+    final fun afterTheStopOurReadsEndByUs() // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.afterTheStopOurReadsEndByUs|afterTheStopOurReadsEndByUs(){}[0]
+
+    // Targets: [linux]
+    final fun ourSendHalfGoesOn() // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.ourSendHalfGoesOn|ourSendHalfGoesOn(){}[0]
+
+    // Targets: [linux]
+    final fun theStopFailsThePeersWriteWithTheCode() // com.ditchoom.io.testkit.contract/StoppableReceiveStreamContract.theStopFailsThePeersWriteWithTheCode|theStopFailsThePeersWriteWithTheCode(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditchoom.io.testkit.contract/BidiStreamContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiPair>) // com.ditchoom.io.testkit.contract/BidiStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiPair>){}[0]
-
-    // Targets: [apple]
-    final fun afterTheEndEveryReadSaysSoAgain() // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
-
-    // Targets: [apple]
-    final fun closeWriteLetsThePeerReadEverythingThenFinish() // com.ditchoom.io.testkit.contract/BidiStreamContract.closeWriteLetsThePeerReadEverythingThenFinish|closeWriteLetsThePeerReadEverythingThenFinish(){}[0]
-
-    // Targets: [apple]
-    final fun closeWriteTwiceIsHarmless() // com.ditchoom.io.testkit.contract/BidiStreamContract.closeWriteTwiceIsHarmless|closeWriteTwiceIsHarmless(){}[0]
-
-    // Targets: [apple]
-    final fun theCallersBufferIsBorrowedNotFreed() // com.ditchoom.io.testkit.contract/BidiStreamContract.theCallersBufferIsBorrowedNotFreed|theCallersBufferIsBorrowedNotFreed(){}[0]
-
-    // Targets: [apple]
-    final fun theSideThatClosedItsWriteKeepsReading() // com.ditchoom.io.testkit.contract/BidiStreamContract.theSideThatClosedItsWriteKeepsReading|theSideThatClosedItsWriteKeepsReading(){}[0]
-
-    // Targets: [apple]
-    final fun theSideThatWasClosedOnKeepsWriting() // com.ditchoom.io.testkit.contract/BidiStreamContract.theSideThatWasClosedOnKeepsWriting|theSideThatWasClosedOnKeepsWriting(){}[0]
-
-    // Targets: [apple]
-    final fun writesAfterCloseWriteFailWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
 
     // Targets: [js, wasmJs]
     final fun afterTheEndEveryReadSaysSoAgain(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
@@ -1007,6 +986,27 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
 
     // Targets: [js, wasmJs]
     final fun writesAfterCloseWriteFailWeFinished(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
+
+    // Targets: [linux]
+    final fun afterTheEndEveryReadSaysSoAgain() // com.ditchoom.io.testkit.contract/BidiStreamContract.afterTheEndEveryReadSaysSoAgain|afterTheEndEveryReadSaysSoAgain(){}[0]
+
+    // Targets: [linux]
+    final fun closeWriteLetsThePeerReadEverythingThenFinish() // com.ditchoom.io.testkit.contract/BidiStreamContract.closeWriteLetsThePeerReadEverythingThenFinish|closeWriteLetsThePeerReadEverythingThenFinish(){}[0]
+
+    // Targets: [linux]
+    final fun closeWriteTwiceIsHarmless() // com.ditchoom.io.testkit.contract/BidiStreamContract.closeWriteTwiceIsHarmless|closeWriteTwiceIsHarmless(){}[0]
+
+    // Targets: [linux]
+    final fun theCallersBufferIsBorrowedNotFreed() // com.ditchoom.io.testkit.contract/BidiStreamContract.theCallersBufferIsBorrowedNotFreed|theCallersBufferIsBorrowedNotFreed(){}[0]
+
+    // Targets: [linux]
+    final fun theSideThatClosedItsWriteKeepsReading() // com.ditchoom.io.testkit.contract/BidiStreamContract.theSideThatClosedItsWriteKeepsReading|theSideThatClosedItsWriteKeepsReading(){}[0]
+
+    // Targets: [linux]
+    final fun theSideThatWasClosedOnKeepsWriting() // com.ditchoom.io.testkit.contract/BidiStreamContract.theSideThatWasClosedOnKeepsWriting|theSideThatWasClosedOnKeepsWriting(){}[0]
+
+    // Targets: [linux]
+    final fun writesAfterCloseWriteFailWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.writesAfterCloseWriteFailWeFinished|writesAfterCloseWriteFailWeFinished(){}[0]
 }
 
 abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.testkit/ByteLinkContract|null[0]
