@@ -33,11 +33,11 @@ internal expect val defaultDatagramBufferFactory: BufferFactory
  * establishment SPI. What it hands back is the datagram trichotomy on real sockets, with
  * the addressing mode fixed in the return *type* — no nullable destination, no runtime mode checks.
  *
- * - [bind] opens an **addressed** channel (many peers) — an [AddressedDatagramChannel]: the
+ * - [bind] opens an **addressed** channel (many peers) — an [AnyPeerDatagramChannel]: the
  *   SFU/TURN/ICE/DNS/STUN shape, where every received [com.ditchoom.udp.Datagram] carries its
  *   per-packet source, every send names its destination, and `localAddress` is plainly non-null
  *   (bind fails fast if getsockname cannot report it).
- * - [connect] opens a **connected** channel (single fixed peer) — a [ConnectedDatagramChannel]: the
+ * - [connect] opens a **connected** channel (single fixed peer) — a [OnePeerDatagramChannel]: the
  *   QUIC-datagram / `connect()`ed-UDP shape, where `send(payload)` targets the fixed peer and
  *   `localAddress` is the typed maybe-known [com.ditchoom.transport.LocalAddress].
  * - [resolve] is the DNS entry point; it also installs a platform hostname resolver as [SocketAddress.resolve]'s so
@@ -75,7 +75,7 @@ expect object UdpSocket {
         at: BindTo = BindTo.Ephemeral,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-    ): AddressedDatagramChannel
+    ): AnyPeerDatagramChannel
 
     /**
      * Open a **connected** UDP channel to [to] (resolved via [resolve]), bound at [from] ([BindTo.Ephemeral] leaves the local end to the kernel). `send(payload)` then targets the fixed peer — the connected refinement
@@ -89,7 +89,7 @@ expect object UdpSocket {
         from: BindTo = BindTo.Ephemeral,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-    ): ConnectedDatagramChannel
+    ): OnePeerDatagramChannel
 
     /**
      * Open a **multicast-capable** UDP channel bound to the wildcard address of [family] on [port] (a multicast receiver

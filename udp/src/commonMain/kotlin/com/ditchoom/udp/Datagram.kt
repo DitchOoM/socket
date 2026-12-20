@@ -159,9 +159,9 @@ class DatagramSendOptions(
 }
 
 /**
- * An outbound datagram for [AddressedDatagramSink.sendBatch]: payload, its REQUIRED destination, and
- * its control plane. Mirrors the arguments of [AddressedDatagramSink.send]; a connected batch has no
- * per-element type at all (see [ConnectedDatagramSink.sendBatch]) because a fixed-peer batch has
+ * An outbound datagram for [AnyPeerDatagramSink.sendBatch]: payload, its REQUIRED destination, and
+ * its control plane. Mirrors the arguments of [AnyPeerDatagramSink.send]; a connected batch has no
+ * per-element type at all (see [OnePeerDatagramSink.sendBatch]) because a fixed-peer batch has
  * nothing per-element left but the payload.
  */
 @ExperimentalDatagramApi

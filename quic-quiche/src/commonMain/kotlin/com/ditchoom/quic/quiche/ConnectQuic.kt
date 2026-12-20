@@ -16,7 +16,7 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlin.time.Duration
 
 /**
@@ -82,7 +82,7 @@ internal suspend fun <R> serveQuic(
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun connectQuic(
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
     options: QuicOptions,
@@ -97,7 +97,7 @@ internal suspend fun connectQuic(
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun serveQuic(
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
 ): QuicServe<QuicListener> = coreServeOver(channel, tls, options)

@@ -43,7 +43,7 @@ class LinuxUdpBindConformanceTests {
         return port
     }
 
-    private suspend fun bind(port: Int = 0): AddressedDatagramChannel =
+    private suspend fun bind(port: Int = 0): AnyPeerDatagramChannel =
         UdpSocket
             .bind(
                 BindTo.at(

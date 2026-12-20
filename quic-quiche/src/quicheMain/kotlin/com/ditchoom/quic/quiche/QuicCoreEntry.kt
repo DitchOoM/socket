@@ -39,7 +39,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.stagedIfManaged
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
 
@@ -201,7 +201,7 @@ private suspend fun connected(
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun connectQuicOnCore(
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
     options: QuicOptions,
@@ -220,7 +220,7 @@ internal suspend fun connectQuicOnCore(
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun serveQuicOnCore(
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
     memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),

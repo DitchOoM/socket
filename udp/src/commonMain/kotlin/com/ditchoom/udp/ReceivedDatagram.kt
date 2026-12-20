@@ -43,7 +43,7 @@ class ReceivedDatagram
         private var local: LocalAddress = LocalAddress.Unknown
         private var hops: HopLimit = HopLimit.Unknown
 
-        /** The source endpoint. On a connected source this equals [ConnectedDatagramSource.peer]. */
+        /** The source endpoint. On a connected source this equals [OnePeerDatagramSource.peer]. */
         val peer: SocketAddress get() = lent { from }
 
         /** Received ECN codepoint, or [Ecn.Unknown] if the platform cannot report it. */

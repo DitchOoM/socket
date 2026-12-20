@@ -41,7 +41,7 @@ class CancelledSendKeepsPayloadStableTests {
                 fake.unref = { }
                 fake.address = { js("({address: '127.0.0.1', port: 9, family: 'IPv4'})") }
                 fake.send = { _: dynamic, _: Int, _: Int, _: Int, _: String, callback: (Any?) -> Unit -> completeSend = callback }
-                val channel = AddressedNodeDatagramChannel(fake.unsafeCast<DgramSocket>())
+                val channel = AnyPeerNodeDatagramChannel(fake.unsafeCast<DgramSocket>())
 
                 val payload = BufferFactory.Default.allocate(64.bytes)
                 repeat(64) { payload.writeByte(1) }

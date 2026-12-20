@@ -38,7 +38,7 @@ import kotlin.test.assertTrue
  *
  * Node has no `runBlocking`; each test returns the [GlobalScope.promise] so Mocha awaits the real event
  * loop (a virtual-time `runTest` would break `dgram`'s real timers/IO). Every channel binds `127.0.0.1`
- * so its [AddressedDatagramChannel.localAddress] is a routable loopback endpoint usable as a send target.
+ * so its [AnyPeerDatagramChannel.localAddress] is a routable loopback endpoint usable as a send target.
  */
 @OptIn(ExperimentalDatagramApi::class, DelicateCoroutinesApi::class)
 class UdpNodeConformanceTests {
@@ -50,16 +50,16 @@ class UdpNodeConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bind(): AddressedDatagramChannel =
+    private suspend fun bind(): AnyPeerDatagramChannel =
         UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also {
             opened.add(it)
         }
 
     // Per-mode addr(): the addressed refinement's localAddress is plainly non-null; the connected
     // refinement's is the typed maybe-known LocalAddress (known here — every test binds loopback).
-    private fun AddressedDatagramChannel.addr(): SocketAddress = localAddress
+    private fun AnyPeerDatagramChannel.addr(): SocketAddress = localAddress
 
-    private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
+    private fun OnePeerDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()

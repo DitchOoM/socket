@@ -34,4 +34,4 @@ expect suspend fun UdpSocket.connect(
     receiveBufferSize: ByteCount,
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,
-): ConnectedDatagramChannel
+): OnePeerDatagramChannel

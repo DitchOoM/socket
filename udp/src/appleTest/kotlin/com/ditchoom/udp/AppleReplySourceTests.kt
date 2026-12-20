@@ -44,7 +44,7 @@ import kotlin.time.Duration.Companion.seconds
  * no alias configured.
  */
 class AppleReplySourceTests {
-    private val opened = mutableListOf<AddressedDatagramChannel>()
+    private val opened = mutableListOf<AnyPeerDatagramChannel>()
     private val factory = BufferFactory.deterministic()
 
     @AfterTest
@@ -206,7 +206,7 @@ class AppleReplySourceTests {
 
     private fun skip(what: String) = println("[AppleReplySourceTests] SKIP $what: this host has no non-loopback $what address")
 
-    private suspend fun bind(host: String?): AddressedDatagramChannel =
+    private suspend fun bind(host: String?): AnyPeerDatagramChannel =
         UdpSocket
             .bind(
                 if (host ==
@@ -241,7 +241,7 @@ class AppleReplySourceTests {
     }
 
     /** The next datagram, or `null` after [window] — closing the socket to end the wait. */
-    private suspend fun AddressedDatagramChannel.receiveWithin(window: Duration): CopiedDatagram? =
+    private suspend fun AnyPeerDatagramChannel.receiveWithin(window: Duration): CopiedDatagram? =
         coroutineScope {
             val pending = async(Dispatchers.Default) { receiveCopied() }
             val result = withTimeoutOrNull(window) { pending.await() }

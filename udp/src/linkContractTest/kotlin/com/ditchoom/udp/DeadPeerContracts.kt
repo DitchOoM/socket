@@ -94,7 +94,7 @@ private fun deadConnected(engine: DatagramEngine): LinkRig {
     val dead = LinkRig(openOn(engine, specOf(loopback4())))
     val deadKey = dead.local
     dead.close()
-    return LinkRig(openOn(engine, specOf(loopback4(), Peering.Connected(deadKey))))
+    return LinkRig(openOn(engine, specOf(loopback4(), Peering.OnePeer(deadKey))))
 }
 
 /**

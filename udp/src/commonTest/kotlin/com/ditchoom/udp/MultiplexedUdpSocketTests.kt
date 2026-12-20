@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
  * on ONE socket, each reaching its own stack.
  *
  * Every test here runs with no socket, no port and no wall-clock — [demultiplex] is defined over any
- * [AddressedDatagramChannel], which is precisely so a consumer (a sans-I/O media stack, say) can test
+ * [AnyPeerDatagramChannel], which is precisely so a consumer (a sans-I/O media stack, say) can test
  * its half of a shared port the same way, driving datagrams in by hand.
  */
 class MultiplexedUdpSocketTests {
@@ -51,12 +51,12 @@ class MultiplexedUdpSocketTests {
     )
 
     /**
-     * An in-memory [AddressedDatagramChannel]: [deliver] plays a datagram in as if the kernel had, and
+     * An in-memory [AnyPeerDatagramChannel]: [deliver] plays a datagram in as if the kernel had, and
      * [sent] records what went out. This is the whole test harness a shared-port consumer needs.
      */
     private class FakeChannel(
         override val localAddress: SocketAddress,
-    ) : AddressedDatagramChannel {
+    ) : AnyPeerDatagramChannel {
         private val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
         val sent = mutableListOf<SentDatagram>()
         private var open = true

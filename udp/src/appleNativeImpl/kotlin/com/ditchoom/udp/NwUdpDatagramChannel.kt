@@ -49,7 +49,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Apple (K/N) [ConnectedDatagramChannel] over an `nw_connection_t` in UDP mode — the lift of the
+ * Apple (K/N) [OnePeerDatagramChannel] over an `nw_connection_t` in UDP mode — the lift of the
  * quiche `AppleNwUdpChannel`, reshaped to the public datagram trichotomy. NWConnection (not a raw POSIX
  * socket) keeps Apple's NWPath awareness (Wi-Fi↔cellular handoff) and a deterministic [close]. The peer
  * is fixed at construction (the connected refinement has no destination parameter at all), so
@@ -68,7 +68,7 @@ internal class NwUdpDatagramChannel(
     override val localAddress: LocalAddress,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-) : ConnectedDatagramChannel {
+) : OnePeerDatagramChannel {
     private val closedFlag = AtomicInt(0)
 
     // Completes when NW terminally closed/failed (a receive callback delivered nil content or an error).

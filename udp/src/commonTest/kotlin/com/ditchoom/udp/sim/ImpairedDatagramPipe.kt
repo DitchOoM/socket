@@ -22,7 +22,7 @@ import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.DatagramHandler
@@ -38,7 +38,7 @@ import kotlin.time.Duration
 
 /**
  * The UDP Tier-A substrate (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §2, P1): a pair of in-memory
- * [ConnectedDatagramChannel] endpoints — [clientEndpoint] and [serverEndpoint], each end's fixed
+ * [OnePeerDatagramChannel] endpoints — [clientEndpoint] and [serverEndpoint], each end's fixed
  * `peer` being the other end — joined through a testkit
  * [ImpairmentEngine], with **no OS sockets anywhere**. Each datagram a side sends is a transport
  * *unit*; the engine decides its fate (drop / delay / duplicate / corrupt / reorder) from the
@@ -109,7 +109,7 @@ class ImpairedDatagramPipe(
     private val toServer = Channel<PlatformBuffer>(Channel.UNLIMITED)
     private val toClient = Channel<PlatformBuffer>(Channel.UNLIMITED)
 
-    val clientEndpoint: ConnectedDatagramChannel =
+    val clientEndpoint: OnePeerDatagramChannel =
         Endpoint(
             inbound = toClient,
             outbound = toServer,
@@ -118,7 +118,7 @@ class ImpairedDatagramPipe(
             peer = serverAddress,
         )
 
-    val serverEndpoint: ConnectedDatagramChannel =
+    val serverEndpoint: OnePeerDatagramChannel =
         Endpoint(
             inbound = toServer,
             outbound = toClient,
@@ -139,7 +139,7 @@ class ImpairedDatagramPipe(
         private val engine: ImpairmentEngine,
         private val stats: DirectionStats,
         override val peer: SocketAddress,
-    ) : ConnectedDatagramChannel {
+    ) : OnePeerDatagramChannel {
         override val isOpen: Boolean get() = !outbound.isClosedForSend
         override val localAddress: LocalAddress = LocalAddress.Unknown
         override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes

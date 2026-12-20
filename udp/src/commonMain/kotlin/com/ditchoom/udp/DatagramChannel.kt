@@ -14,8 +14,8 @@ import com.ditchoom.transport.LocalAddress
  * the way the byte-stream shape does. [receive] runs its block on exactly one [ReceivedDatagram] (with its source
  * [ReceivedDatagram.peer]), lent for the block, or answers [UdpReceive.Closed]; [receiveEach] does so until the source ends.
  *
- * The addressing mode is a *type*, not a runtime state: a [ConnectedDatagramSource] has one fixed
- * [ConnectedDatagramSource.peer]; an [AddressedDatagramSource] receives from many peers and is bound
+ * The addressing mode is a *type*, not a runtime state: a [OnePeerDatagramSource] has one fixed
+ * [OnePeerDatagramSource.peer]; an [AnyPeerDatagramSource] receives from many peers and is bound
  * by construction. This base carries only the mode-agnostic receive machinery — each mode-specific
  * field lives solely on the refinement that can honor it, so there is no `null` to interrogate. One
  * class deliberately cannot implement both refinements (their `localAddress` types conflict): an
@@ -46,7 +46,7 @@ interface DatagramSource {
  * socket, a QUIC/WebTransport datagram flow. Every received [Datagram.peer] equals [peer].
  */
 @ExperimentalDatagramApi
-interface ConnectedDatagramSource : DatagramSource {
+interface OnePeerDatagramSource : DatagramSource {
     /** The fixed remote peer, known at construction — hoisted here because only this shape has one. */
     val peer: SocketAddress
 
@@ -66,7 +66,7 @@ interface ConnectedDatagramSource : DatagramSource {
  * state here.
  */
 @ExperimentalDatagramApi
-interface AddressedDatagramSource : DatagramSource {
+interface AnyPeerDatagramSource : DatagramSource {
     /** The bound local endpoint (for ICE local-candidate gathering). Non-null by construction. */
     val localAddress: SocketAddress
 }
@@ -74,7 +74,7 @@ interface AddressedDatagramSource : DatagramSource {
 /**
  * The send half of a datagram endpoint.
  *
- * The send verb lives only on [ConnectedDatagramSink] and [AddressedDatagramSink] — there is no
+ * The send verb lives only on [OnePeerDatagramSink] and [AnyPeerDatagramSink] — there is no
  * mode-agnostic send, because the two modes have different arities: a connected sink has no address
  * parameter at all and an addressed sink requires one. The old `to: SocketAddress? = null` conflation
  * allowed both a runtime "no destination" error and a silently-ignored address; neither is
@@ -125,7 +125,7 @@ interface DatagramSink {
  * was fixed at construction, so §4's per-send zero-alloc concern is moot (nothing to resolve, ever).
  */
 @ExperimentalDatagramApi
-interface ConnectedDatagramSink : DatagramSink {
+interface OnePeerDatagramSink : DatagramSink {
     /** The fixed remote peer every [send] targets. */
     val peer: SocketAddress
 
@@ -163,7 +163,7 @@ interface ConnectedDatagramSink : DatagramSink {
  * nullable branch either).
  */
 @ExperimentalDatagramApi
-interface AddressedDatagramSink : DatagramSink {
+interface AnyPeerDatagramSink : DatagramSink {
     /**
      * Sends [payload] to [to] with the control plane [options]. [payload] is read but neither
      * consumed nor owned — see the payload contract on [DatagramSink] for both axes. Fan-out to many
@@ -188,7 +188,7 @@ interface AddressedDatagramSink : DatagramSink {
 /**
  * A bidirectional datagram endpoint, mode-agnostic:
  * the tightest type per direction AND per addressing mode. You cannot send through this base type —
- * obtain a [ConnectedDatagramChannel] or [AddressedDatagramChannel], which know their destination
+ * obtain a [OnePeerDatagramChannel] or [AnyPeerDatagramChannel], which know their destination
  * story. (Receiving is mode-agnostic, so [receive] and [receiveEach] stay reachable here.)
  */
 @ExperimentalDatagramApi
@@ -205,10 +205,10 @@ interface DatagramChannel :
  * state. What [UdpSocket.connect] returns.
  */
 @ExperimentalDatagramApi
-interface ConnectedDatagramChannel :
+interface OnePeerDatagramChannel :
     DatagramChannel,
-    ConnectedDatagramSource,
-    ConnectedDatagramSink
+    OnePeerDatagramSource,
+    OnePeerDatagramSink
 
 /**
  * A duplex **addressed** datagram endpoint — a bound UDP socket serving many peers (SFU/TURN/ICE,
@@ -216,7 +216,7 @@ interface ConnectedDatagramChannel :
  * [localAddress] is plainly non-null. What `UdpSocket.bind()`/`bindMulticast()` return.
  */
 @ExperimentalDatagramApi
-interface AddressedDatagramChannel :
+interface AnyPeerDatagramChannel :
     DatagramChannel,
-    AddressedDatagramSource,
-    AddressedDatagramSink
+    AnyPeerDatagramSource,
+    AnyPeerDatagramSink

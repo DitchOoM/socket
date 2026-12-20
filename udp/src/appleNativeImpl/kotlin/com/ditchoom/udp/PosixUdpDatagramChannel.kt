@@ -66,7 +66,7 @@ import platform.posix.sockaddr_storage
 import platform.posix.write
 
 /**
- * Apple (K/N) [AddressedDatagramChannel] backed by blocking POSIX `recvmsg`/`sendto`/`sendmsg` — the
+ * Apple (K/N) [AnyPeerDatagramChannel] backed by blocking POSIX `recvmsg`/`sendto`/`sendmsg` — the
  * lift of the quiche `AppleUdpServerChannel`, reshaped to the public datagram trichotomy. Per-packet
  * source is recovered from `recvmsg` and surfaced as [Datagram.peer]; every send names its destination (the
  * addressed refinement requires `to`, so a destination-less send is unrepresentable); the quiche
@@ -124,7 +124,7 @@ internal class PosixUdpDatagramChannel(
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     private val beforeDispatch: suspend () -> Unit = {},
-) : AddressedDatagramChannel {
+) : AnyPeerDatagramChannel {
     /** Who releases the descriptors and the dispatcher — the last party out — in one CAS; see [LastOutHandoff]. */
     private val handoff = LastOutHandoff()
 

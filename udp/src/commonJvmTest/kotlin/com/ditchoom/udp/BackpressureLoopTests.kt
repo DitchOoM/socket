@@ -215,7 +215,7 @@ class BackpressureLoopTests {
             nio.configureBlocking(false)
             nio.bind(InetSocketAddress("127.0.0.1", 0))
             val channel =
-                AddressedNioDatagramChannel(
+                AnyPeerNioDatagramChannel(
                     channel = nio,
                     localAddress = InternedJvmSocketAddress(nio.localAddress as InetSocketAddress),
                 )

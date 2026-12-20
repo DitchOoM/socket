@@ -42,7 +42,7 @@ import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -898,7 +898,7 @@ private suspend fun streamEcho(
     }
 }
 
-private suspend fun echoDatagrams(channel: ConnectedDatagramChannel) {
+private suspend fun echoDatagrams(channel: OnePeerDatagramChannel) {
     while (true) {
         when (val result = channel.receiveCopied()) {
             is CopiedReceive.Received -> {

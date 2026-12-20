@@ -49,12 +49,12 @@ class LinuxUdpControlPlaneTests {
         opened.clear()
     }
 
-    private suspend fun bind(host: String = "127.0.0.1"): AddressedDatagramChannel =
+    private suspend fun bind(host: String = "127.0.0.1"): AnyPeerDatagramChannel =
         UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral)).also {
             opened.add(it)
         }
 
-    private suspend fun connectTo(peer: SocketAddress): ConnectedDatagramChannel =
+    private suspend fun connectTo(peer: SocketAddress): OnePeerDatagramChannel =
         UdpSocket.connect(Dial.HostPort(Host(peer.ip.toString()), peer.port)).also { opened.add(it) }
 
     private fun payload(text: String): PlatformBuffer {

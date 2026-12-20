@@ -27,8 +27,8 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
@@ -49,8 +49,8 @@ internal class UdpPair(
     private val host: String,
 ) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var server: AddressedDatagramChannel
-    private lateinit var client: ConnectedDatagramChannel
+    private lateinit var server: AnyPeerDatagramChannel
+    private lateinit var client: OnePeerDatagramChannel
     private lateinit var request: PlatformBuffer
 
     suspend fun setUp() {

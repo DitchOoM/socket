@@ -64,7 +64,7 @@ class PosixDatagramEngine(
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
         val peering = spec.peering
-        if (peering is Peering.Connected && peering.peer.family == PeerFamily.Unknown) {
+        if (peering is Peering.OnePeer && peering.peer.family == PeerFamily.Unknown) {
             return Opened.Refused(DatagramRefusal.Address.Unavailable)
         }
         val first =
@@ -139,8 +139,8 @@ private fun makeSocketOn(
         val at = block.toLong()
         putKey(at + QN_SPEC_BIND, bind)
         when (val peering = spec.peering) {
-            Peering.Unconnected -> Unit
-            is Peering.Connected -> putKey(at + QN_SPEC_PEER, peering.peer)
+            Peering.AnyPeer -> Unit
+            is Peering.OnePeer -> putKey(at + QN_SPEC_PEER, peering.peer)
         }
         val sizes = spec.buffers
         if (sizes is SocketBufferSizes.Sized) {

@@ -55,7 +55,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.BufferMemory
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.DatagramHandler
@@ -82,7 +82,7 @@ internal class CoreDatagramChannel(
     private val edge: EdgeState,
     private val factory: BufferFactory,
     override val peer: SocketAddress,
-) : ConnectedDatagramChannel,
+) : OnePeerDatagramChannel,
     QuicDatagrams {
     private val receiving = AtomicInt(RECEIVER_FREE)
     private val full = NotNow.QueueFull(DatagramRoomWait { awaitRoom() })

@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalDatagramApi::class)
 class UdpSendBufferKindsTests {
-    private val opened = mutableListOf<AddressedDatagramChannel>()
+    private val opened = mutableListOf<AnyPeerDatagramChannel>()
 
     @AfterTest
     fun tearDown() {
@@ -50,7 +50,7 @@ class UdpSendBufferKindsTests {
         return buffer
     }
 
-    private fun kindTest(body: suspend (AddressedDatagramChannel, AddressedDatagramChannel) -> Unit) =
+    private fun kindTest(body: suspend (AnyPeerDatagramChannel, AnyPeerDatagramChannel) -> Unit) =
         runTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withTimeout(20_000) {
@@ -61,7 +61,7 @@ class UdpSendBufferKindsTests {
             }
         }
 
-    private suspend fun AddressedDatagramChannel.arrived(): String {
+    private suspend fun AnyPeerDatagramChannel.arrived(): String {
         val d = assertIs<CopiedReceive.Received>(receiveCopied()).datagram
         return d.payload.readText(d.payload.remaining())
     }
@@ -69,8 +69,8 @@ class UdpSendBufferKindsTests {
     private suspend fun sendAndCheck(
         buffer: ReadBuffer,
         expected: String,
-        to: AddressedDatagramChannel,
-        from: AddressedDatagramChannel,
+        to: AnyPeerDatagramChannel,
+        from: AnyPeerDatagramChannel,
     ) {
         val before = buffer.position()
         val remaining = buffer.remaining()

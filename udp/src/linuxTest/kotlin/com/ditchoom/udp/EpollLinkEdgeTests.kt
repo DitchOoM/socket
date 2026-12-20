@@ -89,7 +89,7 @@ internal class EpollLinkEdgeTests {
             val a = LinkRig(openOn(engine, specOf(loopback4(), batching = UdpBatching.Newest)))
             val taken = engine.open(specOf(a.local)) // the port is held: a failed bind
             assertIs<Opened.Refused>(taken)
-            val connected = LinkRig(openOn(engine, specOf(loopback4(), peering = Peering.Connected(a.local))))
+            val connected = LinkRig(openOn(engine, specOf(loopback4(), peering = Peering.OnePeer(a.local))))
             a.reopen()
             connected.reopen()
             a.queue(connected.local, bytesOf(1))

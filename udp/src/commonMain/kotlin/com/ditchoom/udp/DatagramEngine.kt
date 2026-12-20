@@ -69,10 +69,10 @@ class LinkSpec(
 @OptIn(InternalIoApi::class)
 sealed interface Peering {
     /** Any peer: each send names its target, each receive names its sender. */
-    data object Unconnected : Peering
+    data object AnyPeer : Peering
 
     /** One [peer]: the kernel filters to it and reports its ICMP errors. */
-    data class Connected(
+    data class OnePeer(
         val peer: PeerKey,
     ) : Peering
 }

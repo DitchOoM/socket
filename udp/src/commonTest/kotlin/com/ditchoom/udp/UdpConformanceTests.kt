@@ -34,12 +34,12 @@ import kotlin.time.Duration.Companion.seconds
  * The datagram trichotomy conformance contract (`DatagramChannelConformanceTests`) run
  * against **real** JVM/Android NIO sockets on loopback — RFC Phase 2's "re-run the Phase 1 conformance
  * suite against real sockets." The in-memory baseline is green; this proves the NIO actuals
- * ([AddressedNioDatagramChannel] / [ConnectedNioDatagramChannel]) satisfy the same contract.
+ * ([AnyPeerNioDatagramChannel] / [OnePeerNioDatagramChannel]) satisfy the same contract.
  *
  * Every channel binds to `127.0.0.1` so its `localAddress` is a routable loopback endpoint usable as
  * a send target (a wildcard bind would report `0.0.0.0`, which is not addressable). The `addr()`
- * helper is split per addressing mode: an [AddressedDatagramChannel]'s local address is plainly
- * non-null, a [ConnectedDatagramChannel]'s is the typed maybe-known `LocalAddress`.
+ * helper is split per addressing mode: an [AnyPeerDatagramChannel]'s local address is plainly
+ * non-null, a [OnePeerDatagramChannel]'s is the typed maybe-known `LocalAddress`.
  */
 @OptIn(ExperimentalDatagramApi::class)
 class UdpConformanceTests {
@@ -51,14 +51,14 @@ class UdpConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bind(): AddressedDatagramChannel =
+    private suspend fun bind(): AnyPeerDatagramChannel =
         UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also {
             opened.add(it)
         }
 
-    private fun AddressedDatagramChannel.addr(): SocketAddress = localAddress
+    private fun AnyPeerDatagramChannel.addr(): SocketAddress = localAddress
 
-    private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
+    private fun OnePeerDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
 
     // The factory a caller reaches for by default: every platform's send takes it.
     private fun payload(text: String): ReadBuffer {

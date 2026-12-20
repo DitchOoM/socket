@@ -81,7 +81,7 @@ data class MultiplexedDropCounts(
  * HTTP/3 and WebTransport) share port 443 with the WebRTC family (ICE/STUN, DTLS, SRTP, TURN).
  *
  * A single socket cannot have two readers, so this owns the read side and splits it:
- * - [quic] is an [AddressedDatagramChannel] carrying only QUIC-classified datagrams — hand it
+ * - [quic] is an [AnyPeerDatagramChannel] carrying only QUIC-classified datagrams — hand it
  *   straight to the QUIC listener, which then never binds a port of its own; and
  * - [datagrams] carries everything else, already classified, for a sans-I/O media/ICE stack.
  *
@@ -105,10 +105,10 @@ interface MultiplexedUdpSocket {
     val localAddress: SocketAddress
 
     /**
-     * The QUIC branch: an [AddressedDatagramChannel] that receives only QUIC-classified datagrams and
+     * The QUIC branch: an [AnyPeerDatagramChannel] that receives only QUIC-classified datagrams and
      * sends through the shared socket. Its `close()` detaches QUIC from this port without closing it.
      */
-    val quic: AddressedDatagramChannel
+    val quic: AnyPeerDatagramChannel
 
     /**
      * Everything that is not QUIC, classified. **Single-collector**: the payloads are owned, not
@@ -133,7 +133,7 @@ interface MultiplexedUdpSocket {
 /**
  * Demultiplex this bound UDP channel per RFC 9443, splitting QUIC from the ICE/media protocols.
  *
- * Defined over an [AddressedDatagramChannel] rather than over a socket on purpose: the real socket
+ * Defined over an [AnyPeerDatagramChannel] rather than over a socket on purpose: the real socket
  * (`UdpSocket.bind(...)`) and an in-memory test channel are both valid inputs, so a consumer can test
  * its shared-port handling — including the QUIC branch — with no sockets, no ports and no timing.
  *
@@ -157,7 +157,7 @@ interface MultiplexedUdpSocket {
  * and QUIC share — see [TurnRelays]. [branchCapacity] is the per-branch buffer depth before the
  * oldest datagram is dropped.
  */
-fun AddressedDatagramChannel.demultiplex(
+fun AnyPeerDatagramChannel.demultiplex(
     scope: CoroutineScope,
     relays: TurnRelays = TurnRelays.None,
     branchCapacity: Int = DEFAULT_BRANCH_CAPACITY,
@@ -165,7 +165,7 @@ fun AddressedDatagramChannel.demultiplex(
 ): MultiplexedUdpSocket = DemultiplexingUdpSocket(this, scope, relays, branchCapacity, bufferFactory)
 
 private class DemultiplexingUdpSocket(
-    private val channel: AddressedDatagramChannel,
+    private val channel: AnyPeerDatagramChannel,
     scope: CoroutineScope,
     private val relays: TurnRelays,
     branchCapacity: Int,
@@ -209,7 +209,7 @@ private class DemultiplexingUdpSocket(
 
     override val datagrams: Flow<MultiplexedDatagram> = nonQuicInbox.consumeAsFlow()
 
-    override val quic: AddressedDatagramChannel = QuicBranch()
+    override val quic: AnyPeerDatagramChannel = QuicBranch()
 
     /** The single reader of the shared socket — the reason two stacks can coexist on it at all. */
     private suspend fun readLoop() {
@@ -304,7 +304,7 @@ private class DemultiplexingUdpSocket(
      * shared socket, so quiche sees an ordinary bound channel and needs to know nothing about the
      * arrangement. [close] detaches QUIC only — the socket keeps serving the other branch.
      */
-    private inner class QuicBranch : AddressedDatagramChannel {
+    private inner class QuicBranch : AnyPeerDatagramChannel {
         override val localAddress: SocketAddress get() = channel.localAddress
         override val capabilities: DatagramCapabilities get() = channel.capabilities
         override val maxWritableSize: ByteCount get() = channel.maxWritableSize

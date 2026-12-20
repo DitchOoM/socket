@@ -10,8 +10,8 @@ import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.NonSuspendingAddressedSend
-import com.ditchoom.udp.NonSuspendingConnectedSend
+import com.ditchoom.udp.NonSuspendingAnyPeerSend
+import com.ditchoom.udp.NonSuspendingOnePeerSend
 
 internal actual fun sendImmediately(
     channel: Any,
@@ -19,7 +19,7 @@ internal actual fun sendImmediately(
     options: DatagramSendOptions,
 ): ImmediateSend =
     when (channel) {
-        is NonSuspendingConnectedSend -> attemptOf { channel.trySendNow(payload, options) }
+        is NonSuspendingOnePeerSend -> attemptOf { channel.trySendNow(payload, options) }
         else -> ImmediateSend.MustWait
     }
 
@@ -30,7 +30,7 @@ internal actual fun sendImmediately(
     options: DatagramSendOptions,
 ): ImmediateSend =
     when (channel) {
-        is NonSuspendingAddressedSend -> attemptOf { channel.trySendNow(payload, to, options) }
+        is NonSuspendingAnyPeerSend -> attemptOf { channel.trySendNow(payload, to, options) }
         else -> ImmediateSend.MustWait
     }
 

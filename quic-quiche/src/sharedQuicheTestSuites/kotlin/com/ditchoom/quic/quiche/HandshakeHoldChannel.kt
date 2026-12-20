@@ -8,7 +8,7 @@ import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.lendTo
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -74,13 +74,13 @@ internal class HoldState : HandshakeHold {
 }
 
 /**
- * The hold on a server's [AddressedDatagramChannel], handed to `serveQuic`, the production seam a
+ * The hold on a server's [AnyPeerDatagramChannel], handed to `serveQuic`, the production seam a
  * demultiplexed port uses. Only the server's reader coroutine calls [receive].
  */
 internal class HandshakeHoldChannel(
-    private val delegate: AddressedDatagramChannel,
+    private val delegate: AnyPeerDatagramChannel,
     private val state: HoldState = HoldState(),
-) : AddressedDatagramChannel by delegate,
+) : AnyPeerDatagramChannel by delegate,
     HandshakeHold by state {
     private val lender = DatagramLender()
 

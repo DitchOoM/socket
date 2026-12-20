@@ -21,16 +21,16 @@ enum class DatagramSendAttempt {
  * that fails throws the typed `DatagramSendException` that `send` would.
  */
 @InternalDatagramLoopApi
-interface NonSuspendingConnectedSend {
+interface NonSuspendingOnePeerSend {
     fun trySendNow(
         payload: ReadBuffer,
         options: DatagramSendOptions,
     ): DatagramSendAttempt
 }
 
-/** As [NonSuspendingConnectedSend], for an addressed channel sending to [to]. */
+/** As [NonSuspendingOnePeerSend], for an addressed channel sending to [to]. */
 @InternalDatagramLoopApi
-interface NonSuspendingAddressedSend {
+interface NonSuspendingAnyPeerSend {
     fun trySendNow(
         payload: ReadBuffer,
         to: SocketAddress,

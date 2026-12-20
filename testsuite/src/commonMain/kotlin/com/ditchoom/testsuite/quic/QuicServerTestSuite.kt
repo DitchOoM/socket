@@ -61,7 +61,7 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MultiplexedProtocol
@@ -577,7 +577,7 @@ abstract class QuicServerTestSuite {
         }
 
     /** The next datagram, or `null` after two seconds — closing the socket to end the wait. */
-    private suspend fun AddressedDatagramChannel.receiveWithin(): CopiedDatagram? =
+    private suspend fun AnyPeerDatagramChannel.receiveWithin(): CopiedDatagram? =
         coroutineScope {
             val pending = async { receiveCopied() }
             val result = withTimeoutOrNull(2.seconds.scaled) { pending.await() }
@@ -592,8 +592,8 @@ abstract class QuicServerTestSuite {
 
     /** Passes everything through, remembering the source of each datagram received. */
     private class SourceRecordingChannel(
-        private val delegate: AddressedDatagramChannel,
-    ) : AddressedDatagramChannel by delegate {
+        private val delegate: AnyPeerDatagramChannel,
+    ) : AnyPeerDatagramChannel by delegate {
         private val hosts = AtomicReference<Set<String>>(emptySet())
 
         fun sources(): Set<String> = hosts.load()

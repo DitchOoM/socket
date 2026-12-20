@@ -66,7 +66,7 @@ internal abstract class SocketLinkContract {
 
     protected fun spec(
         local: PeerKey = loopback4(),
-        peering: Peering = Peering.Unconnected,
+        peering: Peering = Peering.AnyPeer,
         buffers: SocketBufferSizes = SocketBufferSizes.PlatformDefault,
         binding: NetworkBinding = NetworkBinding.DefaultRoute,
         share: PortShare = PortShare.Alone,
@@ -77,7 +77,7 @@ internal abstract class SocketLinkContract {
         local: PeerKey = loopback4(),
         slots: Int = 8,
         slotBytes: Int = 1500,
-        peering: Peering = Peering.Unconnected,
+        peering: Peering = Peering.AnyPeer,
         fragmentation: Fragmentation = Fragmentation.Allowed,
     ): LinkRig = LinkRig(openOn(engine, spec(local, peering, fragmentation = fragmentation)), slots, slotBytes).also { rigs += it }
 
@@ -228,7 +228,7 @@ internal abstract class SocketLinkContract {
         val dead = rig()
         val deadKey = dead.local
         dead.close()
-        val opened = openOn(engine, spec(peering = Peering.Connected(deadKey)))
+        val opened = openOn(engine, spec(peering = Peering.OnePeer(deadKey)))
         val machine = GivesUpAfter(deadKey, DEAD_PEER_TIMEOUT_NANOS)
         val host = DatagramHost(machine, linkTestFactory)
         try {
@@ -248,7 +248,7 @@ internal abstract class SocketLinkContract {
     fun aConnectedLinkSendsToItsPeerAndHearsOnlyFromIt() =
         tidy {
             val b = rig()
-            val a = rig(peering = Peering.Connected(b.local))
+            val a = rig(peering = Peering.OnePeer(b.local))
             val stranger = rig()
             stranger.queue(a.local, bytesOf(66))
             stranger.flush()

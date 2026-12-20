@@ -42,7 +42,7 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AddressedDatagramChannel =
+    ): AnyPeerDatagramChannel =
         offTheAndroidMainThread(onAbandoned = {
             it.close()
         }) { bindInPlace(at, receiveBufferSize, bufferFactory) }
@@ -51,7 +51,7 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AddressedDatagramChannel {
+    ): AnyPeerDatagramChannel {
         val wanted = at.address
         if (wanted !is BindAddress.AnyAddress || wanted.stack != Stack.Dual) {
             return boundTo(at, at.toInetSocketAddress(), receiveBufferSize, bufferFactory)
@@ -83,14 +83,14 @@ actual object UdpSocket {
         local: InetSocketAddress,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AddressedDatagramChannel =
+    ): AnyPeerDatagramChannel =
         typedBindFailure(at) {
             NioChannel.open().closedIfSetupFails {
                 configureBlocking(false)
                 bind(local)
                 // An addressed channel's localAddress is non-null by construction ([DatagramChannel]'s contract):
                 // if getsockname cannot report the bound address, fail fast HERE, before any channel exists.
-                AddressedNioDatagramChannel(this, boundAddress(at), receiveBufferSize, bufferFactory)
+                AnyPeerNioDatagramChannel(this, boundAddress(at), receiveBufferSize, bufferFactory)
             }
         }
 
@@ -116,7 +116,7 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): ConnectedDatagramChannel = connectPrepared(to, from, receiveBufferSize, bufferFactory) {}
+    ): OnePeerDatagramChannel = connectPrepared(to, from, receiveBufferSize, bufferFactory) {}
 
     /**
      * [connect], with [pin] applied to the socket before it binds. On Android that is
@@ -132,7 +132,7 @@ actual object UdpSocket {
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         pin: DatagramSocketPin,
-    ): ConnectedDatagramChannel = connectPrepared(to, from, receiveBufferSize, bufferFactory) { pin.pin(socket()) }
+    ): OnePeerDatagramChannel = connectPrepared(to, from, receiveBufferSize, bufferFactory) { pin.pin(socket()) }
 
     private suspend fun connectPrepared(
         to: Dial.HostPort,
@@ -140,7 +140,7 @@ actual object UdpSocket {
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         beforeBind: NioChannel.() -> Unit,
-    ): ConnectedDatagramChannel {
+    ): OnePeerDatagramChannel {
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. A `connect()`ed UDP socket only receives from — and `write()`s to — this address.
         val peer = resolve(to.host, to.port)
@@ -158,7 +158,7 @@ actual object UdpSocket {
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         beforeBind: NioChannel.() -> Unit,
-    ): ConnectedDatagramChannel =
+    ): OnePeerDatagramChannel =
         try {
             NioChannel.open().closedIfSetupFails {
                 configureBlocking(false)
@@ -169,7 +169,7 @@ actual object UdpSocket {
                 val local =
                     (localAddress as? InetSocketAddress)
                         ?.let { LocalAddress.of(InternedJvmSocketAddress(it)) } ?: LocalAddress.Unknown
-                ConnectedNioDatagramChannel(this, peer, local, receiveBufferSize, bufferFactory)
+                OnePeerNioDatagramChannel(this, peer, local, receiveBufferSize, bufferFactory)
             }
         } catch (e: IOException) {
             throw UdpConnectException(jvmConnectErrorOf(e), e)
@@ -201,7 +201,7 @@ actual object UdpSocket {
                 configureBlocking(false)
                 bind(at.toInetSocketAddress())
                 // Same fail-fast-before-construction contract as bind(): multicast is an addressed channel.
-                val base = AddressedNioDatagramChannel(this, boundAddress(at), receiveBufferSize, bufferFactory)
+                val base = AnyPeerNioDatagramChannel(this, boundAddress(at), receiveBufferSize, bufferFactory)
                 MulticastNioDatagramChannel(this, base)
             }
         }

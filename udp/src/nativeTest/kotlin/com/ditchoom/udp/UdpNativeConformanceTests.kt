@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
  * conformance suite against real native sockets." Mirrors the JVM `UdpConformanceTests`, restricted to
  * the platform-neutral contract (no `java.net`, no JVM-specific [SocketAddress] subtype assertions).
  *
- * Every channel binds `127.0.0.1` so its [AddressedDatagramChannel.localAddress] is a routable loopback
+ * Every channel binds `127.0.0.1` so its [AnyPeerDatagramChannel.localAddress] is a routable loopback
  * endpoint usable as a send target.
  */
 @OptIn(ExperimentalDatagramApi::class)
@@ -48,16 +48,16 @@ class UdpNativeConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bind(): AddressedDatagramChannel =
+    private suspend fun bind(): AnyPeerDatagramChannel =
         UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also {
             opened.add(it)
         }
 
     // Per-mode addr(): the addressed refinement's localAddress is plainly non-null; the connected
     // refinement's is the typed maybe-known LocalAddress (known here — every test binds loopback).
-    private fun AddressedDatagramChannel.addr(): SocketAddress = localAddress
+    private fun AnyPeerDatagramChannel.addr(): SocketAddress = localAddress
 
-    private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
+    private fun OnePeerDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()

@@ -32,7 +32,7 @@ import com.ditchoom.testsuite.harness.RelayDirection
 import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.asWriteException
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
@@ -289,8 +289,8 @@ private class Outgoing(
 @OptIn(ExperimentalDatagramApi::class)
 private class Relay private constructor(
     private val name: String,
-    private val clientFacing: AddressedDatagramChannel,
-    private val upstreamSocket: AddressedDatagramChannel,
+    private val clientFacing: AnyPeerDatagramChannel,
+    private val upstreamSocket: AnyPeerDatagramChannel,
     private val upstreamAddress: SocketAddress,
     private val scope: CoroutineScope,
 ) {
@@ -413,7 +413,7 @@ private class Relay private constructor(
 
     private suspend fun drain(
         mailbox: Channel<Outgoing>,
-        channel: AddressedDatagramChannel,
+        channel: AnyPeerDatagramChannel,
     ) {
         for (out in mailbox) {
             runCatching { channel.send(out.payload, to = out.peer) }

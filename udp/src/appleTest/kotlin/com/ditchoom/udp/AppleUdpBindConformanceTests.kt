@@ -48,7 +48,7 @@ class AppleUdpBindConformanceTests {
     private suspend fun bind(
         host: String?,
         port: Int = 0,
-    ): AddressedDatagramChannel =
+    ): AnyPeerDatagramChannel =
         UdpSocket
             .bind(
                 (

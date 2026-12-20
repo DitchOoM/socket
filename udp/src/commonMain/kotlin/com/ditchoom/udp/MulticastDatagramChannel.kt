@@ -5,13 +5,13 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.PlatformDetail
 
 /**
- * A UDP [AddressedDatagramChannel] that additionally exposes IP **multicast** group control (RFC 1112 /
+ * A UDP [AnyPeerDatagramChannel] that additionally exposes IP **multicast** group control (RFC 1112 /
  * RFC 2710 any-source multicast). Produced only by [UdpSocket.bindMulticast] — a plain [UdpSocket.bind]
- * channel is a bare [AddressedDatagramChannel] with no membership surface, so a socket that was never
+ * channel is a bare [AnyPeerDatagramChannel] with no membership surface, so a socket that was never
  * opened for multicast can never be asked to join a group (no impossible states). Its [capabilities]
  * report [DatagramCapabilities.multicast] == `true`.
  *
- * The data plane (`receive`/`send`/`close`) is exactly an [AddressedDatagramChannel]'s: a received
+ * The data plane (`receive`/`send`/`close`) is exactly an [AnyPeerDatagramChannel]'s: a received
  * multicast [com.ditchoom.udp.Datagram] carries the *sender's* unicast address as its `peer`, and
  * sending to a group is an ordinary `send(payload, to = groupAddress)`. This interface adds only the
  * socket-lifetime control plane that unicast UDP lacks:
@@ -25,7 +25,7 @@ import com.ditchoom.transport.PlatformDetail
  *
  * Source-specific multicast (SSM, RFC 4607) is not offered; every join is any-source.
  *
- * Threading matches [AddressedDatagramChannel]: confine `receive` and `send` each to one coroutine. The
+ * Threading matches [AnyPeerDatagramChannel]: confine `receive` and `send` each to one coroutine. The
  * control operations are `suspend` so a platform that must hop to a socket-owning dispatcher (Apple) can,
  * but they are cheap `setsockopt`-class calls, not blocking I/O. Every control operation throws
  * [MulticastException] on failure — never a bare platform error string.
@@ -36,7 +36,7 @@ import com.ditchoom.transport.PlatformDetail
  * descriptor number the OS has already handed to an unrelated socket.
  */
 @ExperimentalDatagramApi
-interface MulticastDatagramChannel : AddressedDatagramChannel {
+interface MulticastDatagramChannel : AnyPeerDatagramChannel {
     /**
      * Begin receiving datagrams sent to [membership]'s group on its interface (`IP_ADD_MEMBERSHIP` /
      * `IPV6_JOIN_GROUP`). Joining a group already joined on the same interface is a no-op-or-error at the

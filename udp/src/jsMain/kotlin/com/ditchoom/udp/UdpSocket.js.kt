@@ -38,7 +38,7 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AddressedDatagramChannel {
+    ): AnyPeerDatagramChannel {
         // receiveBufferSize and bufferFactory are ignored on Node: `dgram` delivers each datagram as its
         // own Node Buffer (copied out in NodeDatagramChannelCore), so there is no staging buffer to size
         // or allocate from an injected factory.
@@ -48,7 +48,7 @@ actual object UdpSocket {
         return createDgramSocket(if (isIpv6(localHost)) UDP6 else UDP4).closedIfSetupFails {
             awaitBind(this, localPort, localHost) { UdpBindException(at, nodeBindError(it)) }
             // Addressed by construction: the wrapper reads socket.address() (non-null once bound) eagerly.
-            AddressedNodeDatagramChannel(this)
+            AnyPeerNodeDatagramChannel(this)
         }
     }
 
@@ -58,7 +58,7 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): ConnectedDatagramChannel {
+    ): OnePeerDatagramChannel {
         ensureNode()
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. The socket family follows the resolved remote, so a v6 peer opens a udp6 socket.
@@ -67,7 +67,7 @@ actual object UdpSocket {
             // A refusal at the bind step of a connect is a refused connect: typed the same way.
             awaitBind(this, from.port.number(), from.hostText()) { UdpConnectException(nodeConnectError(it)) }
             awaitConnect(this, peer.port.number, peer.ip.toString())
-            ConnectedNodeDatagramChannel(this, peer)
+            OnePeerNodeDatagramChannel(this, peer)
         }
     }
 
@@ -86,7 +86,7 @@ actual object UdpSocket {
             awaitBind(this, port.number, null) {
                 UdpBindException(BindTo.at(IpAddress(if (v6) WILDCARD_V6 else WILDCARD_V4), port), nodeBindError(it))
             }
-            val base = AddressedNodeDatagramChannel(this)
+            val base = AnyPeerNodeDatagramChannel(this)
             MulticastNodeDatagramChannel(this, base, ipv6 = v6)
         }
     }

@@ -15,7 +15,7 @@ import com.ditchoom.testkit.net.FakeDatagramPort
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.BufferMemory
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
@@ -33,7 +33,7 @@ internal class FakeDatagramChannel private constructor(
     private val net: FakeNetwork,
     private val port: FakeDatagramPort,
     override val localAddress: SocketAddress,
-) : AddressedDatagramChannel {
+) : AnyPeerDatagramChannel {
     private var open = true
 
     override val isOpen: Boolean get() = open

@@ -15,7 +15,7 @@ import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendOptions
@@ -68,7 +68,7 @@ internal class ScriptedConnectedUdpOpener(
         from: BindTo,
         receiveBufferSize: Int,
         bufferFactory: BufferFactory,
-    ): ConnectedDatagramChannel {
+    ): OnePeerDatagramChannel {
         val remotePort = to.port.number
         if (remotePort == peerPort) {
             primaryBinds += from
@@ -101,7 +101,7 @@ internal class ScriptedConnectedUdpOpener(
 internal class ScriptedProbeChannel(
     override val peer: SocketAddress,
     override val localAddress: LocalAddress,
-) : ConnectedDatagramChannel {
+) : OnePeerDatagramChannel {
     var closed = false
         private set
 

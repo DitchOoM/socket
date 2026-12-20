@@ -25,7 +25,7 @@ import com.ditchoom.quic.raceEndpoints
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.endpointsOf
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Loads the quiche binding of this platform, on the setup lane; the lane loads it once and keeps it. */
@@ -117,7 +117,7 @@ private suspend fun connectOne(
  * listener is refused ([QuicRefusal.InUse.Channel]).
  */
 internal suspend fun connectOverLent(
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
     options: QuicOptions,
@@ -173,7 +173,7 @@ internal suspend fun connectOverLent(
  * refused ([QuicRefusal.InUse.Channel]); so is a serve whose options cannot be honoured, by [coreServeLent].
  */
 internal suspend fun serveOverLent(
-    channel: AddressedDatagramChannel,
+    channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
     factory: BufferFactory,

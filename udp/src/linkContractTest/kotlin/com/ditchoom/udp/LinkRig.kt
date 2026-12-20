@@ -33,7 +33,7 @@ internal fun loopback6(port: Int = 0): PeerKey = PeerKey.v6(port, 0L, 1L)
 
 internal fun specOf(
     local: PeerKey,
-    peering: Peering = Peering.Unconnected,
+    peering: Peering = Peering.AnyPeer,
     buffers: SocketBufferSizes = SocketBufferSizes.PlatformDefault,
     binding: NetworkBinding = NetworkBinding.DefaultRoute,
     share: PortShare = PortShare.Alone,

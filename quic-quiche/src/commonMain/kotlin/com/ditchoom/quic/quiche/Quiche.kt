@@ -14,7 +14,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlin.time.Duration
 
 /**
@@ -44,7 +44,7 @@ object Quiche : QuicEngine {
 
     @ExperimentalDatagramApi
     suspend fun connectOver(
-        channel: AddressedDatagramChannel,
+        channel: AnyPeerDatagramChannel,
         peer: SocketAddress,
         identity: Host,
         options: QuicOptions,
@@ -53,7 +53,7 @@ object Quiche : QuicEngine {
 
     @ExperimentalDatagramApi
     suspend fun serveOver(
-        channel: AddressedDatagramChannel,
+        channel: AnyPeerDatagramChannel,
         tls: QuicTlsConfig,
         options: QuicOptions,
     ): QuicServe<QuicListener> = coreServeOver(channel, tls, options)

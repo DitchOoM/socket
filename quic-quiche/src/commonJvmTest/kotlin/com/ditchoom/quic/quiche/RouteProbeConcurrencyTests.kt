@@ -18,7 +18,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendOptions
@@ -77,7 +77,7 @@ class RouteProbeConcurrencyTests {
             from: BindTo,
             receiveBufferSize: Int,
             bufferFactory: BufferFactory,
-        ): ConnectedDatagramChannel {
+        ): OnePeerDatagramChannel {
             val remotePort = to.port.number
             if (remotePort == peerPort) fail("only the route probe is expected through this opener")
             probes.incrementAndGet()
@@ -92,7 +92,7 @@ class RouteProbeConcurrencyTests {
     private class CountedProbeChannel(
         override val peer: SocketAddress,
         private val onClose: () -> Unit,
-    ) : ConnectedDatagramChannel {
+    ) : OnePeerDatagramChannel {
         private var closed = false
         override val isOpen: Boolean get() = !closed
         override val localAddress: LocalAddress = LocalAddress.of(SocketAddress(IpAddress("127.0.0.1"), Port(40000)))
@@ -240,7 +240,7 @@ class RouteProbeConcurrencyTests {
             from: BindTo,
             receiveBufferSize: Int,
             bufferFactory: BufferFactory,
-        ): ConnectedDatagramChannel {
+        ): OnePeerDatagramChannel {
             calls++
             if (calls <= refusals) throw refusal()
             return CountedProbeChannel(SocketAddress(IpAddress(to.host.toString()), to.port)) {}

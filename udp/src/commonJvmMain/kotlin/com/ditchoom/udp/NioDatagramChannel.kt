@@ -134,8 +134,8 @@ internal class LoopFailed(
  *   never assumed. NIO cannot read receive-side ancillary data, so all read-side control fields degrade
  *   to their §7.2 typed absent states.
  *
- * The addressing mode is fixed at construction, in the type: [ConnectedNioDatagramChannel] (fixed peer,
- * no destination parameter) vs [AddressedNioDatagramChannel] (every send names its destination). This
+ * The addressing mode is fixed at construction, in the type: [OnePeerNioDatagramChannel] (fixed peer,
+ * no destination parameter) vs [AnyPeerNioDatagramChannel] (every send names its destination). This
  * core holds only the mode-agnostic machinery — receive loop, control-plane appliers, lifecycle — and
  * deliberately implements neither send refinement.
  *
@@ -414,15 +414,15 @@ internal abstract class NioDatagramChannelCore(
  * `send` takes no destination; the kernel routes every datagram to the peer fixed at `connect()` time.
  */
 @ExperimentalDatagramApi
-internal class ConnectedNioDatagramChannel(
+internal class OnePeerNioDatagramChannel(
     channel: NioChannel,
     override val peer: SocketAddress,
     override val localAddress: LocalAddress,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : NioDatagramChannelCore(channel, receiveBufferSize, bufferFactory),
-    ConnectedDatagramChannel,
-    NonSuspendingConnectedSend {
+    OnePeerDatagramChannel,
+    NonSuspendingOnePeerSend {
     override fun trySendNow(
         payload: ReadBuffer,
         options: DatagramSendOptions,
@@ -442,14 +442,14 @@ internal class ConnectedNioDatagramChannel(
  * names its destination; [localAddress] is plainly non-null (bind fails fast on getsockname failure).
  */
 @ExperimentalDatagramApi
-internal class AddressedNioDatagramChannel(
+internal class AnyPeerNioDatagramChannel(
     channel: NioChannel,
     override val localAddress: SocketAddress,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : NioDatagramChannelCore(channel, receiveBufferSize, bufferFactory),
-    AddressedDatagramChannel,
-    NonSuspendingAddressedSend {
+    AnyPeerDatagramChannel,
+    NonSuspendingAnyPeerSend {
     override fun trySendNow(
         payload: ReadBuffer,
         to: SocketAddress,

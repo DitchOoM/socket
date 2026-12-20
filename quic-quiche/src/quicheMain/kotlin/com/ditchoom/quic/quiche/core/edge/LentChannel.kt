@@ -15,7 +15,7 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.ReceivedDatagram
 import com.ditchoom.udp.UdpReceive
@@ -30,7 +30,7 @@ import com.ditchoom.udp.receiveEach
  * a server, per channel.
  */
 internal class LentChannel(
-    private val channel: AddressedDatagramChannel,
+    private val channel: AnyPeerDatagramChannel,
     val claim: LentClaim,
 ) {
     /** The address the caller bound: the connection's own end of every path. */

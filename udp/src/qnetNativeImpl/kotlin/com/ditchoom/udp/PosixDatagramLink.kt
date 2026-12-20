@@ -90,10 +90,10 @@ internal class PosixDatagramLink(
 
     @Volatile private var handoff = LastOutHandoff()
 
-    private val connected = spec.peering is Peering.Connected
+    private val connected = spec.peering is Peering.OnePeer
 
     // The kernel reaches an IPv4 peer over this IPv6 socket as IPv4-mapped: an ECN mark then rides IP_TOS, not IPV6_TCLASS.
-    private val connectedMapped = (spec.peering as? Peering.Connected)?.peer?.family == PeerFamily.V4 && first.family == 6
+    private val connectedMapped = (spec.peering as? Peering.OnePeer)?.peer?.family == PeerFamily.V4 && first.family == 6
 
     private var sendMode = QN_IO_ONE
     private var receiveMode = QN_IO_ONE

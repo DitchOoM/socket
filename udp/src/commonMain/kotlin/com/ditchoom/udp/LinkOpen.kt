@@ -286,8 +286,8 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
     val linkName = LinkNames.next("udp")
     val peering =
         when (peer) {
-            LinkPeer.Any -> Peering.Unconnected
-            is LinkPeer.One -> Peering.Connected(peer.peer)
+            LinkPeer.Any -> Peering.AnyPeer
+            is LinkPeer.One -> Peering.OnePeer(peer.peer)
         }
     val spec =
         LinkSpec(

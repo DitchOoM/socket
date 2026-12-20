@@ -54,7 +54,7 @@ internal fun ipv4HalfOf(
 private fun ipv4WildcardAt(port: Int): LinkSpec =
     LinkSpec(
         local = PeerKey.v4(port, 0L),
-        peering = Peering.Unconnected,
+        peering = Peering.AnyPeer,
         binding = NetworkBinding.DefaultRoute,
         share = PortShare.Alone,
         buffers = SocketBufferSizes.PlatformDefault,

@@ -37,7 +37,7 @@ import kotlin.test.fail
  * Every case runs against the **addressed** channel (`bind`) and the **connected** channel (`connect`),
  * because they are different code on every platform and on Apple they are different *stacks*: `bind`
  * is POSIX `sendto` while `connect` is Network.framework. Covering only `bind` — as the first version
- * of this file did — leaves `NwUdpDatagramChannel` and `ConnectedNioDatagramChannel` untested.
+ * of this file did — leaves `NwUdpDatagramChannel` and `OnePeerNioDatagramChannel` untested.
  *
  * ## Hermetic and deterministic
  *

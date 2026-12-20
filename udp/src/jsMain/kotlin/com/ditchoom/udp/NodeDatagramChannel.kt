@@ -38,8 +38,8 @@ private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
  *
  * Not thread-safe (Node is single-threaded anyway); confine [receive] and sends each to one coroutine,
  * per [DatagramChannel]'s contract. The addressing mode is fixed at construction by the final wrapper —
- * [ConnectedNodeDatagramChannel] (send targets the `dgram` connected peer) or
- * [AddressedNodeDatagramChannel] (every send names its destination) — so a destination-less send on an
+ * [OnePeerNodeDatagramChannel] (send targets the `dgram` connected peer) or
+ * [AnyPeerNodeDatagramChannel] (every send names its destination) — so a destination-less send on an
  * unconnected socket is unrepresentable, not a runtime error.
  */
 @ExperimentalDatagramApi
@@ -170,11 +170,11 @@ internal abstract class NodeDatagramChannelCore(
  * destination parameter; the destination-less `dgram.send` overload routes to the `connect()`ed peer.
  */
 @ExperimentalDatagramApi
-internal class ConnectedNodeDatagramChannel(
+internal class OnePeerNodeDatagramChannel(
     socket: DgramSocket,
     override val peer: SocketAddress,
 ) : NodeDatagramChannelCore(socket),
-    ConnectedDatagramChannel {
+    OnePeerDatagramChannel {
     // socket.address() throws if the socket is unbound — failing here IS the construct-time contract.
     override val localAddress: LocalAddress =
         LocalAddress.of(socket.address().let { SocketAddress(IpAddress(it.address), Port(it.port)) })
@@ -190,10 +190,10 @@ internal class ConnectedNodeDatagramChannel(
  * destination; [localAddress] is plainly non-null (a bound `dgram` socket always reports it).
  */
 @ExperimentalDatagramApi
-internal class AddressedNodeDatagramChannel(
+internal class AnyPeerNodeDatagramChannel(
     socket: DgramSocket,
 ) : NodeDatagramChannelCore(socket),
-    AddressedDatagramChannel {
+    AnyPeerDatagramChannel {
     // socket.address() throws if the socket is unbound — failing here IS the construct-time contract.
     override val localAddress: SocketAddress =
         socket.address().let { SocketAddress(IpAddress(it.address), Port(it.port)) }

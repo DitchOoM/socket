@@ -74,7 +74,7 @@ actual object UdpSocket {
         at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AddressedDatagramChannel {
+    ): AnyPeerDatagramChannel {
         val number = at.port.number()
         // A wildcard (dual-stack) bind is DUAL-STACK IPv6: bind `::` with IPV6_V6ONLY=0 so the socket
         // receives BOTH ::1 and IPv4 (as ::ffff:a.b.c.d v4-mapped). Apple's NWConnection UDP *client*
@@ -121,7 +121,7 @@ actual object UdpSocket {
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         ipv4Port: suspend (requestedPort: Int) -> Int,
-    ): AddressedDatagramChannel {
+    ): AnyPeerDatagramChannel {
         var lastInUse: UdpBindException? = null
         val drawn =
             drawDualStackPort(
@@ -154,7 +154,7 @@ actual object UdpSocket {
         options: Sockopt,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): AddressedDatagramChannel {
+    ): AnyPeerDatagramChannel {
         val fd = openSocket(local)
         // No SO_REUSEADDR here: it is multicast-only (see [setReuseAddr]).
         widenSendBuffer(fd)
@@ -164,7 +164,7 @@ actual object UdpSocket {
             Sockopt.V6Only -> setV6Only(fd, true)
         }
         bindTo(fd, local)
-        // Fail fast BEFORE constructing the addressed channel: an AddressedDatagramChannel's
+        // Fail fast BEFORE constructing the addressed channel: an AnyPeerDatagramChannel's
         // localAddress is non-null by construction (getsockname failure is a construct-time error).
         return PosixUdpDatagramChannel(fd, boundAddressOf(fd, local), receiveBufferSize, bufferFactory)
     }
@@ -175,7 +175,7 @@ actual object UdpSocket {
         from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): ConnectedDatagramChannel =
+    ): OnePeerDatagramChannel =
         // NWConnection assigns the local endpoint itself; [from] is advisory here (matching
         // the quiche NW client path, which does not bind a specific local address).
         connectNw(to, receiveBufferSize, bufferFactory) { nw_udp_create(nwHostText(to.host), to.port.number.toString()) }
@@ -195,7 +195,7 @@ actual object UdpSocket {
             copyConnectionSockaddr(ready, local = false) ?: resolve(to.host, to.port)
         },
         create: () -> platform.Network.nw_connection_t,
-    ): ConnectedDatagramChannel {
+    ): OnePeerDatagramChannel {
         trace.mark("create begun")
         val conn =
             create()

@@ -29,8 +29,8 @@ import kotlinx.coroutines.channels.Channel
  * - **Unreliable** — a datagram addressed to an unbound endpoint is silently dropped.
  * - **Capability-honest** — a read-side control-plane field is carried only when [capabilities]
  *   advertises it; otherwise the receiver sees the §7.2 typed absent state.
- * - **Mode is a type** — [bind] returns an [AddressedDatagramChannel]; [connectedPair] returns two
- *   [ConnectedDatagramChannel]s whose sends target the fixed peer with no address parameter.
+ * - **Mode is a type** — [bind] returns an [AnyPeerDatagramChannel]; [connectedPair] returns two
+ *   [OnePeerDatagramChannel]s whose sends target the fixed peer with no address parameter.
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal class MemoryDatagramNetwork(
@@ -39,23 +39,23 @@ internal class MemoryDatagramNetwork(
     private val endpoints = HashMap<SocketAddress, Channel<CopiedDatagram>>()
 
     /** Bind an **addressed** endpoint at [local]; sends addressed to [local] arrive here. */
-    fun bind(local: SocketAddress): MemoryAddressedDatagramChannel {
+    fun bind(local: SocketAddress): MemoryAnyPeerDatagramChannel {
         val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
         endpoints[local] = inbound
-        return MemoryAddressedDatagramChannel(MemoryDatagramCore(local, inbound, this, capabilities))
+        return MemoryAnyPeerDatagramChannel(MemoryDatagramCore(local, inbound, this, capabilities))
     }
 
     /** A **connected** pair: each channel's sends reach the other; peers are fixed by the type. */
     fun connectedPair(
         addrA: SocketAddress,
         addrB: SocketAddress,
-    ): Pair<MemoryConnectedDatagramChannel, MemoryConnectedDatagramChannel> {
+    ): Pair<MemoryOnePeerDatagramChannel, MemoryOnePeerDatagramChannel> {
         val inA = Channel<CopiedDatagram>(Channel.UNLIMITED)
         val inB = Channel<CopiedDatagram>(Channel.UNLIMITED)
         endpoints[addrA] = inA
         endpoints[addrB] = inB
-        val a = MemoryConnectedDatagramChannel(MemoryDatagramCore(addrA, inA, this, capabilities), peer = addrB)
-        val b = MemoryConnectedDatagramChannel(MemoryDatagramCore(addrB, inB, this, capabilities), peer = addrA)
+        val a = MemoryOnePeerDatagramChannel(MemoryDatagramCore(addrA, inA, this, capabilities), peer = addrB)
+        val b = MemoryOnePeerDatagramChannel(MemoryDatagramCore(addrB, inB, this, capabilities), peer = addrA)
         return a to b
     }
 
@@ -70,8 +70,8 @@ internal class MemoryDatagramNetwork(
 
 /**
  * The shared mailbox / capability / close plumbing behind both memory channel modes. The addressing
- * mode itself lives ONLY in the thin wrappers ([MemoryAddressedDatagramChannel] /
- * [MemoryConnectedDatagramChannel]) — the core has no `to ?: connectedPeer` fallback because the
+ * mode itself lives ONLY in the thin wrappers ([MemoryAnyPeerDatagramChannel] /
+ * [MemoryOnePeerDatagramChannel]) — the core has no `to ?: connectedPeer` fallback because the
  * destination always arrives already resolved by the wrapper's type.
  */
 @OptIn(ExperimentalDatagramApi::class)
@@ -162,9 +162,9 @@ internal class MemoryDatagramCore(
 
 /** The addressed memory endpoint: bound by construction, sends REQUIRE `to`. */
 @OptIn(ExperimentalDatagramApi::class)
-internal class MemoryAddressedDatagramChannel(
+internal class MemoryAnyPeerDatagramChannel(
     private val core: MemoryDatagramCore,
-) : AddressedDatagramChannel {
+) : AnyPeerDatagramChannel {
     override val localAddress: SocketAddress get() = core.localAddress
 
     override val isOpen: Boolean get() = core.isOpen
@@ -189,10 +189,10 @@ internal class MemoryAddressedDatagramChannel(
 
 /** The connected memory endpoint: one fixed [peer], sends take no address. */
 @OptIn(ExperimentalDatagramApi::class)
-internal class MemoryConnectedDatagramChannel(
+internal class MemoryOnePeerDatagramChannel(
     private val core: MemoryDatagramCore,
     override val peer: SocketAddress,
-) : ConnectedDatagramChannel {
+) : OnePeerDatagramChannel {
     /** The memory pair knows its local endpoint, so it is a known [LocalAddress]. */
     override val localAddress: LocalAddress = LocalAddress.of(core.localAddress)
 

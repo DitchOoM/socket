@@ -28,7 +28,7 @@ class NodeZeroCopyReceiveTests {
                 val onBound: () -> Unit = { bound.complete(Unit) }
                 dgram.asDynamic().bind(0, "127.0.0.1", onBound)
                 bound.await()
-                val channel = AddressedNodeDatagramChannel(dgram)
+                val channel = AnyPeerNodeDatagramChannel(dgram)
                 val chunk: dynamic =
                     js("(function() { var big = Buffer.alloc(256, 0x55); return big.subarray(40, 50); })")()
                 assertEquals(40, chunk.byteOffset as Int)

@@ -6,7 +6,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendError
@@ -31,9 +31,9 @@ internal sealed interface SendFault {
 
 /** [inner], whose sends [fault] decides one by one (counted from 1, with each destination); receives pass through. */
 internal class FaultyChannel(
-    private val inner: AddressedDatagramChannel,
+    private val inner: AnyPeerDatagramChannel,
     private val fault: (n: Int, to: SocketAddress) -> SendFault,
-) : AddressedDatagramChannel {
+) : AnyPeerDatagramChannel {
     private var sends = 0
     override val localAddress: SocketAddress get() = inner.localAddress
     override val isOpen: Boolean get() = inner.isOpen

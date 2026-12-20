@@ -144,7 +144,7 @@ private const val RECEIVE_BURST = 64
 
 /**
  * Shared core of the Linux io_uring datagram channels — the `recvmsg`/`sendmsg` machinery behind
- * [ConnectedIoUringDatagramChannel] and [AddressedIoUringDatagramChannel]. The real-socket lift of the
+ * [OnePeerIoUringDatagramChannel] and [AnyPeerIoUringDatagramChannel]. The real-socket lift of the
  * quiche `IoUringUdpChannel`/`IoUringUdpServerChannel`, reshaped to the public datagram trichotomy
  * (RFC §7) with the **full Linux control plane** (§7.1's richest platform):
  *
@@ -1026,7 +1026,7 @@ internal abstract class IoUringDatagramChannelCore(
  * failing does not invalidate an otherwise usable connected socket.
  */
 @ExperimentalDatagramApi
-internal class ConnectedIoUringDatagramChannel(
+internal class OnePeerIoUringDatagramChannel(
     fd: Int,
     peer: LinuxSocketAddress,
     override val localAddress: LocalAddress,
@@ -1045,7 +1045,7 @@ internal class ConnectedIoUringDatagramChannel(
         receiveBufferSize,
         bufferFactory,
     ),
-    ConnectedDatagramChannel {
+    OnePeerDatagramChannel {
     override val peer: SocketAddress = peer
 
     override suspend fun send(
@@ -1060,7 +1060,7 @@ internal class ConnectedIoUringDatagramChannel(
  * getsockname cannot report the bound endpoint.
  */
 @ExperimentalDatagramApi
-internal class AddressedIoUringDatagramChannel(
+internal class AnyPeerIoUringDatagramChannel(
     fd: Int,
     override val localAddress: SocketAddress,
     ipv6: Boolean,
@@ -1080,7 +1080,7 @@ internal class AddressedIoUringDatagramChannel(
         beforeSubmit,
         beforeSendSubmit,
     ),
-    AddressedDatagramChannel {
+    AnyPeerDatagramChannel {
     override suspend fun send(
         payload: ReadBuffer,
         to: SocketAddress,

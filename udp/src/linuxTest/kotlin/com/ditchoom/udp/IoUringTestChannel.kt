@@ -28,7 +28,7 @@ import platform.posix.socket
 internal val loopbackV4 = LinuxEndpoint(IpAddress.V4(0x7F000001), 0)
 
 /**
- * An [AddressedIoUringDatagramChannel] on a socket **this test created**, so the test knows the
+ * An [AnyPeerIoUringDatagramChannel] on a socket **this test created**, so the test knows the
  * descriptor number.
  *
  * `UdpSocket.bind` opens the socket itself and keeps the number private, which is exactly right for
@@ -39,7 +39,7 @@ internal val loopbackV4 = LinuxEndpoint(IpAddress.V4(0x7F000001), 0)
 @ExperimentalDatagramApi
 internal class BoundIoUringChannel(
     val fd: Int,
-    val channel: AddressedIoUringDatagramChannel,
+    val channel: AnyPeerIoUringDatagramChannel,
 )
 
 /**
@@ -73,7 +73,7 @@ internal fun boundLoopbackIoUringChannel(
             }
         }
     val channel =
-        AddressedIoUringDatagramChannel(
+        AnyPeerIoUringDatagramChannel(
             fd = fd,
             localAddress = boundLocal,
             ipv6 = false,

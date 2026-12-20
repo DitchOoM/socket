@@ -8,7 +8,7 @@ import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.lendTo
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -16,7 +16,7 @@ import com.ditchoom.udp.ReceiveStep
 import kotlin.concurrent.Volatile
 
 /**
- * A server-side [AddressedDatagramChannel] decorator that can make **every migration probe go
+ * A server-side [AnyPeerDatagramChannel] decorator that can make **every migration probe go
  * unanswered**, which is the one network condition a loopback test cannot otherwise produce.
  *
  * An active migration binds a fresh local UDP port and sends its PATH_CHALLENGE from there, so on
@@ -37,8 +37,8 @@ import kotlin.concurrent.Volatile
  * `@Volatile` fields need no atomics — the test coroutine only flips the policy and reads counters.
  */
 internal class UnansweredProbeDatagramChannel(
-    private val delegate: AddressedDatagramChannel,
-) : AddressedDatagramChannel by delegate {
+    private val delegate: AnyPeerDatagramChannel,
+) : AnyPeerDatagramChannel by delegate {
     /**
      * Which sources reach the server. A type rather than a nullable allow-list, because "no policy
      * installed yet" and "an allow-list that happens to be empty" are opposite instructions and a

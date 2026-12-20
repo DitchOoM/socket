@@ -41,8 +41,8 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
@@ -294,7 +294,7 @@ internal class WireQuicPeers(
 internal class WireUdpEcho(
     private val size: Int,
 ) : WireBench("wireUdpEcho$size", Kind.Latency) {
-    private lateinit var client: ConnectedDatagramChannel
+    private lateinit var client: OnePeerDatagramChannel
     private lateinit var request: PlatformBuffer
     private var lost = 0
 
@@ -325,7 +325,7 @@ internal class WireUdpWindow(
     private val size: Int,
     private val window: Int,
 ) : WireBench("wireUdpWindow$size", Kind.Throughput, unitsPerOp = window, unit = "pkts") {
-    private lateinit var client: ConnectedDatagramChannel
+    private lateinit var client: OnePeerDatagramChannel
     private lateinit var request: PlatformBuffer
     private var lost = 0L
 
@@ -432,7 +432,7 @@ internal suspend fun serveWire(
         }
         launch(Dispatchers.Default) { serveCodecEcho(bind, port + 3) }
         launch(Dispatchers.Default) {
-            val echo: AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress(bind ?: "::"), Port(port + 1)))
+            val echo: AnyPeerDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress(bind ?: "::"), Port(port + 1)))
             while (true) {
                 val got = echo.receiveCopied() as? CopiedReceive.Received ?: break
                 val d = got.datagram

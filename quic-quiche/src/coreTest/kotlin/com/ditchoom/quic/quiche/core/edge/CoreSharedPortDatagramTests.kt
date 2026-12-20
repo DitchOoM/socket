@@ -21,7 +21,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
@@ -83,7 +83,7 @@ class CoreSharedPortDatagramTests {
             }
         }
 
-    private suspend fun echoAll(channel: ConnectedDatagramChannel) {
+    private suspend fun echoAll(channel: OnePeerDatagramChannel) {
         while (true) {
             when (val result = channel.receiveCopied()) {
                 is CopiedReceive.Received -> {

@@ -38,7 +38,7 @@ import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
@@ -137,7 +137,7 @@ class ListenerGivesBuffersBackTests {
         }
 
     private suspend fun dialOver(
-        socket: AddressedDatagramChannel,
+        socket: AnyPeerDatagramChannel,
         dialled: String,
         port: Int,
         timeout: Duration,
@@ -367,8 +367,8 @@ class ListenerGivesBuffersBackTests {
 
     /** The client never hears the server, so the server's side of the handshake is still open when its listener closes. */
     private class Deaf(
-        private val delegate: AddressedDatagramChannel,
-    ) : AddressedDatagramChannel by delegate {
+        private val delegate: AnyPeerDatagramChannel,
+    ) : AnyPeerDatagramChannel by delegate {
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = awaitCancellation()
     }
 
@@ -389,7 +389,7 @@ class ListenerGivesBuffersBackTests {
         }
 
     /** Sends a probe; false when this host has no path there (Windows refuses loopback to an interface address). */
-    private suspend fun AddressedDatagramChannel.reaches(to: SocketAddress): Boolean =
+    private suspend fun AnyPeerDatagramChannel.reaches(to: SocketAddress): Boolean =
         try {
             send(probe(), to)
             true

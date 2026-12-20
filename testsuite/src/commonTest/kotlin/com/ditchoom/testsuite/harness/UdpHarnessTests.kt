@@ -12,7 +12,7 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
@@ -43,7 +43,7 @@ import kotlin.time.Duration.Companion.minutes
  * contract is met.
  */
 class UdpHarnessTests {
-    private suspend fun ConnectedDatagramChannel.sendText(text: String) {
+    private suspend fun OnePeerDatagramChannel.sendText(text: String) {
         send(BufferFactory.Default.wrap(text.encodeToByteArray()))
     }
 

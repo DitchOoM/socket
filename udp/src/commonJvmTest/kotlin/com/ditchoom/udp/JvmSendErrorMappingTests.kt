@@ -285,7 +285,7 @@ class JvmSendErrorRealSocketTests {
             nio.configureBlocking(false)
             nio.bind(InetSocketAddress("127.0.0.1", 0))
             val local = InternedJvmSocketAddress(nio.localAddress as InetSocketAddress)
-            val channel = AddressedNioDatagramChannel(channel = nio, localAddress = local)
+            val channel = AnyPeerNioDatagramChannel(channel = nio, localAddress = local)
             nio.close()
             val thrown = assertFailsWith<DatagramSendException> { channel.send(payload(), to = local) }
             assertIs<ClosedChannelException>(assertIs<DatagramSendError.Transport>(thrown.error).cause)
@@ -317,7 +317,7 @@ class JvmSendErrorRealSocketTests {
                         "send0: bound ::1, addressed send to 2001:db8::1" to {
                             val s =
                                 v6LoopbackChannel { nio ->
-                                    AddressedNioDatagramChannel(nio, InternedJvmSocketAddress(nio.localAddress as InetSocketAddress))
+                                    AnyPeerNioDatagramChannel(nio, InternedJvmSocketAddress(nio.localAddress as InetSocketAddress))
                                 }
                             try {
                                 s.send(payload(), to = UdpSocket.resolve(Host("2001:db8::1"), Port(9)))
@@ -330,7 +330,7 @@ class JvmSendErrorRealSocketTests {
                             val s =
                                 v6LoopbackChannel { nio ->
                                     nio.connect(InetSocketAddress("2001:db8::1", 9))
-                                    ConnectedNioDatagramChannel(
+                                    OnePeerNioDatagramChannel(
                                         nio,
                                         peer,
                                         LocalAddress.of(InternedJvmSocketAddress(nio.localAddress as InetSocketAddress)),

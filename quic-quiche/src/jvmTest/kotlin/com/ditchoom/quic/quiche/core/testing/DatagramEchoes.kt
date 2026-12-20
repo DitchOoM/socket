@@ -9,7 +9,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * [since] says whether a window had to.
  */
 internal class DatagramEchoes(
-    private val channel: ConnectedDatagramChannel,
+    private val channel: OnePeerDatagramChannel,
     bytes: Int,
     private val bound: Duration = 500.milliseconds,
     private val attempts: Int = 20,

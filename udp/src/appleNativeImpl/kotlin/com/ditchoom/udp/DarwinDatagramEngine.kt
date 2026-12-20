@@ -22,8 +22,8 @@ import platform.posix.fcntl
 
 /**
  * The datagram engine of Apple's Kotlin/Native targets, which opens each socket the way the platform's own UDP code does:
- * - a socket of one peer ([Peering.Connected]) is a Network.framework connection ([NwDatagramEngine]), which follows the device's paths;
- * - a socket of any peer ([Peering.Unconnected]) is a POSIX datagram socket ([PosixDatagramEngine], over qnet), dual-stack where the
+ * - a socket of one peer ([Peering.OnePeer]) is a Network.framework connection ([NwDatagramEngine]), which follows the device's paths;
+ * - a socket of any peer ([Peering.AnyPeer]) is a POSIX datagram socket ([PosixDatagramEngine], over qnet), dual-stack where the
  *   host has IPv6, with the destination of each datagram and the source of each reply.
  *
  * Darwin's batched calls (`sendmsg_x`, `recvmsg_x`, which are outside the public SDK) stay off: every POSIX socket here is opened for
@@ -43,8 +43,8 @@ class DarwinDatagramEngine internal constructor(
 
     override fun open(spec: LinkSpec): Opened =
         when (spec.peering) {
-            is Peering.Connected -> network.open(spec)
-            is Peering.Unconnected -> if (spec.local.family == PeerFamily.Unknown) openDualStack(spec) else posix.open(oneAtATime(spec))
+            is Peering.OnePeer -> network.open(spec)
+            is Peering.AnyPeer -> if (spec.local.family == PeerFamily.Unknown) openDualStack(spec) else posix.open(oneAtATime(spec))
         }
 
     /**
@@ -81,7 +81,7 @@ class DarwinDatagramEngine internal constructor(
     ): LinkSpec =
         LinkSpec(
             local,
-            Peering.Unconnected,
+            Peering.AnyPeer,
             spec.binding,
             spec.share,
             spec.buffers,

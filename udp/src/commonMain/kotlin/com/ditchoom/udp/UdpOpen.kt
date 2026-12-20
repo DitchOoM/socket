@@ -82,20 +82,20 @@ private class ChannelBody(
         }
 }
 
-private class OwnedAddressed(
-    private val inner: AddressedDatagramChannel,
+private class OwnedAnyPeer(
+    private val inner: AnyPeerDatagramChannel,
     override val owned: OwnedUdp,
-) : AddressedDatagramChannel by inner,
+) : AnyPeerDatagramChannel by inner,
     OwnedChannel {
     override fun close() {
         owned.closeNow()
     }
 }
 
-private class OwnedConnected(
-    private val inner: ConnectedDatagramChannel,
+private class OwnedOnePeer(
+    private val inner: OnePeerDatagramChannel,
     override val owned: OwnedUdp,
-) : ConnectedDatagramChannel by inner,
+) : OnePeerDatagramChannel by inner,
     OwnedChannel {
     override fun close() {
         owned.closeNow()
@@ -152,7 +152,7 @@ suspend fun ConnectionScope.bindUdp(
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<AddressedDatagramChannel> {
+): Outcome<AnyPeerDatagramChannel> {
     refusal()?.let { return Outcome.failed(it) }
     val channel =
         try {
@@ -160,7 +160,7 @@ suspend fun ConnectionScope.bindUdp(
         } catch (e: UdpBindException) {
             return Outcome.failed(UdpNotBound(e.at, e.error))
         }
-    return holdingChannel(channel, onThrow, config) { c, o -> OwnedAddressed(c, o) }
+    return holdingChannel(channel, onThrow, config) { c, o -> OwnedAnyPeer(c, o) }
 }
 
 /** [bindUdp] on this owner, then [block] with the channel as its receiver; the channel ends when [block] ends. */
@@ -169,7 +169,7 @@ suspend fun <R> ConnectionScope.bindUdp(
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-    block: @IoDsl suspend AddressedDatagramChannel.() -> R,
+    block: @IoDsl suspend AnyPeerDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return bindUdp(at, receiveBufferSize, config, onThrow).fold(
@@ -184,7 +184,7 @@ suspend fun <R> bindUdp(
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
-    block: @IoDsl suspend AddressedDatagramChannel.() -> R,
+    block: @IoDsl suspend AnyPeerDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) { bindUdp(at, receiveBufferSize, config, onThrow, block) }
@@ -200,7 +200,7 @@ suspend fun ConnectionScope.connectUdp(
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<ConnectedDatagramChannel> {
+): Outcome<OnePeerDatagramChannel> {
     refusal()?.let { return Outcome.failed(it) }
     val channel =
         try {
@@ -208,7 +208,7 @@ suspend fun ConnectionScope.connectUdp(
         } catch (e: UdpConnectException) {
             return Outcome.failed(UdpNotConnected(e.error))
         }
-    return holdingChannel(channel, onThrow, config) { c, o -> OwnedConnected(c, o) }
+    return holdingChannel(channel, onThrow, config) { c, o -> OwnedOnePeer(c, o) }
 }
 
 /** [connectUdp] on this owner, then [block] with the channel as its receiver; the channel ends when [block] ends. */
@@ -218,7 +218,7 @@ suspend fun <R> ConnectionScope.connectUdp(
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-    block: @IoDsl suspend ConnectedDatagramChannel.() -> R,
+    block: @IoDsl suspend OnePeerDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectUdp(to, from, receiveBufferSize, config, onThrow).fold(
@@ -234,7 +234,7 @@ suspend fun <R> connectUdp(
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
-    block: @IoDsl suspend ConnectedDatagramChannel.() -> R,
+    block: @IoDsl suspend OnePeerDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) {

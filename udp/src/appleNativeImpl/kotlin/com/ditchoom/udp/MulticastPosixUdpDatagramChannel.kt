@@ -57,7 +57,7 @@ internal class MulticastPosixUdpDatagramChannel(
     private val beforeAdmission: suspend () -> Unit = {},
     private val beforeSyscall: suspend () -> Unit = {},
 ) : MulticastDatagramChannel,
-    AddressedDatagramChannel by base {
+    AnyPeerDatagramChannel by base {
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
     /** The `ipv6` flag the `socket_mc_*` shims take: 1 selects the `IPPROTO_IPV6` option, 0 the `IPPROTO_IP` one. */
