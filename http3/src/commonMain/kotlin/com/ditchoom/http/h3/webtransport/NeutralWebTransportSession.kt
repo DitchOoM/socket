@@ -302,7 +302,7 @@ private class NeutralSendStream(
             is WebTransportGone.SessionEnded -> over(written.end.toEnd())
             is WebTransportGone.DeadlinePassed -> DeadlinePassed(written.bytesTaken)
             WebTransportNotNow.SenderBusy -> Busy(BusyKind.Sender)
-            is WebTransportNeverThis.TooLarge -> TooLarge(written.neededBytes.toLong(), written.maxBytes.toLong())
+            is WebTransportNeverThis.TooLarge -> TooLarge(written.neededBytes.toIntOrThrow().toLong(), written.maxBytes.toIntOrThrow().toLong())
         }
 
     override suspend fun closeWrite(): Outcome<Unit> {
