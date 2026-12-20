@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.test.AfterTest
 import kotlin.time.Duration.Companion.seconds
 
@@ -31,7 +32,11 @@ internal class LoopbackPairs(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val serving = ArrayList<Job>()
 
-    override suspend fun create(): BidiPair {
+    // Made on real time: the contract runs under `runTest`, whose virtual clock runs a dial's connect timeout out while the
+    // platform's callback is still on its way, and a timeout is an engine's, not what the contract is about.
+    override suspend fun create(): BidiPair = withContext(Dispatchers.Default) { open() }
+
+    private suspend fun open(): BidiPair {
         val transport = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
         val server =
             PlatformTcpListener.allocate(
