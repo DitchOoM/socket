@@ -21,6 +21,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.StreamPriority
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Duration
 
@@ -55,7 +56,15 @@ class Http3Response internal constructor(
     private val bound: BodyBound,
     // Answers a body the peer got wrong as RFC 9114 says: the connection's end, or this stream's reset.
     private val onViolation: suspend (Http3StreamException) -> Unit,
+    // Tells the server the request's new priority (a PRIORITY_UPDATE), and schedules our own sends on its stream the same way.
+    private val onReprioritize: suspend (StreamPriority) -> Unit,
 ) {
+    /**
+     * Asks the server to send the rest of this response as [priority] says (RFC 9218 §7.1: a PRIORITY_UPDATE on the control
+     * stream, which replaces the request's Priority header). A pushed response's priority is the server's, so this does nothing there.
+     */
+    suspend fun reprioritize(priority: StreamPriority) = onReprioritize(priority)
+
     /** Trailing header fields, populated once a trailing HEADERS frame is reached (else null). */
     var trailers: List<QpackHeaderField>? = null
         private set

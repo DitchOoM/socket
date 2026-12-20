@@ -633,6 +633,23 @@ class Http3ServerConnection internal constructor(
                     val promised = pushIdMutex.withLock { nextPushId }
                     if (frame.pushId >= promised) throw Http3StreamException(Http3Fault.CancelPushNotPromised(frame.pushId))
                 }
+                // PRIORITY_UPDATE (RFC 9218 §7.1): a client's new priority for a request, applied to its response.
+                is Http3Frame.PriorityUpdateRequest -> {
+                    val id = frame.prioritizedElementId
+                    // Only a client-initiated bidirectional stream carries a request: ids 0, 4, 8, ...
+                    if (id < 0 || id % 4 != 0L) throw Http3StreamException(Http3Fault.PriorityUpdateIdInvalid(frame.wireType, id))
+                    when (val parsed = PriorityField.parse(frame.priorityFieldValue)) {
+                        is PriorityField.Parsed.Priority -> flights.update(id, parsed.priority)
+                        // A field that is no Dictionary is ignored (RFC 8941 §4.2), leaving the priority as it was.
+                        PriorityField.Parsed.Malformed -> Unit
+                    }
+                }
+                is Http3Frame.PriorityUpdatePush -> {
+                    // This server schedules no pushed response by a client's say: the id must still name a push it has made.
+                    val promised = pushIdMutex.withLock { nextPushId }
+                    val id = frame.prioritizedElementId
+                    if (id < 0 || id >= promised) throw Http3StreamException(Http3Fault.PriorityUpdateIdInvalid(frame.wireType, id))
+                }
                 // GREASE/unknown frames are ignored (§9); a reserved HTTP/2 type is FRAME_UNEXPECTED (§7.1).
                 is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
                 // PUSH_PROMISE is a request-stream frame and never valid on the control stream (§7.2.5).
@@ -727,6 +744,8 @@ class Http3ServerConnection internal constructor(
             val fields = decodeSection(first.encodedFieldSection, streamId, reader)
             val bound = Http3MessageRules.request(fields)
             link.watch.requestStarted(H3Role.Server, stream, fields)
+            // The response goes out as the request's Priority header says (RFC 9218 §5), unless a PRIORITY_UPDATE said better.
+            stream.settlePriority(PriorityField.of(fields))
             // CONNECT, plain (RFC 9114 §4.4) or extended (RFC 9220): this server is no proxy, advertises no
             // SETTINGS_ENABLE_CONNECT_PROTOCOL and serves no protocol over CONNECT, WebTransport included. A CONNECT
             // names its target in :authority, else it is malformed; either way it is answered 501, the stream ended.

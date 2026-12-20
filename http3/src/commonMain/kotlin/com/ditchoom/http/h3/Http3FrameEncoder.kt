@@ -34,6 +34,14 @@ internal object Http3FrameEncoder : SizedEncoder<Http3Frame> {
                 VarIntCodec.encode(buffer, value.pushId, context)
                 buffer.writeRemaining(value.encodedFieldSection)
             }
+            is Http3Frame.PriorityUpdateRequest -> {
+                VarIntCodec.encode(buffer, value.prioritizedElementId, context)
+                buffer.writeRemaining(value.priorityFieldValue)
+            }
+            is Http3Frame.PriorityUpdatePush -> {
+                VarIntCodec.encode(buffer, value.prioritizedElementId, context)
+                buffer.writeRemaining(value.priorityFieldValue)
+            }
             is Http3Frame.Unknown -> buffer.writeRemaining(value.payload)
         }
     }
@@ -69,6 +77,10 @@ internal object Http3FrameEncoder : SizedEncoder<Http3Frame> {
             is Http3Frame.MaxPushId -> VarIntCodec.encodedLength(frame.pushId)
             is Http3Frame.CancelPush -> VarIntCodec.encodedLength(frame.pushId)
             is Http3Frame.PushPromise -> VarIntCodec.encodedLength(frame.pushId) + frame.encodedFieldSection.remaining()
+            is Http3Frame.PriorityUpdateRequest ->
+                VarIntCodec.encodedLength(frame.prioritizedElementId) + frame.priorityFieldValue.remaining()
+            is Http3Frame.PriorityUpdatePush ->
+                VarIntCodec.encodedLength(frame.prioritizedElementId) + frame.priorityFieldValue.remaining()
             is Http3Frame.Unknown -> frame.payload.remaining()
         }
 }

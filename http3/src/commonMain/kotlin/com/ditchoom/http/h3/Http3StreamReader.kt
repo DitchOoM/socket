@@ -267,7 +267,9 @@ internal class Http3StreamReader(
         when (start) {
             is FrameStart.Whole ->
                 when (start.frame) {
-                    is Http3Frame.Data, is Http3Frame.Headers, is Http3Frame.PushPromise, is Http3Frame.Unknown -> borrow = Borrow.Frame
+                    is Http3Frame.Data, is Http3Frame.Headers, is Http3Frame.PushPromise, is Http3Frame.Unknown,
+                    is Http3Frame.PriorityUpdateRequest, is Http3Frame.PriorityUpdatePush,
+                    -> borrow = Borrow.Frame
                     is Http3Frame.Settings, is Http3Frame.GoAway, is Http3Frame.MaxPushId, is Http3Frame.CancelPush -> stream.receiveDone()
                 }
             is Framing.InData, is FrameStart.Refused, is FrameStart.Unreadable -> stream.receiveDone()

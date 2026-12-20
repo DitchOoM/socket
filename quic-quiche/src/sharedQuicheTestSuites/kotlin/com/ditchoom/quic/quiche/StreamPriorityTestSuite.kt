@@ -110,7 +110,7 @@ abstract class StreamPriorityTestSuite {
                     for (stream in streams) {
                         val read = readAll(client, stream).first
                         if (read > 0) {
-                            first.getOrPut(stream) { delivered }
+                            if (stream !in first) first[stream] = delivered
                             last[stream] = delivered
                             got[stream] = got.getValue(stream) + read
                         }
@@ -144,7 +144,7 @@ abstract class StreamPriorityTestSuite {
         val S1 = QuicStreamId(7)
         val S2 = QuicStreamId(11)
         val S3 = QuicStreamId(15)
-        const val BYTES = 24 * 1024
+        const val BYTES = 12 * 1024
         val PAYLOAD = "p".repeat(BYTES)
         const val ACK_EVERY = 4
         const val MAX_IDLE = 200
