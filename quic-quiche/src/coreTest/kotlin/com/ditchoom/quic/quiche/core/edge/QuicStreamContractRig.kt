@@ -8,8 +8,12 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.read
+import com.ditchoom.io.testkit.contract.BidiConnection
+import com.ditchoom.io.testkit.contract.BidiPair
+import com.ditchoom.io.testkit.contract.ResettablePair
+import com.ditchoom.io.testkit.contract.StoppablePair
+import com.ditchoom.io.testkit.contract.UniConnection
 import com.ditchoom.io.write
-import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
@@ -24,8 +28,16 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
+import com.ditchoom.quic.quiche.HandshakeHoldApi
+import com.ditchoom.quic.quiche.candidatesDial
+import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.demux.loopbackV4
+import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.resolveStreamReadPolicy
+import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.session.QuicEarlyDataScope
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionCache
@@ -33,20 +45,8 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.quic.quiche.HandshakeHoldApi
-import com.ditchoom.quic.quiche.candidatesDial
-import com.ditchoom.quic.quiche.connectQuicOnCore
-import com.ditchoom.quic.quiche.core.demux.loopbackV4
-import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
-import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.resolveStreamReadPolicy
-import com.ditchoom.quic.quiche.resolveStreamWritePolicy
-import com.ditchoom.io.testkit.contract.BidiConnection
-import com.ditchoom.io.testkit.contract.BidiPair
-import com.ditchoom.io.testkit.contract.ResettablePair
-import com.ditchoom.io.testkit.contract.StoppablePair
-import com.ditchoom.io.testkit.contract.UniConnection
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
@@ -77,7 +77,9 @@ internal class QuicStreamContractRig {
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
             sessionStore = QuicSessionStore.NotKept,
-            incomingStreams = com.ditchoom.quic.IncomingStreams.Accept(),
+            incomingStreams =
+                com.ditchoom.quic.IncomingStreams
+                    .Accept(),
             // The suites run on a test scheduler's virtual clock, which fires a bounded read's timeout at once while the real
             // network is still answering: a read here waits for its data.
             streamReadPolicy = Deadline.UntilClosed,
@@ -139,8 +141,7 @@ internal class QuicStreamContractRig {
     // ---- one stream, both ends --------------------------------------------------------------------------------
 
     /** One bidirectional stream: [left] opened by the client, [right] accepted by the server, primed and clean. */
-    suspend fun streamPair(): Pair<QuicStream, QuicStream> =
-        withContext(Dispatchers.Default) { streamPairOnTheClock() }
+    suspend fun streamPair(): Pair<QuicStream, QuicStream> = withContext(Dispatchers.Default) { streamPairOnTheClock() }
 
     private suspend fun streamPairOnTheClock(): Pair<QuicStream, QuicStream> {
         val both = connected()

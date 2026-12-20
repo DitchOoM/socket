@@ -42,7 +42,6 @@ import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
-import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.toPublic
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.Unfinished
@@ -337,7 +336,9 @@ internal class CoreQuicConnection(
         receive: CoreReceiveStream,
     ): com.ditchoom.io.Arrival<S> =
         when (receive.arrival) {
-            Arrival.Confirmed -> com.ditchoom.io.Arrival.Confirmed(stream)
+            Arrival.Confirmed ->
+                com.ditchoom.io.Arrival
+                    .Confirmed(stream)
             Arrival.Early -> CoreEarlyArrival(stream, core, receive)
         }
 

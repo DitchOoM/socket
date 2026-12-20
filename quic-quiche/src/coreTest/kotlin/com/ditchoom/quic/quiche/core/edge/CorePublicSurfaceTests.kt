@@ -5,9 +5,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
-import com.ditchoom.outcome.End
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicAbortCodes
@@ -264,7 +264,10 @@ class CorePublicSurfaceTests {
                 client.close()
                 val notOpened = client.open().fold({ throw AssertionError("opened on an ended connection") }, { it })
                 // The io open names the end as the io vocabulary does: the peer closed it, with its application code.
-                assertEquals(QuicAppErrorCode(CLOSE_CODE), assertIs<End.PeerClosed>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end).code)
+                assertEquals(
+                    QuicAppErrorCode(CLOSE_CODE),
+                    assertIs<End.PeerClosed>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end).code,
+                )
                 var ran = 0
                 assertIs<StreamOpen.NotOpened.ConnectionEnded>(client.openSendStream { ran++ }.fold({ null }, { it }))
                 assertEquals(0, ran, "the block of an open that made no stream does not run")
