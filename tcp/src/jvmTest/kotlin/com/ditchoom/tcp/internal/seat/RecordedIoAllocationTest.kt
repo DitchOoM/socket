@@ -1,4 +1,9 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.sansio.RecordsRealBytes::class)
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+@file:OptIn(
+    com.ditchoom.transport.InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.sansio.RecordsRealBytes::class,
+)
 
 package com.ditchoom.tcp.internal.seat
 

@@ -108,7 +108,9 @@ class TcpEndsTests {
         }
 
     /** The server's first send is cut by a reset of the path after two bytes. */
-    private suspend fun kotlinx.coroutines.test.TestScope.recordWithReset(app: suspend (com.ditchoom.tcp.TcpConnection) -> Unit): PlatformBuffer =
+    private suspend fun kotlinx.coroutines.test.TestScope.recordWithReset(
+        app: suspend (com.ditchoom.tcp.TcpConnection) -> Unit,
+    ): PlatformBuffer =
         record({
             val _ = write { writeText("ok") }
             val _ = write { writeText("never arrives") }

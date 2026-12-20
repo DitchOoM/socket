@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.tcp.testkit.contract
 
 import com.ditchoom.address.BindTo
@@ -123,7 +125,10 @@ abstract class TcpRecordingContract(
             val listener = TcpListener.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
             val port = listener.port
             listener.stopAccepting()
-            net.connect(Dial(LOOPBACK, port)).fold({ it.abort(); fail("a closed port accepted a connection") }, { })
+            net.connect(Dial(LOOPBACK, port)).fold({
+                it.abort()
+                fail("a closed port accepted a connection")
+            }, { })
             val steps = stepsOf(recorder, net)
             assertEquals(listOf(ConnectAnswer.Refused), steps.map { assertIs<TcpStep.ConnectAnswered>(it).answer })
             recorder.release()

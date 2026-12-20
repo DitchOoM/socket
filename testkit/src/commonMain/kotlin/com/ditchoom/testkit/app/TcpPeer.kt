@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
 package com.ditchoom.testkit.app
@@ -22,9 +23,9 @@ import com.ditchoom.tcp.TcpWire
 import com.ditchoom.testkit.net.NetSocket
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.transport.InternalSocketApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration

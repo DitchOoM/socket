@@ -113,7 +113,12 @@ fun frame(text: String): String = text.length.toString().padStart(4, '0') + text
 
 /** The frames the recording of the tests holds; each is its own write of the server. */
 val TickerPushes: List<Push> =
-    listOf(Push("alpha"), Push("bravo-bravo", 40.milliseconds), Push("charlie", 250.milliseconds), Push("delta-delta-delta", 10.milliseconds))
+    listOf(
+        Push("alpha"),
+        Push("bravo-bravo", 40.milliseconds),
+        Push("charlie", 250.milliseconds),
+        Push("delta-delta-delta", 10.milliseconds),
+    )
 
 /**
  * Records the ticker app: [app] runs on a [FakeNetwork] whose server pushes [pushes] one frame per write, with every connection of the
@@ -149,7 +154,13 @@ suspend fun TestScope.recordTicker(
     val recorder = Recorder<com.ditchoom.sansio.FromStart>(4.MiB, WhenFull.Stop)
     val recording = RecordingNetwork.over(net, recorder)
     app(Ticker({ dial -> recording.connect(dial, net.config()) }, { currentTime() }))
-    val file = recorder.recording().encode(BufferFactory.managed(), recording.connections(), Began.At(1_700_000_000_000), RealBytesOnCi.Allow)
+    val file =
+        recorder.recording().encode(
+            BufferFactory.managed(),
+            recording.connections(),
+            Began.At(1_700_000_000_000),
+            RealBytesOnCi.Allow,
+        )
     recorder.release()
     return file
 }

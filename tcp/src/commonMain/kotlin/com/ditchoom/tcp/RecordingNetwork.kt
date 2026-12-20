@@ -8,8 +8,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
-import com.ditchoom.sansio.Connections
 import com.ditchoom.sansio.ConnectionInvalid
+import com.ditchoom.sansio.Connections
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LayerLane

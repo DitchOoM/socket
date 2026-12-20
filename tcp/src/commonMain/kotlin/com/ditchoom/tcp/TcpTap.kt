@@ -43,7 +43,13 @@ internal sealed interface TcpTap {
         override fun sent(count: Long) = lane.tell(TcpWire.WRITE, count)
 
         override fun ended(end: End) {
-            if (told.compareAndSet(expectedValue = false, newValue = true)) connectionEndOf(end).let { lane.tell(TcpWire.END, it.code, it.detail) }
+            if (told.compareAndSet(
+                    expectedValue = false,
+                    newValue = true,
+                )
+            ) {
+                connectionEndOf(end).let { lane.tell(TcpWire.END, it.code, it.detail) }
+            }
         }
     }
 }

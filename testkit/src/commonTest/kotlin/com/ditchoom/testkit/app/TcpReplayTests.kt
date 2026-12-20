@@ -1,12 +1,13 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(com.ditchoom.transport.InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.testkit.app
 
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.io.readEach
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.testkit.recordingOf
-import com.ditchoom.io.readEach
 import com.ditchoom.testkit.net.connect
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -101,7 +102,10 @@ class TcpReplayTests {
                     val offset = boundary + inside
                     val failed =
                         try {
-                            replayTicker(file, TcpPeer.Default.withCutAt(offset)) { assertEquals(Recorded.frames, ticker.runBuggy().frames) }
+                            replayTicker(
+                                file,
+                                TcpPeer.Default.withCutAt(offset),
+                            ) { assertEquals(Recorded.frames, ticker.runBuggy().frames) }
                             false
                         } catch (e: Throwable) {
                             true
@@ -156,5 +160,4 @@ class TcpReplayTests {
             }
             file.freeNativeMemory()
         }
-
 }
