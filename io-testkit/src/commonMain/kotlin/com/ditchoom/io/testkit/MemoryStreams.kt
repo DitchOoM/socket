@@ -136,10 +136,13 @@ class MemoryReceiveStream internal constructor(
     private val source =
         object : ChunkReads {
             override suspend fun next(deadline: Duration): Any {
-                (pipe.readEnd as? Ending.Ended)?.let { return it.end }
-                (pipe.cutRead as? Ending.Ended)?.let { return it.end.also { end -> pipe.readEnd = Ending.Ended(end) } }
+                val over = pipe.readEnd
+                if (over is Ending.Ended) return over.end
+                val cutBefore = pipe.cutRead
+                if (cutBefore is Ending.Ended) return cutBefore.end.also { pipe.readEnd = cutBefore }
                 val step = withTimeoutOrNull(deadline) { pipe.steps.receive() } ?: return DeadlinePassed(0)
-                (pipe.cutRead as? Ending.Ended)?.let { return it.end.also { end -> pipe.readEnd = Ending.Ended(end) } }
+                val cutWhileWaiting = pipe.cutRead
+                if (cutWhileWaiting is Ending.Ended) return cutWhileWaiting.end.also { pipe.readEnd = cutWhileWaiting }
                 return when (step) {
                     is MemoryPipe.Step.Chunk -> step.bytes
                     is MemoryPipe.Step.Ends -> step.how.also { pipe.readEnd = Ending.Ended(it) }
@@ -266,7 +269,8 @@ class MemoryStreamHost internal constructor(
     private fun <S> arrival(stream: S): Arrival<S> = if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection)
 
     override suspend fun open(wait: Deadline): StreamOpen<MemoryStream> {
-        (connection.ending() as? Ending.Ended)?.let { return StreamOpen.NotOpened.ConnectionEnded(it.end) }
+        val over = connection.ending()
+        if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(over.end)
         val (mine, theirs) = memoryStreamPair()
         peer.inboundBidi.trySend(Incoming.Arrived(arrival(theirs)))
         return StreamOpen.Opened(mine)
@@ -275,7 +279,8 @@ class MemoryStreamHost internal constructor(
     override suspend fun acceptEach(each: suspend (Arrival<MemoryStream>) -> Unit): End = acceptFrom(inboundBidi, each)
 
     override suspend fun openUni(wait: Deadline): StreamOpen<MemorySendStream> {
-        (connection.ending() as? Ending.Ended)?.let { return StreamOpen.NotOpened.ConnectionEnded(it.end) }
+        val over = connection.ending()
+        if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(over.end)
         val pipe = MemoryPipe()
         peer.inboundUni.trySend(Incoming.Arrived(arrival(MemoryReceiveStream(pipe))))
         return StreamOpen.Opened(MemorySendStream(pipe))
