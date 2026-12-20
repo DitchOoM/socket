@@ -99,7 +99,9 @@ internal sealed interface ReadHold {
     /**
      * The loop has it; [caller] waits for what it [want]s, at most [bound], as the read [id], the [epoch]th of its stream.
      * [watch] is the watch of the caller's job, made before the read was published: the job's cancellation names this
-     * read's [epoch], and whichever of an answer and the cancellation moves it off the hold resumes [caller], once.
+     * read's [epoch], and whichever of an answer and the cancellation moves it off the hold resumes [caller], once. The
+     * [question] is what the read asks of the loop: all the loop does for this read it does from here, never from state the
+     * stream's next read may have changed.
      */
     class Waiting(
         val caller: Continuation<ReadNext>,
@@ -108,6 +110,7 @@ internal sealed interface ReadHold {
         val want: ReadWant,
         val epoch: Int,
         private val watch: DisposableHandle,
+        val question: Question = NoQuestion,
     ) : ReadHold {
         /** The read's mark, made where a stage is written. */
         val mark: OpMark get() = id.of(OpKind.ScopedRead)

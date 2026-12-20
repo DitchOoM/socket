@@ -4,7 +4,14 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.bytes
+import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpId
@@ -251,8 +258,12 @@ internal class HoldModel(
         waiting: ReadHold.Waiting,
         to: ReadHold,
         next: ReadNext,
+        decoded: LoopAnswer,
     ): Landed =
         if (moved(waiting, to)) {
+            // As the real lend does: after the move that won, before the read is resumed.
+            waiting.question.published(decoded, tagOf(waiting.question), QuicFrameFailure.Unframed)
+            if (decoded == LoopAnswer.Decoded) lentDecoded.store(lentDecoded.load() or (1 shl tagOf(waiting.question)))
             waiting.answered(next)
             Landed.First
         } else {
@@ -271,10 +282,67 @@ internal class HoldModel(
      * A read parks as a caller that counts its resumes and the releases of its watch; false when the buffer was not
      * the loop's to hold a read.
      */
-    fun parks(need: Int): ParkedRead {
+    fun parks(
+        need: Int,
+        question: Question = NoQuestion,
+    ): ParkedRead {
         val caller = CountingCaller()
-        val waiting = ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), epochs.incrementAndFetch(), caller)
+        val waiting = ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), epochs.incrementAndFetch(), caller, question)
+        lastQuestion = question
         return ParkedRead(waiting, caller, moved(ReadHold.Idle, waiting))
+    }
+
+    /** The question of the read most recently made: what the stream's shared ask held before a read carried its own. */
+    private var lastQuestion: Question = NoQuestion
+
+    /** Which frame tags ([TagDecoder]) the loop lent a read with, as a bit each. */
+    val lentDecoded = AtomicInt(0)
+
+    /** How often the loop decoded a frame, for a read that was still waiting or not. */
+    val decodes = AtomicInt(0)
+
+    private fun tagOf(question: Question): Int =
+        when (question) {
+            is FrameQuestion -> (question.decoder as TagDecoder).tag
+            is NoQuestion -> 0
+        }
+
+    /**
+     * The loop's pass over the read that waits, as [ReadInbox]'s drain makes it when the read is a receive: it decodes the frame
+     * for the read it looked at, then lends it the kept bytes. [between] runs after the decode and before the lend, where another
+     * thread may cancel the read and park the next. [onSharedAsk] is the control: the decode is made with, and written to, the ask
+     * the stream's latest read armed, as it was before a read carried its question, so the read parked since gets the answer.
+     */
+    fun drainsDecoding(
+        onSharedAsk: Boolean = false,
+        between: () -> Unit = {},
+    ): Landed {
+        val waiting =
+            when (val now = now()) {
+                is ReadHold.Waiting -> now
+                else -> return Landed.Late
+            }
+        if (keptCount() < waiting.want.need) return Landed.Late
+        var decoded = LoopAnswer.None
+        if (onSharedAsk) {
+            val armed = lastQuestion
+            if (armed is FrameQuestion) {
+                decodes.incrementAndFetch()
+                between()
+                armed.ask.decoded(tagOf(armed))
+            } else {
+                between()
+            }
+        } else {
+            if (waiting.question is FrameQuestion) {
+                decodes.incrementAndFetch()
+                decoded = LoopAnswer.Decoded
+            }
+            between()
+        }
+        val landed = woken(waiting, ReadHold.Lent, LENT, decoded)
+        if (landed == Landed.First) blockHas.store(1)
+        return landed
     }
 
     /** The loop answers the read that waits, if one does, with the bytes it lends; a block has them until it returns. */
@@ -352,4 +420,22 @@ internal class HoldModel(
         val UNMET = ReadNext.Unmet(ScopedRead.End.PeerFinished)
         val LAST = ReadEnd.Ended(END).lentLast
     }
+}
+
+/** A decoder that makes its [tag] of any frame: which read's question decoded a frame is read off the value. */
+internal class TagDecoder(
+    val tag: Int,
+) : Decoder<Int> {
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): Int = tag
+}
+
+/** A framing no model reads: a question needs one. */
+internal object ModelFraming : FrameDetector {
+    override fun frameSize(
+        stream: StreamProcessor,
+        baseOffset: Int,
+    ): FrameSize = FrameSize.NeedsMoreData
 }

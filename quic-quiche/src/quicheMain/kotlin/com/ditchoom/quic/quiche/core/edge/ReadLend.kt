@@ -57,7 +57,8 @@ internal class ReadLend(
         place: CallerPlace,
         id: OpId,
         want: ReadWant,
-    ): ReadNext = suspendCoroutineUninterceptedOrReturn { raw -> park(raw.intercepted(), raw.context, bound, place, id, want) }
+        question: Question,
+    ): ReadNext = suspendCoroutineUninterceptedOrReturn { raw -> park(raw.intercepted(), raw.context, bound, place, id, want, question) }
 
     /** The answer at once when the buffer is not the loop's to lend, else [COROUTINE_SUSPENDED] with the read parked. */
     @OptIn(InternalCoroutinesApi::class)
@@ -68,11 +69,12 @@ internal class ReadLend(
         place: CallerPlace,
         id: OpId,
         want: ReadWant,
+        question: Question,
     ): Any {
         val epoch = epochs.incrementAndFetch()
         // The watch is made before the read is published, so it is in place whenever an answer lands.
         val watch = context[Job]?.invokeOnCompletion(onCancelling = true) { _ -> cancelledAt(epoch) } ?: NonDisposableHandle
-        val waiting = ReadHold.Waiting(caller, bound, id, want, epoch, watch)
+        val waiting = ReadHold.Waiting(caller, bound, id, want, epoch, watch, question)
         parkedAs.store(waiting)
         var parked = false
         connection.ops.submitted(waiting.mark, stream.id) {
@@ -143,17 +145,23 @@ internal class ReadLend(
     /** Never handed to the connection: another read made the stream's inbox first. */
     fun discard() = bytes.giveBack()
 
-    /** Lends [waiting] the bytes [from] until [until], held as [how] says; [Landed.Late] when it was cancelled first. */
+    /**
+     * Lends [waiting] the bytes [from] until [until], held as [how] says; [Landed.Late] when it was cancelled first. [decoded] is
+     * what the loop did with the frame at their start for [waiting]'s question: published only once [waiting] has the bytes.
+     */
     fun lend(
         waiting: ReadHold.Waiting,
         from: Int,
         until: Int,
         how: ReadHold,
-        decoded: Boolean = false,
+        decoded: LoopAnswer = LoopAnswer.None,
     ): Landed {
         // A frame the loop decoded has moved the position past itself: the bytes are shown as they stand.
-        if (decoded) bytes.holds(from, until) else bytes.shows(from, until)
-        return wake(waiting, how, bytes.answer) { connection.edge.handed.add(stream, inbox) }
+        when (decoded) {
+            LoopAnswer.None -> bytes.shows(from, until)
+            LoopAnswer.Decoded, LoopAnswer.Broke -> bytes.holds(from, until)
+        }
+        return wake(waiting, how, bytes.answer, decoded) { connection.edge.handed.add(stream, inbox) }
     }
 
     /** The receiver that took the stream copies what is kept into [into], and the buffer goes back. */
@@ -194,7 +202,8 @@ internal class ReadLend(
         waiting: ReadHold.Waiting,
         to: ReadHold,
         next: ReadNext,
-    ): Landed = wake(waiting, to, next)
+        decoded: LoopAnswer,
+    ): Landed = wake(waiting, to, next, decoded)
 
     override fun wokenAtEnd(waiting: ReadHold.Waiting): Landed =
         connection.ops.woken(waiting.mark, stream.id) {
@@ -206,16 +215,21 @@ internal class ReadLend(
             }
         }
 
-    /** Moves [waiting] to [to] and resumes it with [next], after [ahead]; [Landed.Late] when it moved first. */
+    /**
+     * Moves [waiting] to [to] and resumes it with [next], after [ahead] and the publishing of [decoded] to the ask [waiting] made;
+     * [Landed.Late] when it moved first, and then nothing is published: a loop's answer reaches only the read it was decided for.
+     */
     private inline fun wake(
         waiting: ReadHold.Waiting,
         to: ReadHold,
         next: ReadNext,
+        decoded: LoopAnswer = LoopAnswer.None,
         ahead: () -> Unit = {},
     ): Landed =
         connection.ops.woken(waiting.mark, stream.id) {
             if (moved(waiting, to)) {
                 ahead()
+                inbox.publish(waiting.question, decoded)
                 waiting.answered(next)
                 Landed.First
             } else {

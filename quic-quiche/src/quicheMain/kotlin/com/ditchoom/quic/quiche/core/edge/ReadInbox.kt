@@ -11,6 +11,7 @@ import com.ditchoom.io.decode.DecodePlace
 import com.ditchoom.io.decode.decodeCost
 import com.ditchoom.io.decode.keptAcross
 import com.ditchoom.io.loop.Queue
+import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ReceivedFrame
 import com.ditchoom.quic.ScopedRead
@@ -71,7 +72,8 @@ internal class ReadInbox(
         bound: Duration,
         place: CallerPlace,
         want: ReadWant,
-    ): ReadNext = connection.readNext(buffer.apply { readsAt(place) }, bound, place, want)
+        question: Question,
+    ): ReadNext = connection.readNext(buffer.apply { readsAt(place) }, bound, place, want, question)
 
     /** The caller took [next], which [next] answered: see [ReadLend.took]. */
     fun took(next: ReadNext): ReadNext = buffer.took(next)
@@ -280,8 +282,12 @@ internal class ReadInbox(
         }
         letLeaseGo()
         connection.counts.facts.delivered(stream.id, length, met is ReadEnd.Ended && met.finished())
-        val decoded = decodeOnLoop(from, until)
-        return when (buffer.lend(waiting, from, until, lentAs(waiting.want.unread, met), decoded)) {
+        val decoded = decodeOnLoop(waiting, from, until)
+        val landed = buffer.lend(waiting, from, until, lentAs(waiting.want.unread, met), decoded)
+        // Published (or not) by the lend: what is left here belongs to no read.
+        decodedValue = Unit
+        brokenBy = QuicFrameFailure.Unframed
+        return when (landed) {
             Landed.First -> settledOr()
             // Its read was cancelled as they landed: the bytes are kept for the next read, the end after them.
             Landed.Late -> Retry.Again
@@ -291,52 +297,75 @@ internal class ReadInbox(
     /** The receive the parked read belongs to, if it is one: made by the stream's first receive. */
     private var asking: AskHold = NoAsk
 
-    /** The reader's: the receive this stream's loop may serve for the read about to park, armed for [decoder]'s next frame. */
+    /** The reader's: what the loop may do for the receive about to park, which asks for [decoder]'s next frame and nothing before it answers. */
     fun ask(
         decoder: Decoder<*>,
         framing: FrameDetector,
         bound: Int,
-    ): AskHold =
+    ): Question =
         when (val made = asking) {
-            is Asking -> made.also { it.ask.arm(decoder, framing, bound) }
-            is NoAsk -> Asking(FrameAsk(decoder, framing, bound)).also { asking = it }
+            is Asking -> made.ask.ask(decoder, framing, bound)
+            is NoAsk -> FrameAsk().also { asking = Asking(it) }.ask(decoder, framing, bound)
         }
+
+    /** Loop only: the value [decodeOnLoop] decoded for the read this pass looked at, until its lend published or dropped it. */
+    private var decodedValue: Any = Unit
+    private var brokenBy: QuicFrameFailure = QuicFrameFailure.Unframed
+
+    /**
+     * Inside, by the move that lent a read its bytes: what the loop did for that read's [question] goes to the stream's ask, which
+     * the read's caller reads once it resumes. Only the read whose move won gets here, and no other read can have made the
+     * ask its own before it resumes, so the ask holds nothing but this read's answer.
+     */
+    fun publish(
+        question: Question,
+        answer: LoopAnswer,
+    ) {
+        question.published(answer, decodedValue, brokenBy)
+    }
+    }
 
     /** The reader's: what the loop did for the read that just came back. */
     fun asked(): AskHold = asking
 
     /**
-     * Inside: the parked read is a receive and the frame at the start of what is held is whole and small enough for the
-     * loop's turn ([DecodePolicy.place]): it is decoded here, in the pass that read it, and the reader is answered the value
-     * with the position past the frame. A frame that is only partly held, or large, is the reader's, as every frame was.
-     * Whether the bytes were moved.
+     * Inside: [waiting], the parked read this pass looked at, is a receive ([Waiting.question]) and the frame at the start of what is
+     * held is whole and small enough for the loop's turn ([DecodePolicy.place]): it is decoded here, in the pass that read it, with
+     * what that read asked, and the reader is answered the value with the position past the frame. A frame that is only partly held,
+     * or large, is the reader's, as every frame was. What it decoded is kept here, and published by the lend that moves [waiting]
+     * (see [publish]): a read cancelled while this looked, and replaced by one that asks for something else, is never answered it,
+     * and its decode is dropped with the lend that comes too late. The decode runs on what the decoder is for, a function of the
+     * frame's bytes: decoded again for the next read it costs the loop's turn and nothing else.
+     * What the loop did.
      */
     private fun decodeOnLoop(
+        waiting: ReadHold.Waiting,
         from: Int,
         until: Int,
-    ): Boolean {
-        val ask =
-            when (val made = asking) {
-                is Asking -> made.ask
-                is NoAsk -> return false
+    ): LoopAnswer {
+        val question =
+            when (val asked = waiting.question) {
+                is FrameQuestion -> asked
+                is NoQuestion -> return LoopAnswer.None
             }
-        if (!ask.armed) return false
+        // The read was cancelled since this looked: the lend would come too late, so nothing is decoded for it.
+        if (buffer.now() !== waiting) return LoopAnswer.None
         val view = buffer.bytes.answer.bytes
         buffer.bytes.shows(from, until)
-        val total = ask.wholeFrameBytes(view)
-        if (total < 0) return false
-        val decoder = ask.decoder()
+        val total = question.ask.look.wholeBytes(view, question.framing, question.bound)
+        if (total < 0) return LoopAnswer.None
+        val decoder = question.decoder
         val policy = connection.decodePolicy
         val placement = connection.decodePlacement
         val reprobesBefore = placement.reprobes
-        if (placement.place(policy, decoder, total) != DecodePlace.Loop) return false
+        if (placement.place(policy, decoder, total) != DecodePlace.Loop) return LoopAnswer.None
         if (placement.reprobes != reprobesBefore) connection.counts.decodeReprobed()
         val clock = connection.clocks.monotonic
         val began = clock.now().raw
         val value =
             decodeHeld(decoder, view, total) { failure ->
-                ask.broke(failure)
-                return true
+                brokenBy = failure
+                return LoopAnswer.Broke
             }
         val took = clock.now().raw - began
         connection.counts.frameDecodedInside()
@@ -345,8 +374,8 @@ internal class ReadInbox(
         if (placement.settle(policy, decoder, total, took)) overran(decoder, decoder.decodeCost(), total, took)
         if (placement.demotions != demotedBefore) connection.counts.decoderDemoted()
         if (placement.restored != restoredBefore) connection.counts.decoderRestored()
-        ask.decoded(decoder.keptAcross(value))
-        return true
+        decodedValue = decoder.keptAcross(value)
+        return LoopAnswer.Decoded
     }
 
     /** A decode took longer than its cost class said: kept as the flight evidence of a loop held, and counted. */

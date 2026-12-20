@@ -204,6 +204,69 @@ class ReadHoldCellTests {
         assertEquals(1, body.caller.resumed.load())
     }
 
+    /**
+     * The loop looked at a receive's read, decoded its frame with what that read asked, and the read was cancelled before the
+     * lend; the receive made next asks for another decoder. Before a read carried its question the loop decoded on the stream's
+     * shared ask, which the next receive had armed, and its answer was the next read's: a frame decoded by the wrong decoder.
+     * The decode is bound to the read it was for: its lend comes too late, nothing is published, and the next read's own pass
+     * decodes with its own.
+     */
+    @Test
+    fun aFrameDecodedForACancelledReadIsNeverAnsweredToTheReadParkedAfterIt() {
+        val ask = FrameAsk()
+        val hold = HoldModel()
+        hold.holds(19)
+        val first = TagDecoder(1)
+        val next = TagDecoder(2)
+        val cancelled = hold.parks(1, ask.ask(first, ModelFraming, 64))
+        assertTrue(cancelled.published)
+        var body = cancelled
+        assertSame(
+            Landed.Late,
+            hold.drainsDecoding {
+                hold.cancelledAt(cancelled.waiting.epoch)
+                body = hold.parks(1, ask.ask(next, ModelFraming, 64))
+            },
+        )
+        assertTrue(body.published, "the next read did not park")
+        assertEquals(LoopAnswer.None, ask.answer, "the frame decoded for the cancelled read was published")
+        assertEquals(0, hold.lentDecoded.load())
+        assertSame(Landed.First, hold.drainsDecoding())
+        assertEquals(LoopAnswer.Decoded, ask.answer)
+        assertEquals(2, ask.takeValue(next), "the next read was answered a frame decoded for another read")
+        assertEquals(2, hold.decodes.load())
+    }
+
+    /** The control: the decode on the shared ask answers the read parked after the cancelled one with a frame no read lent it. */
+    @Test
+    fun theSharedAskAnswersTheReadParkedAfterTheCancelledOneAFrameItWasNotLent() {
+        val ask = FrameAsk()
+        val hold = HoldModel()
+        hold.holds(19)
+        val cancelled = hold.parks(1, ask.ask(TagDecoder(1), ModelFraming, 64))
+        assertSame(
+            Landed.Late,
+            hold.drainsDecoding(onSharedAsk = true) {
+                hold.cancelledAt(cancelled.waiting.epoch)
+                hold.parks(1, ask.ask(TagDecoder(2), ModelFraming, 64))
+            },
+        )
+        assertEquals(LoopAnswer.Decoded, ask.answer, "the control no longer shows the shared ask being written by a stale decode")
+        assertEquals(0, hold.lentDecoded.load())
+    }
+
+    /** A decode made for a read the cancellation moved first is dropped with the late lend: nothing is published. */
+    @Test
+    fun aFrameDecodedForAReadCancelledWithNothingParkedAfterItIsNotKept() {
+        val ask = FrameAsk()
+        val hold = HoldModel()
+        hold.holds(19)
+        val cancelled = hold.parks(1, ask.ask(TagDecoder(1), ModelFraming, 64))
+        assertSame(Landed.Late, hold.drainsDecoding { hold.cancelledAt(cancelled.waiting.epoch) })
+        assertEquals(LoopAnswer.None, ask.answer)
+        assertEquals(1, cancelled.caller.cancelled.load())
+    }
+
     private companion object {
         val END = ReadEnd.Ended(HoldModel.END)
     }

@@ -21,6 +21,7 @@ internal suspend fun CoreConnection.readNext(
     bound: Duration,
     place: CallerPlace,
     want: ReadWant,
+    question: Question,
 ): ReadNext {
     when (lend.now()) {
         is ReadHold.Idle -> Unit
@@ -29,7 +30,7 @@ internal suspend fun CoreConnection.readNext(
         is ReadHold.SpentLent,
         -> return lend.notIdle(want.need)
     }
-    return lend.parked(bound, place, ops.id(), want)
+    return lend.parked(bound, place, ops.id(), want, question)
 }
 
 /**
