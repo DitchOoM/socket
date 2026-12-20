@@ -51,7 +51,9 @@ abstract class ReadDecodeFollowsItsReadModel(
         if (ask.answer == LoopAnswer.Decoded) {
             // The tag of the decoder whose frame the ask holds must be one the loop lent.
             val tag = ask.takeValue(TagDecoder(0))
-            check(hold.lentDecoded.load() and (1 shl tag) != 0) { "the ask holds a frame decoded for a read the loop never lent it (tag $tag)" }
+            check(
+                hold.lentDecoded.load() and (1 shl tag) != 0,
+            ) { "the ask holds a frame decoded for a read the loop never lent it (tag $tag)" }
         }
     }
 

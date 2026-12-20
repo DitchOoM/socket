@@ -89,7 +89,10 @@ internal class CoreReceiveStream(
     ): ReadNext =
         when (val now = reading.load()) {
             is ReadInbox -> now.next(wait, connection.placeOf(currentCoroutineContext()), wanting(atLeast), NoQuestion)
-            is Reading.Open -> inboxFrom(now).let { it.next(wait, connection.placeOf(currentCoroutineContext()), wanting(atLeast), NoQuestion) }
+            is Reading.Open ->
+                inboxFrom(
+                    now,
+                ).let { it.next(wait, connection.placeOf(currentCoroutineContext()), wanting(atLeast), NoQuestion) }
             is Reading.AtEnd -> ReadNext.Ended(now.end)
             is Reading.Gated, is Reading.Receiver, is Reading.Received -> askFirst(atLeast, wait)
         }
