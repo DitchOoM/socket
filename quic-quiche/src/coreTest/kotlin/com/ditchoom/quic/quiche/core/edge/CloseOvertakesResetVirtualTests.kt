@@ -44,7 +44,7 @@ class CloseOvertakesResetVirtualTests {
             idleTimeout = IdleTimeout.After(120.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,
             incomingStreams = IncomingStreams.Accept(),
-            abortCodes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE)),
+            abortCodes = QuicAbortCodes.Default.withWriteCut(QuicAppErrorCode(CUT_CODE)),
         )
 
     /** The reset reaches the server before the close: the open stream's reader meets the reset with the write-cut code. */

@@ -206,7 +206,7 @@ class QuicOptions
         /** The protocols this endpoint offers, set by the connect or bind from its [Alpn]. */
         @InternalQuicApi val applicationProtocols: List<ApplicationProtocol> = emptyList(),
         /** Flow control limits. */
-        val flowControl: FlowControl = FlowControl(),
+        val flowControl: FlowControl = FlowControl.Default,
         /**
          * Congestion control algorithm and per-algorithm options. [CongestionControl.Bbr2] by default: it holds
          * its rate through the occasional loss of a delayed path, where CUBIC can stay at a few megabytes of
@@ -446,7 +446,7 @@ class QuicOptions
         /** Which streams the peer may open, and how many of each at once: the stream limits this endpoint advertises. */
         val incomingStreams: IncomingStreams = IncomingStreams.ByRole,
         /** The application error codes the library resets a stream with when it must do so itself. */
-        val abortCodes: QuicAbortCodes = QuicAbortCodes(),
+        val abortCodes: QuicAbortCodes = QuicAbortCodes.Default,
     ) {
         init {
             keepAliveWithin(keepAlive, idleTimeout)

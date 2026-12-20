@@ -52,13 +52,12 @@ class WebTransportSweepVirtualTest {
             pmtuDiscovery = PmtuDiscovery.Off,
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.toUInt())),
             flowControl =
-                FlowControl(
-                    initialMaxData = 64.KiB,
-                    initialMaxStreamDataBidiLocal = 64.KiB,
-                    initialMaxStreamDataBidiRemote = 64.KiB,
-                    maxConnectionWindow = 64.KiB,
-                    maxStreamWindow = 64.KiB,
-                ),
+                FlowControl.Default
+                    .withInitialMaxData(64.KiB)
+                    .withInitialMaxStreamDataBidiLocal(64.KiB)
+                    .withInitialMaxStreamDataBidiRemote(64.KiB)
+                    .withMaxConnectionWindow(64.KiB)
+                    .withMaxStreamWindow(64.KiB),
         )
 
     @Test

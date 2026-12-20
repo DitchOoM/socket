@@ -394,17 +394,16 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 // server needs no special configuration to be caught mid-response.
                                 quicOptions =
                                     clientQuicOptions.withFlowControl(
-                                        FlowControl(
-                                            initialMaxData = windowBytes.bytes,
-                                            initialMaxStreamDataBidiLocal = windowBytes.bytes,
-                                            initialMaxStreamDataBidiRemote = windowBytes.bytes,
+                                        FlowControl.Default
+                                            .withInitialMaxData(windowBytes.bytes)
+                                            .withInitialMaxStreamDataBidiLocal(windowBytes.bytes)
+                                            .withInitialMaxStreamDataBidiRemote(windowBytes.bytes)
                                             // Pinned, not left null: quiche auto-tunes a stream's
                                             // window upward as the receiver consumes, and a window
                                             // that grew past the body would let the server finish
                                             // and put the race back.
-                                            maxConnectionWindow = windowBytes.bytes,
-                                            maxStreamWindow = windowBytes.bytes,
-                                        ),
+                                            .withMaxConnectionWindow(windowBytes.bytes)
+                                            .withMaxStreamWindow(windowBytes.bytes),
                                     ),
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,

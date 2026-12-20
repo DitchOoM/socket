@@ -86,7 +86,7 @@ import kotlin.time.Duration.Companion.seconds
  * CONNECT's answer, streams and datagrams) is proved end to end, on each platform that subclasses this.
  */
 abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
-    private val on = WebTransportUse.On(WebTransportLimits(sessions = 4u))
+    private val on = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))
     private val request = WebTransportRequest(authority = "localhost", path = "/wt")
 
     /** Serves [onWebTransport] with WebTransport as [serverUse] says and runs [client] against it; [afterClient] runs beside the server. */
@@ -307,7 +307,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
     fun webTransport_sessionLimit_refusesTheNextSessionTyped() =
         runHttp3LoopbackTest {
             wrapTestBody {
-                val one = WebTransportUse.On(WebTransportLimits(sessions = 1u))
+                val one = WebTransportUse.On(WebTransportLimits.Default.withSessions(1u))
                 viaWebTransport(clientUse = one, onWebTransport = { offer -> offer.accept { awaitEnd() } }) {
                     connectWebTransport(request) {
                         val second = assertIs<WebTransportConnect.Refused>(connectWebTransport(request) { })

@@ -76,7 +76,7 @@ class FrameReceiveTests {
                 it,
             )
         }
-        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes.Default.brokenFrame), stopped.getCompleted())
     }
 
     @Test
@@ -98,7 +98,7 @@ class FrameReceiveTests {
                 it,
             )
         }
-        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes.Default.brokenFrame), stopped.getCompleted())
     }
 
     @Test
@@ -114,7 +114,7 @@ class FrameReceiveTests {
                 it,
             )
         }
-        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes.Default.brokenFrame), stopped.getCompleted())
     }
 
     @Test
@@ -140,7 +140,7 @@ class FrameReceiveTests {
             write(send, Echoed.head(WRAPPED))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Unframed).toString(), it) }
-        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
+        assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes.Default.brokenFrame), stopped.getCompleted())
     }
 
     @Test
@@ -161,7 +161,7 @@ class FrameReceiveTests {
 
     @Test
     fun aBrokenFrameStopsTheStreamWithTheConnectionsOwnCode() {
-        val own = QuicAbortCodes(brokenFrame = OWN_CODE)
+        val own = QuicAbortCodes.Default.withBrokenFrame(OWN_CODE)
         val stopped = CompletableDeferred<StreamWrite>()
         withStream(options = coreTestOptions.copy(abortCodes = own), serve = { receive ->
             receive.seam.read(Framed, SMALL_BOUND.bytes).toString()

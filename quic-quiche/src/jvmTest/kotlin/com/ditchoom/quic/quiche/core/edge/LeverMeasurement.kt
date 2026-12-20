@@ -782,11 +782,10 @@ class LeverMeasurement {
                 idleTimeout = IdleTimeout.After(10.minutes),
                 earlyData = ServerEarlyData.Accepted,
                 flowControl =
-                    FlowControl(
-                        initialMaxData = (64L * MIB).bytes,
-                        initialMaxStreamDataBidiLocal = (16L * MIB).bytes,
-                        initialMaxStreamDataBidiRemote = (16L * MIB).bytes,
-                    ),
+                    FlowControl.Default
+                        .withInitialMaxData((64L * MIB).bytes)
+                        .withInitialMaxStreamDataBidiLocal((16L * MIB).bytes)
+                        .withInitialMaxStreamDataBidiRemote((16L * MIB).bytes),
                 incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
             )
 

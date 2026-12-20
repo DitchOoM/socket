@@ -53,11 +53,10 @@ fun main(args: Array<String>) {
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(10.minutes),
             flowControl =
-                FlowControl(
-                    initialMaxData = (64L * 1024 * 1024).bytes,
-                    initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
-                    initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
-                ),
+                FlowControl.Default
+                    .withInitialMaxData((64L * 1024 * 1024).bytes)
+                    .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
+                    .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
         )
     val options = if (args.size > 3) base.copy(trace = Tracing.Captured(perConnectionCapture(File(args[3])))) else base

@@ -14,7 +14,7 @@ Enable it on both ends with `WebTransportUse.On()`. `WebTransportLimits.sessions
 sessions you'll accept:
 
 ```kotlin
-val use = WebTransportUse.On(WebTransportLimits(sessions = 4u))
+val use = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))
 ```
 
 ## Establishing a Session
@@ -128,7 +128,7 @@ when (val certificates = Quiche.peerCertificates) {
             Quiche,
             certificate = certificate,
             at = BindTo.Ephemeral,
-            webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u)),
+            webTransport = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u)),
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
             onRequest = { response.send(404) },
         ) {

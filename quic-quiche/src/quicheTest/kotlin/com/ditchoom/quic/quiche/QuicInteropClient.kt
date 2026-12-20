@@ -176,11 +176,10 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
         // http09 client) truncates every request that does not fit in its congestion window, so the limit
         // is kept to a burst of requests that does.
         flowControl =
-            FlowControl(
-                initialMaxData = (64L * 1024 * 1024).bytes,
-                initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
-                initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
-            ),
+            FlowControl.Default
+                .withInitialMaxData((64L * 1024 * 1024).bytes)
+                .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
+                .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
         incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.initialMaxStreamsBidi.toUInt())),
         // Every connection makes its own handshake: a ticket another test's connection left behind would turn a
         // `handshake` or `multiconnect` into a resumption. `resumption` and `zerortt` hand their ticket over themselves.
@@ -240,7 +239,7 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
     // INTEROP_FLOW=default: the library's own flow-control defaults, as a plain `connect` gives them (netem-bulk-grid.py).
     val options =
         interopClientOptions()
-            .let { if (host.env("INTEROP_FLOW") == "default") it.copy(flowControl = FlowControl()) else it }
+            .let { if (host.env("INTEROP_FLOW") == "default") it.copy(flowControl = FlowControl.Default) else it }
             // INTEROP_UDP_PAYLOAD=<bytes>: the advertised max_udp_payload_size, which sets the datagram size a peer sends us.
             .let { o -> host.env("INTEROP_UDP_PAYLOAD").toLongOrNull()?.let { o.copy(maxUdpPayloadSize = it.bytes) } ?: o }
     return try {

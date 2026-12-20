@@ -14,19 +14,34 @@ sealed interface WebTransportUse {
      */
     @Value
     class On(
-        val limits: WebTransportLimits = WebTransportLimits(),
+        val limits: WebTransportLimits = WebTransportLimits.Default,
     ) : WebTransportUse
 }
 
 /** The bounds one connection's WebTransport sessions run within. */
-class WebTransportLimits(
+@Value
+class WebTransportLimits private constructor(
     /** Sessions the connection carries at once; a version without session flow control carries one. */
-    val sessions: UInt = 1u,
+    val sessions: UInt,
     /** Peer streams that may wait at once for their session to be established or handled; one more is rejected. */
-    val heldStreams: UInt = 16u,
+    val heldStreams: UInt,
     /** Datagrams a queued session holds unread; past it the oldest is dropped and counted. */
-    val datagramQueue: DatagramQueueBound = DatagramQueueBound.Default,
-)
+    val datagramQueue: DatagramQueueBound,
+) {
+    /** These limits carrying [sessions] at once. */
+    fun withSessions(sessions: UInt): WebTransportLimits = WebTransportLimits(sessions, heldStreams, datagramQueue)
+
+    /** These limits letting [heldStreams] peer streams wait for their session. */
+    fun withHeldStreams(heldStreams: UInt): WebTransportLimits = WebTransportLimits(sessions, heldStreams, datagramQueue)
+
+    /** These limits holding [datagramQueue] unread datagrams per queued session. */
+    fun withDatagramQueue(datagramQueue: DatagramQueueBound): WebTransportLimits = WebTransportLimits(sessions, heldStreams, datagramQueue)
+
+    companion object {
+        /** One session, 16 held streams, the default datagram queue. */
+        val Default: WebTransportLimits = WebTransportLimits(1u, 16u, DatagramQueueBound.Default)
+    }
+}
 
 /** What the QUIC connection under HTTP/3 must carry for this use. */
 internal fun WebTransportUse.transport(): WebTransportTransport =

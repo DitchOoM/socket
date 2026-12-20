@@ -153,6 +153,10 @@ Options and configuration types are never data classes either: a private constru
 | `DatagramOptions(sendQueueLen = 16, overflow = o)` | `DatagramOptions.Default.withSendQueueLen(16).withOverflow(o)` |
 | `WebTransportOptions(allowPooling = true)` | `WebTransportOptions.Default.withAllowPooling(true)` |
 | `options.copy(sendQueueLen = 16)` | `options.withSendQueueLen(16)` |
+| `FlowControl(initialMaxData = x)` | `FlowControl.Default.withInitialMaxData(x)` |
+| `QuicAbortCodes(writeCut = c)` | `QuicAbortCodes.Default.withWriteCut(c)` |
+| `WebTransportLimits(sessions = 4u)` | `WebTransportLimits.Default.withSessions(4u)` |
+| `flowControl.copy(...)` | the `with` functions of `FlowControl` |
 | `TlsConfig.copy(...)`, `TlsServerConfig.copy(...)` | the `with` functions they already had |
 
 ## Typed failures

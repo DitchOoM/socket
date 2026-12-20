@@ -84,11 +84,10 @@ fun quicOptions(): QuicOptions =
         .withIdleTimeout(IdleTimeout.After(8.seconds))
         .withMigration(MigrationPolicy.Forbidden)
         .withFlowControl(
-            FlowControl(
-                initialMaxData = (32L * 1024 * 1024).bytes,
-                initialMaxStreamDataBidiLocal = (4L * 1024 * 1024).bytes,
-                initialMaxStreamDataBidiRemote = (4L * 1024 * 1024).bytes,
-            ),
+            FlowControl.Default
+                .withInitialMaxData((32L * 1024 * 1024).bytes)
+                .withInitialMaxStreamDataBidiLocal((4L * 1024 * 1024).bytes)
+                .withInitialMaxStreamDataBidiRemote((4L * 1024 * 1024).bytes),
         ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(100u)))
 
 val ALPN = Alpn("soak")

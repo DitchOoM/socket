@@ -78,15 +78,14 @@ internal fun QuicOptions.forHttp3Server(transport: WebTransportTransport = WebTr
  * `H3_INTERNAL_ERROR`, a write cut short `H3_REQUEST_CANCELLED`, a refused frame `H3_FRAME_ERROR`, and a
  * direction left unread `H3_NO_ERROR`. QUIC's defaults are not HTTP/3 codes.
  */
-private fun QuicOptions.withHttp3AbortCodes(): QuicOptions = if (abortCodes == QuicAbortCodes()) withAbortCodes(HTTP3_ABORT_CODES) else this
+private fun QuicOptions.withHttp3AbortCodes(): QuicOptions = if (abortCodes == QuicAbortCodes.Default) withAbortCodes(HTTP3_ABORT_CODES) else this
 
 private val HTTP3_ABORT_CODES =
-    QuicAbortCodes(
-        handlerFailed = QuicAppErrorCode(Http3ErrorCode.INTERNAL_ERROR),
-        writeCut = QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED),
-        brokenFrame = QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR),
-        leftUnread = QuicAppErrorCode(Http3ErrorCode.NO_ERROR),
-    )
+    QuicAbortCodes.Default
+        .withHandlerFailed(QuicAppErrorCode(Http3ErrorCode.INTERNAL_ERROR))
+        .withWriteCut(QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED))
+        .withBrokenFrame(QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR))
+        .withLeftUnread(QuicAppErrorCode(Http3ErrorCode.NO_ERROR))
 
 // HTTP/3 opens on an owner (`ConnectionScope`), as QUIC does: `connectHttp3`, in three forms. The plain form answers the connection,
 // which ends with the owner (or at once through its own `close(how)`); the block form on the owner runs a block on it and ends it

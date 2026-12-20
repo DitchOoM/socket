@@ -229,7 +229,7 @@ class CoreEntryTests {
     @Test
     fun theApplicationsWriteCutCodeReachesThePeerWhenAWriteStopsPartWay() =
         recordedBlocking {
-            val narrow = serverOptions.copy(flowControl = FlowControl(initialMaxStreamDataBidiRemote = WINDOW.toLong().bytes))
+            val narrow = serverOptions.copy(flowControl = FlowControl.Default.withInitialMaxStreamDataBidiRemote(WINDOW.toLong().bytes))
             serving(narrow) { listener ->
                 val release = CompletableDeferred<Unit>()
                 val why = CompletableDeferred<ScopedRead.NoData>()
@@ -243,7 +243,7 @@ class CoreEntryTests {
                             }
                         }
                     }
-                val codes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE))
+                val codes = QuicAbortCodes.Default.withWriteCut(QuicAppErrorCode(CUT_CODE))
                 val client = connect(listener.port.number, clientOptions.copy(abortCodes = codes)).getOrElse { throw AssertionError("$it") }
                 val (send, _) = client.open().orFail()
                 val cut = send.seam.writeAndFree(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, Deadline.Within(300.milliseconds))
@@ -274,7 +274,7 @@ class CoreEntryTests {
                             server.handleStreams { ends.trySend(receiveOf(this).seam.readEach { }) }
                         }
                     }
-                val codes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE))
+                val codes = QuicAbortCodes.Default.withWriteCut(QuicAppErrorCode(CUT_CODE))
                 val ran =
                     connectQuicOnCore(
                         candidatesDial(listOf(local(listener.port.number)), "localhost"),

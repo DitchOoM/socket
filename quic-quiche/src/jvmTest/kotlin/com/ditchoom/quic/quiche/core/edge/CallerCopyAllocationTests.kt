@@ -225,7 +225,7 @@ class CallerCopyAllocationTests {
         /** Credit for every byte from the start: a held client owes no MAX_DATA or MAX_STREAM_DATA. */
         val creditedClientOptions =
             acceptingClientOptions.copy(
-                flowControl = FlowControl(initialMaxData = ALL_BYTES.bytes, initialMaxStreamDataBidiRemote = ALL_BYTES.bytes),
+                flowControl = FlowControl.Default.withInitialMaxData(ALL_BYTES.bytes).withInitialMaxStreamDataBidiRemote(ALL_BYTES.bytes),
             )
 
         /** Twice the loop's own slots: past them every copy takes a slot made on use. */

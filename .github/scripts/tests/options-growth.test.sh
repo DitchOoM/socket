@@ -16,7 +16,7 @@ out="$(java "$check" "$root" 2>&1)" || { echo "FAIL: the real dumps"; echo "$out
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-for rel in tcp/api/macos/jvm/tcp.api udp/api/macos/jvm/udp.api api/macos/jvm/socket.api http1/api/macos/jvm/http1.api http-core/api/macos/jvm/http-core.api io/api/macos/jvm/io.api; do
+for rel in tcp/api/macos/jvm/tcp.api udp/api/macos/jvm/udp.api api/macos/jvm/socket.api http1/api/macos/jvm/http1.api http-core/api/macos/jvm/http-core.api io/api/macos/jvm/io.api quic/api/macos/jvm/quic.api http3/api/macos/jvm/http3.api webtransport/api/macos/jvm/webtransport.api http2/api/macos/jvm/http2.api http/api/macos/jvm/http.api; do
   mkdir -p "$tmp/$(dirname "$rel")"; cp "$root/$rel" "$tmp/$rel"
 done
 
@@ -42,6 +42,22 @@ out="$(java "$check" "$tmp" 2>&1)"; got=$?
 if [ "$got" != 1 ] || ! grep -qF "ProbeOptions is named like an options type and is not covered" <<<"$out"; then
   echo "FAIL: an uncovered options type was not caught (exit $got)"; echo "$out"; fail=1
 fi
+
+# The QUIC, HTTP/3 and HTTP/2 types: a regained constructor or copy on a converted type, and a planted constructor on each other dump.
+for plant in "quic/api/macos/jvm/quic.api|com/ditchoom/quic/tuning/FlowControl|public fun <init> (I)V" \
+             "quic/api/macos/jvm/quic.api|com/ditchoom/quic/QuicAbortCodes|public final fun copy (I)Lcom/ditchoom/quic/QuicAbortCodes;" \
+             "http3/api/macos/jvm/http3.api|com/ditchoom/http/h3/webtransport/WebTransportLimits|public fun <init> (I)V" \
+             "webtransport/api/macos/jvm/webtransport.api|com/ditchoom/webtransport/WebTransportOptions|public final fun component1 ()I" \
+             "http2/api/macos/jvm/http2.api|com/ditchoom/http/h2/H2Settings|public fun <init> (I)V" \
+             "http/api/macos/jvm/http.api|com/ditchoom/http/client/PoolLimits|public fun <init> (I)V"; do
+  IFS='|' read -r rel type member <<<"$plant"
+  sed -i.bak "s|^public final class $type {|&\\n\\t$member|" "$tmp/$rel"
+  out="$(java "$check" "$tmp" 2>&1)"; got=$?
+  if [ "$got" != 1 ] || ! grep -qF "$type has $member" <<<"$out"; then
+    echo "FAIL: a planted member on $type was not caught (exit $got)"; echo "$out"; fail=1
+  fi
+  cp "$root/$rel" "$tmp/$rel"
+done
 
 [ "$fail" = 0 ] && echo "PASS options-growth"
 exit "$fail"
