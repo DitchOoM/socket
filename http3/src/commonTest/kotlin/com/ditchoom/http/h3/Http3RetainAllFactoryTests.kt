@@ -36,7 +36,11 @@ class Http3RetainAllFactoryTests {
         who: String,
     ) {
         for (size in sizes) {
-            assertEquals(1, connection.allocationsOfSize(size).size, "$who: the piece of $size bytes was copied once, from the connection's factory")
+            assertEquals(
+                1,
+                connection.allocationsOfSize(size).size,
+                "$who: the $size-byte piece was copied once, from the connection's factory",
+            )
             assertEquals(0, other.allocationsOfSize(size).size, "$who: no copy from any other factory")
         }
         assertTrue(connection.live.isEmpty(), "$who: every buffer is back after close:\n${connection.describeLive()}")
@@ -47,13 +51,14 @@ class Http3RetainAllFactoryTests {
         recordedTest {
             val connectionMemory = TrackingBuffers()
             val other = TrackingBuffers()
+            val response = listOf(H3Wire.headers(":status" to "200")) + sizes.map(::data)
             val quic =
                 FakeQuicConnection(
                     uniSinks(*clientUniIds),
                     incoming = emptyList(),
                     bidi =
                         ArrayDeque(
-                            listOf(FakeStream(0, ScriptedPeer(listOf(H3Wire.headers(":status" to "200")) + sizes.map(::data)))),
+                            listOf(FakeStream(0, ScriptedPeer(response))),
                         ),
                     bufferFactory = connectionMemory,
                 )
@@ -93,7 +98,10 @@ class Http3RetainAllFactoryTests {
             val config = TransportConfig.Default.leaked().withBufferFactory(other)
             withTimeoutOrNull(500.milliseconds) {
                 serveHttp3(QuicLink(quic, config), config, 0.bytes, Http3ReplaySafety.SafeMethods) {
-                    request.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.close()
+                    request.body
+                        .retainAll(64.MiB)
+                        .orReturn { throw AssertionError("body: $it") }
+                        .close()
                     response.send(200)
                 }
             }
