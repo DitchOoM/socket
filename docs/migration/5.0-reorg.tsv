@@ -495,6 +495,7 @@ report	.enableGrease	.grease, a Grease (Sent or Omitted)
 member	com.ditchoom.socket.quic.QuicOptions.copy	com.ditchoom.socket.quic.QuicOptions.with… (one per setting)
 member	com.ditchoom.socket.quic.QuicOptions.applicationProtocols	com.ditchoom.socket.quic.Alpn (an argument of connect and bind)
 type	com.ditchoom.socket.quic.InvalidQuicOption.NoApplicationProtocol	(deleted: an Alpn is never empty)
+type	com.ditchoom.socket.quic.InvalidQuicOption.KeepAliveNotBelowIdleTimeout	com.ditchoom.quic.QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout (a connect or serve refuses it; QuicOptions construction no longer throws for it)
 member	com.ditchoom.socket.quic.connectQuic	com.ditchoom.quic.connectQuic (engine, Dial(host, port), Alpn, options, config): Outcome<QuicConnection>
 member	com.ditchoom.socket.quic.serveQuic	com.ditchoom.quic.bindQuic (engine, BindTo.., Alpn, tls, options, config): Outcome<QuicListener>
 type	com.ditchoom.socket.quic.QuicConnect	com.ditchoom.outcome.Outcome (Refused is QuicRejected; Failed is Untrusted, NoCommonProtocol, EarlyDataRefused or Unreachable, the leaves TCP answers; the race is not carried)
@@ -2161,4 +2162,3 @@ report	QuicOptions(	QuicOptions.Default, then the with functions of QuicOptions 
 report	QuicOptions.copy(	the with functions of QuicOptions (alpha10: no copy, no componentN)
 report	QuicTraceCapture(	QuicTraceCapture.sharing(sink), QuicTraceCapture.perConnection(sinkFor) or QuicTraceCapture.minting(captureFor, qlog) (alpha10 options growth: the constructor is private)
 builder	com.ditchoom.quic.trace.QuicTraceCapture(recordNetworkObservations = )	QuicTraceCapture.sharing(..).withNetworkObservations(NetworkObservations.Recorded | NetworkObservations.Omitted)
-type	com.ditchoom.quic.InvalidQuicOption.KeepAliveNotBelowIdleTimeout	com.ditchoom.quic.QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout (a connect or serve refuses it; the with calls and QuicOptions construction no longer throw for it)
