@@ -65,20 +65,31 @@ internal fun QuicConnectionEnd.dialFailure(
         is QuicConnectionEnd.ByASide.ByPeerTransport ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert == TLS_NO_APPLICATION_PROTOCOL -> NoCommonProtocol(offered)
-                error is QuicError.CryptoError -> Unreachable(TlsFault.HandshakeFailed(PlatformDetail.None), dialed)
-                else -> Unreachable(TransportFailure.Connect.Refused(dialed), dialed)
+                error is QuicError.CryptoError ->
+                    Unreachable(TlsFault.HandshakeFailed(PlatformDetail.Text("the peer closed the handshake with TLS alert ${error.tlsAlert}")), dialed)
+                else -> Unreachable(TransportFailure.Connect.HandshakeClosedByPeer(dialed, error.code, reason), dialed)
             }
-        is QuicConnectionEnd.ByASide.ByPeerApplication -> Unreachable(TransportFailure.Connect.Refused(dialed), dialed)
+        is QuicConnectionEnd.ByASide.ByPeerApplication ->
+            Unreachable(TransportFailure.Connect.HandshakeClosedByPeerApplication(dialed, code.value, reason), dialed)
         is QuicConnectionEnd.ByASide.ByLocal ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert in CERTIFICATE_ALERTS -> Untrusted(TrustFailure.Alerted(error.tlsAlert))
-                else -> Unreachable(TlsFault.HandshakeFailed(PlatformDetail.None), dialed)
+                error is QuicError.CryptoError ->
+                    Unreachable(TlsFault.HandshakeFailed(PlatformDetail.Text("this side closed the handshake with TLS alert ${error.tlsAlert}")), dialed)
+                else ->
+                    Unreachable(
+                        TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text("this side closed the handshake with ${error.describe()}")),
+                        dialed,
+                    )
             }
         is QuicConnectionEnd.TimedOut.Idle -> Unreachable(TransportFailure.Timeout.Handshake(localStall), dialed)
         is QuicConnectionEnd.TimedOut.Handshake -> Unreachable(TransportFailure.Timeout.Handshake(LocalStall.Unsupported), dialed)
         is QuicConnectionEnd.Lifecycle.NeverSent ->
             Unreachable(TransportFailure.Timeout.Connect(waited, dialed, LocalStall.Unsupported), dialed)
         is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.failure(), dialed)
+        // A stateless reset (RFC 9000 §10.3) or an active path that failed with no other to move to: the end records which, not the network's route.
+        is QuicConnectionEnd.Network.NoErrorRecorded ->
+            Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text("the connection ended with no error recorded")), dialed)
         is QuicConnectionEnd.Network -> Unreachable(TransportFailure.Connect.NetworkUnreachable(dialed), dialed)
         is QuicConnectionEnd.OurFailure.Loop -> throw thrown
         is QuicConnectionEnd.OurFailure.Caller -> throw thrown

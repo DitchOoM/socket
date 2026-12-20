@@ -122,6 +122,8 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Connect.HostUnreachable(DIALED),
             TransportFailure.Connect.ResetWhileConnecting(DIALED),
             TransportFailure.Connect.AccessDenied(DIALED, NetworkAccess.LocalNetwork),
+            TransportFailure.Connect.HandshakeClosedByPeer(DIALED, 1L, "x"),
+            TransportFailure.Connect.HandshakeClosedByPeerApplication(DIALED, 1L, "x"),
             TransportFailure.Connect.OutOfMemory(DIALED),
             TransportFailure.Connect.DescriptorsExhausted(DIALED, EXHAUSTION),
             TransportFailure.Connect.Unclassified(DIALED, DETAIL),
@@ -188,6 +190,8 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.Connect.HostUnreachable -> "HostUnreachable"
         is TransportFailure.Connect.ResetWhileConnecting -> "ResetWhileConnecting"
         is TransportFailure.Connect.AccessDenied -> "AccessDenied"
+        is TransportFailure.Connect.HandshakeClosedByPeer -> "HandshakeClosedByPeer"
+        is TransportFailure.Connect.HandshakeClosedByPeerApplication -> "HandshakeClosedByPeerApplication"
         is TransportFailure.Connect.OutOfMemory -> "ConnectOutOfMemory"
         is TransportFailure.Connect.DescriptorsExhausted -> "ConnectDescriptorsExhausted"
         is TransportFailure.Connect.Unclassified -> "Unclassified"
