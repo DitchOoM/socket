@@ -268,3 +268,15 @@ Network.framework puts neither close_notify nor a FIN on the wire for a final se
 ## Behaviour changes
 
 - A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.
+- HTTP/3 streams now follow RFC 9218 priority by default: urgency 3, delivered whole before the next stream starts (`Interleaving.WholeFirst`). Before, quiche's own default applied (urgency 127, incremental, so streams of equal priority shared the link). Code that never set a priority keeps compiling, but which of several concurrent responses finishes first can change. To get the old sharing back, open with `StreamPriority.Default.withInterleaving(Interleaving.Incremental)`.
+
+## Stream priority (new)
+
+QUIC streams take an RFC 9218 priority when opened and can change it later. Nothing was removed: this is new API.
+
+| Want | Write |
+|---|---|
+| open a stream with a priority | `connection.open(StreamPriority.Default.withUrgency(urgency))` |
+| a checked urgency (0..7) | `when (val u = Urgency.of(level)) { is Urgency.Made.Ok -> u.urgency; Urgency.Made.OutOfRange -> … }` |
+| share the link with streams of the same urgency | `.withInterleaving(Interleaving.Incremental)` |
+| change it later | `stream.reprioritize(priority)` (HTTP/3 also sends PRIORITY_UPDATE) |
