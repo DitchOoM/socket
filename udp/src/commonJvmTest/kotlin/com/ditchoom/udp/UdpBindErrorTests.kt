@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -20,7 +21,7 @@ import kotlin.test.assertIs
  */
 @OptIn(ExperimentalDatagramApi::class)
 class UdpBindErrorTests {
-    private val opened = mutableListOf<DatagramChannel>()
+    private val opened = mutableListOf<Datagrams>()
 
     @AfterTest
     fun tearDown() {

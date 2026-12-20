@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
@@ -41,7 +42,7 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalDatagramApi::class)
 class LinuxUdpControlPlaneTests {
-    private val opened = mutableListOf<DatagramChannel>()
+    private val opened = mutableListOf<Datagrams>()
 
     @AfterTest
     fun tearDown() {
@@ -65,7 +66,7 @@ class LinuxUdpControlPlaneTests {
         return buf
     }
 
-    private suspend fun DatagramChannel.recvDatagram() = assertIs<CopiedReceive.Received>(withTimeout(5_000) { receiveCopied() }).datagram
+    private suspend fun Datagrams.recvDatagram() = assertIs<CopiedReceive.Received>(withTimeout(5_000) { receiveCopied() }).datagram
 
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000) { body() } }
 

@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
@@ -47,14 +48,14 @@ class UdpHarnessTests {
         send(BufferFactory.Default.wrap(text.encodeToByteArray()))
     }
 
-    private suspend fun DatagramChannel.recvText(timeoutMs: Long): String {
+    private suspend fun Datagrams.recvText(timeoutMs: Long): String {
         val received = withTimeout(timeoutMs) { receiveCopied() } as CopiedReceive.Received
         val payload = received.datagram.payload
         return payload.readByteArray(payload.remaining()).decodeToString()
     }
 
     /** Receive up to [expected] datagrams within [budgetMs]; returns however many actually arrived. */
-    private suspend fun DatagramChannel.collect(
+    private suspend fun Datagrams.collect(
         expected: Int,
         budgetMs: Long,
     ): List<String> {

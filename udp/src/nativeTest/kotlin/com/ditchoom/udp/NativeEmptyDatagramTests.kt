@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -17,7 +18,7 @@ import kotlin.test.assertIs
 
 /**
  * An empty datagram without native memory sends and arrives empty. Native-only: the JVM's non-blocking
- * `DatagramChannel` answers an empty datagram with 0, the same answer as a full send buffer, so the JVM
+ * `Datagrams` answers an empty datagram with 0, the same answer as a full send buffer, so the JVM
  * channel cannot tell the two apart.
  */
 @OptIn(ExperimentalDatagramApi::class)

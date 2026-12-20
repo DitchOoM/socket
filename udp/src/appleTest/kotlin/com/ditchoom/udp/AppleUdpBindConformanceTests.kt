@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
@@ -29,7 +30,7 @@ import kotlin.test.assertFails
  */
 @OptIn(ExperimentalDatagramApi::class)
 class AppleUdpBindConformanceTests {
-    private val opened = mutableListOf<DatagramChannel>()
+    private val opened = mutableListOf<Datagrams>()
 
     @AfterTest
     fun tearDown() {

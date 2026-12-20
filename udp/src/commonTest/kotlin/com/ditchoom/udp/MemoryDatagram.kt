@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -91,7 +93,9 @@ internal class MemoryDatagramCore(
     val isOpen: Boolean get() = !closed && !inbound.isClosedForReceive
 
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). */
-    val maxWritableSize: ByteCount = 65507.bytes
+    val maxPayload: ByteCount = 65507.bytes
+
+    val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     private val lender = DatagramLender()
 
@@ -110,8 +114,9 @@ internal class MemoryDatagramCore(
         dest: SocketAddress,
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) {
-        check(!closed) { "sink is closed" }
+    ): DatagramSend {
+        if (closed) return DatagramSend.Dropped.Closed
+        if (payload.remaining().bytes > maxPayload) return DatagramSend.Dropped.TooBig
 
         // Copy the payload so the caller keeps ownership of its buffer.
         val slice = payload.slice()
@@ -155,6 +160,7 @@ internal class MemoryDatagramCore(
                 hopLimit = hopLimit,
             ),
         )
+        return DatagramSend.Sent
     }
 
     fun close(reason: DatagramCloseReason = DatagramCloseReason.Normal) {
@@ -175,15 +181,17 @@ internal class MemoryAnyPeerDatagramChannel(
 
     override val capabilities: DatagramCapabilities get() = core.capabilities
 
-    override val maxWritableSize: ByteCount get() = core.maxWritableSize
+    override val maxPayload: ByteCount get() = core.maxPayload
+
+    override val delivery: DatagramDelivery get() = core.delivery
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = core.receiveStep(handler)
 
-    override suspend fun send(
-        payload: ReadBuffer,
+    override fun send(
         to: SocketAddress,
+        payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = core.sendTo(to, payload, options)
+    ): DatagramSend = core.sendTo(to, payload, options)
 
     override fun close() = core.close()
 
@@ -204,14 +212,16 @@ internal class MemoryOnePeerDatagramChannel(
 
     override val capabilities: DatagramCapabilities get() = core.capabilities
 
-    override val maxWritableSize: ByteCount get() = core.maxWritableSize
+    override val maxPayload: ByteCount get() = core.maxPayload
+
+    override val delivery: DatagramDelivery get() = core.delivery
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = core.receiveStep(handler)
 
-    override suspend fun send(
+    override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ) = core.sendTo(peer, payload, options)
+    ): DatagramSend = core.sendTo(peer, payload, options)
 
     override fun close() = core.close()
 

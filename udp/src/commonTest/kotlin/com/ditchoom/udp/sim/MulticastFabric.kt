@@ -30,6 +30,8 @@ import com.ditchoom.udp.MulticastFault
 import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramReceiveResult
 import kotlinx.coroutines.CoroutineScope
@@ -111,7 +113,8 @@ class MulticastFabric(
         private val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
 
         override val isOpen: Boolean get() = !inbound.isClosedForSend
-        override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
+        override val maxPayload: ByteCount = MAX_UDP_PAYLOAD.bytes
+        override val delivery: DatagramDelivery = DatagramDelivery.Raw
         override val capabilities: DatagramCapabilities = MULTICAST_CAPS
 
         private val lender = DatagramLender()
@@ -121,12 +124,12 @@ class MulticastFabric(
             return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceiveResult.Closed()
         }
 
-        override suspend fun send(
-            payload: ReadBuffer,
+        override fun send(
             to: SocketAddress,
+            payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) {
-            check(isOpen) { "sink is closed" }
+        ): DatagramSend {
+            if (!isOpen) return DatagramSend.Dropped.Closed
             // A multicast channel is addressed by type: [to] is the group, required at compile time —
             // the old "no destination" runtime caller error is now unrepresentable.
             val egress = outboundInterface
@@ -144,6 +147,7 @@ class MulticastFabric(
                         }
                 }
             }
+            return DatagramSend.Sent
         }
 
         /** True iff this endpoint has joined [groupHost] on an interface that a send out [egress] reaches. */

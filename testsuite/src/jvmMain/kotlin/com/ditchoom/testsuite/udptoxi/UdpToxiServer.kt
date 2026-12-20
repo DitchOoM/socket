@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.udptoxi
 
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -374,7 +375,7 @@ private class Relay private constructor(
         scope.launch { drain(toClient, clientFacing) }
     }
 
-    private suspend fun receiveOrNull(channel: DatagramChannel): CopiedDatagram? =
+    private suspend fun receiveOrNull(channel: Datagrams): CopiedDatagram? =
         when (val r = channel.receiveCopied()) {
             is CopiedReceive.Received -> r.datagram
             is CopiedReceive.Closed -> null

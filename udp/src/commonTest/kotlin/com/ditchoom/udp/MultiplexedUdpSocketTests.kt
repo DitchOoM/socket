@@ -2,6 +2,8 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -67,7 +69,8 @@ class MultiplexedUdpSocketTests {
 
         override val isOpen: Boolean get() = open
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
-        override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
+        override val maxPayload: ByteCount = MAX_UDP_DATAGRAM_SIZE
+        override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
         /** Every payload [deliver] made, so a test can ask which were given back. */
         val delivered = mutableListOf<FreeProbe>()
@@ -99,14 +102,15 @@ class MultiplexedUdpSocketTests {
             return if (took.isSuccess) lender.lendAndFree(took.getOrThrow(), handler) else DatagramReceiveResult.Closed()
         }
 
-        override suspend fun send(
-            payload: ReadBuffer,
+        override fun send(
             to: SocketAddress,
+            payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) {
+        ): DatagramSend {
             val start = payload.position()
             sent += SentDatagram(payload.readByte(), to)
             payload.position(start) // a send must not consume the caller's buffer
+            return DatagramSend.Sent
         }
 
         override fun close() {

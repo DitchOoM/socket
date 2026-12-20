@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -28,7 +29,7 @@ import java.nio.channels.DatagramChannel as NioChannel
 /**
  * **A wildcard UDP bind must own its port for IPv4, or say so.**
  *
- * `DatagramChannel.open()` takes no protocol family, so on a dual-stack host the JDK returns an
+ * `Datagrams.open()` takes no protocol family, so on a dual-stack host the JDK returns an
  * `AF_INET6` socket with `IPV6_V6ONLY` cleared — one socket meant to serve both families. On
  * BSD/Darwin it does not: a plain `AF_INET` socket may already hold `0.0.0.0:port`, the dual-stack
  * bind **still succeeds**, and every datagram addressed to `127.0.0.1:port` goes to the more specific
@@ -44,7 +45,7 @@ import java.nio.channels.DatagramChannel as NioChannel
  */
 @OptIn(ExperimentalDatagramApi::class)
 class WildcardBindPortOwnershipTests {
-    private val opened = mutableListOf<DatagramChannel>()
+    private val opened = mutableListOf<Datagrams>()
     private val rawOpened = mutableListOf<NioChannel>()
 
     @AfterTest

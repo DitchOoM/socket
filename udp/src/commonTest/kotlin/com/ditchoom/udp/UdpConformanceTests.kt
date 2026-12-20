@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -44,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalDatagramApi::class)
 class UdpConformanceTests {
-    private val opened = mutableListOf<DatagramChannel>()
+    private val opened = mutableListOf<Datagrams>()
 
     @AfterTest
     fun tearDown() {
@@ -77,7 +78,7 @@ class UdpConformanceTests {
 
     // withTimeout so a contract violation surfaces as a fast failure instead of hanging CI on a
     // never-arriving datagram. A timed-out receive cancels select() WITHOUT closing the socket.
-    private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receiveCopied() }
+    private suspend fun Datagrams.recv(timeoutMs: Long = 5_000): CopiedReceive = withTimeout(timeoutMs) { receiveCopied() }
 
     // Outer timeout bounds every test so a hung receive fails the run instead of stalling CI.
     private fun udpTest(body: suspend CoroutineScope.() -> Unit) =
