@@ -41,6 +41,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.AdmissionBounds
 import com.ditchoom.quic.quiche.core.demux.FutureTokens
+import com.ditchoom.quic.quiche.core.conn.LiveConns
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.testing.AnotherTestsStillRunning
 import com.ditchoom.quic.quiche.core.testing.TapWindow
@@ -74,6 +75,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
 import java.net.SocketAddress
 import java.nio.ByteBuffer
@@ -246,12 +248,13 @@ class EndingsGiveRunsBackTests {
                 }.awaitAll()
         }
         val base = reading().unnamed
+        val connectionsBefore = LiveConns.count
         window.line("phase 1 (warm-up) begins; $base unnamed runs out before it")
         phase(WARM_UP, 0)
-        val warm = quiet()
+        val warm = quiet(connectionsBefore)
         window.record("after the warm-up", warm.owners, NAMED_IN_THE_LOG)
         phase(N, WARM_UP)
-        val afterN = quiet()
+        val afterN = quiet(connectionsBefore)
         window.record("after phase 2 ($N connections each)", afterN.owners, NAMED_IN_THE_LOG)
         // The last phase, with the runs a planted taker adds to it when asked (the proof that such a run is named): one taken outside
         // any factory by this test, or one taken by a coroutine of another test class.
@@ -263,7 +266,7 @@ class EndingsGiveRunsBackTests {
             phase(3 * N, WARM_UP + N)
         }
         window.record("when the last phase ended, before settling", reading().owners, NAMED_IN_THE_LOG)
-        val last = settle(afterN)
+        val last = settle(connectionsBefore)
         window.record("after the last phase settled", last.owners, NAMED_IN_THE_LOG)
         return Row(
             name = endings.singleOrNull()?.name ?: "all ${endings.size}",
@@ -327,33 +330,24 @@ class EndingsGiveRunsBackTests {
     private fun reading(): Reading = Reading(PoolOwners.snapshot())
 
     /**
-     * What holds the pool's runs once nothing is running (every round returned, every listener stopped): read every few
-     * milliseconds until no connection or listener holds a run and the unnamed count is the same [STILL] reads in a row. The
-     * loops that were still stopping have given their runs back by then; a hold that stays is answered after the bound with
-     * who holds it, so a machine that is slow only reads it later.
+     * What holds the pool's runs once nothing is running (every round returned, every listener stopped): read once every
+     * connection the phases made has been released, which the library says ([LiveConns]): a connection is released on its loop after
+     * its end, with the runs it took going back to the pool in that release. A release that never comes is answered after the guard,
+     * which only a failure reaches, with who holds the runs.
      */
-    private suspend fun quiet(): Reading {
-        var now = reading()
-        var same = 0
-        val bound = System.nanoTime() + SETTLE_NANOS
-        while ((same < STILL || now.takers > 0) && System.nanoTime() < bound) {
-            delay(5.milliseconds)
-            val next = reading()
-            same = if (next.same(now)) same + 1 else 0
-            now = next
-        }
-        return now
+    private suspend fun quiet(connectionsBefore: Int): Reading {
+        awaitReleased(connectionsBefore)
+        return reading()
     }
 
-    /** Waits, to a wide bound that only a failure reaches, until no connection holds a run and no more unnamed runs are out than [target] had; answers what is held then. */
-    private suspend fun settle(target: Reading): Reading {
-        var now = reading()
-        val bound = System.nanoTime() + SETTLE_NANOS
-        while ((now.takers > 0 || now.unnamed > target.unnamed) && System.nanoTime() < bound) {
-            delay(5.milliseconds)
-            now = reading()
-        }
-        return now
+    /** Waits for the same event as [quiet] and answers what is held then, the target's unnamed runs being what the process may keep. */
+    private suspend fun settle(connectionsBefore: Int): Reading {
+        awaitReleased(connectionsBefore)
+        return reading()
+    }
+
+    private suspend fun awaitReleased(connectionsBefore: Int) {
+        withTimeoutOrNull(HANG_GUARD) { LiveConns.awaitAtMost(connectionsBefore) }
     }
 
     // ---- the environment ----
@@ -1027,7 +1021,6 @@ class EndingsGiveRunsBackTests {
         const val PACKET = 2048
         val WAIT = 60.seconds
         val ROUND_BOUND = 120.seconds
-        const val STILL = 8
         const val MAX_NAMED = 3
 
         /** Unnamed runs taken in the window that a failure's message lists; the log has every one. */
@@ -1047,6 +1040,8 @@ class EndingsGiveRunsBackTests {
 
         /** The planted taker of another test, kept so its run stays held. */
         @Volatile var foreign: AnotherTestsStillRunning? = null
-        const val SETTLE_NANOS = 15_000_000_000L
+
+        /** Bounds a release that never comes; only a failure reaches it. */
+        val HANG_GUARD = 15.seconds
     }
 }

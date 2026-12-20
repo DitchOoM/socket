@@ -27,6 +27,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.bindQuic
 import com.ditchoom.quic.quiche.connectQuic
+import com.ditchoom.quic.quiche.core.conn.LiveConns
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.Placement
@@ -89,14 +90,13 @@ class ListenerGivesBuffersBackTests {
         return PoolRuns.out()
     }
 
-    private suspend fun settled(target: Int): Int {
-        var now = out()
-        val bound = System.nanoTime() + SETTLE_NANOS
-        while (now > target && System.nanoTime() < bound) {
-            delay(5.milliseconds)
-            now = out()
-        }
-        return now
+    /**
+     * Suspends until every connection made since [connectionsBefore] was counted has been released: the library says when, in
+     * [LiveConns], and a connection's runs go back to the pool in its release, on its loop, after the call that closed it returned.
+     * The guard bounds a release that never comes (only a failure reaches it), and the runs still out are then told by the scenario.
+     */
+    private suspend fun awaitReleased(connectionsBefore: Int) {
+        withTimeoutOrNull(HANG_GUARD) { LiveConns.awaitAtMost(connectionsBefore) }
     }
 
     /** Runs [body], which reports what it did as steps; fails by step when the pool is not back to where it began. */
@@ -104,11 +104,13 @@ class ListenerGivesBuffersBackTests {
         name: String,
         body: suspend CoroutineScope.(step: (String) -> Unit) -> Unit,
     ) = recordedBlocking(Dispatchers.IO) {
-        val before = settled(out())
+        val connectionsBefore = LiveConns.count
+        val before = out()
         val setsBefore = startedLoops()
         val steps = ArrayList<String>()
         coroutineScope { body { steps += "$it=${out() - before}" } }
-        val after = settled(before) - before
+        awaitReleased(connectionsBefore)
+        val after = out() - before
         val setsAfter = startedLoops()
         println("KEEPS $name: after=$after steps=$steps shared loops started before=$setsBefore after=$setsAfter")
         if (after > 0) {
@@ -406,6 +408,6 @@ class ListenerGivesBuffersBackTests {
 
     private companion object {
         val ALPN = Alpn("test")
-        const val SETTLE_NANOS = 30_000_000_000L
+        val HANG_GUARD = 30.seconds
     }
 }

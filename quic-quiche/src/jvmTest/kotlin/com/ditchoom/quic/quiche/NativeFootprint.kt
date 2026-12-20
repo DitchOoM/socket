@@ -8,6 +8,8 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import java.io.File
 import java.lang.management.BufferPoolMXBean
 import java.lang.management.ManagementFactory
+import java.lang.ref.PhantomReference
+import java.lang.ref.ReferenceQueue
 
 /**
  * How this test JVM can *see* native memory — the memory a QUIC read buffer actually occupies, which
@@ -211,10 +213,16 @@ internal fun sampleFootprint(
  */
 internal fun settleAndCollect(rounds: Int = 3) {
     repeat(rounds) {
+        // A sentinel nothing holds: the reference handler reports it on the queue once it has processed the batch of references
+        // this collection found, direct buffers' cleaners among them, so a round is over when the collector says, not after a time.
+        val queue = ReferenceQueue<Any>()
+        val sentinel = PhantomReference(Any(), queue)
         System.gc()
         System.runFinalization()
-        Thread.sleep(SETTLE_MILLIS)
+        val reported = queue.remove(COLLECTOR_HANG_GUARD_MILLIS)
+        check(reported === sentinel) { "the collector did not report its sentinel within ${COLLECTOR_HANG_GUARD_MILLIS} ms" }
     }
 }
 
-private const val SETTLE_MILLIS = 400L
+/** Bounds a collector that never reports, so a hang fails; a collection reports in milliseconds, and nothing waits this long. */
+private const val COLLECTOR_HANG_GUARD_MILLIS = 60_000L

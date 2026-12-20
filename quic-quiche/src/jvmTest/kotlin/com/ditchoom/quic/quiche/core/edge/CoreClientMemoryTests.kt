@@ -13,13 +13,14 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -42,7 +43,7 @@ class CoreClientMemoryTests {
                 val clients = ArrayList<CoreClient>()
                 try {
                     repeat(LOOPS) { clients += connectedAndEchoed(server.port, factory) }
-                    settle()
+                    settle(clients)
                     assertEquals(
                         LOOPS,
                         loops.countsOfStarted().size,
@@ -51,7 +52,7 @@ class CoreClientMemoryTests {
                     val before = factory.heldBytes()
                     val beforeByPlace = factory.heldByPlace()
                     repeat(CONNECTIONS) { clients += connectedAndEchoed(server.port, factory) }
-                    settle()
+                    settle(clients)
                     val perConnection = (factory.heldBytes() - before) / CONNECTIONS
                     val inventory =
                         factory
@@ -97,13 +98,21 @@ class CoreClientMemoryTests {
         return client
     }
 
-    /** Session tickets and acknowledgements arrive after the echo; the memory they take is the connection's. */
-    private suspend fun settle() = delay(300.milliseconds)
+    /**
+     * The session ticket arrives after the echo and the memory it takes is the connection's: each client says when it has it, by
+     * its own ticket state. The timeout is the test's hang guard for a server that never sends one, never a pace.
+     */
+    private suspend fun settle(clients: List<CoreClient>) {
+        withTimeout(HANG_GUARD) {
+            clients.forEach { client -> client.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }
+        }
+    }
 
     private companion object {
         const val LOOPS = 2
         const val CONNECTIONS = 16
         const val BUDGET = 64L * 1_024
         const val PAYLOAD = 64
+        val HANG_GUARD = 30.seconds
     }
 }

@@ -61,11 +61,35 @@ internal sealed interface BesideLink {
 }
 
 /** A link of this io, and the ticket its socket goes by. */
-@OptIn(InternalDatagramLoopApi::class)
+@OptIn(InternalDatagramLoopApi::class, ExperimentalAtomicApi::class)
 private class Held(
     val opened: Opened.Link,
     val ticket: SocketTicket,
-)
+) {
+    /** Whether the socket under [opened] is still to close: once closed it is counted gone, however many times a close is asked. */
+    private sealed interface Life {
+        data object Open : Life
+
+        data object Closed : Life
+    }
+
+    private val life = AtomicReference<Life>(Life.Open)
+
+    init {
+        OpenLinks.opened()
+    }
+
+    /** Closes the link once and counts it gone in [OpenLinks] after its descriptor is closed. */
+    fun close() {
+        if (life.compareAndSet(Life.Open, Life.Closed)) {
+            try {
+                opened.link.close()
+            } finally {
+                OpenLinks.closed()
+            }
+        }
+    }
+}
 
 /** The links of one socket: the carrying one, and the second beside it while a client moves, or the one a landed move left. */
 @OptIn(InternalDatagramLoopApi::class)
@@ -499,15 +523,12 @@ internal class LinkBatchIo(
                 is Second.None -> return
             }
         links.store(Links(was.carrying, Second.None))
-        held.opened.link.close()
+        held.close()
     }
 
     override fun close(): SocketClosed {
         closeSecond()
-        links
-            .load()
-            .carrying.opened.link
-            .close()
+        links.load().carrying.close()
         return SocketClosed
     }
 
