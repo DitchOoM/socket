@@ -299,12 +299,17 @@ public abstract class com/ditchoom/io/testkit/contract/DatagramsContract {
 }
 
 public abstract interface class com/ditchoom/io/testkit/contract/DatagramsRig {
+	public fun awaitRoom (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun close ()V
 	public abstract fun getFullQueue ()Lcom/ditchoom/io/testkit/contract/FullQueue;
 	public abstract fun getReceiver ()Lcom/ditchoom/io/datagram/Datagrams;
 	public abstract fun getSender ()Lcom/ditchoom/io/datagram/Datagrams;
 	public abstract fun getSenderAsSeenByReceiver ()Lcom/ditchoom/address/SocketAddress;
 	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public final class com/ditchoom/io/testkit/contract/DatagramsRig$DefaultImpls {
+	public static fun awaitRoom (Lcom/ditchoom/io/testkit/contract/DatagramsRig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/io/testkit/contract/EarlyBidiStreamsContract {
@@ -325,6 +330,13 @@ public abstract interface class com/ditchoom/io/testkit/contract/FullQueue {
 
 public final class com/ditchoom/io/testkit/contract/FullQueue$CanBeForced : com/ditchoom/io/testkit/contract/FullQueue {
 	public static final field INSTANCE Lcom/ditchoom/io/testkit/contract/FullQueue$CanBeForced;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/contract/FullQueue$CanBeForcedRoomIsAnotherRigs : com/ditchoom/io/testkit/contract/FullQueue {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/contract/FullQueue$CanBeForcedRoomIsAnotherRigs;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

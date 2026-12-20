@@ -61,6 +61,7 @@ abstract interface com.ditchoom.io.testkit.contract/DatagramsRig { // com.ditcho
 
     abstract fun close() // com.ditchoom.io.testkit.contract/DatagramsRig.close|close(){}[0]
     abstract fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.io.testkit.contract/DatagramsRig.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
+    open suspend fun awaitRoom() // com.ditchoom.io.testkit.contract/DatagramsRig.awaitRoom|awaitRoom(){}[0]
 }
 
 abstract interface com.ditchoom.io.testkit.echo/EchoStream { // com.ditchoom.io.testkit.echo/EchoStream|null[0]
@@ -86,6 +87,12 @@ sealed interface com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.toString|toString(){}[0]
+    }
+
+    final object CanBeForcedRoomIsAnotherRigs : com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.toString|toString(){}[0]
     }
 
     final object HostDecides : com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue.HostDecides|null[0]
