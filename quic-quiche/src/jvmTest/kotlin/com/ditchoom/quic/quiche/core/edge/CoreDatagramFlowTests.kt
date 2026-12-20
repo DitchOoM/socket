@@ -126,7 +126,7 @@ class CoreDatagramFlowTests {
             when (val sent = channel.offer(payload)) {
                 is DatagramAnswer.Queued -> queued++
                 is DatagramAnswer.QueueFull -> sent.awaitRoom()
-                is DatagramAnswer.TooLarge, is Gone -> error("unexpected: $sent")
+                is DatagramAnswer.TooLarge, is DatagramAnswer.NotQueued -> error("unexpected: $sent")
             }
         }
         return queued
@@ -167,7 +167,7 @@ class CoreDatagramFlowTests {
         while (true) {
             when (val got = connection.coreDatagrams.receiveDatagram()) {
                 is SingleDatagramReceive.Received -> got.buffer.freeIfNeeded()
-                is SingleDatagramReceive.NotReceived -> return
+                is SingleDatagramReceive.Closed, SingleDatagramReceive.Overlapped -> return
             }
         }
     }

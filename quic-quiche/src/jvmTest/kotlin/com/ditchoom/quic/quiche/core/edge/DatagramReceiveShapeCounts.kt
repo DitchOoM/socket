@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -30,7 +30,7 @@ import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.scaled
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.io.ExperimentalIoApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -96,7 +96,7 @@ class DatagramReceiveShapeCounts {
                     received.buffer.freeIfNeeded()
                     1
                 }
-                is SingleDatagramReceive.NotReceived -> 0
+                is SingleDatagramReceive.Closed, SingleDatagramReceive.Overlapped -> 0
             }
     }
 
@@ -245,7 +245,7 @@ class DatagramReceiveShapeCounts {
             when (channel.offer(payload)) {
                 is DatagramAnswer.Queued -> Unit
                 is DatagramAnswer.QueueFull -> channel.awaitRoom()
-                is DatagramSend.NotSent -> fail("the flood's send was refused")
+                else -> fail("the flood's send was refused")
             }
         }
         yield()
@@ -344,7 +344,7 @@ class DatagramReceiveShapeCounts {
                     if (++number != losing) channel.offer(received.buffer)
                     received.buffer.freeIfNeeded()
                 }
-                is SingleDatagramReceive.NotReceived -> return
+                is SingleDatagramReceive.Closed, SingleDatagramReceive.Overlapped -> return
             }
         }
     }

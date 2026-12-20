@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -9,6 +9,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
@@ -22,7 +26,6 @@ import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.EndWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -84,10 +87,10 @@ class DatagramsAfterEndVirtualTests {
             assertEquals(1, buffer.readShort().toInt())
             buffer.freeIfNeeded()
             val each = ArrayList<Int>()
-            val ended = answered(pair) { receiver.public().datagrams.receiveEach { each += readShort().toInt() } }
+            val ended = answered(pair) { datagrams.receiveEach { each += it.payload.readShort().toInt() } }
             assertEquals((2..COUNT).toList(), each, "a receive of each takes the rest, in order")
             assertEndOf(receiver, ended)
-            assertEndOf(receiver, answered(pair) { datagrams.receiveDatagram() }.let(::publicOf))
+            assertEndOf(receiver, assertIs<SingleDatagramReceive.Closed>(answered(pair) { datagrams.receiveDatagram() }).let { DatagramReceipt.Closed(it.reason) })
         }
 
     @Test
@@ -103,28 +106,13 @@ class DatagramsAfterEndVirtualTests {
         }
 
     @Test
-    fun aBatchReceiverParkedWhenTheEndArrivesGetsTheHeldDatagramsThenTheEnd() =
-        VirtualPair.with(options(), serverApi = ::Unannounced) { pair ->
-            val receiver = pair.accept()
-            val datagrams = receiver.public().datagrams
-            val parked = async(start = CoroutineStart.UNDISPATCHED) { datagrams.receiveBatch(::numbers) }
-            send(pair, 1..COUNT)
-            assertFalse(parked.isCompleted, "the receiver is parked with the datagrams held in quiche")
-            pair.client.connection.closeNow(QuicError.NoError)
-            pair.runUntil { receiver.end() is EdgeEnd.Ended }
-            pair.runUntil { parked.isCompleted }
-            assertEquals((1..COUNT).toList(), assertIs<DatagramReceive.Batch<List<Int>>>(parked.await()).value)
-            assertEndOf(receiver, answered(pair) { datagrams.receiveBatch(::numbers) })
-        }
-
-    @Test
     fun aReceiverOfEachParkedWhenTheEndArrivesGetsTheHeldDatagramsThenTheEnd() =
         VirtualPair.with(options(), serverApi = ::Unannounced) { pair ->
             val receiver = pair.accept()
             val each = ArrayList<Int>()
             val parked =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    receiver.public().datagrams.receiveEach { each += readShort().toInt() }
+                    receiver.coreDatagrams.receiveEach { each += it.payload.readShort().toInt() }
                 }
             send(pair, 1..COUNT)
             assertFalse(parked.isCompleted, "the receiver is parked with the datagrams held in quiche")
@@ -140,24 +128,21 @@ class DatagramsAfterEndVirtualTests {
         VirtualPair.with(options(), serverFactory = memory) { pair ->
             val receiver = pair.accept()
             send(pair, 1..2)
-            assertEquals(
-                listOf(1, 2),
-                assertIs<DatagramReceive.Batch<List<Int>>>(
-                    answered(pair) {
-                        receiver.public().datagrams.receiveBatch(::numbers)
-                    },
-                ).value,
-            )
+            val first = ArrayList<Int>()
+            val firstTwo = async(start = CoroutineStart.UNDISPATCHED) { receiver.coreDatagrams.receiveEach { first += it.payload.readShort().toInt() } }
+            pair.runFor(pair.oneWay * 2)
+            assertEquals(listOf(1, 2), first)
+            firstTwo.cancel()
             send(pair, 3..COUNT)
             pair.client.connection.closeNow(QuicError.NoError)
             pair.runUntil { receiver.end() is EdgeEnd.Ended }
-            val one = answered(pair) { receiver.coreDatagrams.receiveDatagram() }
-            assertEquals(3, assertIs<SingleDatagramReceive.Received>(one).buffer.readShort().toInt())
+            val one = assertIs<SingleDatagramReceive.Received>(answered(pair) { receiver.coreDatagrams.receiveDatagram() })
+            assertEquals(3, one.buffer.readShort().toInt())
             one.buffer.freeIfNeeded()
             val closed = async(start = CoroutineStart.UNDISPATCHED) { receiver.close(QuicError.NoError) }
             pair.runUntil { closed.isCompleted }
             closed.await()
-            assertEndOf(receiver, answered(pair) { receiver.public().datagrams.receiveBatch(::numbers) })
+            assertTrue(answered(pair) { receiver.coreDatagrams.receiveEach { } } is DatagramReceipt.Closed)
         }
         val receiveSide = memory.edgeBuffers().filter { it.isReceiveSide() }
         assertTrue(receiveSide.isNotEmpty(), "the receive side made its buffers from the server's factory")
@@ -165,50 +150,15 @@ class DatagramsAfterEndVirtualTests {
         assertTrue(wrong.isEmpty(), "receive buffers not freed exactly once:\n${wrong.joinToString("\n")}")
     }
 
-    @Test
-    fun aBatchsDatagramsStayItsBlocksWhileTheConnectionEndsUnderIt() {
-        val memory = FreeCountingFactory(BufferFactory.Default, setOf(FreeCountingFactory.Site.Core))
-        VirtualPair.with(options(), serverFactory = memory) { pair ->
-            val receiver = pair.accept()
-            send(pair, 1..COUNT)
-            val conn = CONN_FIELD.get(receiver) as Conn
-            val seen =
-                answered(pair) {
-                    receiver.public().datagrams.receiveBatch { batch ->
-                        // The end runs here, in place, while the block holds the batch.
-                        conn.submit(EndWork(ConnEnd.LoopStopped), CallerPlace.MayEnter)
-                        assertIs<EdgeEnd.Ended>(receiver.end(), "the end ran inside the block")
-                        val frees = (0 until batch.size).map { (batch[it] as FreeCountingFactory.CountedBuffer).frees.get() }
-                        Pair(numbers(batch), frees)
-                    }
-                }
-            val (read, frees) = assertIs<DatagramReceive.Batch<Pair<List<Int>, List<Int>>>>(seen).value
-            assertEquals((1..COUNT).toList(), read, "the block read its batch after the end")
-            assertTrue(frees.all { it == 0 }, "no datagram of the batch was freed under its block: $frees")
-            assertEndOf(receiver, answered(pair) { receiver.public().datagrams.receiveBatch(::numbers) })
-            val closed = async(start = CoroutineStart.UNDISPATCHED) { receiver.close(QuicError.NoError) }
-            pair.runUntil { closed.isCompleted }
-        }
-        val wrong = memory.edgeBuffers().filter { it.isReceiveSide() && it.frees.get() != 1 }
-        assertTrue(wrong.isEmpty(), "receive buffers not freed exactly once:\n${wrong.joinToString("\n")}")
-    }
-
-    /** Batches read after the end until the receive answers with the end, which must be the connection's. */
+    /** Datagrams read after the end until the receive answers with the end, which must be the connection's. */
     private suspend fun CoroutineScope.batchesAfterEnd(
         pair: VirtualPair,
         receiver: CoreConnection,
     ): List<Int> {
-        val datagrams = receiver.public().datagrams
         val read = ArrayList<Int>()
-        while (true) {
-            when (val got = answered(pair) { datagrams.receiveBatch(::numbers) }) {
-                is DatagramReceive.Batch -> read += got.value
-                is DatagramReceive.NotReceived -> {
-                    assertEndOf(receiver, got)
-                    return read
-                }
-            }
-        }
+        val closed = answered(pair) { receiver.coreDatagrams.receiveEach { read += it.payload.readShort().toInt() } }
+        assertEndOf(receiver, closed)
+        return read
     }
 
     /** What [receive] answered within a round trip: a receive after the end does not wait for the network. */
@@ -224,29 +174,11 @@ class DatagramsAfterEndVirtualTests {
 
     private fun assertEndOf(
         receiver: CoreConnection,
-        got: DatagramReceive<*>,
+        got: DatagramReceipt.Closed,
     ) {
         val end = assertIs<EdgeEnd.Ended>(receiver.end()).end
-        val ended = assertIs<DatagramReceive.NotReceived.Unavailable.ConnectionEnded>(got, "the receive answers with the end")
-        assertEquals(publicEndOf(end), ended.end, "the end other operations report")
+        assertEquals(publicEndOf(end).quicError, got.reason, "the receive answers with the end other operations report")
     }
-
-    private fun publicOf(got: SingleDatagramReceive): DatagramReceive<Nothing> =
-        when (got) {
-            is SingleDatagramReceive.Received -> error("a datagram after every held one was taken: ${got.buffer}")
-            is SingleDatagramReceive.Overlapped -> DatagramReceive.NotReceived.ReceiverBusy
-            is SingleDatagramReceive.NotReceived.Unavailable.NotNegotiated -> DatagramReceive.NotReceived.Unavailable.NotNegotiated
-            is SingleDatagramReceive.NotReceived.Unavailable.ConnectionEnded ->
-                DatagramReceive.NotReceived.Unavailable.ConnectionEnded(got.end)
-        }
-
-    private fun numbers(batch: QuicDatagramBatch): List<Int> {
-        val out = ArrayList<Int>(batch.size)
-        batch.forEach { out += numberOf(it) }
-        return out
-    }
-
-    private fun numberOf(datagram: ReadBuffer): Int = datagram.readShort().toInt()
 
     /** The client sends one datagram numbered by each of [numbers], and the link carries them. */
     private suspend fun send(

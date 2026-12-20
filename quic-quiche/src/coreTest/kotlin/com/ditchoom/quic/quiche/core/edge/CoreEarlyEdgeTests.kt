@@ -106,7 +106,7 @@ class CoreEarlyEdgeTests {
             earlyDatagramWaitsForTheHandshake { hold ->
                 when (val received = coreDatagrams.receiveDatagram()) {
                     is SingleDatagramReceive.Received -> SeenDatagram(textOf(received.buffer), hold.holding, state.value)
-                    is SingleDatagramReceive.NotReceived -> null
+                    is SingleDatagramReceive.Closed, SingleDatagramReceive.Overlapped -> null
                 }
             }
         }

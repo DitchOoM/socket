@@ -297,7 +297,7 @@ class CoreDatagramSendTests {
                     when (client.offer(payload)) {
                         is DatagramAnswer.Queued -> accepted++
                         is DatagramAnswer.QueueFull -> refused++
-                        is DatagramAnswer.TooLarge, is Gone -> error("unexpected")
+                        is DatagramAnswer.TooLarge, is DatagramAnswer.NotQueued -> error("unexpected")
                     }
                 }
                 pair.runFor(AGE / 2)
