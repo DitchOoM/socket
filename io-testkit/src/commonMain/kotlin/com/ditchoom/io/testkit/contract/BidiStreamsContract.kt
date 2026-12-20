@@ -142,8 +142,10 @@ abstract class BidiStreamsContract<S : BidiStream>(
             connection.openWritten("never confirmed")
             arrived.await()
             connection.endConnection()
-            assertIs<End.PeerClosed>(accepting.results.receive())
-            assertIs<End.PeerClosed>(accepting.ended.await())
+            val seen = accepting.results.receive()
+            assertTrue(connection.endSeenBeforeHandshake.isInstance(seen), "confirmed() failed with $seen")
+            val loopEnd = accepting.ended.await()
+            assertTrue(connection.endSeenBeforeHandshake.isInstance(loopEnd), "the accept loop ended with $loopEnd")
         }
 
     @Test
