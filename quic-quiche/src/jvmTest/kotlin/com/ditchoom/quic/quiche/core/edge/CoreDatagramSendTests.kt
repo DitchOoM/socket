@@ -274,7 +274,15 @@ class CoreDatagramSendTests {
     @Test
     fun anOverrunEvictingSenderWithAMaximumAgeAccountsForEveryDatagram() =
         accountsForEveryDatagram(
-            DatagramOptions.Default.withRecvQueueLen(RECEIVE_DEPTH).withSendQueueLen(DEPTH).withOverflow(DatagramOverflow.EvictOldest).withOutgoingMaxAge(DatagramMaxAge.Within(AGE)).withIncomingMaxAge(DatagramMaxAge.Within(AGE)),
+            DatagramOptions.Default
+                .withRecvQueueLen(
+                    RECEIVE_DEPTH,
+                ).withSendQueueLen(
+                    DEPTH,
+                ).withOverflow(
+                    DatagramOverflow.EvictOldest,
+                ).withOutgoingMaxAge(DatagramMaxAge.Within(AGE))
+                .withIncomingMaxAge(DatagramMaxAge.Within(AGE)),
         )
 
     /**

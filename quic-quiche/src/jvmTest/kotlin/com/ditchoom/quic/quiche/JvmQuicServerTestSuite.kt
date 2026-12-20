@@ -21,11 +21,9 @@ class JvmQuicServerTestSuite : QuicServerTestSuite() {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    override fun testTlsConfig() =
-        QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
 
-    override fun localhostTlsConfig() =
-        QuicTlsConfig.of(certPath("localhost.crt"), certPath("localhost.key"))
+    override fun localhostTlsConfig() = QuicTlsConfig.of(certPath("localhost.crt"), certPath("localhost.key"))
 
     override fun localhostCertPem() = java.io.File(certPath("localhost.crt")).readText()
 

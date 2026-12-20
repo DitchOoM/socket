@@ -12,8 +12,7 @@ class JvmServerCertVerifierTests : ServerCertVerifierTestSuite() {
         return File(url.toURI()).absolutePath
     }
 
-    override fun twoCertificateChainTlsConfig() =
-        QuicTlsConfig.of(certPath("two-cert-chain.crt"), certPath("cert.key"))
+    override fun twoCertificateChainTlsConfig() = QuicTlsConfig.of(certPath("two-cert-chain.crt"), certPath("cert.key"))
 
     override fun twoCertificateChainPem(): String = File(certPath("two-cert-chain.crt")).readText()
 

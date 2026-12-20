@@ -30,8 +30,7 @@ import java.io.File
 class AndroidQuicServerTests : QuicServerTestSuite() {
     override fun testTlsConfig() = AndroidTestCerts.tlsConfig
 
-    override fun localhostTlsConfig() =
-        QuicTlsConfig.of(AndroidTestCerts.path("localhost.crt"), AndroidTestCerts.path("localhost.key"))
+    override fun localhostTlsConfig() = QuicTlsConfig.of(AndroidTestCerts.path("localhost.crt"), AndroidTestCerts.path("localhost.key"))
 
     override fun localhostCertPem() = File(AndroidTestCerts.path("localhost.crt")).readText()
 

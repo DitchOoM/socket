@@ -26,8 +26,7 @@ class AndroidHttp3WebTransportLoopbackTest : Http3WebTransportLoopbackTestSuite(
         return out.absolutePath
     }
 
-    override fun testTlsConfig() =
-        QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
 
     /**
      * Route the failure report to **logcat** — the trace transport on Android. An instrumented test
