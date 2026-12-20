@@ -48,7 +48,12 @@ private suspend fun runNoTimeSkipping(
     run {
         FailureDetail.clear()
         withTimeout(timeout) { assertNoSocketsOfEarlierTests() }
-        FirstLeak.previous.value = site.stackTraceToString().lines().take(FirstLeak.PREVIOUS_FRAMES).joinToString("\n")
+        FirstLeak.previous.value =
+            site
+                .stackTraceToString()
+                .lines()
+                .take(FirstLeak.PREVIOUS_FRAMES)
+                .joinToString("\n")
         val socketsBefore = IoUringManager.activeSockets
         try {
             withTimeout(timeout) {
@@ -81,7 +86,7 @@ private suspend fun runNoTimeSkipping(
                     "\nand this failed test ${leak.message}"
                 } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
                     // A close that began and never ended (a goodbye on a clock nobody advances): the counts below are as they stand.
-                    "\nand a close this failed test began had not ended within its ${timeout} budget"
+                    "\nand a close this failed test began had not ended within its $timeout budget"
                 }
             throw AssertionError(
                 "${t::class.simpleName}: ${t.message}$left\n${IoUringManager.diagnosticSnapshot()}\nnative snapshot file: $filed",
