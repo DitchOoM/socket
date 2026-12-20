@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.seconds
 
@@ -76,6 +77,9 @@ internal class QuicStreamContractRig {
             idleTimeout = IdleTimeout.After(30.seconds),
             sessionStore = QuicSessionStore.NotKept,
             incomingStreams = com.ditchoom.quic.IncomingStreams.Accept(),
+            // The suites run on a test scheduler's virtual clock, which fires a bounded read's timeout at once while the real
+            // network is still answering: a read here waits for its data.
+            streamReadPolicy = Deadline.UntilClosed,
         )
 
     /** Closes every fixture this rig made. */
@@ -134,7 +138,10 @@ internal class QuicStreamContractRig {
     // ---- one stream, both ends --------------------------------------------------------------------------------
 
     /** One bidirectional stream: [left] opened by the client, [right] accepted by the server, primed and clean. */
-    suspend fun streamPair(): Pair<QuicStream, QuicStream> {
+    suspend fun streamPair(): Pair<QuicStream, QuicStream> =
+        withContext(Dispatchers.Default) { streamPairOnTheClock() }
+
+    private suspend fun streamPairOnTheClock(): Pair<QuicStream, QuicStream> {
         val both = connected()
         val arrivals = kotlinx.coroutines.channels.Channel<QuicStream>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         scope.async {
@@ -167,7 +174,9 @@ internal class QuicStreamContractRig {
      * while its own handshake is held: a stream the client opens and finishes arrives [com.ditchoom.io.Arrival.Early]; after
      * [Early.completeHandshake], [com.ditchoom.io.Arrival.Confirmed].
      */
-    suspend fun early(): Early {
+    suspend fun early(): Early = withContext(Dispatchers.Default) { earlyOnTheClock() }
+
+    private suspend fun earlyOnTheClock(): Early {
         val hold = HandshakeHoldApi(platformQuicheApi())
         val serverOptions = options.copy(earlyData = ServerEarlyData.Accepted)
         val listener = listener(hold, serverOptions)
