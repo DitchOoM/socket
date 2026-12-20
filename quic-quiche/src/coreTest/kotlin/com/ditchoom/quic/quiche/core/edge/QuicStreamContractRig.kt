@@ -22,6 +22,7 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
@@ -49,6 +50,8 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.sansio.Watch
+import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -96,7 +99,7 @@ internal class QuicStreamContractRig {
 
     /** Closes every fixture this rig made. */
     suspend fun close() {
-        for (close in streamsLetGo + clientClosing.asReversed() + closing.asReversed()) runCatching { close() }.onFailure { println("DBG rig close failed: $it") }.onSuccess { println("DBG rig close step ok") }
+        for (close in streamsLetGo + clientClosing.asReversed() + closing.asReversed()) runCatching { close() }
         scope.cancel()
         loops.close()
     }
@@ -141,13 +144,29 @@ internal class QuicStreamContractRig {
         clientOptions: QuicOptions,
     ): QuicConnection {
         val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
-        val connect = connectQuicOnCore(peer, clientOptions, TransportConfig.Default.leaked(), WAIT)
+        val transport = TransportConfig.Default.leaked()
+        val connect = connectQuicOnCore(peer, clientOptions, transport, WAIT)
         val client = (connect as? QuicConnect.Connected)?.value ?: error("the client did not connect: $connect")
+        told(client, transport)
         clientClosing += {
             client.close(Shutdown.Graceful())
-            println("DBG client end = ${client.awaitEnd()}")
+            client.awaitEnd()
         }
         return client
+    }
+
+    /**
+     * The connect here goes below the public `connectQuic` (which tells the config's observer of the connection it made), so the
+     * observer is told here, as the public connect does: without it a connection's end is never seen by an observer of its config.
+     */
+    private fun told(
+        connection: QuicConnection,
+        transport: TransportConfig,
+    ) {
+        when (val watch = transport.watch) {
+            Watch.Off -> Unit
+            is Watch.On -> (connection as ObservableQuicLink).observe(watch, LinkNames.next("quic"), transport.slowStep)
+        }
     }
 
     // ---- one stream, both ends --------------------------------------------------------------------------------
@@ -237,8 +256,10 @@ internal class QuicStreamContractRig {
                                 flight.await()
                             },
                     )
-                val connect = connectQuicOnCore(peer, resumed, TransportConfig.Default.leaked(), WAIT)
+                val transport = TransportConfig.Default.leaked()
+                val connect = connectQuicOnCore(peer, resumed, transport, WAIT)
                 ((connect as? QuicConnect.Connected)?.value ?: error("the resumed client did not connect: $connect")).also {
+                    told(it, transport)
                     clientClosing += { it.close(Shutdown.Immediate) }
                 }
             }
