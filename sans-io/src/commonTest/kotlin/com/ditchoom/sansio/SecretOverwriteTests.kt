@@ -29,9 +29,10 @@ class SecretOverwriteTests {
     fun aSecretInEveryFormIsOverwrittenWithTheSameLength() {
         val secret = "tok3n-Zk3PqW9x"
         val login = Base64.encode("user:$secret".encodeToByteArray())
-        val percent = "a%20b-${secret.replace("-", "%2D")}"
-        for ((input, gone) in listOf("x=$secret&y=1" to secret, "Basic $login" to secret, percent to "Zk3PqW9x")) {
-            val out = Secrets.of(secret).overwriteIn(of(input), memory)
+        val spaced = "pa ss&word1"
+        val percent = "q=pa%20ss%26word1&r=2"
+        for ((input, gone) in listOf("x=$secret&y=1" to secret, "Basic $login" to secret, percent to "pa%20ss%26word1")) {
+            val out = Secrets.of(secret, spaced).overwriteIn(of(input), memory)
             val result = text(out.content)
             assertEquals(input.length, result.length, "the length is kept: $input")
             assertTrue(out.changed > 0, input)

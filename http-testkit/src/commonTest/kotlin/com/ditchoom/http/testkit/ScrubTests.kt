@@ -267,7 +267,7 @@ class ScrubTests {
             val held =
                 assertIs<AppRecorded.Held>(recordAppOn(cannedNetwork(canned()), "p.rec", ClaimsNothing, files = files) { shop() })
             val why = assertIs<HeldBack.Unclaimed>(held.why)
-            assertEquals(2, why.sessions.size)
+            assertEquals(1, why.sessions.size, "both calls share one connection")
             assertEquals(listOf("scratch/raw/p.rec"), files.written.keys.toList())
         }
 
