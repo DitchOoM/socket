@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
-import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -13,6 +12,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport

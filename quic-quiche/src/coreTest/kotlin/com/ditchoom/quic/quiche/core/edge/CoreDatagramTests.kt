@@ -13,7 +13,6 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.DatagramRefusal
-import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.quic.quiche.QuicDatagramTooLarge
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -141,7 +140,7 @@ class CoreDatagramTests {
                     assertEquals(0.bytes, channel.maxPayload)
                     assertIs<DatagramRefusal.NotNegotiated>(assertFailsWith<QuicDatagramRefused> { send(channel, ByteArray(4)) }.refusal)
                     // No datagram can ever arrive on this connection: a receive answers that the datagrams are closed.
-                    assertIs<DatagramReceipt.Closed>(channel.receiveCopied())
+                    assertIs<CopiedReceive.Closed>(channel.receiveCopied())
                 } finally {
                     client.connection.close(QuicError.NoError)
                 }

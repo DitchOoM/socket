@@ -34,6 +34,6 @@ class QuicNativeMemoryRequiredExceptionTests {
         val buffer = BufferFactory.managed().allocate(3.bytes)
         val e = QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Datagram, buffer)
         assertEquals(QuicWriteTarget.Datagram, e.target)
-        assertTrue((e.message ?: "").contains("datagramChannel().send"), e.message)
+        assertTrue((e.message ?: "").contains("datagrams.send"), e.message)
     }
 }

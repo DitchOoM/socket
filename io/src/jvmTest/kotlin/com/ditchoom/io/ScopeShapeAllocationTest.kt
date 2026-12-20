@@ -186,7 +186,7 @@ class ScopeShapeAllocationTest {
             assertEquals(0L, rounds.min(), "bytes per round of $OPS forwardTo calls: $rounds (taken ${sink.taken})")
         }
 
-    /** A datagram receive's guard, as `QuicDatagrams.receiveEach` makes it: one lease per datagram, ended after the block. */
+    /** A datagram receive's guard, as a connection's `datagrams.receiveEach` makes it: one lease per datagram, ended after the block. */
     private inline fun guarded(
         datagram: ReadBuffer,
         stripe: Int,
