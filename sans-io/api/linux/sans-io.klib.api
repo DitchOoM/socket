@@ -1574,6 +1574,17 @@ final class com.ditchoom.sansio/OrderedRing { // com.ditchoom.sansio/OrderedRing
     }
 }
 
+final class com.ditchoom.sansio/Overwritten { // com.ditchoom.sansio/Overwritten|null[0]
+    final val changed // com.ditchoom.sansio/Overwritten.changed|{}changed[0]
+        final fun <get-changed>(): kotlin/Int // com.ditchoom.sansio/Overwritten.changed.<get-changed>|<get-changed>(){}[0]
+    final val content // com.ditchoom.sansio/Overwritten.content|{}content[0]
+        final fun <get-content>(): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio/Overwritten.content.<get-content>|<get-content>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Overwritten.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Overwritten.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio/Overwritten.toString|toString(){}[0]
+}
+
 final class com.ditchoom.sansio/PassCounter { // com.ditchoom.sansio/PassCounter|null[0]
     constructor <init>() // com.ditchoom.sansio/PassCounter.<init>|<init>(){}[0]
 
@@ -2524,6 +2535,7 @@ final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).co
 final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/encode(com.ditchoom.buffer/BufferFactory, kotlin/String, com.ditchoom.sansio/RealBytesOnCi = ...): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio/encode|encode@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(com.ditchoom.buffer.BufferFactory;kotlin.String;com.ditchoom.sansio.RealBytesOnCi){}[0]
 final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/shape(): com.ditchoom.sansio/Shape // com.ditchoom.sansio/shape|shape@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(){}[0]
 final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/toReadBack(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Connections, com.ditchoom.sansio/Began, com.ditchoom.sansio/RecordingLabel): com.ditchoom.sansio/ReadBack.Replayable // com.ditchoom.sansio/toReadBack|toReadBack@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Connections;com.ditchoom.sansio.Began;com.ditchoom.sansio.RecordingLabel){}[0]
+final fun (com.ditchoom.sansio/Secrets).com.ditchoom.sansio/overwriteIn(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/BufferFactory): com.ditchoom.sansio/Overwritten // com.ditchoom.sansio/overwriteIn|overwriteIn@com.ditchoom.sansio.Secrets(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.sansio/peerReasonOf(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/PeerReason // com.ditchoom.sansio/peerReasonOf|peerReasonOf(com.ditchoom.buffer.ReadBuffer){}[0]
 final inline fun (com.ditchoom.sansio/FactWriter).com.ditchoom.sansio/group(kotlin/String, com.ditchoom.sansio/Shown, kotlin/Function1<com.ditchoom.sansio/FactWriter, kotlin/Unit>) // com.ditchoom.sansio/group|group@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.sansio.Shown;kotlin.Function1<com.ditchoom.sansio.FactWriter,kotlin.Unit>){}[0]
 final inline fun (com.ditchoom.sansio/Watch).com.ditchoom.sansio/tell(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level, com.ditchoom.sansio/PassCounter, kotlin/Function1<com.ditchoom.sansio/Disclosure, com.ditchoom.sansio/Fact>) // com.ditchoom.sansio/tell|tell@com.ditchoom.sansio.Watch(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level;com.ditchoom.sansio.PassCounter;kotlin.Function1<com.ditchoom.sansio.Disclosure,com.ditchoom.sansio.Fact>){}[0]

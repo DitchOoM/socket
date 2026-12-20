@@ -41,12 +41,13 @@ class AppReplay internal constructor(
     val net: FakeNetwork,
     /** When the recording began, as its file says. */
     val began: Began,
-) : CoroutineScope by test {
+) : AppRun,
+    CoroutineScope by test {
     /** The test's scheduler: `testScheduler.advanceTimeBy(...)` moves the virtual time the app runs on. */
     val testScheduler: TestCoroutineScheduler get() = test.testScheduler
 
     /** The scope of what outlives the body: peers and the network run in it. */
-    val backgroundScope: CoroutineScope get() = test.backgroundScope
+    override val backgroundScope: CoroutineScope get() = test.backgroundScope
 
     /** Moves virtual time on by [time], running what falls due. */
     fun advanceTimeBy(time: Duration) = test.testScheduler.advanceTimeBy(time)
@@ -63,16 +64,18 @@ class AppReplay internal constructor(
     val calls: AppCalls get() = ledger.calls()
 
     /** The configuration the app's connections take: the network's clocks and dispatcher, so its deadlines and pumps follow the test's virtual time. */
-    val config: TransportConfig get() = net.config()
+    override val config: TransportConfig get() = net.config()
+
+    override val capture: Capture get() = Capture.Off
 
     /**
      * A transport to [to] on the test's network: what the app's client is built on. TLS is accepted and not simulated, so the bytes the
      * peer reads are plaintext.
      */
-    fun transport(
+    override fun transport(
         to: Dial,
-        tls: ClientTls = ClientTls.Plaintext,
-        options: TcpOptions = TcpOptions.Default,
+        tls: ClientTls,
+        options: TcpOptions,
     ): Transport = net.transport(to, config, tls, options)
 
     /** Fails the test unless the app made every call the recording holds (answer 3: the calls never made are only listed by default). */
