@@ -36,14 +36,6 @@ class LinuxUdpBindConformanceTests {
         opened.clear()
     }
 
-    /** A port nothing holds now: bound ephemeral, read back, released. */
-    private suspend fun freePort(): Port {
-        val probe = UdpSocket.bind(BindTo.Ephemeral)
-        val port = probe.localAddress.port
-        probe.close()
-        return port
-    }
-
     private suspend fun bind(port: Int = 0): AnyPeerDatagramChannel =
         UdpSocket
             .bind(
