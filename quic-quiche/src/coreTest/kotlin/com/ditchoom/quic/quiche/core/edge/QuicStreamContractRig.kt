@@ -150,6 +150,8 @@ internal class QuicStreamContractRig {
                     is com.ditchoom.io.Arrival.Confirmed -> arrivals.send(arrival.stream)
                     is com.ditchoom.io.Arrival.Early -> arrivals.send(arrival.acceptReplay(com.ditchoom.io.ReplaySafe.Idempotent))
                 }
+                // The stream lives as long as its handler: hold it until the connection ends.
+                both.server.awaitEnd()
             }
         }
         val left = (both.client.open() as StreamOpen.Opened).stream
@@ -306,12 +308,25 @@ internal class RemoteEnd(
     UniStreams<QuicSendStream, QuicReceiveStream> {
     override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = server.await().open(wait)
 
-    override suspend fun acceptEach(each: suspend (com.ditchoom.io.Arrival<QuicStream>) -> Unit): End = server.await().acceptEach(each)
+    // The engine ends a stream when the handler that was given it returns (the suites take streams off a channel and read them
+    // later), so each handler here is held until the connection ends.
+    override suspend fun acceptEach(each: suspend (com.ditchoom.io.Arrival<QuicStream>) -> Unit): End {
+        val connection = server.await()
+        return connection.acceptEach { arrival ->
+            each(arrival)
+            connection.awaitEnd()
+        }
+    }
 
     override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> = server.await().openUni(wait)
 
-    override suspend fun acceptUniEach(each: suspend (com.ditchoom.io.Arrival<QuicReceiveStream>) -> Unit): End =
-        server.await().acceptUniEach(each)
+    override suspend fun acceptUniEach(each: suspend (com.ditchoom.io.Arrival<QuicReceiveStream>) -> Unit): End {
+        val connection = server.await()
+        return connection.acceptUniEach { arrival ->
+            each(arrival)
+            connection.awaitEnd()
+        }
+    }
 }
 
 /** A stream opened inside the 0-RTT block: finishing its send half is what lets the first flight leave. */

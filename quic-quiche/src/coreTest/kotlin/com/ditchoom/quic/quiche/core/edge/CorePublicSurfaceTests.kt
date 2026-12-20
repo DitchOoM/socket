@@ -262,7 +262,8 @@ class CorePublicSurfaceTests {
                 assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(withTimeout(WAIT) { client.awaitEnd() })
                 client.close()
                 val notOpened = client.open().fold({ throw AssertionError("opened on an ended connection") }, { it })
-                assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end)
+                // The io open names the end as the io vocabulary does: the peer closed it, with its application code.
+                assertEquals(QuicAppErrorCode(CLOSE_CODE), assertIs<End.PeerClosed>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end).code)
                 var ran = 0
                 assertIs<StreamOpen.NotOpened.ConnectionEnded>(client.openSendStream { ran++ }.fold({ null }, { it }))
                 assertEquals(0, ran, "the block of an open that made no stream does not run")

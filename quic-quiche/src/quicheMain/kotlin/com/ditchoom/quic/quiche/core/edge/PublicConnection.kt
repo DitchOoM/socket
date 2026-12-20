@@ -293,10 +293,9 @@ internal class CoreQuicConnection(
         onThrow: StreamOnThrow,
         handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
     ): QuicConnectionEnd {
-        // Made once for the call, not for each stream. An early stream is handed over once its handshake is confirmed, so a
-        // handler never reads unconfirmed bytes.
+        // Made once for the call, not for each stream. An early stream is handed over at once and its reads wait for the
+        // handshake to be confirmed (or end with the connection), so a handler never reads unconfirmed bytes.
         val confirming: suspend (CoreIncoming) -> Unit = { stream ->
-            confirmed(stream)
             when (stream) {
                 is CoreBidiStream -> handler(stream)
                 is CoreReceiveStream -> handler(stream)
