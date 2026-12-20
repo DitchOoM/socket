@@ -4,7 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.managed
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
@@ -62,7 +62,7 @@ public class RecordingNetwork private constructor(
     /** The connections dialled through this network so far, in order, each with the address it went to: what `encode` of its recording needs. */
     public fun connections(): Connections = Connections.of(book.listed.load())
 
-    /** This network copying the bytes it records into [memory] (the default is the library's default factory); what it recorded so far stays. */
+    /** This network copying the bytes it records into [memory] (the default is heap memory, which needs no giving back); what it recorded so far stays. */
     @RecordsRealBytes
     public fun withMemory(memory: BufferFactory): RecordingNetwork =
         RecordingNetwork(network, Replaying.of(on.recorder, on.clock, memory) as Replaying.On, book)
@@ -112,7 +112,7 @@ public class RecordingNetwork private constructor(
                     NetworkTime.Process -> MonotonicClock
                     is NetworkTime.Simulated -> time.clocks.monotonic
                 }
-            return RecordingNetwork(network, Replaying.of(recorder, clock, BufferFactory.Default) as Replaying.On, Book())
+            return RecordingNetwork(network, Replaying.of(recorder, clock, BufferFactory.managed()) as Replaying.On, Book())
         }
     }
 }

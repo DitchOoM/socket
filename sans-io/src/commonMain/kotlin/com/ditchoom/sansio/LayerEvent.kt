@@ -44,32 +44,43 @@ public class LayerLane internal constructor(
     /** The layer's name: the first word of each event's kind (`tcp` in `tcp/read`). */
     public val layer: String,
 ) {
-    /** Tells [event] of this layer, with [numbers] and no bytes. */
-    public fun tell(
-        event: String,
-        vararg numbers: Long,
-    ) {
-        if (!on.recorder.admits(0)) {
-            on.recorder.refuse(on.clock.now())
-            return
-        }
-        var builder = CallBuilder(on.memory, on).kind("$layer/$event")
-        for (n in numbers) builder = builder.number(n)
-        on.keep(LayerEvent(at, builder.build()))
+    /** Tells [event] of this layer, with no numbers and no bytes. */
+    public fun tell(event: String) {
+        if (!on.recorder.admits(0)) return refused()
+        on.keep(LayerEvent(at, builder(event).build()))
     }
 
-    /** Tells [event] of this layer, with the remaining bytes of [content] copied as its part (they do not move) and [numbers]. */
+    /** Tells [event] of this layer, with the number [a] and no bytes. */
+    public fun tell(
+        event: String,
+        a: Long,
+    ) {
+        if (!on.recorder.admits(0)) return refused()
+        on.keep(LayerEvent(at, builder(event).number(a).build()))
+    }
+
+    /** Tells [event] of this layer, with the numbers [a] and [b] and no bytes. */
+    public fun tell(
+        event: String,
+        a: Long,
+        b: Long,
+    ) {
+        if (!on.recorder.admits(0)) return refused()
+        on.keep(LayerEvent(at, builder(event).number(a).number(b).build()))
+    }
+
+    /** Tells [event] of this layer, with the remaining bytes of [content] copied as its part (they do not move) and the number [a]. */
     public fun tell(
         event: String,
         content: ReadBuffer,
-        vararg numbers: Long,
+        a: Long,
     ) {
-        if (!on.recorder.admits(content.remaining())) {
-            on.recorder.refuse(on.clock.now())
-            return
-        }
-        var builder = CallBuilder(on.memory, on).kind("$layer/$event")
-        for (n in numbers) builder = builder.number(n)
-        on.keep(LayerEvent(at, builder.content(content).build()))
+        if (!on.recorder.admits(content.remaining())) return refused()
+        on.keep(LayerEvent(at, builder(event).number(a).content(content).build()))
     }
+
+    private fun builder(event: String): CallBuilder = CallBuilder(on.memory, on).kind("$layer/$event")
+
+    /** The recording could keep no more: it says it was cut here, and the layer goes on. */
+    private fun refused() = on.recorder.refuse(on.clock.now())
 }
