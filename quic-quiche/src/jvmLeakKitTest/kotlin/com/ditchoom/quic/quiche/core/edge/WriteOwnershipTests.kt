@@ -58,7 +58,7 @@ class WriteOwnershipTests {
             skipOnMissingNativeLib(WriteOwnershipTests::class) {
                 withCoreServer(onConnection = { }) { server ->
                     val connection = connectCore(server.port, loops = loops).connection.public()
-                    val (send, _) = connection.openStream().getOrElse { throw AssertionError("no stream was opened: $it") }
+                    val send = connection.open().getOrElse { throw AssertionError("no stream was opened: $it") }.send
                     try {
                         body(connection, send)
                     } finally {
@@ -108,7 +108,7 @@ class WriteOwnershipTests {
     @Test
     fun aWriteAfterOurFinishIsRefusedAndThePayloadStaysWithTheCaller() =
         withStream { _, send ->
-            assertTrue(send.finish().isOk(), "the finish was refused")
+            assertTrue(send.closeWrite().isOk(), "the finish was refused")
             val payload = payloads.payload(SMALL)
             val refused = send.write(payload).fold({ null }, { it })
             assertEquals(End.WeFinished, refused, "a write after our finish")
@@ -168,7 +168,7 @@ class WriteOwnershipTests {
     @Test
     fun segmentsRefusedByAStreamAreStillTheLibrarysToGiveBack() =
         withStream { _, send ->
-            assertTrue(send.finish().isOk(), "the finish was refused")
+            assertTrue(send.closeWrite().isOk(), "the finish was refused")
             val refused = send.write(payloads.segments(ADOPTED)).fold({ null }, { it })
             assertEquals(End.WeFinished, refused, "a write after our finish")
             payloads.assertTheLibraryGaveBack("refused segments")
