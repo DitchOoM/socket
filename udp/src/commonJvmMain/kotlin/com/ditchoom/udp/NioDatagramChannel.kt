@@ -2,6 +2,8 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramDelivery
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -39,83 +41,6 @@ import java.nio.channels.DatagramChannel as NioChannel
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
 private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
-
-/** How long a send waits out a full output buffer before reporting [DatagramSendError.WouldBlock]. */
-private val SEND_BACKPRESSURE_BUDGET = 1.seconds
-
-/**
- * The outcome of waiting for a full send buffer to drain — exhaustive, so the send loop's three
- * continuations (retry / give up / unwind) are the compiler's business rather than a boolean's.
- */
-internal sealed interface WriteReadiness {
-    /** The socket reported it can accept a datagram again; retry the same view. */
-    data object Writable : WriteReadiness
-
-    /** The remaining budget elapsed with the socket still full — the caller's [DatagramSendError.WouldBlock]. */
-    data object TimedOut : WriteReadiness
-
-    /** The channel (or its selector) was closed while waiting; this send can never complete. */
-    data object Closed : WriteReadiness
-}
-
-/**
- * Write [view] with [write], treating a zero return as backpressure rather than as a drop.
- *
- * Extracted from the channel — and taking the writer as a parameter — so the retry, give-up and
- * error-mapping paths are reachable from a test with a stub writer. A real socket cannot be asked to
- * refuse a datagram on demand: on loopback the sender's queue never fills, because packets move
- * straight to the receiver. Forcing it would need a rate-limited link in a network namespace, which
- * would test the kernel rather than this loop, only on Linux, and only with privileges.
- *
- * A refusal is waited out through [awaitWritable] — the socket's own writability signal
- * ([NioDatagramChannelCore.awaitWritable] registers `OP_WRITE` on a selector and parks until the
- * kernel says there is room again). It is a parameter for the same reason [write] is: the stub in
- * `BackpressureLoopTests` drives every branch, including the one where readiness never arrives, in
- * microseconds and without a socket.
- *
- * [budget] bounds the *whole* send, measured on [nanos] from the first attempt rather than by
- * accumulating sleeps, and each wait is handed only the time left in it — so a send still reports
- * [DatagramSendError.WouldBlock] on that deadline, and the caller's buffer is left unconsumed either
- * way.
- *
- * An [IOException] from [write] is classified by [jvmSendErrorOf] — the JDK's exception types and
- * `strerror` phrases onto the same sealed set every other backend reports — with [limit] (the
- * channel's advertised ceiling) carried into [DatagramSendError.TooLarge] as `sendErrnoToError` does.
- */
-internal suspend fun writeAbsorbingBackpressure(
-    view: ByteBuffer,
-    write: (ByteBuffer) -> Int,
-    awaitWritable: suspend (Duration) -> WriteReadiness,
-    budget: Duration = SEND_BACKPRESSURE_BUDGET,
-    limit: ByteCount = MAX_UDP_PAYLOAD,
-    nanos: MonotonicNanos = SystemNanos,
-) {
-    val length = view.remaining()
-    val started = nanos.now()
-    while (true) {
-        val written =
-            try {
-                write(view)
-            } catch (e: IOException) {
-                // The JDK has already reduced the errno to a type or a strerror phrase; classify it
-                // here, at the boundary, so a consumer branches on the member and never on the cause.
-                throw DatagramSendException(jvmSendErrorOf(e, attempted = length.bytes, limit = limit))
-            }
-        if (written > 0) return
-        check(view.remaining() == length) { "a zero-length datagram write must not consume the view" }
-        val remaining = budget - (nanos.now() - started).nanoseconds
-        if (remaining <= Duration.ZERO) throw DatagramSendException(DatagramSendError.WouldBlock)
-        when (awaitWritable(remaining)) {
-            // The socket has room again: retry the same view. Exactly one write per readiness
-            // signal — no timer, no re-probe of a socket that has not said anything.
-            WriteReadiness.Writable -> Unit
-            WriteReadiness.TimedOut -> throw DatagramSendException(DatagramSendError.WouldBlock)
-            // Closed underneath us: the same typed shape a mid-send close already reports, with the
-            // JVM exception carrying the detail rather than a message we invented.
-            WriteReadiness.Closed -> throw DatagramSendException(DatagramSendError.Transport(ClosedChannelException()))
-        }
-    }
-}
 
 /** The loop the channel was seated on stopped: [cause] is why. Reported as a receive's close reason. */
 @ExperimentalDatagramApi
@@ -159,7 +84,7 @@ internal abstract class NioDatagramChannelCore(
     protected val channel: NioChannel,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
-) : DatagramChannel {
+) {
     /** Open, or closed and why: [DatagramCloseReason.Normal] by [close], [LoopFailed] when the loop died under it. */
     private val life = AtomicReference<Life>(Life.Open)
 
@@ -171,10 +96,13 @@ internal abstract class NioDatagramChannelCore(
     /** Where a receive or a send waits for readiness. */
     private val seat = ReadinessSeat(channel, ChannelLoopGroup.shared.next()) { stopped -> end(LoopFailed(stopped.cause)) }
 
-    override val isOpen: Boolean get() = !closed && channel.isOpen
+    val isOpen: Boolean get() = !closed && channel.isOpen
+
+    /** Raw UDP: a datagram may be lost, reordered or duplicated. */
+    val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). Path-MTU/PMTUD is a consumer concern. */
-    override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD
+    val maxPayload: ByteCount = MAX_UDP_PAYLOAD
 
     // Control-plane options resolved reflectively from what THIS socket actually supports
     // (DatagramChannel.supportedOptions(), the §7.1 matrix). Matching by name keeps
@@ -187,7 +115,7 @@ internal abstract class NioDatagramChannelCore(
     private val ipTosOption: SocketOption<*>? = optionNamed("IP_TOS")
     private val dontFragmentOption: SocketOption<*>? = optionNamed("IP_DONTFRAGMENT")
 
-    override val capabilities: DatagramCapabilities =
+    val capabilities: DatagramCapabilities =
         DatagramCapabilities {
             // NIO exposes no receive-side ancillary data (no recv cmsg), no unicast TTL option (only IP_MULTICAST_TTL) and no
             // IP_PKTINFO, so those stay absent; SendBuffers stays AnyBuffer: DatagramChannel.send accepts a heap ByteBuffer
@@ -233,7 +161,7 @@ internal abstract class NioDatagramChannelCore(
     private var lastPeer = InternedJvmSocketAddress(InetSocketAddress(0))
 
     /** Off the Android main thread, where even a non-blocking `recvfrom` is a violation: see [offTheAndroidMainThread]. */
-    override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = offTheAndroidMainThread { receiveInPlace(handler) }
+    suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = offTheAndroidMainThread { receiveInPlace(handler) }
 
     private suspend fun receiveInPlace(handler: DatagramHandler): ReceiveStep {
         while (true) {
@@ -281,105 +209,39 @@ internal abstract class NioDatagramChannelCore(
         }
     }
 
-    /** Shared send staging: closed-sink guard, control plane, and the zero-copy view to transmit. */
-    protected fun stage(
+    /**
+     * One send, and nothing after its one write: the socket took the datagram, or it did not and says why. Never waits, so it is as
+     * safe on the Android main thread as anywhere: there, where even a non-blocking `sendto` is a violation, the answer is
+     * [DatagramSend.Dropped.Full] without touching the socket.
+     *
+     * The caller's buffer is borrowed: the write goes through a java.nio slice over its readable window (the JDK's write advances
+     * the slice's cursor, never the payload's, so a send does not consume), deliberately not `ReadBuffer.slice()`, which on a pooled
+     * payload would pin a chunk out of the pool per send. A reason that is not a drop throws the typed [DatagramSendException].
+     */
+    protected fun transmit(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ): ByteBuffer {
-        check(!closed) { "sink is closed" }
+        write: (ByteBuffer) -> Int,
+    ): DatagramSend {
+        if (closed) return DatagramSend.Dropped.Closed
+        if (Thread.currentThread() === androidMainThread) return DatagramSend.Dropped.Full
+        val length = payload.remaining()
+        // Parity guard. NIO reports an oversized datagram as an IOException carrying no errno, only its strerror phrase, which
+        // jvmSendErrorOf also recognizes: this keeps the JVM reporting the same drop for the same condition every other backend
+        // does, without a syscall to find out.
+        if (length.bytes > maxPayload) return DatagramSend.Dropped.TooBig
         applyControlPlane(options)
-        // Resolve to the raw buffer and take a java.nio slice over its readable window: the send
-        // advances the slice's cursor, never the payload's (send-does-not-consume), and it is still a
-        // view over the same memory (no copy). Deliberately NOT ReadBuffer.slice() — on a pooled
-        // payload that returns a TrackedSlice holding a reference on the chunk, which this path has
-        // nowhere to release, pinning one chunk out of the pool per send. Linux and Apple take
-        // the same no-reference route via nativeAddress + position().
-        return (payload.unwrapFully() as BaseJvmBuffer).byteBuffer.slice()
-    }
-
-    /**
-     * Stage [payload] and transmit it with [write], which must return the NIO send/write result.
-     *
-     * The result is the point. This channel is non-blocking, and `DatagramChannel.write`/`send` are
-     * documented to return "zero if there was insufficient room for the datagram in the underlying
-     * output buffer" — so discarding the result turns local send-buffer pressure into an invisible
-     * drop. That is not merely lossy: `QuicheDriver.flushOutgoing` counts a returned send as a
-     * transmitted packet, so a dropped datagram inflates bytes-in-flight and is only discovered later
-     * as spurious loss detection.
-     *
-     * A zero is therefore treated as backpressure, not as failure: wait briefly and retry the same
-     * view (a datagram write is all-or-nothing, so a zero leaves the cursor untouched). Only when the
-     * socket will not accept it within the send budget does it become a reported
-     * [DatagramSendError.WouldBlock]. Surfacing backpressure any earlier would still be wrong — the
-     * datagram genuinely has not been transmitted yet, and reporting a failure invites the caller to
-     * retransmit something the kernel is about to send anyway. (`QuicheDriver.flushOutgoing` stops the
-     * flush on a send failure and leaves termination to the idle timer, so this is a
-     * quality-of-implementation concern rather than a correctness one.)
-     *
-     * The wait itself is [awaitWritable] — the socket's own `OP_WRITE` signal, not a timer.
-     */
-    protected suspend fun transmit(
-        payload: ReadBuffer,
-        options: DatagramSendOptions,
-        write: (ByteBuffer) -> Int,
-    ) {
-        val view = stage(payload, options)
-        val length = view.remaining()
-        // Parity guard. NIO reports an oversized datagram as an IOException carrying no errno — only
-        // its strerror phrase, which jvmSendErrorOf also recognizes — so this keeps the JVM reporting
-        // TooLarge for the same condition every other backend does without a syscall to find out.
-        if (length.bytes > maxWritableSize) {
-            throw DatagramSendException(DatagramSendError.TooLarge(length.bytes, maxWritableSize))
-        }
-        // Off the Android main thread, where even a non-blocking `sendto` is a violation; anywhere else
-        // (the QUIC datapath included) this sends in place.
-        offTheAndroidMainThread {
-            writeAbsorbingBackpressure(view, { socketCalls.during { write(it) } }, ::awaitWritable, limit = maxWritableSize)
-        }
-    }
-
-    /**
-     * [transmit]'s first write and nothing after it. [DatagramSendAttempt.WouldWait] when the socket has no
-     * room, or the caller is the Android main thread (where even a non-blocking `sendto` is a violation):
-     * nothing was sent and [payload] is untouched. A send that fails throws the typed
-     * [DatagramSendException] [transmit] would.
-     */
-    protected fun tryTransmit(
-        payload: ReadBuffer,
-        options: DatagramSendOptions,
-        write: (ByteBuffer) -> Int,
-    ): DatagramSendAttempt {
-        if (Thread.currentThread() === androidMainThread) return DatagramSendAttempt.WouldWait
-        val view = stage(payload, options)
-        val length = view.remaining()
-        if (length.bytes > maxWritableSize) {
-            throw DatagramSendException(DatagramSendError.TooLarge(length.bytes, maxWritableSize))
-        }
+        val view = (payload.unwrapFully() as BaseJvmBuffer).byteBuffer.slice()
         val written =
             try {
                 socketCalls.during { write(view) }
+            } catch (_: ClosedChannelException) {
+                return DatagramSend.Dropped.Closed
             } catch (e: IOException) {
-                throw DatagramSendException(jvmSendErrorOf(e, attempted = length.bytes, limit = maxWritableSize))
+                return jvmSendErrorOf(e, attempted = length.bytes, limit = maxPayload).dropOrThrow()
             }
-        return if (written > 0) DatagramSendAttempt.Sent else DatagramSendAttempt.WouldWait
-    }
-
-    /**
-     * Park until the kernel says this socket can accept a datagram again, or until [timeout] elapses.
-     *
-     * The reactive half of the send path: a full output buffer is a readiness condition the
-     * platform already reports, so it is awaited rather than polled — one wakeup when the buffer
-     * drains, instead of a backoff ladder of timer wakeups that both wastes them and adds latency to
-     * the retry. The wait is `OP_WRITE` interest on the channel's seat, so it returns as soon as there
-     * is room, and cancelling it leaves the socket open. [timeout] is a timer on that wait.
-     */
-    internal suspend fun awaitWritable(timeout: Duration): WriteReadiness {
-        if (closed) return WriteReadiness.Closed
-        return when (withTimeoutOrNull(timeout) { seat.awaitWritable() }) {
-            Readiness.Ready -> if (closed) WriteReadiness.Closed else WriteReadiness.Writable
-            Readiness.Closed -> WriteReadiness.Closed
-            null -> if (closed) WriteReadiness.Closed else WriteReadiness.TimedOut
-        }
+        // A zero return is a socket with no room right now: nothing was sent and the payload is untouched.
+        return if (written > 0) DatagramSend.Sent else DatagramSend.Dropped.Full
     }
 
     /**
@@ -388,7 +250,7 @@ internal abstract class NioDatagramChannelCore(
      * descriptor only when that selector next selects (on the loop, the turn this close wakes). A caller that binds the
      * same port again at once can see `BindException`; `RegisteredChannelCloseTests` pins that JDK behaviour.
      */
-    override fun close() = end(DatagramCloseReason.Normal)
+    fun close() = end(DatagramCloseReason.Normal)
 
     /** Any thread, first call only: waits end, the loop lets go of the key, and the channel closes. */
     private fun end(reason: DatagramCloseReason) {
@@ -415,8 +277,8 @@ internal abstract class NioDatagramChannelCore(
 }
 
 /**
- * The **connected** (single fixed [peer]) mode of the NIO channel — what [UdpSocket.connect] returns.
- * `send` takes no destination; the kernel routes every datagram to the peer fixed at `connect()` time.
+ * The **one-peer** mode of the NIO channel: what [UdpSocket.connect] returns. The kernel routes every datagram to the peer fixed
+ * at `connect()` time, so a send takes no destination.
  */
 @ExperimentalDatagramApi
 internal class OnePeerNioDatagramChannel(
@@ -426,25 +288,16 @@ internal class OnePeerNioDatagramChannel(
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : NioDatagramChannelCore(channel, receiveBufferSize, bufferFactory),
-    OnePeerDatagramChannel,
-    NonSuspendingOnePeerSend {
-    override fun trySendNow(
+    OnePeerDatagramChannel {
+    override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ): DatagramSendAttempt = tryTransmit(payload, options) { channel.write(it) }
-
-    override suspend fun send(
-        payload: ReadBuffer,
-        options: DatagramSendOptions,
-    ) {
-        // connected: the kernel routes to the fixed peer, so the write needs no destination
-        transmit(payload, options) { channel.write(it) }
-    }
+    ): DatagramSend = transmit(payload, options) { channel.write(it) }
 }
 
 /**
- * The **addressed** (many peers) mode of the NIO channel — what [UdpSocket.bind] returns. Every send
- * names its destination; [localAddress] is plainly non-null (bind fails fast on getsockname failure).
+ * The **any-peer** mode of the NIO channel: what [UdpSocket.bind] returns. Every send names its destination; [localAddress] is
+ * plainly non-null (bind fails fast on getsockname failure).
  */
 @ExperimentalDatagramApi
 internal class AnyPeerNioDatagramChannel(
@@ -453,23 +306,13 @@ internal class AnyPeerNioDatagramChannel(
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : NioDatagramChannelCore(channel, receiveBufferSize, bufferFactory),
-    AnyPeerDatagramChannel,
-    NonSuspendingAnyPeerSend {
-    override fun trySendNow(
-        payload: ReadBuffer,
+    AnyPeerDatagramChannel {
+    override fun send(
         to: SocketAddress,
-        options: DatagramSendOptions,
-    ): DatagramSendAttempt {
-        val dest = to.toInetSocketAddress()
-        return tryTransmit(payload, options) { channel.send(it, dest) }
-    }
-
-    override suspend fun send(
         payload: ReadBuffer,
-        to: SocketAddress,
         options: DatagramSendOptions,
-    ) {
+    ): DatagramSend {
         val dest = to.toInetSocketAddress()
-        transmit(payload, options) { channel.send(it, dest) }
+        return transmit(payload, options) { channel.send(it, dest) }
     }
 }

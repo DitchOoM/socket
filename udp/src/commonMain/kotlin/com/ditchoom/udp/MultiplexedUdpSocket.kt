@@ -4,7 +4,9 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceive
 import com.ditchoom.io.datagram.receiveEach
@@ -130,7 +132,7 @@ interface MultiplexedUdpSocket {
         payload: ReadBuffer,
         to: SocketAddress,
         options: DatagramSendOptions = DatagramSendOptions.Default,
-    )
+    ): DatagramSend
 
     /** Close the socket and end both branches. Idempotent. */
     fun close()
@@ -293,7 +295,7 @@ private class DemultiplexingUdpSocket(
         payload: ReadBuffer,
         to: SocketAddress,
         options: DatagramSendOptions,
-    ) = sendLock.withLock { channel.send(payload, to, options) }
+    ): DatagramSend = sendLock.withLock { channel.send(to, payload, options) }
 
     override fun close() {
         // Closing the socket makes the in-flight receive return Closed, which ends the reader, which
@@ -313,7 +315,8 @@ private class DemultiplexingUdpSocket(
     private inner class QuicBranch : AnyPeerDatagramChannel {
         override val localAddress: SocketAddress get() = channel.localAddress
         override val capabilities: DatagramCapabilities get() = channel.capabilities
-        override val maxWritableSize: ByteCount get() = channel.maxWritableSize
+        override val maxPayload: ByteCount get() = channel.maxPayload
+        override val delivery: DatagramDelivery get() = channel.delivery
         override val isOpen: Boolean get() = !quicInbox.isClosedForSend && channel.isOpen
 
         private val lender = DatagramLender()
@@ -330,11 +333,19 @@ private class DemultiplexingUdpSocket(
             }
         }
 
-        override suspend fun send(
-            payload: ReadBuffer,
+        // Never waits: a send that finds the other branch mid-send is dropped as Full, which is what a busy socket answers anyway.
+        override fun send(
             to: SocketAddress,
+            payload: ReadBuffer,
             options: DatagramSendOptions,
-        ) = sendLock.withLock { channel.send(payload, to, options) }
+        ): DatagramSend {
+            if (!sendLock.tryLock()) return DatagramSend.Dropped.Full
+            try {
+                return channel.send(to, payload, options)
+            } finally {
+                sendLock.unlock()
+            }
+        }
 
         override fun close() {
             // NOT the socket: the QUIC listener's shutdown must not take the media path down with it. What the branch

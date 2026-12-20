@@ -157,16 +157,3 @@ class DatagramSendOptions(
         val Default: DatagramSendOptions = DatagramSendOptions()
     }
 }
-
-/**
- * An outbound datagram for [AnyPeerDatagramSink.sendBatch]: payload, its REQUIRED destination, and
- * its control plane. Mirrors the arguments of [AnyPeerDatagramSink.send]; a connected batch has no
- * per-element type at all (see [OnePeerDatagramSink.sendBatch]) because a fixed-peer batch has
- * nothing per-element left but the payload.
- */
-@ExperimentalDatagramApi
-class OutboundDatagram(
-    val payload: ReadBuffer,
-    val to: SocketAddress,
-    val options: DatagramSendOptions = DatagramSendOptions.Default,
-)
