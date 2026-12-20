@@ -41,7 +41,7 @@ class UdpMainThreadSafetyTest {
                 val request = assertIs<CopiedReceive.Received>(server.receiveCopied())
                 assertOnMainLike("receive")
                 assertEquals("ping", request.datagram.payload.utf8())
-                server.send(text("pong"), to = request.datagram.peer)
+                server.send(request.datagram.peer, text("pong"))
                 request.datagram.payload.freeIfNeeded()
                 val reply = assertIs<CopiedReceive.Received>(client.receiveCopied())
                 assertEquals("pong", reply.datagram.payload.utf8())
