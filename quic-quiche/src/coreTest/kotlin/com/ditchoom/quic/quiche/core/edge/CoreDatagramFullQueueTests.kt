@@ -39,7 +39,7 @@ class CoreDatagramFullQueueTests {
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
             pmtuDiscovery = PmtuDiscovery.Off,
-            datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = DEPTH)),
+            datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(DEPTH)),
         )
 
     @Test

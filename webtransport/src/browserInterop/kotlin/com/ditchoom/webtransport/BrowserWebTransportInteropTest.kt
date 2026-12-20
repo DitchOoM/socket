@@ -127,9 +127,7 @@ class BrowserWebTransportInteropTest {
         }
 
     private fun pinnedOptions(): WebTransportOptions =
-        WebTransportOptions(
-            serverCertificateHashes = listOf(WebTransportCertificateHash(hexToBuffer(BrowserInteropConfig.CERT_SHA256_HEX))),
-        )
+        WebTransportOptions.Default.withServerCertificateHashes(listOf(WebTransportCertificateHash(hexToBuffer(BrowserInteropConfig.CERT_SHA256_HEX))))
 }
 
 /**

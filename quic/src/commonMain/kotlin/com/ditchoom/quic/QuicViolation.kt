@@ -5,6 +5,7 @@ package com.ditchoom.quic
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -25,7 +26,8 @@ sealed interface QuicViolation : Violation {
     override val evidence: Evidence get() = Evidence.None
 
     /** quiche closed the connection over the peer with [transportErrorCode] (RFC 9000 section 20.1), which this layer did not judge. */
-    data class EngineClosed(
+    @Value
+    class EngineClosed(
         val transportErrorCode: Long,
     ) : QuicViolation {
         override val code: WireCode get() = QuicErrorCode(QuicError.fromTransportCode(transportErrorCode))

@@ -2,6 +2,7 @@ package com.ditchoom.quic.trace
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /**
@@ -147,7 +148,8 @@ sealed interface QlogBudgetOrigin {
     val line: String
 
     /** [QlogBudget.forWalk]; [plannedExchanges] counts every lane's. */
-    data class Walk(
+    @Value
+    class Walk(
         val minutes: Int,
         val echoIntervalMs: Long,
         val lanes: Int,
@@ -163,7 +165,8 @@ sealed interface QlogBudgetOrigin {
     }
 
     /** [planned], held to the [availableBytes] the disk had. */
-    data class Fitted(
+    @Value
+    class Fitted(
         val planned: QlogBudgetOrigin,
         val availableBytes: ByteCount,
     ) : QlogBudgetOrigin {

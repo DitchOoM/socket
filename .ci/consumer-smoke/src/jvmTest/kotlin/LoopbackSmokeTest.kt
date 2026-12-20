@@ -46,7 +46,7 @@ class LoopbackSmokeTest {
     private val clientOpts =
         QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
     private val connOpts = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
-    private val tls = QuicTlsConfig(certChainPath = "testcerts/cert.crt", privKeyPath = "testcerts/cert.key")
+    private val tls = QuicTlsConfig.of("testcerts/cert.crt", "testcerts/cert.key")
 
     @Test
     fun http3RequestResponse_loopback() =

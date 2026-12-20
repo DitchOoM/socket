@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
@@ -25,7 +26,8 @@ import com.ditchoom.transport.tls.TlsIdentity
  *
  * Defaults: TLS 1.2 and 1.3 with the platform's own safe suites, no client authentication, no ALPN.
  */
-data class TlsServerConfig private constructor(
+@Value
+class TlsServerConfig private constructor(
     /** The certificate chain and private key this server presents. */
     val identity: TlsIdentity,
     /** The protocols this server picks from, most preferred first; the first the client offered wins. Empty picks none. */
@@ -48,16 +50,6 @@ data class TlsServerConfig private constructor(
     /** This config refusing every version older than [version]. */
     fun withMinimumVersion(version: MinimumTlsVersion): TlsServerConfig =
         TlsServerConfig(identity, applicationProtocols, clientAuth, version)
-
-    override fun equals(other: Any?): Boolean =
-        other is TlsServerConfig &&
-            identity == other.identity &&
-            applicationProtocols == other.applicationProtocols &&
-            clientAuth == other.clientAuth &&
-            minimumVersion == other.minimumVersion
-
-    override fun hashCode(): Int =
-        ((identity.hashCode() * 31 + applicationProtocols.hashCode()) * 31 + clientAuth.hashCode()) * 31 + minimumVersion.hashCode()
 
     override fun toString(): String =
         "TlsServerConfig(identity=$identity, applicationProtocols=$applicationProtocols, clientAuth=$clientAuth, minimumVersion=$minimumVersion)"

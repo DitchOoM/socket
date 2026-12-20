@@ -313,7 +313,7 @@ class MainActivity : Activity() {
             input.use { src -> out.outputStream().use { dst -> src.copyTo(dst) } }
             return out.absolutePath
         }
-        return QuicTlsConfig(certChainPath = extract("cert.crt"), privKeyPath = extract("cert.key"))
+        return QuicTlsConfig.of(extract("cert.crt"), extract("cert.key"))
     }
 
     private companion object {

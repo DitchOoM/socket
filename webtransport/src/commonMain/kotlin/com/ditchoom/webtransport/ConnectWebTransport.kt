@@ -45,7 +45,7 @@ class WebTransportRejected(
  */
 suspend fun ConnectionScope.connectWebTransport(
     url: Url.Https,
-    options: WebTransportOptions = WebTransportOptions(),
+    options: WebTransportOptions = WebTransportOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
 ): Outcome<WebTransportSession> =
@@ -58,7 +58,7 @@ suspend fun ConnectionScope.connectWebTransport(
  */
 suspend fun <R> ConnectionScope.connectWebTransport(
     url: Url.Https,
-    options: WebTransportOptions = WebTransportOptions(),
+    options: WebTransportOptions = WebTransportOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend WebTransportSession.() -> R,
@@ -67,7 +67,7 @@ suspend fun <R> ConnectionScope.connectWebTransport(
 /** [connectWebTransport] with an owner of its own for [block]: the session and its connection end when [block] does. The owner's [config] and [onThrow] are the connect's. */
 suspend fun <R> connectWebTransport(
     url: Url.Https,
-    options: WebTransportOptions = WebTransportOptions(),
+    options: WebTransportOptions = WebTransportOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend WebTransportSession.() -> R,

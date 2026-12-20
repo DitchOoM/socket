@@ -17,7 +17,7 @@ import kotlin.test.assertIs
 /** wasmJs has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class WasmJsQuicRefusalTests {
     private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
-    private val tls = QuicTlsConfig(certChainPath = "unused", privKeyPath = "unused")
+    private val tls = QuicTlsConfig.of("unused", "unused")
     private val local = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(4433))), "localhost")
 
     @Test

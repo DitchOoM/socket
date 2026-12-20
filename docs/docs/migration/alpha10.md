@@ -5,8 +5,8 @@ title: Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
 
 # Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
 
-alpha10 changes five things you can hit: how a UDP datagram is received and sent, how the send options and the capabilities are written, the
-multicast setters, and the failures a socket, QUIC or WebTransport call throws. Each section shows the alpha09 code and the alpha10 code.
+alpha10 changes six things you can hit: how a UDP datagram is received and sent, how the send options and the capabilities are written, the
+multicast setters, that sealed result cases and options have no `copy` or `componentN`, and the failures a socket, QUIC or WebTransport call throws. Each section shows the alpha09 code and the alpha10 code.
 The compiler finds every site.
 
 **Do you need to do anything?** Yes, if your code calls `receive()` or `send()` on a datagram channel, builds `DatagramSendOptions`, reads
@@ -121,6 +121,40 @@ if (capabilities[DatagramCapability.EcnSend] == Support.Present &&
 The keys are `EcnSend`, `EcnReceive`, `DscpSend`, `DontFragment`, `HopLimitSend`, `HopLimitReceive`, `LocalAddressReceive`,
 `SourceAddressSelect`, `Multicast` (each a `Support`) and `SendBuffers` (a `BufferMemory`; `requiresNativeMemoryBuffers` became `NativeOnly`).
 A test double builds one with `DatagramCapabilities { present(DatagramCapability.EcnSend) }`.
+
+## No `copy` on results, no data classes for options
+
+A public case of a sealed result with fields (an `Ended`, a `Refused`, a trace fact) was a `data class`. It is now a final class whose
+`equals`, `hashCode` and `toString` are generated over its properties (the Poko compiler plugin, with our own source-retention
+`@Value` marker, so nothing of Poko reaches your classpath) and that has **no `copy` and no `componentN`**: a field added later is a
+new constructor, and `componentN` never reorders under you. Read a property by name; to change one, call the constructor. A case
+without fields is still a `data object`. A stream is a handle: `WebTransportStream` and `WebTransportReceiveStream` compare by identity.
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+val (send, receive) = stream as WebTransportStream
+val later = event.copy(at = event.at + delay)
+```
+
+```kotlin skip="needs :trace and :http3, which the docs samples do not build against"
+// alpha10
+val pair = stream as WebTransportStream
+val send = pair.send
+val receive = pair.receive
+val later = TraceEvent.DgramOut(at = event.at + delay, len = event.len, path = event.path, payloadHex = event.payloadHex)
+```
+
+Options and configuration types are never data classes either: a private constructor, a `Default` or an `of(...)`, and `with` functions.
+
+| alpha09 | alpha10 |
+|---|---|
+| `QuicTlsConfig(chain, key)` | `QuicTlsConfig.of(chain, key)` |
+| `QuicTlsConfig(chain, key, sessionTicketKeys = keys)` | `QuicTlsConfig.of(chain, key).withSessionTicketKeys(keys)` |
+| `DatagramOptions()` | `DatagramOptions.Default` |
+| `DatagramOptions(sendQueueLen = 16, overflow = o)` | `DatagramOptions.Default.withSendQueueLen(16).withOverflow(o)` |
+| `WebTransportOptions(allowPooling = true)` | `WebTransportOptions.Default.withAllowPooling(true)` |
+| `options.copy(sendQueueLen = 16)` | `options.withSendQueueLen(16)` |
+| `TlsConfig.copy(...)`, `TlsServerConfig.copy(...)` | the `with` functions they already had |
 
 ## Typed failures
 

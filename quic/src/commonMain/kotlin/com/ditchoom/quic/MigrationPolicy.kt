@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.outcome.Value
 
 /**
  * Whether — and by whom — this connection's local path may move (RFC 9000 §9 active migration).
@@ -67,7 +68,8 @@ sealed interface MigrationPolicy {
      *
      * A server binds its own sockets, so it treats this as [Forbidden].
      */
-    data class Pinned(
+    @Value
+    class Pinned(
         val radio: NetworkKind.Radio,
     ) : MigrationPolicy
 }
@@ -104,7 +106,8 @@ sealed interface NetworkMonitorSource {
      * because it would only duplicate a monitor that already exists, and `Automatic` + `None` would be a
      * fresh cross-field contradiction of exactly the kind this type deletes.
      */
-    data class Supplied(
+    @Value
+    class Supplied(
         val monitor: NetworkMonitor,
     ) : NetworkMonitorSource
 }

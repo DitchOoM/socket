@@ -24,10 +24,7 @@ class AppleQuicServerTests : QuicServerTestSuite() {
     override fun testTlsConfig() = AppleTestCerts.tlsConfig
 
     override fun localhostTlsConfig() =
-        QuicTlsConfig(
-            certChainPath = AppleTestCerts.requireGenerated("localhost.crt"),
-            privKeyPath = AppleTestCerts.requireGenerated("localhost.key"),
-        )
+        QuicTlsConfig.of(AppleTestCerts.requireGenerated("localhost.crt"), AppleTestCerts.requireGenerated("localhost.key"))
 
     override fun localhostCertPem() = AppleTestCerts.readText(AppleTestCerts.requireGenerated("localhost.crt"))
 

@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
@@ -17,7 +18,8 @@ sealed interface QuicConnect<out T> {
      * server that closed right after its handshake hands over a connection already ended: what the handshake settled
      * stays readable, and its first call answers the end.
      */
-    data class Connected<out T>(
+    @Value
+    class Connected<out T>(
         val value: T,
         val race: QuicCandidateRace,
     ) : QuicConnect<T> {
@@ -28,7 +30,8 @@ sealed interface QuicConnect<out T> {
     sealed interface NotConnected : QuicConnect<Nothing>
 
     /** Nothing was opened: [refusal] says which option value cannot be honoured here. */
-    data class Refused(
+    @Value
+    class Refused(
         val refusal: QuicRefusal,
     ) : NotConnected {
         override fun toString(): String = "Refused($refusal)"
@@ -43,7 +46,8 @@ sealed interface QuicConnect<out T> {
      * [QuicConnectionEnd.Refused.EarlyData]. A handshake its own side refused as it completed (a peer transport
      * parameter, say) did not complete.
      */
-    data class Failed(
+    @Value
+    class Failed(
         val end: QuicConnectionEnd,
     ) : NotConnected {
         override fun toString(): String = "Failed($end)"
@@ -70,7 +74,8 @@ sealed interface QuicConnect<out T> {
 /** What a serve came to: the listener, or for the block form the block's value; or why nothing is served. */
 @InternalQuicApi
 sealed interface QuicServe<out T> {
-    data class Serving<out T>(
+    @Value
+    class Serving<out T>(
         val value: T,
     ) : QuicServe<T> {
         override fun toString(): String = "Serving($value)"
@@ -80,14 +85,16 @@ sealed interface QuicServe<out T> {
     sealed interface NotServing : QuicServe<Nothing>
 
     /** Nothing was opened: [refusal] says which option value cannot be honoured here. */
-    data class Refused(
+    @Value
+    class Refused(
         val refusal: QuicRefusal,
     ) : NotServing {
         override fun toString(): String = "Refused($refusal)"
     }
 
     /** The listener's socket could not be opened as [fault] says: the address is in use, say, or not this host's. */
-    data class Failed(
+    @Value
+    class Failed(
         val fault: QuicSocketFault,
     ) : NotServing {
         override fun toString(): String = "Failed($fault)"
@@ -160,7 +167,8 @@ interface QuicListener {
 
 /** What a [QuicListener.accept] came to. */
 sealed interface QuicAccept {
-    data class Accepted(
+    @Value
+    class Accepted(
         val connection: QuicConnection,
     ) : QuicAccept
 

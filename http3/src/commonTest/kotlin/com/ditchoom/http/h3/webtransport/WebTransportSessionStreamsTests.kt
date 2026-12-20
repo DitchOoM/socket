@@ -559,7 +559,9 @@ class WebTransportSessionStreamsTests {
                 open(
                     rig.admitted(0),
                     Handles {
-                        val (send, receive) = it as WebTransportStream
+                        val sendReceivePair = it as WebTransportStream
+                        val send = sendReceivePair.send
+                        val receive = sendReceivePair.receive
                         send.reset(WebTransportAppErrorCode(0x1e7u))
                         receive.stop(WebTransportAppErrorCode(0x1e7u))
                     },

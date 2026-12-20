@@ -1,6 +1,7 @@
 package com.ditchoom.transport.tls
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Value
 
 /**
  * A certificate chain and its private key: what a TLS server proves to its clients (`TlsServerConfig.of`), and what a TLS
@@ -27,7 +28,8 @@ sealed interface TlsIdentity {
      * PEM text: [chain] holds the certificates leaf first (`BEGIN CERTIFICATE`), [privateKey] one unencrypted PKCS#8 key
      * (`BEGIN PRIVATE KEY`) for the leaf. Each is read from its position to its limit; neither position moves.
      */
-    data class Pem(
+    @Value
+    class Pem(
         val chain: ReadBuffer,
         val privateKey: ReadBuffer,
     ) : TlsIdentity {
@@ -38,7 +40,8 @@ sealed interface TlsIdentity {
      * A PKCS#12 store ([store], read from its position to its limit) holding the key and chain, opened with [password].
      * The only form every platform can open without touching a host keychain.
      */
-    data class Pkcs12(
+    @Value
+    class Pkcs12(
         val store: ReadBuffer,
         val password: CharArray,
     ) : TlsIdentity {

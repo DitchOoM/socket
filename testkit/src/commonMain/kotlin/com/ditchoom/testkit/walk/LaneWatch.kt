@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.walk
 
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.Volatile
 import kotlin.reflect.KClass
 import kotlin.time.Duration
@@ -77,7 +78,10 @@ public class LaneWatch(
         val now = clock()
         silence = Silence.Since(now)
         val current = phase
-        if (current is LanePhase.Echoing) phase = current.copy(loopTicks = ticks, silentSince = now)
+        if (current is LanePhase.Echoing) {
+            phase =
+                LanePhase.Echoing(current.attempt, since = current.since, loopTicks = ticks, silentSince = now)
+        }
     }
 
     /** The lane waits [delay] before its next attempt. */
@@ -164,13 +168,15 @@ public class LaneWatch(
         public data object Unwatched : Beat
 
         /** Past its bound for the first time; a stall if the next beat finds the same phase still here. */
-        public data class Overdue(
+        @Value
+        public class Overdue(
             val phase: LanePhase.Watched,
             val expectation: StallBounds.Expectation,
         ) : Beat
 
         /** The crossing: the same phase overdue on two beats in a row. Reported once per stall. */
-        public data class Stalled(
+        @Value
+        public class Stalled(
             val phase: LanePhase.Watched,
             val expectation: StallBounds.Expectation,
         ) : Beat {
@@ -183,7 +189,8 @@ public class LaneWatch(
         public data object StillStalled : Beat
 
         /** The lane moved on from the phase that was called a stall. */
-        public data class Recovered(
+        @Value
+        public class Recovered(
             val stalled: LanePhase,
             val now: LanePhase,
         ) : Beat {

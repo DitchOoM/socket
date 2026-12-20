@@ -1,6 +1,7 @@
 package com.ditchoom.io
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 
 /**
  * How much of a stream, a file or a copy to take: all that is there ([ToEnd]), or at most a count ([Bytes]). One type for
@@ -14,7 +15,8 @@ sealed interface Extent {
     }
 
     /** At most [count] bytes. */
-    data class Bytes(
+    @Value
+    class Bytes(
         val count: ByteCount,
     ) : Extent {
         override fun toString(): String = "Extent.Bytes($count)"

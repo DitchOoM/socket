@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.outcome.Value
 
 /**
  * An instruction an encoder sends to the peer's decoder on the QPACK **encoder stream** (RFC 9204
@@ -18,25 +19,29 @@ import com.ditchoom.http.InternalHttpApi
 @InternalHttpApi
 public sealed interface QpackEncoderInstruction {
     /** Set Dynamic Table Capacity (§4.3.1): `001` + 5-bit capacity. */
-    public data class SetCapacity(
+    @Value
+    public class SetCapacity(
         val capacity: Long,
     ) : QpackEncoderInstruction
 
     /** Insert with Name Reference (§4.3.2): `1` + T (static) + 6-bit name index, then the value literal. */
-    public data class InsertWithNameRef(
+    @Value
+    public class InsertWithNameRef(
         val nameIndex: Long,
         val isStatic: Boolean,
         val value: String,
     ) : QpackEncoderInstruction
 
     /** Insert with Literal Name (§4.3.3): `01` + H + 5-bit name length, then name + value literals. */
-    public data class InsertWithLiteralName(
+    @Value
+    public class InsertWithLiteralName(
         val name: String,
         val value: String,
     ) : QpackEncoderInstruction
 
     /** Duplicate (§4.3.4): `000` + 5-bit relative index of an existing entry. */
-    public data class Duplicate(
+    @Value
+    public class Duplicate(
         val index: Long,
     ) : QpackEncoderInstruction
 }
@@ -48,12 +53,14 @@ public sealed interface QpackEncoderInstruction {
 @InternalHttpApi
 public sealed interface QpackDecoderInstruction {
     /** Section Acknowledgment (§4.4.1): `1` + 7-bit stream id — a field section on that stream decoded. */
-    public data class SectionAck(
+    @Value
+    public class SectionAck(
         val streamId: Http3StreamId,
     ) : QpackDecoderInstruction
 
     /** Stream Cancellation (§4.4.2): `01` + 6-bit stream id — the stream was reset/abandoned. */
-    public data class StreamCancellation(
+    @Value
+    public class StreamCancellation(
         val streamId: Http3StreamId,
     ) : QpackDecoderInstruction
 
@@ -63,7 +70,8 @@ public sealed interface QpackDecoderInstruction {
      * [InsertCountDelta], not a bare `Long`: this is the one relative quantity in QPACK's counting,
      * and the type keeps a flat `1` from being emitted where the difference of two absolute counts belongs.
      */
-    public data class InsertCountIncrement(
+    @Value
+    public class InsertCountIncrement(
         val increment: InsertCountDelta,
     ) : QpackDecoderInstruction
 }

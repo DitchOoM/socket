@@ -1,5 +1,7 @@
 package com.ditchoom.io
 
+import com.ditchoom.outcome.Value
+
 /**
  * No file descriptor was left for a new socket: [table] says whose table was full, [limit] how many descriptors this
  * process may hold. A retry cannot help until descriptors are closed or the limit is raised (`ulimit -n`).
@@ -37,7 +39,8 @@ sealed interface DescriptorLimit {
     val description: String
 
     /** `RLIMIT_NOFILE`'s soft limit: [descriptors] open at once. */
-    data class Soft(
+    @Value
+    class Soft(
         val descriptors: Long,
     ) : DescriptorLimit {
         override val description: String get() = "limit $descriptors descriptors"

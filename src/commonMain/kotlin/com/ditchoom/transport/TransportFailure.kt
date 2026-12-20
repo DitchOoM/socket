@@ -11,6 +11,7 @@ import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.FailureFacts.Cause
 import com.ditchoom.outcome.FailureFacts.Retry
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
@@ -54,7 +55,8 @@ sealed interface TransportFailure : FailureFacts {
     /** The connection is gone, closed locally, by the peer, or by the path. */
     sealed interface Closed : TransportFailure {
         /** The peer sent RST (ECONNRESET / ECONNABORTED). [platform] is the platform's own words, diagnostic only. */
-        data class ConnectionReset(
+        @Value
+        class ConnectionReset(
             val platform: PlatformDetail = PlatformDetail.None,
         ) : Closed {
             override val description: String get() = "Connection reset by peer" + platform.suffix()
@@ -64,7 +66,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** A write reached a peer that had already closed its end (EPIPE). [platform] is the platform's own words, diagnostic only. */
-        data class BrokenPipe(
+        @Value
+        class BrokenPipe(
             val platform: PlatformDetail = PlatformDetail.None,
         ) : Closed {
             override val description: String get() = "Broken pipe" + platform.suffix()
@@ -121,7 +124,8 @@ sealed interface TransportFailure : FailureFacts {
         val platform: PlatformDetail
 
         /** The remote host actively refused the connection (ECONNREFUSED). */
-        data class Refused(
+        @Value
+        class Refused(
             override val dialed: Dialed,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
@@ -132,7 +136,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** No route to the destination network (ENETUNREACH). */
-        data class NetworkUnreachable(
+        @Value
+        class NetworkUnreachable(
             override val dialed: Dialed,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
@@ -143,7 +148,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** No route to the destination host (EHOSTUNREACH). */
-        data class HostUnreachable(
+        @Value
+        class HostUnreachable(
             override val dialed: Dialed,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
@@ -154,7 +160,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** The peer reset the connection while it was being made: a reset racing the connect. Nothing was ever open. */
-        data class ResetWhileConnecting(
+        @Value
+        class ResetWhileConnecting(
             override val dialed: Dialed,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
@@ -168,7 +175,8 @@ sealed interface TransportFailure : FailureFacts {
          * The user's settings withhold [access] from this app, so there is no path until they change it: Apple's Local Network
          * privacy grant, or cellular or Wi-Fi data turned off for the app. Retrying cannot help; tell the user which switch to turn.
          */
-        data class AccessDenied(
+        @Value
+        class AccessDenied(
             override val dialed: Dialed,
             val access: NetworkAccess,
             override val platform: PlatformDetail = PlatformDetail.None,
@@ -180,7 +188,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** The platform could not allocate memory to establish the connection (ENOMEM). */
-        data class OutOfMemory(
+        @Value
+        class OutOfMemory(
             override val dialed: Dialed,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Connect {
@@ -191,7 +200,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** No file descriptor was left for the socket, as [exhaustion] says (`EMFILE` / `ENFILE`). */
-        data class DescriptorsExhausted(
+        @Value
+        class DescriptorsExhausted(
             override val dialed: Dialed,
             val exhaustion: DescriptorExhaustion,
             override val platform: PlatformDetail = PlatformDetail.None,
@@ -207,7 +217,8 @@ sealed interface TransportFailure : FailureFacts {
          * new condition needs portable handling, promote it to its own leaf and map it in every platform mapper. Its facts are
          * the cautious ones: the cause is not known, so it is not retried as it is.
          */
-        data class Unclassified(
+        @Value
+        class Unclassified(
             override val dialed: Dialed,
             override val platform: PlatformDetail,
         ) : Connect {
@@ -224,7 +235,8 @@ sealed interface TransportFailure : FailureFacts {
         val name: Host.Name
 
         /** The resolver answered, and the name has no address. */
-        data class NoAddress(
+        @Value
+        class NoAddress(
             override val name: Host.Name,
         ) : UnknownHost {
             override val description: String get() = "Failed to get a socket address for hostname: $name (no address)"
@@ -234,7 +246,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** The resolver could not answer, for [why]. */
-        data class ResolveFailed(
+        @Value
+        class ResolveFailed(
             override val name: Host.Name,
             val why: ResolveFailure,
         ) : UnknownHost {
@@ -254,7 +267,8 @@ sealed interface TransportFailure : FailureFacts {
         val localStall: LocalStall
 
         /** The connect handshake exceeded [deadline]; [dialed] is where it was going. */
-        data class Connect(
+        @Value
+        class Connect(
             val deadline: Duration,
             val dialed: Dialed,
             override val localStall: LocalStall,
@@ -269,7 +283,8 @@ sealed interface TransportFailure : FailureFacts {
          * A handshake (QUIC's) ran out of its bound with nothing from the peer; the bound itself is not carried here. No connection
          * was handed over.
          */
-        data class Handshake(
+        @Value
+        class Handshake(
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "The handshake timed out"
@@ -279,7 +294,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** A read exceeded [deadline] (the `Deadline.Within` contract). */
-        data class Read(
+        @Value
+        class Read(
             val deadline: Duration,
             override val localStall: LocalStall,
         ) : Timeout {
@@ -290,7 +306,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** A write exceeded [deadline]. */
-        data class Write(
+        @Value
+        class Write(
             val deadline: Duration,
             override val localStall: LocalStall,
         ) : Timeout {
@@ -305,7 +322,8 @@ sealed interface TransportFailure : FailureFacts {
          * streams may be open at once, such as QUIC's MAX_STREAMS). Nothing was created: the connection is still usable and a
          * later open may succeed.
          */
-        data class StreamOpen(
+        @Value
+        class StreamOpen(
             val deadline: Duration,
             override val localStall: LocalStall,
         ) : Timeout {
@@ -320,7 +338,8 @@ sealed interface TransportFailure : FailureFacts {
          * the NIO selector), with no structured operation or deadline to recover. A distinct leaf, so "no structured detail"
          * is never mistaken for a deadline that is absent.
          */
-        data class Platform(
+        @Value
+        class Platform(
             val detail: PlatformDetail,
             override val localStall: LocalStall,
         ) : Timeout {
@@ -341,7 +360,8 @@ sealed interface TransportFailure : FailureFacts {
         val platform: PlatformDetail
 
         /** The platform could not allocate memory (ENOMEM). */
-        data class OutOfMemory(
+        @Value
+        class OutOfMemory(
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Resource {
             override val description: String get() = "Out of memory" + platform.suffix()
@@ -351,7 +371,8 @@ sealed interface TransportFailure : FailureFacts {
         }
 
         /** No file descriptor was left, as [exhaustion] says (`EMFILE` / `ENFILE`). */
-        data class DescriptorsExhausted(
+        @Value
+        class DescriptorsExhausted(
             val exhaustion: DescriptorExhaustion,
             override val platform: PlatformDetail = PlatformDetail.None,
         ) : Resource {
@@ -368,7 +389,8 @@ sealed interface TransportFailure : FailureFacts {
          * The server answered the ALPN offer with a `no_application_protocol` alert (RFC 7301 §3.2): it speaks none of [offered].
          * Retrying with the same offer fails the same way.
          */
-        data class NoApplicationProtocol(
+        @Value
+        class NoApplicationProtocol(
             val offered: List<ApplicationProtocol>,
         ) : Tls {
             override val description: String get() = "The server accepts none of the offered application protocols $offered"
@@ -381,7 +403,8 @@ sealed interface TransportFailure : FailureFacts {
          * Leaf-certificate hash pinning (W3C `serverCertificateHashes`) rejected the peer. Produced by the quiche backend on every
          * platform with QUIC, Apple included, after the handshake; [failure] is a sealed type a `when` discriminates exhaustively.
          */
-        data class CertificateHashPinning(
+        @Value
+        class CertificateHashPinning(
             val failure: CertificateHashPinningFailure,
         ) : Tls {
             override val description: String get() = failure.description
@@ -394,7 +417,8 @@ sealed interface TransportFailure : FailureFacts {
          * A client refused the server's certificate chain, for [rejection]: a QUIC client before the connection is handed to the
          * caller, a TLS client during the handshake. The connection is already closed.
          */
-        data class ServerCertificateRejected(
+        @Value
+        class ServerCertificateRejected(
             val rejection: PeerCertificateRejection,
         ) : Tls {
             override val description: String get() = rejection.description
@@ -407,7 +431,8 @@ sealed interface TransportFailure : FailureFacts {
          * A server refused the certificate chain a client presented, for [rejection] ([PeerCertificateRejection.NoPeerCertificate]
          * when [ClientAuth.Required] found none): the connection is closed and the server goes on accepting.
          */
-        data class ClientCertificateRejected(
+        @Value
+        class ClientCertificateRejected(
             val rejection: PeerCertificateRejection,
         ) : Tls {
             override val description: String get() = rejection.description
@@ -420,7 +445,8 @@ sealed interface TransportFailure : FailureFacts {
          * A TLS endpoint could not use its configured [identity][TlsIdentity], as [fault] says: a server was not bound, a client did
          * not connect.
          */
-        data class IdentityUnusable(
+        @Value
+        class IdentityUnusable(
             val fault: TlsIdentityFault,
         ) : Tls {
             override val description: String get() = "TLS identity unusable: ${fault.description}"
@@ -440,7 +466,8 @@ sealed interface PlatformDetail {
     data object None : PlatformDetail
 
     /** The platform's own words. */
-    data class Text(
+    @Value
+    class Text(
         val text: String,
     ) : PlatformDetail
 

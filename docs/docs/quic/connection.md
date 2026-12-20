@@ -80,7 +80,7 @@ is served, `QuicRejected` or `NotBound(port, why)`. Pass port 0 for an OS-assign
 back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 
 ```kotlin
-val tls = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")
+val tls = QuicTlsConfig.of("cert.pem", "key.pem")
 bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tls) {
     // One handler per connection (this: QuicConnection), placed by the library; returns once the listener is closed.
     // A handler that throws ends only its own connection.

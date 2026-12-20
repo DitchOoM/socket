@@ -16,6 +16,7 @@ import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.Value
 
 /**
  * One received datagram, lent to the block of [receive] / [receiveEach]: the endpoint's own receive memory, valid only while the
@@ -109,7 +110,8 @@ class ReceivedDatagram
 @ExperimentalIoApi
 sealed interface DatagramReceiveResult<out R> {
     /** A datagram was received and the block ran on it: [value] is what it made. */
-    data class Received<out R>(
+    @Value
+    class Received<out R>(
         val value: R,
     ) : DatagramReceiveResult<R> {
         override fun toString(): String = "Received($value)"
@@ -120,7 +122,8 @@ sealed interface DatagramReceiveResult<out R> {
      * orderly close, [DatagramCloseReason.OsError] for a raw platform failure, or a downstream taxonomy arm (e.g. a QUIC
      * error). Implementations cache their terminal instance; repeated post-close receives return the same object.
      */
-    data class Closed(
+    @Value
+    class Closed(
         val reason: DatagramCloseReason = DatagramCloseReason.Normal,
     ) : DatagramReceiveResult<Nothing>,
         ReceiveStep {

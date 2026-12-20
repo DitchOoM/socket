@@ -32,7 +32,7 @@ internal object QuicFixtures {
     val options =
         QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
 
-    fun tlsConfig() = QuicTlsConfig(certChainPath = resourcePath("certs/cert.crt"), privKeyPath = resourcePath("certs/cert.key"))
+    fun tlsConfig() = QuicTlsConfig.of(resourcePath("certs/cert.crt"), resourcePath("certs/cert.key"))
 
     fun resourcePath(name: String): String {
         val url = QuicFixtures::class.java.classLoader.getResource(name) ?: error("missing test resource $name")

@@ -10,6 +10,7 @@ import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.WireCode
 import kotlin.time.Duration
 
@@ -44,7 +45,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- Frame layer (RFC 9114 §7.1) — H3_FRAME_ERROR ---------------------------------------------
 
     /** A frame could not be decoded (truncated/oversized payload, bad varint, non-UTF-8 octet, …). */
-    public data class MalformedFrame(
+    @Value
+    public class MalformedFrame(
         val cause: Throwable? = null,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.FRAME_ERROR
@@ -60,7 +62,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A frame of [declaredBytes], more than the [boundBytes] a frame is received in (RFC 9114 §10.5). */
-    public data class FrameOverReadBound(
+    @Value
+    public class FrameOverReadBound(
         val declaredBytes: ByteCount,
         val boundBytes: ByteCount,
     ) : Http3Violation {
@@ -70,7 +73,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** The stream ended mid-frame, leaving [trailingBytes] that don't form a whole frame. */
-    public data class FrameTruncatedAtEnd(
+    @Value
+    public class FrameTruncatedAtEnd(
         val trailingBytes: ByteCount,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.FRAME_ERROR
@@ -88,7 +92,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- Stream reset — H3_GENERAL_PROTOCOL_ERROR -------------------------------------------------
 
     /** The peer reset the stream with [code] while it was being read. */
-    public data class StreamResetByPeer(
+    @Value
+    public class StreamResetByPeer(
         val resetCode: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
@@ -99,7 +104,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- Invalid frame in context (RFC 9114 §4.1 / §7.1 / §7.2) — H3_FRAME_UNEXPECTED -------------
 
     /** A reserved HTTP/2 frame type (§11.2.1) — PRIORITY/PING/WINDOW_UPDATE/CONTINUATION — was received. */
-    public data class ReservedHttp2Frame(
+    @Value
+    public class ReservedHttp2Frame(
         val type: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.FRAME_UNEXPECTED
@@ -129,7 +135,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A frame of type [frameType] appeared where it is not permitted ([context]). */
-    public data class UnexpectedFrame(
+    @Value
+    public class UnexpectedFrame(
         val frameType: Long,
         val context: Http3FrameContext,
     ) : Http3Violation {
@@ -141,7 +148,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- Incomplete message (RFC 9114 §4.1) — H3_REQUEST_INCOMPLETE -------------------------------
 
     /** A request/response/CONNECT stream ended before its HEADERS frame ([context]). */
-    public data class StreamEndedBeforeHeaders(
+    @Value
+    public class StreamEndedBeforeHeaders(
         val context: Http3FrameContext,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.REQUEST_INCOMPLETE
@@ -159,7 +167,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** The `:status` pseudo-header value [raw] was not a number. */
-    public data class StatusNotNumeric(
+    @Value
+    public class StatusNotNumeric(
         val raw: String,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
@@ -168,7 +177,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A required pseudo-header [name] was absent ([inPushPromise] distinguishes request vs PUSH_PROMISE). */
-    public data class MissingPseudoHeader(
+    @Value
+    public class MissingPseudoHeader(
         val name: String,
         val inPushPromise: Boolean,
     ) : Http3Violation {
@@ -180,7 +190,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- SETTINGS (RFC 9114 §7.2.4.1) — H3_SETTINGS_ERROR -----------------------------------------
 
     /** A reserved HTTP/2 setting identifier (§11.2.2) was received. */
-    public data class ReservedHttp2Setting(
+    @Value
+    public class ReservedHttp2Setting(
         val identifier: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
@@ -189,7 +200,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** SETTINGS_H3_DATAGRAM (RFC 9297 §2.1.1) carried [value]; it is 0 or 1. */
-    public data class DatagramSettingOutOfRange(
+    @Value
+    public class DatagramSettingOutOfRange(
         val value: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
@@ -198,7 +210,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A setting identifier appeared more than once in the SETTINGS frame. */
-    public data class DuplicateSetting(
+    @Value
+    public class DuplicateSetting(
         val identifier: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
@@ -209,7 +222,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- Control stream (RFC 9114 §6.2.1) — H3_MISSING_SETTINGS / H3_CLOSED_CRITICAL_STREAM -------
 
     /** The control stream's first frame (type [frameType]) was not SETTINGS. */
-    public data class FirstControlFrameNotSettings(
+    @Value
+    public class FirstControlFrameNotSettings(
         val frameType: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MISSING_SETTINGS
@@ -225,7 +239,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A QPACK encoder/decoder stream (a critical stream) was reset by the peer with [code] (RFC 9204 §4.2). */
-    public data class QpackStreamReset(
+    @Value
+    public class QpackStreamReset(
         val resetCode: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
@@ -263,7 +278,8 @@ public sealed interface Http3Violation : End.Violated {
      * STOP_SENDING, and a stream the peer has already closed neither stalled nor needs to be asked to
      * stop. The report is a CONNECTION_CLOSE, not a per-stream signal.
      */
-    public data class ClosedCriticalStream(
+    @Value
+    public class ClosedCriticalStream(
         val type: CriticalStreamType,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
@@ -281,7 +297,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A push id exceeded the current maximum the client advertised. */
-    public data class PushIdExceedsMax(
+    @Value
+    public class PushIdExceedsMax(
         val pushId: Long,
         val max: Long,
     ) : Http3Violation {
@@ -291,7 +308,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** The client cancelled a server push. */
-    public data class PushCancelledByClient(
+    @Value
+    public class PushCancelledByClient(
         val pushId: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.REQUEST_CANCELLED
@@ -300,7 +318,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** The server withdrew a push it had promised (CANCEL_PUSH). */
-    public data class PushCancelledByServer(
+    @Value
+    public class PushCancelledByServer(
         val pushId: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.REQUEST_CANCELLED
@@ -333,7 +352,8 @@ public sealed interface Http3Violation : End.Violated {
      * processed at all it prefers `H3_REQUEST_REJECTED`, a refinement this violation does not make: it
      * names a stall identically on both roles.
      */
-    public data class PeerStreamDeadlineExpired(
+    @Value
+    public class PeerStreamDeadlineExpired(
         val streamId: Http3StreamId,
         val deadline: Duration,
         val cause: Throwable? = null,
@@ -348,7 +368,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- QPACK field section (RFC 9204 §2.2) — QPACK_DECOMPRESSION_FAILED --------------------------
 
     /** A QPACK encoded field section could not be decoded. */
-    public data class QpackDecompressionFailed(
+    @Value
+    public class QpackDecompressionFailed(
         val cause: Throwable? = null,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.QPACK_DECOMPRESSION_FAILED
@@ -359,7 +380,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- QPACK encoder stream (RFC 9204 §4.3) — QPACK_ENCODER_STREAM_ERROR -------------------------
 
     /** A Set Dynamic Table Capacity instruction exceeded the advertised maximum. */
-    public data class QpackSetCapacityExceedsMax(
+    @Value
+    public class QpackSetCapacityExceedsMax(
         val requested: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR
@@ -368,7 +390,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** An encoder-stream relative index referenced a missing (evicted/never-inserted) entry. */
-    public data class QpackEncoderRelativeIndexMissing(
+    @Value
+    public class QpackEncoderRelativeIndexMissing(
         val relativeIndex: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR
@@ -377,7 +400,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** An encoder-stream instruction named a static-table index out of range. */
-    public data class QpackStaticNameIndexOutOfRange(
+    @Value
+    public class QpackStaticNameIndexOutOfRange(
         val index: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR
@@ -386,7 +410,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** An inserted entry's size exceeded the dynamic table capacity. */
-    public data class QpackInsertExceedsCapacity(
+    @Value
+    public class QpackInsertExceedsCapacity(
         val entrySize: ByteCount,
         val capacity: ByteCount,
     ) : Http3Violation {
@@ -398,7 +423,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- QPACK decoder stream (RFC 9204 §4.4) — QPACK_DECODER_STREAM_ERROR -------------------------
 
     /** An Insert Count Increment pushed the Known Received Count past the number of inserts. */
-    public data class QpackInsertCountIncrementPastInserts(
+    @Value
+    public class QpackInsertCountIncrementPastInserts(
         val increment: InsertCountDelta,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.QPACK_DECODER_STREAM_ERROR
@@ -407,7 +433,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A Section Acknowledgment named a stream with no outstanding section. */
-    public data class QpackSectionAckWithoutOutstanding(
+    @Value
+    public class QpackSectionAckWithoutOutstanding(
         val streamId: Http3StreamId,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.QPACK_DECODER_STREAM_ERROR
@@ -418,7 +445,8 @@ public sealed interface Http3Violation : End.Violated {
     // --- QPACK instruction stream (direction-dependent) ------------------------------------------
 
     /** A malformed instruction body on a QPACK [stream] (RFC 9204 §4.2). */
-    public data class MalformedQpackInstruction(
+    @Value
+    public class MalformedQpackInstruction(
         val stream: QpackStream,
         val cause: Throwable? = null,
     ) : Http3Violation {
@@ -442,7 +470,8 @@ public sealed interface Http3Violation : End.Violated {
      * some later HEADERS block referencing an un-inserted entry failed to decode — presenting as the
      * peer sending garbage. Naming the timeout makes that a typed connection abort instead.
      */
-    public data class QpackPumpDeadlineExpired(
+    @Value
+    public class QpackPumpDeadlineExpired(
         val stream: QpackStream,
         val cause: Throwable? = null,
     ) : Http3Violation {
@@ -452,7 +481,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A QPACK [stream] ended in the middle of an instruction: it is closed, which RFC 9204 §4.2 makes H3_CLOSED_CRITICAL_STREAM whatever it was saying. */
-    public data class QpackInstructionTruncated(
+    @Value
+    public class QpackInstructionTruncated(
         val stream: QpackStream,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
@@ -472,7 +502,8 @@ public sealed interface Http3Violation : End.Violated {
      * `QpackDecoder.receive` concurrently, where the insert count one of them captured
      * under the table lock can be overtaken before it is reported under the acknowledgment lock.
      */
-    public data class DuplicateCriticalStream(
+    @Value
+    public class DuplicateCriticalStream(
         val type: CriticalStreamType,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.STREAM_CREATION_ERROR
@@ -490,7 +521,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A non-typed error surfaced while reading the control stream. */
-    public data class ControlStreamError(
+    @Value
+    public class ControlStreamError(
         val cause: Throwable? = null,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
@@ -499,7 +531,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A non-typed error surfaced while reading a server push stream. */
-    public data class PushStreamError(
+    @Value
+    public class PushStreamError(
         val cause: Throwable? = null,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
@@ -508,7 +541,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A server's `SETTINGS_WT_ENABLED` was [value], above the 1 that draft-ietf-webtrans-http3-17 §3.1 allows. */
-    public data class WebTransportEnabledOutOfRange(
+    @Value
+    public class WebTransportEnabledOutOfRange(
         val value: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
@@ -528,7 +562,8 @@ public sealed interface Http3Violation : End.Violated {
      * (draft §6 requires the reason be UTF-8). Without this typed rejection the strict decoder
      * throws a raw `MalformedInputException` — an untyped parser crash.
      */
-    public data class WebTransportCloseReasonNotUtf8(
+    @Value
+    public class WebTransportCloseReasonNotUtf8(
         val cause: Throwable? = null,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
@@ -547,7 +582,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** A WebTransport stream named session [sessionId], which is not a client-initiated bidirectional stream id (§4). */
-    public data class WebTransportSessionIdInvalid(
+    @Value
+    public class WebTransportSessionIdInvalid(
         val sessionId: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
@@ -559,7 +595,8 @@ public sealed interface Http3Violation : End.Violated {
      * A server-initiated bidirectional stream whose first varint was [firstVarInt], not WebTransport's 0x41 signal: with
      * WebTransport on that is the only use of one (RFC 9114 §6.1).
      */
-    public data class ServerBidiStreamNotWebTransport(
+    @Value
+    public class ServerBidiStreamNotWebTransport(
         val firstVarInt: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.STREAM_CREATION_ERROR
@@ -575,7 +612,8 @@ public sealed interface Http3Violation : End.Violated {
     }
 
     /** An HTTP Datagram named Quarter Stream ID [quarter], over 2^60-1 (RFC 9297 §2.1). */
-    public data class DatagramQuarterIdTooLarge(
+    @Value
+    public class DatagramQuarterIdTooLarge(
         val quarter: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.DATAGRAM_ERROR

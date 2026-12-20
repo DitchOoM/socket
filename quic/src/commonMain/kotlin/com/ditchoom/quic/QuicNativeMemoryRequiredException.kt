@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managedMemoryAccess
+import com.ditchoom.outcome.Value
 
 /**
  * Where a rejected outbound buffer was headed — the two data-plane writes a [QuicConnection] offers.
@@ -11,7 +12,8 @@ import com.ditchoom.buffer.managedMemoryAccess
  */
 sealed interface QuicWriteTarget {
     /** A write on the stream with this id. */
-    data class Stream(
+    @Value
+    class Stream(
         val streamId: Long,
     ) : QuicWriteTarget
 
@@ -25,12 +27,14 @@ sealed interface RejectedBuffer {
     val bufferType: String
 
     /** A managed heap buffer: what `BufferFactory.Default` allocates on Linux Kotlin/Native and `BufferFactory.managed()` / `wrap(ByteArray)` allocate everywhere. */
-    data class ManagedHeap(
+    @Value
+    class ManagedHeap(
         override val bufferType: String,
     ) : RejectedBuffer
 
     /** A buffer type that exposes no native memory address. */
-    data class NoNativeAddress(
+    @Value
+    class NoNativeAddress(
         override val bufferType: String,
     ) : RejectedBuffer
 }

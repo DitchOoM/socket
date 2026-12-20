@@ -174,7 +174,17 @@ class OsNetWatchTests {
 
         // Data roaming switched on: same rung, same links, a bearer where there was none. The ladder
         // sees nothing; this is the whole point of recording the radio.
-        val connected = (registered.cellular as CellularStatus.Reported).copy(data = CellularData.Connected)
+        val connected =
+            (registered.cellular as CellularStatus.Reported).let { r ->
+                CellularStatus.Reported(
+                    sim = r.sim,
+                    registration = r.registration,
+                    data = CellularData.Connected,
+                    roaming = r.roaming,
+                    bearer = r.bearer,
+                    dataLine = r.dataLine,
+                )
+            }
         source.reading = OsNetworkReading(connected, registered.links)
 
         watch.sample(registered.state.toNetworkState())

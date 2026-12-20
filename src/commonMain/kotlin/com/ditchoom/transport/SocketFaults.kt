@@ -6,6 +6,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.FailureFacts.Cause
 import com.ditchoom.outcome.FailureFacts.Retry
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /** What a socket was doing when a fault ended it. */
@@ -32,7 +33,8 @@ sealed interface ClosedFault : TransportFailure.Closed {
     }
 
     /** The socket closed while a [operation] was in flight. */
-    data class ClosedDuring(
+    @Value
+    class ClosedDuring(
         val operation: SocketOperation,
     ) : ClosedFault {
         override val description: String get() = "Socket closed during ${operation.phrase}"
@@ -74,7 +76,8 @@ sealed interface ClosedFault : TransportFailure.Closed {
     }
 
     /** A read or write answered [failure]. */
-    data class Answered(
+    @Value
+    class Answered(
         val failure: Failure,
     ) : ClosedFault {
         override val description: String get() = "The operation answered $failure"
@@ -84,7 +87,8 @@ sealed interface ClosedFault : TransportFailure.Closed {
     }
 
     /** The platform closed the socket and said [detail]. */
-    data class Platform(
+    @Value
+    class Platform(
         val detail: PlatformDetail,
     ) : ClosedFault {
         override val description: String get() = detail.textOr("Socket closed")
@@ -97,7 +101,8 @@ sealed interface ClosedFault : TransportFailure.Closed {
 /** Why a socket I/O call failed with no more specific area: the leaves of [TransportFailure.Io]. The message is derived on demand. */
 sealed interface IoFault : TransportFailure.Io {
     /** The platform failed and said [detail]. */
-    data class Platform(
+    @Value
+    class Platform(
         val detail: PlatformDetail,
     ) : IoFault {
         override val description: String get() = detail.textOr("I/O error")
@@ -115,7 +120,8 @@ sealed interface IoFault : TransportFailure.Io {
     }
 
     /** A send of [size] could not be allocated. */
-    data class SendAllocationFailed(
+    @Value
+    class SendAllocationFailed(
         val size: ByteCount,
     ) : IoFault {
         override val description: String get() = "Could not allocate a $size send"
@@ -125,7 +131,8 @@ sealed interface IoFault : TransportFailure.Io {
     }
 
     /** [attempts] draws found no free ephemeral port. */
-    data class NoEphemeralPort(
+    @Value
+    class NoEphemeralPort(
         val attempts: Int,
     ) : IoFault {
         override val description: String get() = "No ephemeral port was free after $attempts draws"
@@ -143,7 +150,8 @@ sealed interface IoFault : TransportFailure.Io {
     }
 
     /** [port] could not be listened on: its IPv4 half is unavailable, as [platform] says. */
-    data class PortUnavailable(
+    @Value
+    class PortUnavailable(
         val port: Port,
         val platform: PlatformDetail,
     ) : IoFault {
@@ -154,7 +162,8 @@ sealed interface IoFault : TransportFailure.Io {
     }
 
     /** [host] is not an address literal of the family asked for. */
-    data class InvalidAddress(
+    @Value
+    class InvalidAddress(
         val host: String,
     ) : IoFault {
         override val description: String get() = "Invalid IP address: $host"
@@ -180,7 +189,8 @@ sealed interface IoFault : TransportFailure.Io {
     }
 
     /** A stream failed as [failure] says. */
-    data class StreamFailed(
+    @Value
+    class StreamFailed(
         val failure: Failure,
     ) : IoFault {
         override val description: String get() = "The stream failed: $failure"
@@ -219,7 +229,8 @@ enum class TlsIoPhase(
 /** Why TLS failed: the leaves of [TransportFailure.Tls] that come from the TLS stack itself. The message is derived on demand. */
 sealed interface TlsFault : TransportFailure.Tls {
     /** The handshake failed and the TLS stack said [detail]: not specifically a certificate rejection. */
-    data class HandshakeFailed(
+    @Value
+    class HandshakeFailed(
         val detail: PlatformDetail,
     ) : TlsFault {
         override val description: String get() = detail.textOr("TLS handshake failed")
@@ -229,7 +240,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** The peer's certificate failed validation (untrusted, expired, name mismatch...) and the TLS stack said [detail]. */
-    data class CertificateInvalid(
+    @Value
+    class CertificateInvalid(
         val detail: PlatformDetail,
     ) : TlsFault {
         override val description: String get() = detail.textOr("Peer certificate validation failed")
@@ -239,7 +251,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** The TLS stack failed and said [detail]. */
-    data class Platform(
+    @Value
+    class Platform(
         val detail: PlatformDetail,
     ) : TlsFault {
         override val description: String get() = detail.textOr("TLS failure")
@@ -249,7 +262,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** The TLS stack failed during [phase] and said [detail]. */
-    data class IoFailed(
+    @Value
+    class IoFailed(
         val phase: TlsIoPhase,
         val detail: PlatformDetail,
     ) : TlsFault {
@@ -260,7 +274,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** The handshake did not finish within [limit]. */
-    data class HandshakeTimedOut(
+    @Value
+    class HandshakeTimedOut(
         val limit: Duration,
     ) : TlsFault {
         override val description: String get() = "The TLS handshake did not finish within $limit"
@@ -270,7 +285,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** A setup [step] failed. */
-    data class SetupFailed(
+    @Value
+    class SetupFailed(
         val step: TlsSetupStep,
     ) : TlsFault {
         override val description: String get() = "Failed to ${step.phrase}"
@@ -280,7 +296,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** No trust store could be loaded from any of [tried]. */
-    data class TrustStoreNotLoaded(
+    @Value
+    class TrustStoreNotLoaded(
         val tried: List<String>,
     ) : TlsFault {
         override val description: String get() = "Failed to load CA certificates. Tried: ${tried.joinToString()}, and default paths"
@@ -290,7 +307,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** The peer settled on [picked], which was not among the offered application protocols. */
-    data class ApplicationProtocolNotOffered(
+    @Value
+    class ApplicationProtocolNotOffered(
         val picked: String,
     ) : TlsFault {
         override val description: String get() = "The handshake settled on application protocol $picked, which was not offered"
@@ -308,7 +326,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** The handshake settled on [protocol], which is not a TLS version. */
-    data class NotATlsVersion(
+    @Value
+    class NotATlsVersion(
         val protocol: String,
     ) : TlsFault {
         override val description: String get() = "The handshake settled on $protocol, which is not a TLS version"
@@ -318,7 +337,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** The record's wire version [wire] is not a TLS one. */
-    data class NotATlsWireVersion(
+    @Value
+    class NotATlsWireVersion(
         val wire: Int,
     ) : TlsFault {
         override val description: String get() = "The handshake settled on wire version 0x${wire.toString(16)}, which is not TLS"
@@ -328,7 +348,8 @@ sealed interface TlsFault : TransportFailure.Tls {
     }
 
     /** A client certificate exceeds [limit]. */
-    data class CertificateTooLarge(
+    @Value
+    class CertificateTooLarge(
         val limit: ByteCount,
     ) : TlsFault {
         override val description: String get() = "A client certificate is larger than $limit"

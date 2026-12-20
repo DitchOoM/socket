@@ -1,5 +1,6 @@
 package com.ditchoom.io
 
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /**
@@ -9,7 +10,8 @@ import kotlin.time.Duration
  */
 sealed interface Deadline {
     /** Each call waits at most [duration]. */
-    data class Within(
+    @Value
+    class Within(
         val duration: Duration,
     ) : Deadline
 

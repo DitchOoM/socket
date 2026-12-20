@@ -2,6 +2,7 @@ package com.ditchoom.network
 
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpParse
+import com.ditchoom.outcome.Value
 
 /**
  * Which local addresses each link carries, keyed by the [NetworkId] [NetworkMonitor.state] names that
@@ -21,7 +22,8 @@ sealed interface LinkAddresses {
      * link the monitor does not know is absent, so an address no entry holds is claimed by no link the
      * monitor knows.
      */
-    data class Reported(
+    @Value
+    class Reported(
         val byLink: Map<NetworkId, Set<IpAddress>>,
     ) : LinkAddresses
 }
@@ -35,7 +37,8 @@ sealed interface AddressOwner {
     data object Unclaimed : AddressOwner
 
     /** The link [id] carries the address. */
-    data class Link(
+    @Value
+    class Link(
         val id: NetworkId,
     ) : AddressOwner
 }

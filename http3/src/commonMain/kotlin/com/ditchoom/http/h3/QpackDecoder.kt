@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.outcome.Value
 
 /**
  * The stateful QPACK **decoder** for one connection (RFC 9204): owns the decoder dynamic table, applies the peer's
@@ -271,8 +272,8 @@ public sealed interface QpackSectionRead {
     public sealed interface Read : QpackSectionRead
 
     /** The section's [fields]: to be acknowledged if it has references (RFC 9204 §4.4.1). */
-    @ConsistentCopyVisibility
-    public data class Fields internal constructor(
+    @Value
+    public class Fields internal constructor(
         public val fields: List<QpackHeaderField>,
         override val requiredInsertCount: InsertCount,
     ) : Read
@@ -282,15 +283,15 @@ public sealed interface QpackSectionRead {
      * encoder stream left it, so the connection goes on; cancelled if it has references (RFC 9204 §4.4.2), so the peer can
      * evict them.
      */
-    @ConsistentCopyVisibility
-    public data class TooLarge internal constructor(
+    @Value
+    public class TooLarge internal constructor(
         public val violation: Http3Violation,
         override val requiredInsertCount: InsertCount,
     ) : Read
 
     /** The section's lines wait, unread, for insertions the encoder stream has yet to bring: [QpackDecoder.resume]. */
-    @ConsistentCopyVisibility
-    public data class Blocked internal constructor(
+    @Value
+    public class Blocked internal constructor(
         override val requiredInsertCount: InsertCount,
         internal val base: Long,
     ) : QpackSectionRead

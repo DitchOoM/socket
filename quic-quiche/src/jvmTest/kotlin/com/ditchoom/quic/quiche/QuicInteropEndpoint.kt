@@ -182,7 +182,7 @@ private fun runServer(
                     },
             ),
         )
-    val tls = QuicTlsConfig(certChainPath = certs.resolve("cert.pem").path, privKeyPath = certs.resolve("priv.key").path)
+    val tls = QuicTlsConfig.of(certs.resolve("cert.pem").path, certs.resolve("priv.key").path)
     warmUp(
         test,
         interopBaseOptions(streams).copy(

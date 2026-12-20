@@ -255,7 +255,7 @@ class WebTransportStreamAllocationTest {
             java.io
                 .File((this::class.java.classLoader.getResource("certs/$name") ?: error("Test cert not found: certs/$name")).toURI())
                 .absolutePath
-        return QuicTlsConfig(certChainPath = path("cert.crt"), privKeyPath = path("cert.key"))
+        return QuicTlsConfig.of(path("cert.crt"), path("cert.key"))
     }
 
     /** The one value sent, so no send allocates one. */

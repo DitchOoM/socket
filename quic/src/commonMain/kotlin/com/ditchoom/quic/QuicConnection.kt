@@ -11,6 +11,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -258,7 +259,8 @@ sealed interface StandbyLinkChange {
     data object Asked : StandbyLinkChange
 
     /** The link cannot be held for this connection, for [refusal]; nothing changed. */
-    data class Refused(
+    @Value
+    class Refused(
         val refusal: QuicRefusal,
     ) : StandbyLinkChange
 
@@ -373,7 +375,8 @@ class QuicHandshakeFacts(
 /** The leaf certificate a connection's peer presented in its handshake. */
 sealed interface QuicPeerLeaf {
     /** The peer presented a certificate; [sha256] is the SHA-256 of its leaf's DER encoding. */
-    data class Presented(
+    @Value
+    class Presented(
         val sha256: CertificateHash,
     ) : QuicPeerLeaf {
         override fun toString(): String = "Presented($sha256)"
@@ -388,7 +391,8 @@ sealed interface QuicConnectionLife {
     data object Open : QuicConnectionLife
 
     /** Ended as [end] says; [network] is what the network was doing then, read once as it ended. */
-    data class Ended(
+    @Value
+    class Ended(
         val end: QuicConnectionEnd,
         val network: NetworkAtClose,
     ) : QuicConnectionLife

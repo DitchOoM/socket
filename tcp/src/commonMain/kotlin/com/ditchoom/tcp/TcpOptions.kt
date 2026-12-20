@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.outcome.Value
 
 /** A TCP socket option [TcpOptions] can turn on. */
 enum class TcpOption {
@@ -20,8 +21,8 @@ sealed interface KernelBuffer {
     data object System : KernelBuffer
 
     /** Set to [size] bytes; the kernel may round or cap it. */
-    @ConsistentCopyVisibility
-    data class Bytes internal constructor(
+    @Value
+    class Bytes internal constructor(
         val size: ByteCount,
     ) : KernelBuffer
 }

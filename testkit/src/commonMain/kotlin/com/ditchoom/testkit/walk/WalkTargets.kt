@@ -4,6 +4,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.IpParse
 import com.ditchoom.network.NetworkKind
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /**
@@ -21,7 +22,8 @@ public sealed interface TargetFamily {
     public val label: String
 
     /** An IP literal of [family]. */
-    public data class Literal(
+    @Value
+    public class Literal(
         val family: IpFamily,
     ) : TargetFamily {
         override val label: String =
@@ -70,7 +72,8 @@ public data class WalkTarget(
 
 /** What a launcher's host argument parsed to. */
 public sealed interface WalkTargetsParse {
-    public data class Parsed(
+    @Value
+    public class Parsed(
         val targets: WalkTargets,
     ) : WalkTargetsParse
 
@@ -117,7 +120,8 @@ public sealed interface LaneRadio {
     public data object Default : LaneRadio
 
     /** Always [radio], never migrating off it: that radio's own record, beside the default lane's. */
-    public data class Pinned(
+    @Value
+    public class Pinned(
         val radio: NetworkKind.Radio,
     ) : LaneRadio
 }

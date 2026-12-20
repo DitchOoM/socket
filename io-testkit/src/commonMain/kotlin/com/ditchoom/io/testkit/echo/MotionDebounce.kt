@@ -1,5 +1,6 @@
 package com.ditchoom.io.testkit.echo
 
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -31,7 +32,8 @@ public class MotionDebounce(
         public data object Same : Step
 
         /** The accepted answer changed to [moving]; [rawReports] raw reports were folded into this one decision since the last. */
-        public data class Changed(
+        @Value
+        public class Changed(
             val moving: Boolean,
             val rawReports: Int,
         ) : Step

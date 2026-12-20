@@ -12,6 +12,9 @@ plugins {
 }
 
 layer(LayerGroup.Vocabulary) {
+    // The `@Value` marker (source retention, read by the Poko compiler plugin) is a compileOnly edge the conventions plugin adds to every
+    // module: the runtime graph stays stdlib only.
+    mayUse(":outcome")
     // The runtime graph of the published library is the Kotlin standard library and nothing else (as buffer's verifyRuntimeGraph).
     runtimeGraph(RuntimeGraphPolicy.KotlinStdlibOnly)
 }

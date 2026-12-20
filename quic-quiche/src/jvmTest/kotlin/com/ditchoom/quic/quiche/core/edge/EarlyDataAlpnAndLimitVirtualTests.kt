@@ -77,7 +77,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
         incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(bidirectional.toUInt())),
     )
 
-    private val tls = coreTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
+    private val tls = coreTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
 
     @Test
     fun aClientNamingTwoProtocolsOffersOnlyTheSessionsWhenItSendsEarlyData() {

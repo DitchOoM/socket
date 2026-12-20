@@ -1,3 +1,44 @@
+public abstract interface class com/ditchoom/io/Arrival {
+}
+
+public final class com/ditchoom/io/Arrival$Confirmed : com/ditchoom/io/Arrival {
+	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/io/Arrival$Confirmed;
+	public static fun constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public final fun getStream ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/Object;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/Object;
+}
+
+public abstract class com/ditchoom/io/Arrival$Early : com/ditchoom/io/Arrival {
+	protected fun <init> ()V
+	public abstract fun acceptReplay (Lcom/ditchoom/io/ReplaySafe;)Ljava/lang/Object;
+	public abstract fun confirmed-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/io/BidiStream : com/ditchoom/io/ReceiveStream, com/ditchoom/io/SendStream {
+}
+
+public final class com/ditchoom/io/BidiStream$DefaultImpls {
+	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/io/BidiStream;)J
+	public static fun getMemory (Lcom/ditchoom/io/BidiStream;)Lcom/ditchoom/buffer/BufferFactory;
+}
+
+public abstract interface class com/ditchoom/io/BidiStreams {
+	public abstract fun acceptEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun open (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/BidiStreams$DefaultImpls {
+	public static synthetic fun open$default (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/io/ByteIn {
 	public fun getMaxFrameBytes-6dmygjs ()J
 	public abstract fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
@@ -181,9 +222,6 @@ public final class com/ditchoom/io/Deadline$UntilClosed : com/ditchoom/io/Deadli
 
 public final class com/ditchoom/io/Deadline$Within : com/ditchoom/io/Deadline {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/io/Deadline$Within;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/io/Deadline$Within;JILjava/lang/Object;)Lcom/ditchoom/io/Deadline$Within;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDuration-UwyO8pc ()J
 	public fun hashCode ()I
@@ -205,9 +243,6 @@ public abstract interface class com/ditchoom/io/DescriptorCeiling {
 
 public final class com/ditchoom/io/DescriptorCeiling$Bounded : com/ditchoom/io/DescriptorCeiling {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/io/DescriptorCeiling$Bounded;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorCeiling$Bounded;JILjava/lang/Object;)Lcom/ditchoom/io/DescriptorCeiling$Bounded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDescriptors ()J
 	public fun hashCode ()I
@@ -270,9 +305,6 @@ public abstract interface class com/ditchoom/io/DescriptorLimit {
 
 public final class com/ditchoom/io/DescriptorLimit$Soft : com/ditchoom/io/DescriptorLimit {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/io/DescriptorLimit$Soft;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorLimit$Soft;JILjava/lang/Object;)Lcom/ditchoom/io/DescriptorLimit$Soft;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getDescriptors ()J
@@ -313,9 +345,6 @@ public abstract interface class com/ditchoom/io/DescriptorRaise {
 
 public final class com/ditchoom/io/DescriptorRaise$AtCeiling : com/ditchoom/io/DescriptorRaise {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/io/DescriptorRaise$AtCeiling;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorRaise$AtCeiling;JILjava/lang/Object;)Lcom/ditchoom/io/DescriptorRaise$AtCeiling;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDescriptors ()J
 	public fun hashCode ()I
@@ -338,10 +367,6 @@ public final class com/ditchoom/io/DescriptorRaise$NotOurs : com/ditchoom/io/Des
 
 public final class com/ditchoom/io/DescriptorRaise$Raised : com/ditchoom/io/DescriptorRaise {
 	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/io/DescriptorRaise$Raised;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorRaise$Raised;JJILjava/lang/Object;)Lcom/ditchoom/io/DescriptorRaise$Raised;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFrom ()J
 	public final fun getTo ()J
@@ -351,9 +376,6 @@ public final class com/ditchoom/io/DescriptorRaise$Raised : com/ditchoom/io/Desc
 
 public final class com/ditchoom/io/DescriptorRaise$Refused : com/ditchoom/io/DescriptorRaise {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/io/DescriptorRaise$Refused;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorRaise$Refused;IILjava/lang/Object;)Lcom/ditchoom/io/DescriptorRaise$Refused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getErrno ()I
 	public fun hashCode ()I
@@ -381,9 +403,6 @@ public abstract interface class com/ditchoom/io/Extent {
 
 public final class com/ditchoom/io/Extent$Bytes : com/ditchoom/io/Extent {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun copy-LRkh7Os (J)Lcom/ditchoom/io/Extent$Bytes;
-	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/io/Extent$Bytes;JILjava/lang/Object;)Lcom/ditchoom/io/Extent$Bytes;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCount-6dmygjs ()J
 	public fun hashCode ()I
@@ -565,9 +584,6 @@ public final class com/ditchoom/io/LocalStall$Observed$None : com/ditchoom/io/Lo
 
 public final class com/ditchoom/io/LocalStall$Observed$Seen : com/ditchoom/io/LocalStall$Observed {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/io/LocalStall$Observed$Seen;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/io/LocalStall$Observed$Seen;JILjava/lang/Object;)Lcom/ditchoom/io/LocalStall$Observed$Seen;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getWorst-UwyO8pc ()J
 	public fun hashCode ()I
@@ -605,6 +621,14 @@ public final class com/ditchoom/io/MonotonicClock : com/ditchoom/sansio/Clock {
 	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/NoCode : com/ditchoom/io/StreamCode {
+	public static final field INSTANCE Lcom/ditchoom/io/NoCode;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getEnd ()Lcom/ditchoom/outcome/EndCode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/OsCode {
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/OsCode;
 	public static fun constructor-impl (I)I
@@ -635,13 +659,38 @@ public final class com/ditchoom/io/ReadInProgress : java/lang/IllegalStateExcept
 	public fun <init> ()V
 }
 
+public abstract interface class com/ditchoom/io/ReceiveStream : com/ditchoom/io/ByteIn {
+}
+
+public final class com/ditchoom/io/ReceiveStream$DefaultImpls {
+	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/io/ReceiveStream;)J
+}
+
 public final class com/ditchoom/io/ReofferSpin : com/ditchoom/io/Spin {
 	public fun <init> (I)V
 	public final fun getUnread ()I
 }
 
+public abstract interface class com/ditchoom/io/ReplaySafe {
+}
+
+public final class com/ditchoom/io/ReplaySafe$Idempotent : com/ditchoom/io/ReplaySafe {
+	public static final field INSTANCE Lcom/ditchoom/io/ReplaySafe$Idempotent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/io/Resettable {
 	public abstract fun reset (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/io/ResettableSendStream : com/ditchoom/io/SendStream {
+	public abstract fun reset (Lcom/ditchoom/io/StreamCode;)V
+}
+
+public final class com/ditchoom/io/ResettableSendStream$DefaultImpls {
+	public static fun getMemory (Lcom/ditchoom/io/ResettableSendStream;)Lcom/ditchoom/buffer/BufferFactory;
 }
 
 public abstract class com/ditchoom/io/ScopedReads {
@@ -681,6 +730,14 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public abstract fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/io/SendStream : com/ditchoom/io/ByteOut {
+	public abstract fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/SendStream$DefaultImpls {
+	public static fun getMemory (Lcom/ditchoom/io/SendStream;)Lcom/ditchoom/buffer/BufferFactory;
+}
+
 public final class com/ditchoom/io/SharedReadsKt {
 	public static final fun copyRemainingTo (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/WriteBuffer;)V
 }
@@ -695,12 +752,105 @@ public abstract class com/ditchoom/io/Spin : com/ditchoom/outcome/End$Violated {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/io/StoppableReceiveStream : com/ditchoom/io/ReceiveStream {
+	public abstract fun stop (Lcom/ditchoom/io/StreamCode;)V
+}
+
+public final class com/ditchoom/io/StoppableReceiveStream$DefaultImpls {
+	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/io/StoppableReceiveStream;)J
+}
+
+public abstract interface class com/ditchoom/io/StreamCode {
+	public abstract fun getEnd ()Lcom/ditchoom/outcome/EndCode;
+}
+
+public abstract interface class com/ditchoom/io/StreamOpen {
+	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/StreamOpen$DefaultImpls {
+	public static fun fold (Lcom/ditchoom/io/StreamOpen;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/io/StreamOpen$NotOpened : com/ditchoom/io/StreamOpen {
+}
+
+public final class com/ditchoom/io/StreamOpen$NotOpened$ConnectionEnded : com/ditchoom/io/StreamOpen$NotOpened {
+	public static final synthetic fun box-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/io/StreamOpen$NotOpened$ConnectionEnded;
+	public static fun constructor-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/End;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Lcom/ditchoom/outcome/End;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/outcome/End;Lcom/ditchoom/outcome/End;)Z
+	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static fun fold-impl (Lcom/ditchoom/outcome/End;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Lcom/ditchoom/outcome/End;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lcom/ditchoom/outcome/End;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/outcome/End;
+}
+
+public final class com/ditchoom/io/StreamOpen$NotOpened$DeadlinePassed : com/ditchoom/io/StreamOpen$NotOpened {
+	public static final field INSTANCE Lcom/ditchoom/io/StreamOpen$NotOpened$DeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/StreamOpen$NotOpened$DefaultImpls {
+	public static fun fold (Lcom/ditchoom/io/StreamOpen$NotOpened;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/StreamOpen$NotOpened$Intercepted : com/ditchoom/io/StreamOpen$NotOpened {
+	public static final synthetic fun box-impl (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/io/StreamOpen$NotOpened$Intercepted;
+	public static fun constructor-impl (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Lcom/ditchoom/outcome/Failure;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/outcome/Failure;)Z
+	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static fun fold-impl (Lcom/ditchoom/outcome/Failure;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Lcom/ditchoom/outcome/Failure;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lcom/ditchoom/outcome/Failure;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/outcome/Failure;
+}
+
+public final class com/ditchoom/io/StreamOpen$Opened : com/ditchoom/io/StreamOpen {
+	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/io/StreamOpen$Opened;
+	public static fun constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static fun fold-impl (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public final fun getStream ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/Object;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/Object;
+}
+
 public final class com/ditchoom/io/SystemClocksKt {
 	public static final fun asTimeSource (Lcom/ditchoom/sansio/Clock;)Lkotlin/time/TimeSource$WithComparableMarks;
 }
 
 public abstract interface class com/ditchoom/io/ThrownFailures {
 	public abstract fun failure (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
+}
+
+public abstract interface class com/ditchoom/io/UniStreams {
+	public abstract fun acceptUniEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun openUni (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun openUni$default (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/UniStreams$DefaultImpls {
+	public static synthetic fun openUni$default (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/WriteFullyKt {
@@ -713,9 +863,6 @@ public abstract interface class com/ditchoom/io/WriteResult {
 
 public final class com/ditchoom/io/WriteResult$Ended : com/ditchoom/io/WriteResult {
 	public fun <init> (Lcom/ditchoom/outcome/End;)V
-	public final fun component1 ()Lcom/ditchoom/outcome/End;
-	public final fun copy (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/io/WriteResult$Ended;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/WriteResult$Ended;Lcom/ditchoom/outcome/End;ILjava/lang/Object;)Lcom/ditchoom/io/WriteResult$Ended;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun hashCode ()I
@@ -731,9 +878,6 @@ public final class com/ditchoom/io/WriteResult$NothingToWrite : com/ditchoom/io/
 
 public final class com/ditchoom/io/WriteResult$TimedOut : com/ditchoom/io/WriteResult {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/io/WriteResult$TimedOut;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/WriteResult$TimedOut;IILjava/lang/Object;)Lcom/ditchoom/io/WriteResult$TimedOut;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPending ()I
 	public fun hashCode ()I
@@ -742,7 +886,6 @@ public final class com/ditchoom/io/WriteResult$TimedOut : com/ditchoom/io/WriteR
 
 public final class com/ditchoom/io/WriteResult$Wrote : com/ditchoom/io/WriteResult {
 	public static final field Companion Lcom/ditchoom/io/WriteResult$Wrote$Companion;
-	public final fun component1 ()I
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCount ()I
 	public fun hashCode ()I
@@ -1413,9 +1556,6 @@ public abstract interface class com/ditchoom/io/datagram/DatagramRefusal$Pin : c
 
 public final class com/ditchoom/io/datagram/DatagramRefusal$Pin$Refused : com/ditchoom/io/datagram/DatagramRefusal$Pin {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
-	public final fun component1 ()Lcom/ditchoom/io/datagram/DatagramRefusal;
-	public final fun copy (Lcom/ditchoom/io/datagram/DatagramRefusal;)Lcom/ditchoom/io/datagram/DatagramRefusal$Pin$Refused;
-	public static synthetic fun copy$default (Lcom/ditchoom/io/datagram/DatagramRefusal$Pin$Refused;Lcom/ditchoom/io/datagram/DatagramRefusal;ILjava/lang/Object;)Lcom/ditchoom/io/datagram/DatagramRefusal$Pin$Refused;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCause ()Lcom/ditchoom/io/datagram/DatagramRefusal;
 	public fun hashCode ()I
@@ -1454,9 +1594,6 @@ public final class com/ditchoom/io/datagram/DatagramRefusal$TooLarge$LimitUnknow
 
 public final class com/ditchoom/io/datagram/DatagramRefusal$TooLarge$Over : com/ditchoom/io/datagram/DatagramRefusal$TooLarge {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-6dmygjs ()J
-	public final fun copy-LRkh7Os (J)Lcom/ditchoom/io/datagram/DatagramRefusal$TooLarge$Over;
-	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/io/datagram/DatagramRefusal$TooLarge$Over;JILjava/lang/Object;)Lcom/ditchoom/io/datagram/DatagramRefusal$TooLarge$Over;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLimit-6dmygjs ()J
 	public fun hashCode ()I

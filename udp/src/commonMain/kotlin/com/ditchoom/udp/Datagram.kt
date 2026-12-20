@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
 
 /**
@@ -63,7 +64,8 @@ sealed interface Dscp {
     data object OsDefault : Dscp
 
     /** Stamp the DiffServ codepoint [value] (0..63, the upper 6 bits of the TOS / Traffic Class octet). */
-    data class Code(
+    @Value
+    class Code(
         val value: Int,
     ) : Dscp {
         init {
@@ -103,7 +105,8 @@ sealed interface HopLimitPreference {
     data object OsDefault : HopLimitPreference
 
     /** Send with a TTL / hop limit of [value] (0..255). */
-    data class Hops(
+    @Value
+    class Hops(
         val value: Int,
     ) : HopLimitPreference {
         init {
@@ -124,7 +127,8 @@ sealed interface SourceAddress {
     data object Os : SourceAddress
 
     /** Leave from [address]. */
-    data class From(
+    @Value
+    class From(
         val address: SocketAddress,
     ) : SourceAddress {
         override fun toString(): String = "SourceAddress.From($address)"

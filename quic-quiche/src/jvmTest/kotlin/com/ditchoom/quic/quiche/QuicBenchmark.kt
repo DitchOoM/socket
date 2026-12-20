@@ -77,7 +77,7 @@ private val IO_TIMEOUT = 60.seconds
 
 fun main(args: Array<String>) {
     require(args.size in 3..4) { "Usage: QuicBenchmark <cert.crt> <cert.key> <out.json> [label]" }
-    val tls = QuicTlsConfig(certChainPath = args[0], privKeyPath = args[1])
+    val tls = QuicTlsConfig.of(args[0], args[1])
     val out = File(args[2])
     val label = args.getOrElse(3) { "loopback" }
     val scale = (System.getenv("QUIC_BENCH_SCALE")?.toDoubleOrNull() ?: 1.0).coerceIn(0.01, 10.0)

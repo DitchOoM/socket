@@ -1,5 +1,7 @@
 package com.ditchoom.quic.tuning
 
+import com.ditchoom.outcome.Value
+
 /** Send pacing configuration. Exhaustive — `when` requires handling all cases. */
 sealed interface Pacing {
     /** Pacing disabled — packets sent as fast as the congestion window allows. */
@@ -9,7 +11,8 @@ sealed interface Pacing {
     data object Unlimited : Pacing
 
     /** Pacing enabled with an explicit maximum rate. */
-    data class Limited(
+    @Value
+    class Limited(
         /** Maximum send rate in bytes per second. */
         val maxBytesPerSec: Long,
     ) : Pacing {

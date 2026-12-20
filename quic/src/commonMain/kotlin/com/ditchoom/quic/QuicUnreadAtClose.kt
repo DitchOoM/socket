@@ -1,5 +1,7 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Value
+
 /**
  * What a connection still holds for its application once it has closed: bytes it received on a stream,
  * or a stream's FIN or RESET, that no read has returned to its caller yet — including bytes already handed
@@ -16,7 +18,8 @@ sealed interface QuicUnreadAtClose {
      * Closed, and each of [streams] still holds received bytes (queued, or handed to a read that has not
      * returned), a FIN or a RESET not yet read.
      */
-    data class Unread(
+    @Value
+    class Unread(
         val streams: Set<QuicStreamId>,
     ) : QuicUnreadAtClose {
         /** This with [stream] read to its end: [AllRead] once no stream is left. */

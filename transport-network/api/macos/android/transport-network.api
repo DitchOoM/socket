@@ -45,7 +45,6 @@ public final class com/ditchoom/transport/network/NetworkBindingsKt {
 }
 
 public final class com/ditchoom/transport/network/NetworkChanged : com/ditchoom/sansio/Fact, com/ditchoom/transport/network/NetworkObserved {
-	public final fun component1 ()Lcom/ditchoom/network/NetworkState;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I

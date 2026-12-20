@@ -30,6 +30,7 @@ pluginManagement {
     // there would rebuild every native cache on CI for nothing.
     val kotlinxBenchmarkVersion = providers.gradleProperty("kotlinxBenchmarkVersion").get()
     val androidxBenchmarkVersion = providers.gradleProperty("androidxBenchmarkVersion").get()
+    val pokoVersion = providers.gradleProperty("pokoVersion").get()
     // The module that implements each plugin this build requests. A plugin resolves straight from its
     // module, never through its marker: a marker's POM names a jar that does not exist, Gradle keeps
     // that "not found" answer for only 24 hours, and so every build on a Gradle cache older than a day
@@ -53,6 +54,7 @@ pluginManagement {
             "org.jetbrains.kotlinx.benchmark" to "org.jetbrains.kotlinx:kotlinx-benchmark-plugin",
             "androidx.benchmark" to "androidx.benchmark:benchmark-gradle-plugin",
             "androidx.baselineprofile" to "androidx.benchmark:benchmark-baseline-profile-gradle-plugin",
+            "dev.drewhamilton.poko" to "dev.drewhamilton.poko:poko-gradle-plugin",
         )
     resolutionStrategy {
         eachPlugin {
@@ -62,6 +64,7 @@ pluginManagement {
                     "com.ditchoom.boringssl.provision" -> provisionVersion
                     "org.jetbrains.kotlinx.benchmark" -> kotlinxBenchmarkVersion
                     "androidx.benchmark", "androidx.baselineprofile" -> androidxBenchmarkVersion
+                    "dev.drewhamilton.poko" -> pokoVersion
                     else -> requested.version
                 }
             // A request without a version is a core plugin or one already on the classpath: nothing to resolve.

@@ -19,6 +19,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.Handle
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
@@ -443,7 +444,8 @@ suspend fun <S : WebTransportSendStream> S.write(
 
 /** The receiving direction of a session's stream. A read after the session ended answers its end. */
 @IoDsl
-data class WebTransportReceiveStream internal constructor(
+@Handle
+class WebTransportReceiveStream internal constructor(
     @PublishedApi
     internal val quic: QuicReadSeam,
     @PublishedApi
@@ -653,7 +655,8 @@ suspend inline fun <T, R> WebTransportReceiveStream.readEach(
  * a QUIC stream would name the connection's.
  */
 @IoDsl
-data class WebTransportStream internal constructor(
+@Handle
+class WebTransportStream internal constructor(
     val send: WebTransportSendStream,
     val receive: WebTransportReceiveStream,
 ) : WebTransportIncomingStream {

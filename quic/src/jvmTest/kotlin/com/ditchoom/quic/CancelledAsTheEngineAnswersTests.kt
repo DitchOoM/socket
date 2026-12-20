@@ -94,6 +94,6 @@ class CancelledAsTheEngineAnswersTests {
     private companion object {
         val ALPN = Alpn("test")
         val PEER = SocketAddress(IpAddress("192.0.2.1"), Port(443))
-        val TLS = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")
+        val TLS = QuicTlsConfig.of("cert.pem", "key.pem")
     }
 }

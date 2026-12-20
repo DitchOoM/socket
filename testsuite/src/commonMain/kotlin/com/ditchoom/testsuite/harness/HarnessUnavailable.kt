@@ -1,5 +1,7 @@
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.outcome.Value
+
 /**
  * A harness facility a test asked for is not on this runtime, or did not answer.
  *
@@ -26,7 +28,8 @@ class HarnessUnavailable(
         }
 
         /** The sidecar answered the relay-stats request with HTTP [status], not success. */
-        data class RelayStatsRejected(
+        @Value
+        class RelayStatsRejected(
             val status: Int,
         ) : Reason {
             override fun describe() = "SidecarRejectedRequest: udp-toxi relay stats returned $status"

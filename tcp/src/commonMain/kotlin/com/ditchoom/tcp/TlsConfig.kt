@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
@@ -19,7 +20,8 @@ import com.ditchoom.transport.tls.TlsIdentity
  *
  * **Warning:** Never use [Insecure] in production environments.
  */
-data class TlsConfig private constructor(
+@Value
+class TlsConfig private constructor(
     /** How the server's certificate is checked. */
     val certificateCheck: CertificateCheck,
     /**
@@ -59,14 +61,6 @@ data class TlsConfig private constructor(
             CertificateCheck.Skipped -> true
             is CertificateCheck.Required -> check.hostname == HostnameCheck.Skipped
         }
-
-    override fun equals(other: Any?): Boolean =
-        other is TlsConfig &&
-            certificateCheck == other.certificateCheck &&
-            applicationProtocols == other.applicationProtocols &&
-            clientIdentity == other.clientIdentity
-
-    override fun hashCode(): Int = (31 * certificateCheck.hashCode() + applicationProtocols.hashCode()) * 31 + clientIdentity.hashCode()
 
     override fun toString(): String =
         "TlsConfig(certificateCheck=$certificateCheck, applicationProtocols=$applicationProtocols, clientIdentity=${clientIdentity ?: "none"})"

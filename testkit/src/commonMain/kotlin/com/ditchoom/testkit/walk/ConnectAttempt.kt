@@ -3,6 +3,7 @@ package com.ditchoom.testkit.walk
 import com.ditchoom.io.testkit.echo.EchoSession
 import com.ditchoom.io.testkit.echo.EchoSessionReport
 import com.ditchoom.io.testkit.echo.SessionEnd
+import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
 /** Why a connect attempt never completed its handshake. */
@@ -15,14 +16,16 @@ public sealed interface ConnectFailure {
     }
 
     /** The connect answered no connection: its handshake ended as [end] names, before it completed. */
-    public data class NotConnected(
+    @Value
+    public class NotConnected(
         val end: String,
     ) : ConnectFailure {
         override val label: String get() = end
     }
 
     /** Any other failure, labelled by the type the connect threw. */
-    public data class Threw(
+    @Value
+    public class Threw(
         val type: String,
     ) : ConnectFailure {
         override val label: String get() = type
@@ -35,11 +38,13 @@ public sealed interface ConnectFailure {
  * and nothing else — it carried no stream and no path, so there is nothing about either to judge.
  */
 public sealed interface AttemptOutcome {
-    public data class Established(
+    @Value
+    public class Established(
         val report: EchoSessionReport,
     ) : AttemptOutcome
 
-    public data class NeverEstablished(
+    @Value
+    public class NeverEstablished(
         val failure: ConnectFailure,
     ) : AttemptOutcome {
         /** The attempt's one line, keyed like its `CONNECT-ATTEMPT` so the two pair up. */

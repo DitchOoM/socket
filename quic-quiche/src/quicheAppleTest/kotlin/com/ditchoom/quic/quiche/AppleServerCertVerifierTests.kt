@@ -13,10 +13,7 @@ import com.ditchoom.testsuite.quic.ServerCertVerifierTestSuite
  */
 class AppleServerCertVerifierTests : ServerCertVerifierTestSuite() {
     override fun twoCertificateChainTlsConfig() =
-        QuicTlsConfig(
-            certChainPath = AppleTestCerts.requireGenerated("two-cert-chain.crt"),
-            privKeyPath = AppleTestCerts.requireGenerated("cert.key"),
-        )
+        QuicTlsConfig.of(AppleTestCerts.requireGenerated("two-cert-chain.crt"), AppleTestCerts.requireGenerated("cert.key"))
 
     override fun twoCertificateChainPem(): String = AppleTestCerts.readText(AppleTestCerts.requireGenerated("two-cert-chain.crt"))
 

@@ -1,0 +1,71 @@
+package com.ditchoom.io
+
+import com.ditchoom.outcome.Outcome
+
+/**
+ * The sending half of one stream of ordered bytes. The write verbs are [ByteOut]'s ([write] and [flush], from any number
+ * of coroutines, each call's bytes whole).
+ *
+ * Write ownership: the caller's buffer is borrowed for the call and never freed by the stream; the caller frees it, and
+ * its position has moved past what was sent. A stream that queues instead of transmitting copies.
+ *
+ * What ends the half, as a write answers it: [closeWrite] is `End.WeFinished`; a peer that asked us to stop is
+ * `End.PeerReset(code)` (only where the carrier has a stop, see [StoppableReceiveStream]); our own reset is `End.WeReset`.
+ */
+@ExperimentalIoApi
+interface SendStream : ByteOut {
+    /**
+     * Ends our direction after everything written: the peer reads to the end of it and then `End.PeerFinished` (a FIN), while
+     * reads of this stream's receive half, where it has one, go on. Idempotent; a stream already ended another way answers
+     * the failure it ended with.
+     */
+    suspend fun closeWrite(): Outcome<Unit>
+}
+
+/**
+ * A [SendStream] of a carrier that can abandon one stream without the others: QUIC, WebTransport, HTTP/2, data channels.
+ * TCP is not one (a reset kills both directions), so a TCP half has no `reset` to call.
+ */
+@ExperimentalIoApi
+interface ResettableSendStream<in C : StreamCode> : SendStream {
+    /**
+     * Abandons our direction with [code]: unsent bytes are dropped, the peer's reads of it end `End.PeerReset(code.end)` at
+     * once, and our writes fail `End.WeReset`. Never suspends. Idempotent: the first end of the half wins. The other
+     * direction, where the stream has one, is not touched.
+     */
+    fun reset(code: C)
+}
+
+/**
+ * The receiving half of one stream of ordered bytes. The read verbs are [ByteIn]'s ([read], [readEach], [receive],
+ * [receiveEach]), scoped: what a block is lent is valid only while it runs.
+ *
+ * What ends the half, as a read answers it: the peer's [SendStream.closeWrite] is `End.PeerFinished` after every byte it
+ * sent; the peer's reset is `End.PeerReset(code)`, at once and without the bytes it had not yet delivered.
+ */
+@ExperimentalIoApi
+interface ReceiveStream : ByteIn
+
+/**
+ * A [ReceiveStream] of a carrier that can ask the peer to stop sending on one stream: QUIC and WebTransport only (HTTP/2 and
+ * TCP have no such thing, and `stop` is not an alias for a reset there).
+ */
+@ExperimentalIoApi
+interface StoppableReceiveStream<in C : StreamCode> : ReceiveStream {
+    /**
+     * Asks the peer to stop sending, with [code]: the peer's writes fail `End.PeerReset(code.end)`, and our reads fail
+     * `End.WeClosed(code.end)` from now on. Never suspends. Idempotent, and a no-op once the peer's direction already ended.
+     * Our send half, where the stream has one, is not touched.
+     */
+    fun stop(code: C)
+}
+
+/**
+ * A send half and a receive half of the same stream. What each half can do beyond the plain verbs is the carrier's own:
+ * a QUIC stream is also `ResettableSendStream<QuicAppErrorCode>` and `StoppableReceiveStream<QuicAppErrorCode>`; a TCP
+ * connection is only this.
+ */
+@ExperimentalIoApi
+interface BidiStream :
+    SendStream,
+    ReceiveStream

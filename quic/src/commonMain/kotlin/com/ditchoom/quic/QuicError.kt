@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.io.datagram.DatagramCloseReason
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.time.Duration
 
@@ -42,7 +43,8 @@ sealed interface QuicError : DatagramCloseReason {
         override val code: Long = 0x4
     }
 
-    data class StreamStateError(
+    @Value
+    class StreamStateError(
         val streamId: QuicStreamId,
     ) : QuicTransportError {
         override val code: Long = 0x5
@@ -106,26 +108,30 @@ sealed interface QuicError : DatagramCloseReason {
      * collapsing it to [InternalError], so the numeric value survives decoding for diagnostics
      * and forward compatibility.
      */
-    data class UnknownTransport(
+    @Value
+    class UnknownTransport(
         override val code: Long,
     ) : QuicTransportError
 
     /** TLS alert mapped to QUIC crypto error (0x100 + alert code). */
-    data class CryptoError(
+    @Value
+    class CryptoError(
         val tlsAlert: Int,
     ) : QuicTransportError {
         override val code: Long = 0x100L + tlsAlert
     }
 
     /** Application-level error (opaque code defined by the application protocol). */
-    data class ApplicationError(
+    @Value
+    class ApplicationError(
         val applicationCode: Long,
     ) : QuicError {
         override val code: Long = applicationCode
     }
 
     /** Platform-specific error that doesn't map to a QUIC transport code. */
-    data class PlatformError(
+    @Value
+    class PlatformError(
         val cause: Throwable,
     ) : QuicError {
         override val code: Long = -1
@@ -154,7 +160,8 @@ sealed interface QuicError : DatagramCloseReason {
      * caller's bare `TimeoutCancellationException`: that is a `CancellationException`, which a `launch`
      * completes *cancelled* on rather than failed, so the establishment failure would reach nobody.
      */
-    data class HandshakeTimeout(
+    @Value
+    class HandshakeTimeout(
         val bound: Duration,
     ) : QuicError {
         override val code: Long = -1
@@ -165,7 +172,8 @@ sealed interface QuicError : DatagramCloseReason {
      * held it: no packet left for the peer. A *local* decision with no transport [code] (-1), kept distinct from
      * [HandshakeTimeout], where the handshake was sent and ran out of time.
      */
-    data class NeverSent(
+    @Value
+    class NeverSent(
         val waited: Duration,
         val held: QuicPreSendHold,
     ) : QuicError {

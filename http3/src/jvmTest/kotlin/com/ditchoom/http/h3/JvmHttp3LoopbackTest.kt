@@ -19,11 +19,7 @@ class JvmHttp3LoopbackTest : Http3LoopbackTestSuite() {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    override fun testTlsConfig() =
-        QuicTlsConfig(
-            certChainPath = certPath("cert.crt"),
-            privKeyPath = certPath("cert.key"),
-        )
+    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
 
     // The one hand-written copy of :testsuite's `skipOnMissingNativeLib`. It cannot be
     // shared: :testsuite `api`s :http3, so depending on it from here is a cycle, and

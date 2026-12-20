@@ -25,7 +25,7 @@ import kotlin.test.fail
 
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class JsQuicRefusalTests {
-    private val tls = QuicTlsConfig(certChainPath = "unused", privKeyPath = "unused")
+    private val tls = QuicTlsConfig.of("unused", "unused")
     private val local = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(4433))), "localhost")
 
     @Test

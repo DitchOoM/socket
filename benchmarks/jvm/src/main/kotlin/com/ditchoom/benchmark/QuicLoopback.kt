@@ -145,7 +145,7 @@ internal class QuicLoopback : AutoCloseable {
             val dir =
                 System.getProperty("bench.certDir")
                     ?: error("bench.certDir is not set: run the benchmarks through Gradle (:benchmark-jvm:benchmark)")
-            return QuicTlsConfig(certChainPath = File(dir, "cert.crt").path, privKeyPath = File(dir, "cert.key").path)
+            return QuicTlsConfig.of(File(dir, "cert.crt").path, File(dir, "cert.key").path)
         }
     }
 }

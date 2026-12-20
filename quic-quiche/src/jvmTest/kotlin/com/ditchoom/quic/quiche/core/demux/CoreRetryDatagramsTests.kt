@@ -36,7 +36,7 @@ class CoreRetryDatagramsTests {
 
     private fun options(on: Boolean): QuicOptions =
         coreTestOptions.copy(
-            datagrams = if (on) DatagramSupport.Enabled(DatagramOptions()) else DatagramSupport.Disabled,
+            datagrams = if (on) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled,
             idleTimeout = IdleTimeout.After(30.seconds),
         )
 

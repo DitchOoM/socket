@@ -16,6 +16,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.Delivery
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.Gone
@@ -43,7 +44,8 @@ sealed interface MaxPayload {
     data object Unknown : MaxPayload
 
     /** The last refusal said [bytes] fit. It can have moved since; the core's answer to the next send is the authority. */
-    data class Known(
+    @Value
+    class Known(
         val bytes: ByteCount,
     ) : MaxPayload
 }
@@ -116,7 +118,8 @@ value class WebTransportDatagramReceive<out R>
         sealed interface NotReceived
 
         /** The session is over, as [end] says; nothing is queued for it any more. */
-        data class SessionEnded(
+        @Value
+        class SessionEnded(
             val end: WebTransportSessionEnd,
         ) : NotReceived
 
@@ -260,7 +263,8 @@ sealed class SessionDatagrams(
      * A session whose datagrams are copied into its slot ring and read with [receive], one reader at a time: a datagram
      * costs a copy and no allocation.
      */
-    data class Queued internal constructor(
+    @Value
+    class Queued internal constructor(
         private val sessionCore: WebTransportSessionCore,
         private val quicLink: QuicLink,
         private val factory: BufferFactory,
@@ -362,7 +366,8 @@ sealed class SessionDatagrams(
     }
 
     /** A session whose datagrams are lent to [receiver] on the connection's reader: it must not suspend or keep the bytes. */
-    data class Direct internal constructor(
+    @Value
+    class Direct internal constructor(
         private val sessionCore: WebTransportSessionCore,
         private val quicLink: QuicLink,
         private val receiver: WebTransportDatagramReceiver,

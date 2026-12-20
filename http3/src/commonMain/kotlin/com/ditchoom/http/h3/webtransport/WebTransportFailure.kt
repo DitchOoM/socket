@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.outcome.Value
 
 /**
  * A typed WebTransport-over-HTTP/3 (RFC 9220 + draft-ietf-webtrans-http3) failure — the reason a
@@ -40,7 +41,8 @@ sealed interface WebTransportFailure {
      * `401` auth rejection from a `404` unknown path WITHOUT parsing the message — the whole point of the
      * typed model.
      */
-    data class ConnectRejected(
+    @Value
+    class ConnectRejected(
         val status: Int,
         val authority: String,
         val path: String,

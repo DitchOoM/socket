@@ -46,7 +46,7 @@ import kotlin.time.Duration.Companion.seconds
  * `conn-NNNNN.sqlog` and `conn-NNNNN.keys` (TLS secrets) there.
  */
 fun main(args: Array<String>) {
-    val tls = QuicTlsConfig(certChainPath = args[0], privKeyPath = args[1])
+    val tls = QuicTlsConfig.of(args[0], args[1])
     val base =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("bench")),

@@ -42,14 +42,7 @@ internal actual suspend fun pinnedRadioOpener(
     return when (settled) {
         is RadioNetworkState.Attached -> pinnedTo(settled.network)
         is RadioNetworkState.Refused ->
-            throw PinnedRadioUnavailableException(
-                radio,
-                when (val reason = settled.reason) {
-                    is RadioRequestRefusal.MissingPermission -> PinnedRadioUnavailable.NotPermitted(reason.cause)
-                    RadioRequestRefusal.NoApplicationContext -> PinnedRadioUnavailable.NoPlatformContext
-                    is RadioRequestRefusal.TooManyRequests -> PinnedRadioUnavailable.NotPermitted(reason.cause)
-                },
-            )
+            throw PinnedRadioUnavailableException(radio, unavailableOf(settled.reason))
         // Only [lifetime] closes the request: the connect it belonged to has already been torn down.
         RadioNetworkState.Closed -> throw CancellationException("the connection ended while $radio was requested")
     }
@@ -62,3 +55,11 @@ internal fun pinnedTo(network: Network): ConnectedUdpOpener {
         UdpSocket.connect(to, from, receiveBufferSize.bytes, bufferFactory, pin)
     }
 }
+
+/** A refusal of the radio request as the connect's [PinnedRadioUnavailable]. */
+internal fun unavailableOf(reason: RadioRequestRefusal): PinnedRadioUnavailable =
+    when (reason) {
+        is RadioRequestRefusal.MissingPermission -> PinnedRadioUnavailable.NotPermitted(reason.cause)
+        RadioRequestRefusal.NoApplicationContext -> PinnedRadioUnavailable.NoPlatformContext
+        is RadioRequestRefusal.TooManyRequests -> PinnedRadioUnavailable.NotPermitted(reason.cause)
+    }

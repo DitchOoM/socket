@@ -49,7 +49,7 @@ internal suspend fun withEchoServer(
  * 2.6 s on an emulator) and minutes of the API 29 lane's budget.
  */
 internal fun coreTlsConfig(certificate: TestCertificate = TestCertificate.EcdsaP256): QuicTlsConfig =
-    QuicTlsConfig(certChainPath = coreCertPath(certificate.chain), privKeyPath = coreCertPath(certificate.key))
+    QuicTlsConfig.of(coreCertPath(certificate.chain), coreCertPath(certificate.key))
 
 /** A server certificate the test resources hold. */
 internal enum class TestCertificate(

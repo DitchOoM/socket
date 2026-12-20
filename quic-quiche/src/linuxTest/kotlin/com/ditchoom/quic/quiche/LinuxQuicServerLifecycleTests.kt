@@ -22,5 +22,5 @@ class LinuxQuicServerLifecycleTests : QuicServerLifecycleTestSuite() {
             ?: error("Test cert not found: $name (tried $candidates)")
     }
 
-    override fun testTlsConfig() = QuicTlsConfig(certChainPath = certPath("cert.crt"), privKeyPath = certPath("cert.key"))
+    override fun testTlsConfig() = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
 }

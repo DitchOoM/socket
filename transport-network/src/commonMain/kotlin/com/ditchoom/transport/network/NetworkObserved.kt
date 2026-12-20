@@ -3,6 +3,7 @@
 package com.ditchoom.transport.network
 
 import com.ditchoom.network.NetworkState
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -24,8 +25,8 @@ public object Network : Layer<NetworkObserved>("Network", { it is NetworkObserve
  * session on the config waits to dial again, when the monitor runs; a connect never waits for it.
  */
 @ExperimentalSansIoApi
-@ConsistentCopyVisibility
-public data class NetworkChanged internal constructor(
+@Value
+public class NetworkChanged internal constructor(
     val state: NetworkState,
 ) : Fact(),
     NetworkObserved {

@@ -3,6 +3,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -29,8 +30,8 @@ sealed interface QuicObserved : Observed
 object Quic : Layer<QuicObserved>("Quic", { it is QuicObserved })
 
 /** The QUIC connect completed after [timing]; its handshake settled [facts]. */
-@ConsistentCopyVisibility
-data class QuicConnected internal constructor(
+@Value
+class QuicConnected internal constructor(
     val facts: QuicHandshakeFacts,
     override val timing: ConnectTiming,
     override val at: Where,
@@ -154,7 +155,8 @@ value class PathFailure private constructor(
 @InternalQuicApi
 sealed interface QuicName {
     /** Its facts carry [link]. */
-    data class Named(
+    @Value
+    class Named(
         val link: Where.Link,
     ) : QuicName
 

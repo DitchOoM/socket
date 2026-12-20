@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.walk
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.trace.TraceEvent
 
 /**
@@ -34,7 +35,8 @@ public sealed interface WalkPath {
         override fun toString(): String = "Migrated(mark=Migrated)"
     }
 
-    public data class Failed(
+    @Value
+    public class Failed(
         public val result: Unmoved,
     ) : WalkPath {
         override fun toString(): String = "Failed(result=${result.leaf})"
@@ -49,7 +51,8 @@ public sealed interface WalkPath {
     }
 
     /** A mark this reading does not name: the core's vocabulary grew past it. */
-    public data class Unknown(
+    @Value
+    public class Unknown(
         public val token: String,
     ) : WalkPath
 
@@ -67,7 +70,8 @@ public sealed interface WalkPath {
         }
 
         /** Any other refusal, named by its mark. */
-        public data class Other(
+        @Value
+        public class Other(
             override val leaf: String,
         ) : Unmoved
     }

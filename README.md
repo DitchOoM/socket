@@ -90,7 +90,7 @@ val reply = connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
 reply.fold({ opened -> println(opened) }, { why -> println(why) }) // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
 
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
-bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
+bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of(certChainPath, privKeyPath)) {
     serve {                                   // this: QuicConnection, one per connection
         handleStreams {
             if (this is QuicStream) readEach { write(this) } // echo

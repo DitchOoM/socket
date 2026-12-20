@@ -2002,6 +2002,20 @@ type	com.ditchoom.socket.SocketConnectionException.Other	com.ditchoom.transport.
 member	com.ditchoom.transport.tls.ApplicationProtocol.Http3	com.ditchoom.http.h3.Http3Alpn (in http3; elsewhere write ApplicationProtocol("h3"))
 member	com.ditchoom.transport.tls.ApplicationProtocol.Http2	com.ditchoom.http.client.Http2Alpn (in http; elsewhere write ApplicationProtocol("h2"))
 member	com.ditchoom.transport.tls.ApplicationProtocol.Http1	com.ditchoom.http.client.Http1Alpn (in http; elsewhere write ApplicationProtocol("http/1.1"))
+builder	com.ditchoom.quic.QuicTlsConfig(sessionTicketKeys = )	QuicTlsConfig.of(certChainPath, privKeyPath).withSessionTicketKeys()
+builder	com.ditchoom.quic.DatagramOptions(recvQueueLen = )	DatagramOptions.Default.withRecvQueueLen()
+builder	com.ditchoom.quic.DatagramOptions(sendQueueLen = )	DatagramOptions.Default.withSendQueueLen()
+builder	com.ditchoom.quic.DatagramOptions(overflow = )	DatagramOptions.Default.withOverflow()
+builder	com.ditchoom.quic.DatagramOptions(outgoingMaxAge = )	DatagramOptions.Default.withOutgoingMaxAge()
+builder	com.ditchoom.quic.DatagramOptions(incomingMaxAge = )	DatagramOptions.Default.withIncomingMaxAge()
+builder	com.ditchoom.webtransport.WebTransportOptions(allowPooling = )	WebTransportOptions.Default.withAllowPooling()
+builder	com.ditchoom.webtransport.WebTransportOptions(serverCertificateHashes = )	WebTransportOptions.Default.withServerCertificateHashes()
+expr	DatagramOptions()	DatagramOptions.Default
+expr	WebTransportOptions()	WebTransportOptions.Default
+report	QuicTlsConfig(	QuicTlsConfig.of(certChainPath, privKeyPath), then .withSessionTicketKeys(keys) for a third argument: the constructor is private
+report	DatagramOptions.copy(	the with functions of DatagramOptions: withRecvQueueLen, withSendQueueLen, withOverflow, withOutgoingMaxAge, withIncomingMaxAge
+report	QuicTlsConfig.copy(	QuicTlsConfig.withSessionTicketKeys()
+report	WebTransportOptions.copy(	WebTransportOptions.withAllowPooling() and withServerCertificateHashes()
 type	com.ditchoom.udp.ConnectedDatagramChannel	com.ditchoom.udp.OnePeerDatagramChannel (alpha10, DS8: connected/addressed become one-peer/any-peer)
 type	com.ditchoom.udp.ConnectedDatagramSink	com.ditchoom.udp.OnePeerDatagramSink (alpha10, DS8: connected/addressed become one-peer/any-peer)
 type	com.ditchoom.udp.ConnectedDatagramSource	com.ditchoom.udp.OnePeerDatagramSource (alpha10, DS8: connected/addressed become one-peer/any-peer)

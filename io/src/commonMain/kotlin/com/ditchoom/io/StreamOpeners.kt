@@ -1,0 +1,35 @@
+package com.ditchoom.io
+
+import com.ditchoom.outcome.End
+
+/**
+ * Opens and accepts bidirectional streams of type [S]: QUIC, WebTransport, HTTP/2 and data channels implement it. It says
+ * nothing about resetting or stopping: that is [S]'s own, through [ResettableSendStream] and [StoppableReceiveStream].
+ */
+@ExperimentalIoApi
+interface BidiStreams<out S> {
+    /**
+     * Opens a stream, waiting at the peer's stream limit as [wait] allows. A bound that passes opens nothing: unlike a
+     * write's deadline it ends no stream and no connection.
+     */
+    suspend fun open(wait: Deadline = Deadline.UntilClosed): StreamOpen<S>
+
+    /**
+     * Hands every stream the peer opens to [each], in the order the peer opened them, each in its own child coroutine of
+     * the caller. Answers the [End] the connection came to once every [each] has returned.
+     */
+    suspend fun acceptEach(each: suspend (Arrival<S>) -> Unit): End
+}
+
+/**
+ * Opens send-only streams and accepts receive-only ones: QUIC and WebTransport implement it; HTTP/2 and SCTP do not, and
+ * implement only [BidiStreams]. The bounds are the direction: what is opened can only be written, what is accepted can only be read.
+ */
+@ExperimentalIoApi
+interface UniStreams<out Out : SendStream, out In : ReceiveStream> {
+    /** Opens a send-only stream, waiting at the peer's unidirectional limit as [wait] allows (see [BidiStreams.open]). */
+    suspend fun openUni(wait: Deadline = Deadline.UntilClosed): StreamOpen<Out>
+
+    /** As [BidiStreams.acceptEach], for the receive-only streams the peer opens. */
+    suspend fun acceptUniEach(each: suspend (Arrival<In>) -> Unit): End
+}

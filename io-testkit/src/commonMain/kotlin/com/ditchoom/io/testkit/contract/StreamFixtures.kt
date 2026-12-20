@@ -1,0 +1,89 @@
+package com.ditchoom.io.testkit.contract
+
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.BidiStream
+import com.ditchoom.io.BidiStreams
+import com.ditchoom.io.ReceiveStream
+import com.ditchoom.io.ResettableSendStream
+import com.ditchoom.io.SendStream
+import com.ditchoom.io.StoppableReceiveStream
+import com.ditchoom.io.StreamCode
+import com.ditchoom.io.UniStreams
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+
+/**
+ * What a stream contract is given to test an engine: one fresh fixture per call, made by the engine's own code. A third-party
+ * engine runs the same suites by passing its own factory (the contract suites of every layer take one).
+ */
+fun interface ContractFactory<out R> {
+    /** A fresh fixture, in the state its contract names. */
+    suspend fun create(): R
+}
+
+/** Two ends of one bidirectional stream: what [left] writes [right] reads, and the other way round. */
+class BidiPair(
+    val left: BidiStream,
+    val right: BidiStream,
+)
+
+/**
+ * Two ends of one stream of a carrier that resets a single stream: [left] and [right] are both ends, and [code] makes this
+ * carrier's code for a number.
+ */
+class ResettablePair<C : StreamCode, S>(
+    val left: S,
+    val right: S,
+    val code: (Long) -> C,
+) where S : BidiStream, S : ResettableSendStream<C>
+
+/** As [ResettablePair], for a carrier whose receive half can stop. */
+class StoppablePair<C : StreamCode, S>(
+    val left: S,
+    val right: S,
+    val code: (Long) -> C,
+) where S : BidiStream, S : StoppableReceiveStream<C>
+
+/**
+ * Two ends of one connection before its handshake completes: a stream [local] opens while it is incomplete arrives at
+ * [remote] [Arrival.Early]; after [completeHandshake], [Arrival.Confirmed]. [endConnection] ends it with that [End].
+ */
+class BidiConnection<S : BidiStream>(
+    val local: BidiStreams<S>,
+    val remote: BidiStreams<S>,
+    val completeHandshake: () -> Unit,
+    val endConnection: (End) -> Unit,
+)
+
+/** As [BidiConnection], for the unidirectional openers. */
+class UniConnection<Out : SendStream, In : ReceiveStream>(
+    val local: UniStreams<Out, In>,
+    val remote: UniStreams<Out, In>,
+    val completeHandshake: () -> Unit,
+    val endConnection: (End) -> Unit,
+)
+
+/** The arrivals an accept loop hands over, in order, while the connection lives. */
+internal class Accepting<S>(
+    val arrivals: Channel<Arrival<S>>,
+)
+
+internal fun <S> CoroutineScope.accepting(accept: suspend (suspend (Arrival<S>) -> Unit) -> End): Accepting<S> {
+    val arrivals = Channel<Arrival<S>>(Channel.UNLIMITED)
+    launch {
+        accept { arrivals.send(it) }.let { arrivals.close() }
+    }
+    return Accepting(arrivals)
+}
+
+/** The failure a verb answered; fails the test when it succeeded. */
+internal fun Outcome<*>.failureOrFail(): Failure = fold({ throw AssertionError("expected a failure, the verb succeeded") }, { it })
+
+/** Fails the test with the failure a verb answered. */
+internal fun Outcome<*>.mustSucceed() {
+    fold({ }, { throw AssertionError("expected the verb to succeed, it failed with $it") })
+}

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkRequest
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -96,15 +97,16 @@ sealed interface RadioNetworkState {
     sealed interface Answered : RadioNetworkState
 
     /** The platform produced [network] for the request. */
-    @ConsistentCopyVisibility
-    data class Attached internal constructor(
+    @Value
+    class Attached internal constructor(
         val network: Network,
     ) : Answered {
         override fun toString(): String = "Attached($network)"
     }
 
     /** The platform refused the request, for [reason]; nothing is registered. */
-    data class Refused(
+    @Value
+    class Refused(
         val reason: RadioRequestRefusal,
     ) : Answered
 
@@ -115,7 +117,8 @@ sealed interface RadioNetworkState {
 /** Why a [RadioNetworkRequest] could not be registered. */
 sealed interface RadioRequestRefusal {
     /** `requestNetwork` threw: the merged manifest lacks `android.permission.CHANGE_NETWORK_STATE`. */
-    data class MissingPermission(
+    @Value
+    class MissingPermission(
         val cause: SecurityException,
     ) : RadioRequestRefusal
 
@@ -123,7 +126,8 @@ sealed interface RadioRequestRefusal {
     data object NoApplicationContext : RadioRequestRefusal
 
     /** `requestNetwork` threw [cause]: the app already holds as many network requests as Android allows (100). */
-    data class TooManyRequests(
+    @Value
+    class TooManyRequests(
         val cause: RuntimeException,
     ) : RadioRequestRefusal
 }

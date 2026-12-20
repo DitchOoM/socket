@@ -2,6 +2,7 @@
 
 package com.ditchoom.testkit.fixtures
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.testkit.skip.SkipReason
 import kotlinx.cinterop.toKString
 import platform.posix.F_OK
@@ -52,13 +53,15 @@ const val TESTCERTS_DIR_ENV: String = "SOCKET_TESTCERTS_DIR"
  */
 sealed interface TestCerts {
     /** Both files resolved. Paths are whatever probe succeeded — absolute or cwd-relative. */
-    data class Available(
+    @Value
+    class Available(
         val certChainPath: String,
         val privKeyPath: String,
     ) : TestCerts
 
     /** Neither the exported directory nor any relative fallback held the pair. */
-    data class Unavailable(
+    @Value
+    class Unavailable(
         val tried: List<String>,
     ) : TestCerts {
         /**

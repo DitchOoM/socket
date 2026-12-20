@@ -44,7 +44,7 @@ class NativeWebTransportStreamCutTest {
         return java.io.File(url.toURI()).absolutePath
     }
 
-    private val tls = QuicTlsConfig(certChainPath = certPath("cert.crt"), privKeyPath = certPath("cert.key"))
+    private val tls = QuicTlsConfig.of(certPath("cert.crt"), certPath("cert.key"))
     private val client = Http3WebTransportConfig(quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped))
     private val sessions = SessionOwner()
 

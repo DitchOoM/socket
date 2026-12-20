@@ -38,7 +38,14 @@ class SendLinesCodecTests {
 
     @Test
     fun aDatagramWithNoTagIsWrittenAsUnknownAndReadBack() {
-        val unknown = handOff.copy(tag = HandOffTag.Unknown)
+        val unknown =
+            TraceEvent.HandOff(
+                at = handOff.at,
+                len = handOff.len,
+                outcome = handOff.outcome,
+                heldFor = handOff.heldFor,
+                tag = HandOffTag.Unknown,
+            )
         assertEquals("v1 174441700 HANDOFF 286 WouldBlock 138079400 unknown", unknown.toString())
         assertEquals(unknown, TraceEvent.parse(unknown.toString()))
     }

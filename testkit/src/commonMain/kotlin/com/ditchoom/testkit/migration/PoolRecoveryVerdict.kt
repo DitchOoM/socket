@@ -1,5 +1,7 @@
 package com.ditchoom.testkit.migration
 
+import com.ditchoom.outcome.Value
+
 /**
  * What one connection's probe history says about its connection-ID pool.
  *
@@ -20,31 +22,36 @@ package com.ditchoom.testkit.migration
  */
 sealed interface PoolRecoveryVerdict {
     /** No probe went unanswered, so this connection cannot speak to pool recovery. */
-    data class NeverLostAProbe(
+    @Value
+    class NeverLostAProbe(
         val attempts: Int,
     ) : PoolRecoveryVerdict
 
     /** A probe armed after an unanswered one was answered: the pool handed out a usable CID again. */
-    data class Recovered(
+    @Value
+    class Recovered(
         val unanswered: Int,
         val answeredAfter: Int,
         val succeededAfter: Int,
     ) : PoolRecoveryVerdict
 
     /** A later attempt was refused for want of a CID — the pool did not come back. */
-    data class Exhausted(
+    @Value
+    class Exhausted(
         val unanswered: Int,
         val noSpareAfter: Int,
     ) : PoolRecoveryVerdict
 
     /** Probes kept being armed after the first went unanswered, and not one of them was answered. */
-    data class NeverRecovered(
+    @Value
+    class NeverRecovered(
         val unanswered: Int,
         val probedAfter: Int,
     ) : PoolRecoveryVerdict
 
     /** Nothing was attempted after the unanswered probe, so recovery was never put to the question. */
-    data class NeverRetried(
+    @Value
+    class NeverRetried(
         val unanswered: Int,
     ) : PoolRecoveryVerdict
 }

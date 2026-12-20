@@ -109,8 +109,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val path // com.ditchoom.file/FileFailure.AccessDenied.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AccessDenied.path.<get-path>|<get-path>(){}[0]
 
-        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AccessDenied.component1|component1(){}[0]
-        final fun copy(com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.AccessDenied // com.ditchoom.file/FileFailure.AccessDenied.copy|copy(com.ditchoom.file.FilePath){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.AccessDenied.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.AccessDenied.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.AccessDenied.toString|toString(){}[0]
@@ -122,8 +120,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val path // com.ditchoom.file/FileFailure.AlreadyExists.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AlreadyExists.path.<get-path>|<get-path>(){}[0]
 
-        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AlreadyExists.component1|component1(){}[0]
-        final fun copy(com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.AlreadyExists // com.ditchoom.file/FileFailure.AlreadyExists.copy|copy(com.ditchoom.file.FilePath){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.AlreadyExists.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.AlreadyExists.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.AlreadyExists.toString|toString(){}[0]
@@ -137,9 +133,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val to // com.ditchoom.file/FileFailure.CrossDevice.to|{}to[0]
             final fun <get-to>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.CrossDevice.to.<get-to>|<get-to>(){}[0]
 
-        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.CrossDevice.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.CrossDevice.component2|component2(){}[0]
-        final fun copy(com.ditchoom.file/FilePath = ..., com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.CrossDevice // com.ditchoom.file/FileFailure.CrossDevice.copy|copy(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.CrossDevice.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.CrossDevice.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.CrossDevice.toString|toString(){}[0]
@@ -151,8 +144,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val why // com.ditchoom.file/FileFailure.InvalidPath.why|{}why[0]
             final fun <get-why>(): com.ditchoom.file/PathProblem // com.ditchoom.file/FileFailure.InvalidPath.why.<get-why>|<get-why>(){}[0]
 
-        final fun component1(): com.ditchoom.file/PathProblem // com.ditchoom.file/FileFailure.InvalidPath.component1|component1(){}[0]
-        final fun copy(com.ditchoom.file/PathProblem = ...): com.ditchoom.file/FileFailure.InvalidPath // com.ditchoom.file/FileFailure.InvalidPath.copy|copy(com.ditchoom.file.PathProblem){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.InvalidPath.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.InvalidPath.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.InvalidPath.toString|toString(){}[0]
@@ -164,8 +155,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val written // com.ditchoom.file/FileFailure.NoSpace.written|{}written[0]
             final fun <get-written>(): com.ditchoom.buffer/ByteCount // com.ditchoom.file/FileFailure.NoSpace.written.<get-written>|<get-written>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.file/FileFailure.NoSpace.component1|component1(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.file/FileFailure.NoSpace // com.ditchoom.file/FileFailure.NoSpace.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.NoSpace.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.NoSpace.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NoSpace.toString|toString(){}[0]
@@ -177,8 +166,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val path // com.ditchoom.file/FileFailure.NotEmpty.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotEmpty.path.<get-path>|<get-path>(){}[0]
 
-        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotEmpty.component1|component1(){}[0]
-        final fun copy(com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.NotEmpty // com.ditchoom.file/FileFailure.NotEmpty.copy|copy(com.ditchoom.file.FilePath){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.NotEmpty.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.NotEmpty.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NotEmpty.toString|toString(){}[0]
@@ -190,8 +177,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val path // com.ditchoom.file/FileFailure.NotFound.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotFound.path.<get-path>|<get-path>(){}[0]
 
-        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotFound.component1|component1(){}[0]
-        final fun copy(com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.NotFound // com.ditchoom.file/FileFailure.NotFound.copy|copy(com.ditchoom.file.FilePath){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.NotFound.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.NotFound.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NotFound.toString|toString(){}[0]
@@ -203,8 +188,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val code // com.ditchoom.file/FileFailure.Os.code|{}code[0]
             final fun <get-code>(): com.ditchoom.io/OsCode // com.ditchoom.file/FileFailure.Os.code.<get-code>|<get-code>(){}[0]
 
-        final fun component1(): com.ditchoom.io/OsCode // com.ditchoom.file/FileFailure.Os.component1|component1(){}[0]
-        final fun copy(com.ditchoom.io/OsCode = ...): com.ditchoom.file/FileFailure.Os // com.ditchoom.file/FileFailure.Os.copy|copy(com.ditchoom.io.OsCode){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.Os.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.Os.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Os.toString|toString(){}[0]
@@ -216,8 +199,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val why // com.ditchoom.file/FileFailure.OutOfDescriptors.why|{}why[0]
             final fun <get-why>(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.file/FileFailure.OutOfDescriptors.why.<get-why>|<get-why>(){}[0]
 
-        final fun component1(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.file/FileFailure.OutOfDescriptors.component1|component1(){}[0]
-        final fun copy(com.ditchoom.io/DescriptorExhaustion = ...): com.ditchoom.file/FileFailure.OutOfDescriptors // com.ditchoom.file/FileFailure.OutOfDescriptors.copy|copy(com.ditchoom.io.DescriptorExhaustion){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.OutOfDescriptors.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.OutOfDescriptors.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.OutOfDescriptors.toString|toString(){}[0]
@@ -229,8 +210,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val what // com.ditchoom.file/FileFailure.Unsupported.what|{}what[0]
             final fun <get-what>(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFailure.Unsupported.what.<get-what>|<get-what>(){}[0]
 
-        final fun component1(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFailure.Unsupported.component1|component1(){}[0]
-        final fun copy(com.ditchoom.file/FileFeature = ...): com.ditchoom.file/FileFailure.Unsupported // com.ditchoom.file/FileFailure.Unsupported.copy|copy(com.ditchoom.file.FileFeature){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.Unsupported.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.Unsupported.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Unsupported.toString|toString(){}[0]
@@ -244,9 +223,6 @@ sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailur
         final val path // com.ditchoom.file/FileFailure.WrongKind.path|{}path[0]
             final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.WrongKind.path.<get-path>|<get-path>(){}[0]
 
-        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.WrongKind.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.file/FileKind // com.ditchoom.file/FileFailure.WrongKind.component2|component2(){}[0]
-        final fun copy(com.ditchoom.file/FilePath = ..., com.ditchoom.file/FileKind = ...): com.ditchoom.file/FileFailure.WrongKind // com.ditchoom.file/FileFailure.WrongKind.copy|copy(com.ditchoom.file.FilePath;com.ditchoom.file.FileKind){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.WrongKind.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.WrongKind.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.WrongKind.toString|toString(){}[0]

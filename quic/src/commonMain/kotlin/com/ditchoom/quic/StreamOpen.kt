@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Value
 import kotlin.jvm.JvmInline
 
 /**
@@ -39,7 +40,8 @@ value class StreamOpen<out S>
         /** Why no stream was opened. No stream id was spent, and the connection is as it was. */
         sealed interface NotOpened {
             /** The connection ended, or passed its close point, with [end]. */
-            data class ConnectionEnded(
+            @Value
+            class ConnectionEnded(
                 val end: QuicConnectionEnd,
             ) : NotOpened {
                 override fun toString(): String = "ConnectionEnded($end)"
@@ -53,7 +55,8 @@ value class StreamOpen<out S>
              * open with [failure] of its own and no stream was opened. A failure the open itself made is still one of the
              * variants above, as it was.
              */
-            data class Intercepted(
+            @Value
+            class Intercepted(
                 val failure: Failure,
             ) : NotOpened
         }

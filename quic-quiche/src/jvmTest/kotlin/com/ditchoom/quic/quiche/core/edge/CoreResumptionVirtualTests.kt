@@ -105,7 +105,7 @@ class CoreResumptionVirtualTests {
     @Test
     fun zeroRttTheServerDeclinesArrivesExactlyOnceAsOneRtt() {
         val keys = QuicSessionTicketKeys.Shared(keyMaterial())
-        val tls = coreTlsConfig().copy(sessionTicketKeys = keys)
+        val tls = coreTlsConfig().withSessionTicketKeys(keys)
         var issued: QuicSessionTicket? = null
         VirtualPair.with(options, tls = tls) { pair -> issued = ticketOf(pair) }
         val ticket = assertNotNull(issued)

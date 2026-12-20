@@ -4,6 +4,7 @@ package com.ditchoom.testkit.flight
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.RealBytesOnCi
@@ -89,7 +90,8 @@ class ReplayEvidence(
 /** What became of the replay recording of a failed test. */
 sealed interface ReplaySaved {
     /** Written to [path]; [line] plays it. */
-    data class Saved internal constructor(
+    @Value
+    class Saved internal constructor(
         val path: String,
         val line: String,
     ) : ReplaySaved
@@ -101,7 +103,8 @@ sealed interface ReplaySaved {
     data object RealBytesOnCi : ReplaySaved
 
     /** [directory] could not be written to (or this platform has no files). */
-    data class Unwritable internal constructor(
+    @Value
+    class Unwritable internal constructor(
         val directory: String,
     ) : ReplaySaved
 

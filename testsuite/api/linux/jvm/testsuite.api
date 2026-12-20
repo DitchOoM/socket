@@ -46,9 +46,6 @@ public abstract interface class com/ditchoom/testsuite/harness/HarnessUnavailabl
 
 public final class com/ditchoom/testsuite/harness/HarnessUnavailable$Reason$RelayStatsRejected : com/ditchoom/testsuite/harness/HarnessUnavailable$Reason {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason$RelayStatsRejected;
-	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason$RelayStatsRejected;IILjava/lang/Object;)Lcom/ditchoom/testsuite/harness/HarnessUnavailable$Reason$RelayStatsRejected;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getStatus ()I
@@ -231,9 +228,6 @@ public final class com/ditchoom/testsuite/quic/ImpairAction$Forward : com/ditcho
 
 public final class com/ditchoom/testsuite/quic/ImpairAction$ForwardAfter : com/ditchoom/testsuite/quic/ImpairAction {
 	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/testsuite/quic/ImpairAction$ForwardAfter;
-	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/quic/ImpairAction$ForwardAfter;JILjava/lang/Object;)Lcom/ditchoom/testsuite/quic/ImpairAction$ForwardAfter;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDelayMs ()J
 	public fun hashCode ()I
@@ -338,10 +332,6 @@ public final class com/ditchoom/testsuite/quic/QuicHarnessAvailability$Available
 public final class com/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable : com/ditchoom/testsuite/quic/QuicHarnessAvailability {
 	public fun <init> (Lcom/ditchoom/testkit/skip/SkipReason;Lcom/ditchoom/testkit/skip/SkipGate;)V
 	public synthetic fun <init> (Lcom/ditchoom/testkit/skip/SkipReason;Lcom/ditchoom/testkit/skip/SkipGate;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/testkit/skip/SkipReason;
-	public final fun component2 ()Lcom/ditchoom/testkit/skip/SkipGate;
-	public final fun copy (Lcom/ditchoom/testkit/skip/SkipReason;Lcom/ditchoom/testkit/skip/SkipGate;)Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable;
-	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable;Lcom/ditchoom/testkit/skip/SkipReason;Lcom/ditchoom/testkit/skip/SkipGate;ILjava/lang/Object;)Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getGate ()Lcom/ditchoom/testkit/skip/SkipGate;
 	public final fun getReason ()Lcom/ditchoom/testkit/skip/SkipReason;

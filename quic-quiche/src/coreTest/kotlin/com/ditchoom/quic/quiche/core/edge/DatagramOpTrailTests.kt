@@ -53,7 +53,7 @@ class DatagramOpTrailTests {
                 peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(30.seconds),
                 pmtuDiscovery = PmtuDiscovery.Off,
-                datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = 8)),
+                datagrams = DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(8)),
             )
     }
 }

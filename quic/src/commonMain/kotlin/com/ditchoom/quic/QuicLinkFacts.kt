@@ -10,6 +10,7 @@ import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -39,8 +40,8 @@ import kotlin.time.Instant
 // matches those takes every layer, and Tcp shows no QUIC connection.
 
 /** A phase of a QUIC connect began: the same as TCP's [com.ditchoom.transport.PhaseStarted], in this layer. */
-@ConsistentCopyVisibility
-data class QuicPhaseStarted internal constructor(
+@Value
+class QuicPhaseStarted internal constructor(
     val phase: PhaseKind,
     val startedAt: Instant,
     override val at: Where,
@@ -53,8 +54,8 @@ data class QuicPhaseStarted internal constructor(
 }
 
 /** A phase of a QUIC connect ended as [phase] says; a lost attempt is a [Level.Warning]. */
-@ConsistentCopyVisibility
-data class QuicPhaseEnded internal constructor(
+@Value
+class QuicPhaseEnded internal constructor(
     val phase: ConnectPhase,
     override val at: Where,
 ) : Fact(),
@@ -68,8 +69,8 @@ data class QuicPhaseEnded internal constructor(
 }
 
 /** A QUIC connect answered [failure] after [timing]: a [Level.Warning] when it may work later, else a [Level.Problem]. */
-@ConsistentCopyVisibility
-data class QuicConnectFailed internal constructor(
+@Value
+class QuicConnectFailed internal constructor(
     val failure: Failure,
     override val timing: ConnectTiming,
     override val at: Where,
@@ -112,8 +113,8 @@ data class QuicEnded
     }
 
 /** Something of a QUIC connect has been waited on for [after], and still is: [what] names it. */
-@ConsistentCopyVisibility
-data class QuicStillWaiting internal constructor(
+@Value
+class QuicStillWaiting internal constructor(
     val what: WaitKind,
     val after: Duration,
     override val at: Where,
@@ -201,8 +202,8 @@ data class QuicDefect
     }
 
 /** A QUIC server bound with the process's descriptor limit at [limits], below [threshold]: past that many sockets accepts fail with `EMFILE`. */
-@ConsistentCopyVisibility
-data class QuicDescriptorLimitLow internal constructor(
+@Value
+class QuicDescriptorLimitLow internal constructor(
     val limits: DescriptorLimits,
     val raise: DescriptorRaise,
     val threshold: Long,

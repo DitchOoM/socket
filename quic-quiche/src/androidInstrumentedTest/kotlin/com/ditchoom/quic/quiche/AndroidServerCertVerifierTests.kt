@@ -11,7 +11,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class AndroidServerCertVerifierTests : ServerCertVerifierTestSuite() {
     override fun twoCertificateChainTlsConfig() =
-        QuicTlsConfig(certChainPath = AndroidTestCerts.path("two-cert-chain.crt"), privKeyPath = AndroidTestCerts.path("cert.key"))
+        QuicTlsConfig.of(AndroidTestCerts.path("two-cert-chain.crt"), AndroidTestCerts.path("cert.key"))
 
     override fun twoCertificateChainPem(): String = File(AndroidTestCerts.path("two-cert-chain.crt")).readText()
 

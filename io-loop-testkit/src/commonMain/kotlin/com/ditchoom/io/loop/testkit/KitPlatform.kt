@@ -3,6 +3,7 @@
 package com.ditchoom.io.loop.testkit
 
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.outcome.Value
 
 /** Runs [body] on a new platform thread named [name]. */
 internal expect fun startThread(
@@ -25,7 +26,8 @@ internal expect fun opaqueRef(): SocketRef
 /** A thread's allocation, as the runtime counts it. */
 sealed interface Allocated {
     /** [bytes] reads the thread's total so far, allocating nothing itself. */
-    data class Counted(
+    @Value
+    class Counted(
         val bytes: ThreadBytes,
     ) : Allocated
 

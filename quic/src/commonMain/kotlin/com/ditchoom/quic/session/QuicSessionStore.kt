@@ -6,6 +6,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Value
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -42,7 +43,8 @@ sealed interface QuicSessionStore {
     data object NotKept : QuicSessionStore
 
     /** Tickets are kept in [memory], the library's own store, on the connection's own thread. */
-    data class InMemory(
+    @Value
+    class InMemory(
         val memory: QuicSessionMemory,
     ) : QuicSessionStore
 
@@ -50,7 +52,8 @@ sealed interface QuicSessionStore {
      * Tickets are kept in the app's [cache]. [QuicSessionCache.take] runs on the connecting coroutine and
      * [QuicSessionCache.keep] and [QuicSessionCache.restore] on a background dispatcher, never on a connection's thread.
      */
-    data class Supplied(
+    @Value
+    class Supplied(
         val cache: QuicSessionCache,
     ) : QuicSessionStore
 

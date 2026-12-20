@@ -25,7 +25,7 @@ class JvmQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSuite()
         return File(url.toURI()).absolutePath
     }
 
-    override fun fixtureTlsConfig(name: String) = QuicTlsConfig(certChainPath = certPath("$name.crt"), privKeyPath = certPath("$name.key"))
+    override fun fixtureTlsConfig(name: String) = QuicTlsConfig.of(certPath("$name.crt"), certPath("$name.key"))
 
     override fun fixtureLeafHash(name: String): CertificateHash {
         val cf = CertificateFactory.getInstance("X.509")

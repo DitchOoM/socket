@@ -16,6 +16,8 @@ plugins {
     alias(libs.plugins.dokka)
     signing
     id("com.ditchoom.conventions")
+    // Put on the build classpath once; each module gets it applied by the conventions plugin (version: gradle.properties pokoVersion).
+    id("dev.drewhamilton.poko") apply false
 }
 
 layer(LayerGroup.Contracts) {

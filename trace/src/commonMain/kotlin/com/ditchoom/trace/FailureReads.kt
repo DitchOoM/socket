@@ -1,10 +1,13 @@
 package com.ditchoom.trace
 
+import com.ditchoom.outcome.Value
+
 /**
  * An event loop that started while evidence was kept, listed so that a failure reads it while it still runs: a loop a
  * test owns and closes after the failure was captured would otherwise leave no file.
  */
-data class StartedLoop(
+@Value
+class StartedLoop(
     val name: String,
     val loop: LiveLoop,
 ) : KeptRecord
@@ -27,7 +30,8 @@ sealed interface LoopRead {
     data object Waiting : LoopRead
 
     /** The loop's thread wrote what it had counted, [tally], and its recording, [events]. */
-    data class Answered(
+    @Value
+    class Answered(
         val tally: LoopTally,
         val events: List<TraceEvent>,
     ) : LoopRead
@@ -36,14 +40,16 @@ sealed interface LoopRead {
      * The loop stopped before it answered: [tally] and [events] are what it counted and recorded up to its stop, read
      * once nothing writes them. Its [EndedLoop], kept when it stopped while evidence was still kept, names its end.
      */
-    data class Stopped(
+    @Value
+    class Stopped(
         val tally: LoopTally,
         val events: List<TraceEvent>,
     ) : LoopRead
 }
 
 /** A UDP socket a connection or a listener opened while evidence was kept; a failure reads its buffers and drops. */
-data class OpenedSocket(
+@Value
+class OpenedSocket(
     /** Which side opened it and the port it is bound to, as a failure names it. */
     val label: String,
     val socket: WatchedSocket,
@@ -63,7 +69,8 @@ data class SocketRead(
 
 /** The socket buffer sizes the socket asked for and the ones the operating system granted, in bytes. */
 sealed interface BuffersRead {
-    data class Granted(
+    @Value
+    class Granted(
         val requestedReceive: Int,
         val grantedReceive: Int,
         val requestedSend: Int,
@@ -76,7 +83,8 @@ sealed interface BuffersRead {
 
 /** The datagrams the kernel dropped for this socket alone because its receive buffer was full. */
 sealed interface SocketDropsRead {
-    data class Counted(
+    @Value
+    class Counted(
         val datagrams: Long,
     ) : SocketDropsRead
 

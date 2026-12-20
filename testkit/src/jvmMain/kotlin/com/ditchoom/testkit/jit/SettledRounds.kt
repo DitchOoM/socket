@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.jit
 
+import com.ditchoom.outcome.Value
 import com.sun.management.HotSpotDiagnosticMXBean
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryPoolMXBean
@@ -113,7 +114,8 @@ data class InstalledCode(
 sealed interface JitIdle {
     data object Idle : JitIdle
 
-    data class Busy(
+    @Value
+    class Busy(
         val compiling: List<String>,
     ) : JitIdle
 }
@@ -124,7 +126,8 @@ sealed interface JitRound {
     data object Quiet : JitRound
 
     /** Methods still compiling or queued, as HotSpot lists them. */
-    data class Compiling(
+    @Value
+    class Compiling(
         val methods: List<String>,
     ) : JitRound
 

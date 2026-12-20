@@ -74,7 +74,7 @@ internal class QuicLoopback(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ready = CompletableDeferred<QuicConnection>()
     private val stop = CompletableDeferred<Unit>()
-    private val tls = QuicTlsConfig(certChainPath = "$certDir/cert.crt", privKeyPath = "$certDir/cert.key")
+    private val tls = QuicTlsConfig.of("$certDir/cert.crt", "$certDir/cert.key")
     private val options = if (withDatagrams) OPTIONS.withDatagrams(DatagramSupport.Enabled()) else OPTIONS
 
     private val runner =

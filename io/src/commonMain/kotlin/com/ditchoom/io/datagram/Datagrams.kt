@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Value
 
 /**
  * An endpoint that sends and receives datagrams: unreliable, pre-framed messages, each one whole. The same type carries a
@@ -122,16 +123,10 @@ sealed interface DatagramSend {
      * The endpoint did not take the datagram, for [reason]. Nothing was sent and the caller's buffer is untouched. The four
      * values are shared singletons ([Full], [TooBig], [PathGone], [Closed]), so a drop costs nothing to answer.
      */
+    @Value
     class Dropped private constructor(
         val reason: DatagramDrop,
     ) : DatagramSend {
-        // O1: @Value once Poko lands
-        override fun equals(other: Any?): Boolean = other is Dropped && other.reason == reason
-
-        override fun hashCode(): Int = reason.hashCode()
-
-        override fun toString(): String = "Dropped($reason)"
-
         @ExperimentalIoApi
         companion object {
             /** No room: the socket's buffer or the endpoint's send queue is full right now. Sending again later may succeed. */
