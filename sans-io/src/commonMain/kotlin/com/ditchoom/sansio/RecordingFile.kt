@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.utf8Size
 import kotlin.jvm.JvmInline
 
 /**
@@ -71,12 +72,149 @@ public class RealBytesRefusedOnCi : IllegalStateException() {
         "RealBytesRefusedOnCi: a recording of real bytes is not written on CI unless RealBytesOnCi.Allow is said"
 }
 
-/** The machine name of a file is one line of 1 to [RecordingFile.MAX_LINE] characters. */
+/** A connection of a file names its protocol and its address in one short line: [what] says which part is wrong. */
 @ExperimentalSansIoApi
-public class MachineNameInvalid(
-    public val name: String,
+public class ConnectionInvalid(
+    public val what: String,
 ) : IllegalArgumentException() {
-    override fun toString(): String = "MachineNameInvalid(${name.length} characters)"
+    override fun toString(): String = "ConnectionInvalid($what)"
+}
+
+/** A fact of the recording is of [session], and the connections given to the writer do not hold it. */
+@ExperimentalSansIoApi
+public class ConnectionMissing(
+    public val session: Where.Session,
+) : IllegalArgumentException() {
+    override fun toString(): String = "ConnectionMissing(${session.name})"
+}
+
+/** Where a recorded connection went, as the file says it: a person reads it at the top of the file. */
+@ExperimentalSansIoApi
+public sealed interface Origin {
+    /** The recording does not say where. */
+    public object Unknown : Origin {
+        override fun toString(): String = "Origin.Unknown"
+    }
+
+    /** The connection went to [address] (`host:port`, a path, whatever the protocol calls an address): one line, 1 to [MAX_ADDRESS] bytes. */
+    public class At(
+        public val address: String,
+    ) : Origin {
+        init {
+            if (address.isEmpty() || address.utf8Size() > MAX_ADDRESS || address.any { it == '\n' || it == '\r' }) {
+                throw ConnectionInvalid("address of ${address.length} characters")
+            }
+        }
+
+        override fun equals(other: Any?): Boolean = other is At && other.address == address
+
+        override fun hashCode(): Int = address.hashCode()
+
+        override fun toString(): String = "Origin.At($address)"
+    }
+
+    public companion object {
+        /** The longest address of a connection line, in UTF-8 bytes. */
+        public const val MAX_ADDRESS: Int = 128
+    }
+}
+
+/**
+ * One session of a file: [protocol] is the name of the protocol that can play it ([Protocol.name]), [origin] where it went.
+ * A file holds any number of these, and they need not speak the same protocol.
+ */
+@ExperimentalSansIoApi
+public class RecordedConnection(
+    public val session: Where.Session,
+    public val protocol: String,
+    public val origin: Origin,
+) {
+    init {
+        if (protocol.isEmpty() || protocol.utf8Size() > MAX_PROTOCOL || protocol.any { it <= ' ' || it == '\u007f' }) {
+            throw ConnectionInvalid("protocol of ${protocol.length} characters")
+        }
+        if (session.name.isEmpty()) throw ConnectionInvalid("an empty session name")
+    }
+
+    override fun toString(): String = "RecordedConnection(${session.name}, $protocol, $origin)"
+
+    public companion object {
+        /** The longest protocol name of a connection line, in UTF-8 bytes. */
+        public const val MAX_PROTOCOL: Int = 64
+    }
+}
+
+/** The connections of a file, in the order their sessions first appear in it. */
+@ExperimentalSansIoApi
+public class Connections private constructor(
+    private val list: List<RecordedConnection>,
+) {
+    /** How many connections. */
+    public val size: Int get() = list.size
+
+    /** Connection [index], from zero. */
+    public operator fun get(index: Int): RecordedConnection = list[index]
+
+    /** The connection of [session]; [ConnectionMissing] when there is none. */
+    public fun of(session: Where.Session): RecordedConnection =
+        list.firstOrNull { it.session == session } ?: throw ConnectionMissing(session)
+
+    /** The protocol names of the connections, each once, in order of appearance. */
+    public fun protocols(): List<String> = list.map { it.protocol }.distinct()
+
+    override fun toString(): String = "Connections(${list.joinToString { "${it.session.name}:${it.protocol}" }})"
+
+    public companion object {
+        /** No connections: a recording of no facts. */
+        public val None: Connections = Connections(emptyList())
+
+        /** [connections], each session once. @throws ConnectionInvalid for a session named twice. */
+        public fun of(vararg connections: RecordedConnection): Connections = of(connections.toList())
+
+        /** [connections], each session once. @throws ConnectionInvalid for a session named twice. */
+        public fun of(connections: List<RecordedConnection>): Connections {
+            val seen = HashSet<String>()
+            for (c in connections) if (!seen.add(c.session.name)) throw ConnectionInvalid("session ${c.session.name} named twice")
+            return Connections(connections.toList())
+        }
+
+        /** Every session of [recording] as a connection that speaks [protocol], where nobody says: [Origin.Unknown]. */
+        public fun speaking(
+            recording: Recording<out Replayable>,
+            protocol: String,
+        ): Connections {
+            val seen = LinkedHashSet<String>()
+            for (r in recording.all) {
+                val f = r.fact
+                if (f is ReplayFact) seen += f.at.name
+            }
+            return of(seen.map { RecordedConnection(Where.Session(it), protocol, Origin.Unknown) })
+        }
+    }
+}
+
+/** When a recording began, by the wall clock: tokens that expire and "today" follow it. */
+@ExperimentalSansIoApi
+public sealed interface Began {
+    /** Nobody knew the time. */
+    public object Unknown : Began {
+        override fun toString(): String = "Began.Unknown"
+    }
+
+    /** The recording began at [epochMillis] (milliseconds since 1970-01-01T00:00Z, never negative). */
+    public class At(
+        public val epochMillis: Long,
+    ) : Began {
+        init {
+            if (epochMillis < 0) throw ConnectionInvalid("a start before 1970")
+        }
+
+        override fun equals(other: Any?): Boolean = other is At && other.epochMillis == epochMillis
+
+        override fun hashCode(): Int = epochMillis.hashCode()
+
+        override fun toString(): String = "Began.At($epochMillis)"
+    }
 }
 
 /** [ReadLimits] was given [maxFacts] or [maxLines] outside 1 to 16 777 216. */
@@ -106,11 +244,11 @@ public class RecordingMiscounted(
 }
 
 /**
- * The `v3` recording file: written from a recording the app saves, read back into a recording a test replays.
+ * The `v4` recording file: written from a recording the app saves, read back into a recording a test replays.
  *
  * ```
  * @OptIn(RecordsRealBytes::class)
- * val file = recorder.recording().encode(BufferFactory.Default, machine = protocol.name)    // bytes the app puts where it chose
+ * val file = recorder.recording().encode(BufferFactory.Default, Connections.speaking(recorder.recording(), protocol.name), Began.At(startedAtMillis))    // bytes the app puts where it chose
  * ...
  * when (val read = RecordingFile.read(file, BufferFactory.Default)) {
  *     is ReadBack.Replayable -> play(read.recorder)
@@ -125,7 +263,7 @@ public class RecordingMiscounted(
 @ExperimentalSansIoApi
 public object RecordingFile {
     /** The format this build writes and reads. */
-    public const val VERSION: Int = 3
+    public const val VERSION: Int = 4
 
     /** The longest line of the text header. */
     public const val MAX_LINE: Int = 256
@@ -168,18 +306,20 @@ public class ReadLimits(
 @ExperimentalSansIoApi
 public sealed interface ReadBack {
     /**
-     * A recording of real bytes, from its start: a test replays [recorder]. [machine] is what made it; [label] says whether it
-     * was scrubbed. Its copies are in the memory the reader was given: [release] gives them back, once and for all.
+     * A recording of real bytes, from its start: a test replays [recorder]. [connections] say which protocol each session
+     * speaks and where it went, [began] when it began; [label] says whether it was scrubbed. Times in the recording count from its
+     * first fact. Its copies are in the memory the reader was given: [release] gives them back, once and for all.
      */
     public class Replayable internal constructor(
-        public val machine: String,
+        public val connections: Connections,
+        public val began: Began,
         public val label: RecordingLabel,
         public val recorder: Recorder<FromStart>,
     ) : ReadBack {
         /** Gives every copy back; the recording is empty after it. */
         public fun release(): Unit = recorder.release()
 
-        override fun toString(): String = "ReadBack.Replayable($machine, $label, $recorder)"
+        override fun toString(): String = "ReadBack.Replayable($connections, $began, $label, $recorder)"
     }
 
     /** Facts as text, to read: they cannot be played. */
@@ -235,25 +375,42 @@ public sealed interface ReadFailure {
 
 /**
  * The file of a recording of real bytes, to save where the app chose (a private file, a database, a bug report), made in
- * [memory]; give the buffer back with `freeNativeMemory()` once it is saved. [machine] is the protocol that can play it
- * ([Protocol.name]). Refused on a CI machine unless [onCi] says [RealBytesOnCi.Allow].
+ * [memory]; give the buffer back with `freeNativeMemory()` once it is saved. [connections] name the protocol that can play each
+ * session ([Protocol.name]) and where it went; [began] is when the recording began. Refused on a CI machine unless [onCi] says
+ * [RealBytesOnCi.Allow]. Times in the file are the differences between facts: the clock the recorder read is not in it.
  *
  * A recording that was cut is written as cut. Nothing here writes a file by itself: this is the only place the real bytes
  * leave the recorder, and the compiler asks for the opt-in.
  *
  * @throws RealBytesRefusedOnCi on CI without [RealBytesOnCi.Allow].
- * @throws MachineNameInvalid when [machine] is not one short line.
+ * @throws ConnectionMissing when a fact is of a session [connections] do not hold.
  */
 @ExperimentalSansIoApi
 @RecordsRealBytes
 public fun Recording<out Replayable>.encode(
     memory: BufferFactory,
-    machine: String,
+    connections: Connections,
+    began: Began = Began.Unknown,
     onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
 ): PlatformBuffer {
     if (onCi.refuses && runsOnCi()) throw RealBytesRefusedOnCi()
-    return RecordingWriter.real(this, memory, machine, RecordingLabel.RealBytes)
+    return RecordingWriter.real(this, memory, connections, began, RecordingLabel.RealBytes)
 }
+
+/**
+ * The file of a recording whose every session speaks [protocol] ([Protocol.name]), with no address and no start time: the
+ * short way for one protocol. [encode] with [Connections] says more.
+ *
+ * @throws RealBytesRefusedOnCi on CI without [RealBytesOnCi.Allow].
+ * @throws ConnectionInvalid when [protocol] is not one short word.
+ */
+@ExperimentalSansIoApi
+@RecordsRealBytes
+public fun Recording<out Replayable>.encode(
+    memory: BufferFactory,
+    protocol: String,
+    onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
+): PlatformBuffer = encode(memory, Connections.speaking(this, protocol), Began.Unknown, onCi)
 
 /**
  * The facts of this recording as a file to read: one line each, as a log prints them, so no real bytes are in it. A file of
@@ -263,7 +420,7 @@ public fun Recording<out Replayable>.encode(
 public fun Recording<*>.encodeFacts(memory: BufferFactory): PlatformBuffer = RecordingWriter.facts(this, memory)
 
 /**
- * The file of a recording read back or made by [shrinkRecording][ReadBack.Replayable] and `scrubbed`: written with the machine and the
+ * The file of a recording read back or made by [shrinkRecording][ReadBack.Replayable] and `scrubbed`: written with the connections, the start and the
  * label it has ([RecordingLabel.RealBytes] or [RecordingLabel.Scrubbed]). A scrubbed file may be written on a CI machine; a file
  * of real bytes is refused there unless [onCi] says [RealBytesOnCi.Allow]. Give the buffer back with `freeNativeMemory()`.
  *
@@ -281,5 +438,5 @@ public fun ReadBack.Replayable.encode(
     onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
 ): PlatformBuffer {
     if (label == RecordingLabel.RealBytes && onCi.refuses && runsOnCi()) throw RealBytesRefusedOnCi()
-    return RecordingWriter.real(recorder.recording(), memory, machine, label)
+    return RecordingWriter.real(recorder.recording(), memory, connections, began, label)
 }

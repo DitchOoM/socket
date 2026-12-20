@@ -240,14 +240,14 @@ internal class RecordingReader(
     // ── real bytes ───────────────────────────────────────────────────────────────────────────────────────────────────
 
     private fun real(label: RecordingLabel): ReadBack {
-        val machine: String
+        val began: Began
         val header: Header
         try {
-            val machineLine = mustLine()
-            if (!machineLine.startsWith("machine ")) throw Damage("no machine line")
-            machine = machineLine.removePrefix("machine ")
-            if (machine.isEmpty()) throw Damage("an empty machine name")
-            header = Header.of(mustLine(), mustLine())
+            began = began(mustLine())
+            val count = mustLine().let { counted(it, "connections ") }
+            val listed = ArrayList<Pair<String, Origin>>(minOf(count, SMALL))
+            repeat(count) { listed += connection(mustLine()) }
+            header = Header.of(mustLine(), mustLine(), listed)
             if (mustLine() != RecordingWriter.SEPARATOR) throw Damage("no separator after the header")
         } catch (e: Cut) {
             return ReadBack.Unreadable((at - start).toLong(), ReadFailure.CutShort)
@@ -272,7 +272,7 @@ internal class RecordingReader(
         if (header.facts > limits.maxFacts) throw TooBig("${header.facts} facts")
         if (header.facts.toLong() * MIN_FACT > body) throw Damage("${header.facts} facts do not fit $body bytes")
         if (header.held > body) throw Damage("${header.held} held bytes do not fit $body bytes")
-        if (header.sessions > header.facts) throw Damage("more sessions than facts")
+        if (header.connections.size > header.facts) throw Damage("more connections than facts")
         val budget = header.facts.toLong() * Recorder.ENTRY_BYTES + header.held
         // A recorder's budget is a whole number of entries: rounded up, so the last fact has room.
         val recorder =
@@ -283,13 +283,16 @@ internal class RecordingReader(
         try {
             val c = Cursor(bytes, at, bodyEnd)
             val names = ArrayList<Where.Session>()
+            var time = 0L
             for (i in 0 until header.facts) {
-                val time = Nanos(c.varint())
-                val fact = fact(c, c.byte(), names)
-                recorder.add(time, fact)
+                time += unzigzag(c.varint())
+                val fact = fact(c, c.byte(), names, Nanos(time), header.connections.size)
+                recorder.add(Nanos(time), fact)
             }
             if (c.at != bodyEnd) throw Damage("${bodyEnd - c.at} bytes after the last fact")
-            if (names.size != header.sessions) throw Damage("${names.size} sessions, the header says ${header.sessions}")
+            if (names.size != header.connections.size) {
+                throw Damage("${names.size} sessions, the header lists ${header.connections.size} connections")
+            }
             val kept = recorder.recording()
             if (kept.all.size != header.facts ||
                 recorder.used.inWholeBytes != budget
@@ -300,34 +303,75 @@ internal class RecordingReader(
             }
             val cut = header.cut
             if (cut is Handed.CutAt) recorder.refuse(cut.time)
-            return ReadBack.Replayable(machine, label, recorder)
+            val connections =
+                try {
+                    Connections.of(
+                        names.mapIndexed {
+                            i,
+                            name,
+                            ->
+                            RecordedConnection(name, header.connections[i].first, header.connections[i].second)
+                        },
+                    )
+                } catch (e: ConnectionInvalid) {
+                    throw Damage("a connection that is not valid: ${e.what}")
+                }
+            return ReadBack.Replayable(connections, began, label, recorder)
         } catch (e: Throwable) {
             recorder.release()
             throw e
         }
     }
 
+    private fun counted(
+        line: String,
+        prefix: String,
+    ): Int {
+        if (!line.startsWith(prefix)) throw Damage("no ${prefix.trim()} line")
+        return line.removePrefix(prefix).toIntOrNull()?.takeIf { it in 0..limits.maxFacts } ?: throw Damage("the ${prefix.trim()} count")
+    }
+
+    private fun began(line: String): Began {
+        if (!line.startsWith("began ")) throw Damage("no began line")
+        val text = line.removePrefix("began ")
+        if (text == "unknown") return Began.Unknown
+        val millis = text.toLongOrNull()?.takeIf { it >= 0 && it.toString() == text } ?: throw Damage("the start time")
+        return Began.At(millis)
+    }
+
+    private fun connection(line: String): Pair<String, Origin> {
+        val p = line.split(' ', limit = 4)
+        if (p.size < 3 || p[0] != "connection") throw Damage("a connection line")
+        val origin =
+            when (p[2]) {
+                "unknown" -> if (p.size == 3) Origin.Unknown else throw Damage("a connection line")
+                "at" -> if (p.size == 4) Origin.At(p[3]) else throw Damage("a connection line")
+                else -> throw Damage("a connection line")
+            }
+        return p[1] to origin
+    }
+
     private class Header(
         val facts: Int,
         val held: Long,
-        val sessions: Int,
+        val connections: List<Pair<String, Origin>>,
         val cut: Handed,
     ) {
         companion object {
             fun of(
                 counts: String,
                 cut: String,
+                connections: List<Pair<String, Origin>>,
             ): Header {
                 val p = counts.split(' ')
-                if (p.size != 6 || p[0] != "facts" || p[2] != "bytes" || p[4] != "sessions") throw Damage("the counts line")
+                if (p.size != 4 || p[0] != "facts" || p[2] != "bytes") throw Damage("the counts line")
                 val facts = p[1].toIntOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of facts")
                 val held = p[3].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of bytes")
-                val sessions = p[5].toIntOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of sessions")
-                if (cut == "cut none") return Header(facts, held, sessions, Handed.Whole)
+                if (cut == "cut none") return Header(facts, held, connections, Handed.Whole)
                 val c = cut.split(' ', limit = 3)
                 if (c.size != 3 || c[0] != "cut") throw Damage("the cut line")
                 val time = c[1].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("the time of the cut")
-                return Header(facts, held, sessions, Handed.CutAt(Nanos(time), CutWhy.ReadBack(c[2])))
+                return Header(facts, held, connections, Handed.CutAt(Nanos(time), CutWhy.ReadBack(c[2])))
             }
         }
     }
@@ -336,40 +380,54 @@ internal class RecordingReader(
         c: Cursor,
         kind: Int,
         names: MutableList<Where.Session>,
+        stamp: Nanos,
+        connections: Int,
     ): ReplayFact {
-        val at = session(c, names)
+        val at = session(c, names, connections)
         return when (kind) {
-            FactKind.LINK_OPENED -> LinkOpened(at, Nanos(c.varint()), RungName(c.text()))
-            FactKind.ARRIVED -> arrived(c, at)
-            FactKind.FLUSH_BEGAN -> FlushBegan(at, Nanos(c.varint()))
+            FactKind.LINK_OPENED -> LinkOpened(at, moment(c, stamp), RungName(c.text()))
+            FactKind.ARRIVED -> arrived(c, at, moment(c, stamp))
+            FactKind.FLUSH_BEGAN -> FlushBegan(at, moment(c, stamp))
             FactKind.ROOM_GIVEN -> RoomGiven(at, c.int())
             FactKind.LINK_ANSWERED -> LinkAnswered(at, c.varint(), put(c.byte()))
-            FactKind.LINK_ENDED -> LinkEnded(at, Nanos(c.varint()), FailureCodec.read(c))
-            FactKind.DIAL_ANSWERED -> DialAnswered(at, Nanos(c.varint()), FailureCodec.read(c))
+            FactKind.LINK_ENDED -> LinkEnded(at, moment(c, stamp), FailureCodec.read(c))
+            FactKind.DIAL_ANSWERED -> DialAnswered(at, moment(c, stamp), FailureCodec.read(c))
             FactKind.RESERVED -> Reserved(at, c.varint())
             FactKind.SUBMITTED -> submitted(c, at)
             FactKind.ABANDONED -> Abandoned(at, c.varint(), settle(c.byte()))
             FactKind.CLOSE_ASKED -> CloseAsked(at, c.varint().nanoseconds, c.endCode())
             FactKind.RELEASED -> Released(at, c.int(), c.varint())
             FactKind.WANTED -> Wanted(at, want(c))
-            FactKind.FLUSH_ENDED -> FlushEnded(at, c.int(), c.int(), c.int(), c.fixed64(), next(c))
+            FactKind.FLUSH_ENDED -> FlushEnded(at, c.int(), c.int(), c.int(), c.fixed64(), next(c, stamp))
             FactKind.UPLOAD_SENT -> uploadSent(c, at)
             FactKind.UPLOAD_ENDED -> UploadEnded(at, c.varint(), trailers(c))
             FactKind.UPLOAD_REFUSED -> UploadRefused(at, c.varint(), c.int(), c.int() - 1)
             FactKind.MESSAGE_HANDLED -> MessageHandled(at, c.int(), c.varint(), settlement(c.byte()))
             FactKind.RANDOM_USED -> randomUsed(c, at)
             FactKind.BYTES_SENT -> bytesSent(c, at)
+            FactKind.LAYER_EVENT -> LayerEvent(at, callParts(c))
             else -> throw Damage("a fact of kind $kind")
         }
+    }
+
+    /** A clock reading a fact holds: none (zero), or its difference to the fact's own time. */
+    private fun moment(
+        c: Cursor,
+        stamp: Nanos,
+    ): Nanos {
+        val v = c.varint()
+        return if (v == 0L) Nanos(0) else Nanos(stamp.raw + unzigzag(v - 1))
     }
 
     private fun session(
         c: Cursor,
         names: MutableList<Where.Session>,
+        connections: Int,
     ): Where.Session {
         val index = c.int()
         if (index < names.size) return names[index]
         if (index != names.size) throw Damage("a session numbered $index before $index sessions were named")
+        if (index >= connections) throw Damage("a session numbered $index, the header lists $connections connections")
         val named = Where.Session(c.text())
         names.add(named)
         return named
@@ -378,8 +436,8 @@ internal class RecordingReader(
     private fun arrived(
         c: Cursor,
         at: Where.Session,
+        now: Nanos,
     ): Arrived {
-        val now = Nanos(c.varint())
         val mark = mark(c.int())
         val kept = c.int()
         val size = c.size()
@@ -450,6 +508,10 @@ internal class RecordingReader(
         at: Where.Session,
     ): Submitted {
         val seq = c.varint()
+        return Submitted(at, seq, callParts(c))
+    }
+
+    private fun callParts(c: Cursor): CallParts {
         val kind = c.text()
         val numbers = ArrayList<Long>(minOf(c.remaining(), SMALL))
         repeat(c.count()) { numbers.add(c.varint()) }
@@ -460,8 +522,7 @@ internal class RecordingReader(
             for (p in parts) p.close()
             throw e
         }
-        val call = if (kind.isEmpty() && numbers.isEmpty() && parts.isEmpty()) CallParts.None else CallParts(kind, numbers, parts)
-        return Submitted(at, seq, call)
+        return if (kind.isEmpty() && numbers.isEmpty() && parts.isEmpty()) CallParts.None else CallParts(kind, numbers, parts)
     }
 
     /** [size] bytes of the file from the cursor, copied into this reader's memory; they were checked to be there. */
@@ -508,10 +569,13 @@ internal class RecordingReader(
             else -> throw Damage("a want of kind $case")
         }
 
-    private fun next(c: Cursor): Next =
+    private fun next(
+        c: Cursor,
+        stamp: Nanos,
+    ): Next =
         when (val case = c.byte()) {
             NextCase.IDLE -> Next.Idle
-            NextCase.WAKE_AT -> Next.wakeAt(Nanos(c.varint()))
+            NextCase.WAKE_AT -> Next.wakeAt(moment(c, stamp))
             NextCase.REOFFER -> Next.Reoffer
             NextCase.ABORT -> Next.abort(c.endCode())
             else -> throw Damage("a next of kind $case")

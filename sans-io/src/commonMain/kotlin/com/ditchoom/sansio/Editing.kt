@@ -287,6 +287,7 @@ internal class Cloner(
             is MessageHandled -> MessageHandled(at, f.ring, f.seq, f.how)
             is RandomUsed -> randomUsed(f, at).first
             is BytesSent -> bytesSent(f, at).first
+            is LayerEvent -> layerEvent(f).first
         }
     }
 
@@ -345,8 +346,22 @@ internal class Cloner(
 
     /** A copy of the call, and the buffers that hold its parts' new bytes, in order. */
     fun submitted(f: Submitted): Pair<Submitted, List<PlatformBuffer>> {
-        val call = f.call
-        if (call === CallParts.None) return Submitted(place(f.at), seq(f.at, f.seq), call) to emptyList()
+        val (call, buffers) = copyOf(f.call)
+        val copy = Submitted(place(f.at), seq(f.at, f.seq), call)
+        if (call !== CallParts.None) made += copy
+        return copy to buffers
+    }
+
+    /** A copy of a layer's event, and the buffers that hold its parts' new bytes, in order. */
+    fun layerEvent(f: LayerEvent): Pair<LayerEvent, List<PlatformBuffer>> {
+        val (call, buffers) = copyOf(f.call)
+        val copy = LayerEvent(place(f.at), call)
+        made += copy
+        return copy to buffers
+    }
+
+    private fun copyOf(call: CallParts): Pair<CallParts, List<PlatformBuffer>> {
+        if (call === CallParts.None) return call to emptyList()
         val buffers = ArrayList<PlatformBuffer>(call.partCount)
         val parts = ArrayList<ByteSegments>(call.partCount)
         try {
@@ -362,9 +377,7 @@ internal class Cloner(
             throw e
         }
         val numbers = List(call.numberCount) { call.number(it) }
-        val copy = Submitted(place(f.at), seq(f.at, f.seq), CallParts(call.kind, numbers, parts))
-        made += copy
-        return copy to buffers
+        return CallParts(call.kind, numbers, parts) to buffers
     }
 }
 

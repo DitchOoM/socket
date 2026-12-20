@@ -185,7 +185,7 @@ private class Cutting<F : Any>(
             try {
                 val rebased = last.edit(memory, RecordingEdit.AnsweredBy(played.replayedRecording(), played::recordedSession))
                 try {
-                    val out = rebased.recording.toReadBack(memory, file.machine, file.label)
+                    val out = rebased.recording.toReadBack(memory, file.connections, file.began, file.label)
                     return CutDown.Cut(
                         out,
                         target.why,

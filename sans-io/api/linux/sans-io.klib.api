@@ -268,6 +268,23 @@ sealed interface <#A: com.ditchoom.sansio/Kept> com.ditchoom.sansio/WhenFull { /
     }
 }
 
+sealed interface com.ditchoom.sansio/Began { // com.ditchoom.sansio/Began|null[0]
+    final class At : com.ditchoom.sansio/Began { // com.ditchoom.sansio/Began.At|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.sansio/Began.At.<init>|<init>(kotlin.Long){}[0]
+
+        final val epochMillis // com.ditchoom.sansio/Began.At.epochMillis|{}epochMillis[0]
+            final fun <get-epochMillis>(): kotlin/Long // com.ditchoom.sansio/Began.At.epochMillis.<get-epochMillis>|<get-epochMillis>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Began.At.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Began.At.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Began.At.toString|toString(){}[0]
+    }
+
+    final object Unknown : com.ditchoom.sansio/Began { // com.ditchoom.sansio/Began.Unknown|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Began.Unknown.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.sansio/BytesEncoding { // com.ditchoom.sansio/BytesEncoding|null[0]
     final class Layer : com.ditchoom.sansio/BytesEncoding { // com.ditchoom.sansio/BytesEncoding.Layer|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.sansio/BytesEncoding.Layer.<init>|<init>(kotlin.String){}[0]
@@ -451,6 +468,28 @@ sealed interface com.ditchoom.sansio/LinkAttempt { // com.ditchoom.sansio/LinkAt
     }
 }
 
+sealed interface com.ditchoom.sansio/Origin { // com.ditchoom.sansio/Origin|null[0]
+    final class At : com.ditchoom.sansio/Origin { // com.ditchoom.sansio/Origin.At|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.sansio/Origin.At.<init>|<init>(kotlin.String){}[0]
+
+        final val address // com.ditchoom.sansio/Origin.At.address|{}address[0]
+            final fun <get-address>(): kotlin/String // com.ditchoom.sansio/Origin.At.address.<get-address>|<get-address>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Origin.At.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Origin.At.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Origin.At.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.sansio/Origin.Companion|null[0]
+        final const val MAX_ADDRESS // com.ditchoom.sansio/Origin.Companion.MAX_ADDRESS|{}MAX_ADDRESS[0]
+            final fun <get-MAX_ADDRESS>(): kotlin/Int // com.ditchoom.sansio/Origin.Companion.MAX_ADDRESS.<get-MAX_ADDRESS>|<get-MAX_ADDRESS>(){}[0]
+    }
+
+    final object Unknown : com.ditchoom.sansio/Origin { // com.ditchoom.sansio/Origin.Unknown|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Origin.Unknown.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.sansio/Part // com.ditchoom.sansio/Part|null[0]
 
 sealed interface com.ditchoom.sansio/Pass { // com.ditchoom.sansio/Pass|null[0]
@@ -490,10 +529,12 @@ sealed interface com.ditchoom.sansio/ReadBack { // com.ditchoom.sansio/ReadBack|
     }
 
     final class Replayable : com.ditchoom.sansio/ReadBack { // com.ditchoom.sansio/ReadBack.Replayable|null[0]
+        final val began // com.ditchoom.sansio/ReadBack.Replayable.began|{}began[0]
+            final fun <get-began>(): com.ditchoom.sansio/Began // com.ditchoom.sansio/ReadBack.Replayable.began.<get-began>|<get-began>(){}[0]
+        final val connections // com.ditchoom.sansio/ReadBack.Replayable.connections|{}connections[0]
+            final fun <get-connections>(): com.ditchoom.sansio/Connections // com.ditchoom.sansio/ReadBack.Replayable.connections.<get-connections>|<get-connections>(){}[0]
         final val label // com.ditchoom.sansio/ReadBack.Replayable.label|{}label[0]
             final fun <get-label>(): com.ditchoom.sansio/RecordingLabel // com.ditchoom.sansio/ReadBack.Replayable.label.<get-label>|<get-label>(){}[0]
-        final val machine // com.ditchoom.sansio/ReadBack.Replayable.machine|{}machine[0]
-            final fun <get-machine>(): kotlin/String // com.ditchoom.sansio/ReadBack.Replayable.machine.<get-machine>|<get-machine>(){}[0]
         final val recorder // com.ditchoom.sansio/ReadBack.Replayable.recorder|{}recorder[0]
             final fun <get-recorder>(): com.ditchoom.sansio/Recorder<com.ditchoom.sansio/FromStart> // com.ditchoom.sansio/ReadBack.Replayable.recorder.<get-recorder>|<get-recorder>(){}[0]
 
@@ -1178,6 +1219,43 @@ final class com.ditchoom.sansio/CloseAsked : com.ditchoom.sansio/ReplayInput { /
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/CloseAsked.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.sansio/ConnectionInvalid : kotlin/IllegalArgumentException { // com.ditchoom.sansio/ConnectionInvalid|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.sansio/ConnectionInvalid.<init>|<init>(kotlin.String){}[0]
+
+    final val what // com.ditchoom.sansio/ConnectionInvalid.what|{}what[0]
+        final fun <get-what>(): kotlin/String // com.ditchoom.sansio/ConnectionInvalid.what.<get-what>|<get-what>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.sansio/ConnectionInvalid.toString|toString(){}[0]
+}
+
+final class com.ditchoom.sansio/ConnectionMissing : kotlin/IllegalArgumentException { // com.ditchoom.sansio/ConnectionMissing|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Session) // com.ditchoom.sansio/ConnectionMissing.<init>|<init>(com.ditchoom.sansio.Where.Session){}[0]
+
+    final val session // com.ditchoom.sansio/ConnectionMissing.session|{}session[0]
+        final fun <get-session>(): com.ditchoom.sansio/Where.Session // com.ditchoom.sansio/ConnectionMissing.session.<get-session>|<get-session>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.sansio/ConnectionMissing.toString|toString(){}[0]
+}
+
+final class com.ditchoom.sansio/Connections { // com.ditchoom.sansio/Connections|null[0]
+    final val size // com.ditchoom.sansio/Connections.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.sansio/Connections.size.<get-size>|<get-size>(){}[0]
+
+    final fun get(kotlin/Int): com.ditchoom.sansio/RecordedConnection // com.ditchoom.sansio/Connections.get|get(kotlin.Int){}[0]
+    final fun of(com.ditchoom.sansio/Where.Session): com.ditchoom.sansio/RecordedConnection // com.ditchoom.sansio/Connections.of|of(com.ditchoom.sansio.Where.Session){}[0]
+    final fun protocols(): kotlin.collections/List<kotlin/String> // com.ditchoom.sansio/Connections.protocols|protocols(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio/Connections.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.sansio/Connections.Companion|null[0]
+        final val None // com.ditchoom.sansio/Connections.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.sansio/Connections // com.ditchoom.sansio/Connections.Companion.None.<get-None>|<get-None>(){}[0]
+
+        final fun of(kotlin.collections/List<com.ditchoom.sansio/RecordedConnection>): com.ditchoom.sansio/Connections // com.ditchoom.sansio/Connections.Companion.of|of(kotlin.collections.List<com.ditchoom.sansio.RecordedConnection>){}[0]
+        final fun of(kotlin/Array<out com.ditchoom.sansio/RecordedConnection>...): com.ditchoom.sansio/Connections // com.ditchoom.sansio/Connections.Companion.of|of(kotlin.Array<out|com.ditchoom.sansio.RecordedConnection>...){}[0]
+        final fun speaking(com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>, kotlin/String): com.ditchoom.sansio/Connections // com.ditchoom.sansio/Connections.Companion.speaking|speaking(com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>;kotlin.String){}[0]
+    }
+}
+
 final class com.ditchoom.sansio/Credit { // com.ditchoom.sansio/Credit|null[0]
     constructor <init>() // com.ditchoom.sansio/Credit.<init>|<init>(){}[0]
 
@@ -1321,6 +1399,18 @@ final class com.ditchoom.sansio/Joined : com.ditchoom.sansio/Fact, com.ditchoom.
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/Joined.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.sansio/LayerEvent : com.ditchoom.sansio/HoldsBytes, com.ditchoom.sansio/ReplayInput { // com.ditchoom.sansio/LayerEvent|null[0]
+    final val call // com.ditchoom.sansio/LayerEvent.call|{}call[0]
+        final fun <get-call>(): com.ditchoom.sansio/CallParts // com.ditchoom.sansio/LayerEvent.call.<get-call>|<get-call>(){}[0]
+    final val held // com.ditchoom.sansio/LayerEvent.held|{}held[0]
+        final fun <get-held>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/LayerEvent.held.<get-held>|<get-held>(){}[0]
+    final val layer // com.ditchoom.sansio/LayerEvent.layer|{}layer[0]
+        final fun <get-layer>(): kotlin/String // com.ditchoom.sansio/LayerEvent.layer.<get-layer>|<get-layer>(){}[0]
+
+    final fun release() // com.ditchoom.sansio/LayerEvent.release|release(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/LayerEvent.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.sansio/LimitOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.sansio/LimitOutOfRange|null[0]
     constructor <init>(com.ditchoom.outcome/Limit, kotlin/Long) // com.ditchoom.sansio/LimitOutOfRange.<init>|<init>(com.ditchoom.outcome.Limit;kotlin.Long){}[0]
 
@@ -1403,15 +1493,6 @@ final class com.ditchoom.sansio/LinkOpened : com.ditchoom.sansio/ReplayInput { /
         final fun <get-rung>(): com.ditchoom.sansio/RungName // com.ditchoom.sansio/LinkOpened.rung.<get-rung>|<get-rung>(){}[0]
 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/LinkOpened.write|write(com.ditchoom.sansio.FactWriter){}[0]
-}
-
-final class com.ditchoom.sansio/MachineNameInvalid : kotlin/IllegalArgumentException { // com.ditchoom.sansio/MachineNameInvalid|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.sansio/MachineNameInvalid.<init>|<init>(kotlin.String){}[0]
-
-    final val name // com.ditchoom.sansio/MachineNameInvalid.name|{}name[0]
-        final fun <get-name>(): kotlin/String // com.ditchoom.sansio/MachineNameInvalid.name.<get-name>|<get-name>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.sansio/MachineNameInvalid.toString|toString(){}[0]
 }
 
 final class com.ditchoom.sansio/MessageHandled : com.ditchoom.sansio/ReplayInput { // com.ditchoom.sansio/MessageHandled|null[0]
@@ -1595,6 +1676,24 @@ final class com.ditchoom.sansio/Reconnect { // com.ditchoom.sansio/Reconnect|nul
             final fun <get-Never>(): com.ditchoom.sansio/Reconnect // com.ditchoom.sansio/Reconnect.Companion.Never.<get-Never>|<get-Never>(){}[0]
 
         final fun with(com.ditchoom.sansio/ReconnectDecide): com.ditchoom.sansio/Reconnect // com.ditchoom.sansio/Reconnect.Companion.with|with(com.ditchoom.sansio.ReconnectDecide){}[0]
+    }
+}
+
+final class com.ditchoom.sansio/RecordedConnection { // com.ditchoom.sansio/RecordedConnection|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Session, kotlin/String, com.ditchoom.sansio/Origin) // com.ditchoom.sansio/RecordedConnection.<init>|<init>(com.ditchoom.sansio.Where.Session;kotlin.String;com.ditchoom.sansio.Origin){}[0]
+
+    final val origin // com.ditchoom.sansio/RecordedConnection.origin|{}origin[0]
+        final fun <get-origin>(): com.ditchoom.sansio/Origin // com.ditchoom.sansio/RecordedConnection.origin.<get-origin>|<get-origin>(){}[0]
+    final val protocol // com.ditchoom.sansio/RecordedConnection.protocol|{}protocol[0]
+        final fun <get-protocol>(): kotlin/String // com.ditchoom.sansio/RecordedConnection.protocol.<get-protocol>|<get-protocol>(){}[0]
+    final val session // com.ditchoom.sansio/RecordedConnection.session|{}session[0]
+        final fun <get-session>(): com.ditchoom.sansio/Where.Session // com.ditchoom.sansio/RecordedConnection.session.<get-session>|<get-session>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.sansio/RecordedConnection.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.sansio/RecordedConnection.Companion|null[0]
+        final const val MAX_PROTOCOL // com.ditchoom.sansio/RecordedConnection.Companion.MAX_PROTOCOL|{}MAX_PROTOCOL[0]
+            final fun <get-MAX_PROTOCOL>(): kotlin/Int // com.ditchoom.sansio/RecordedConnection.Companion.MAX_PROTOCOL.<get-MAX_PROTOCOL>|<get-MAX_PROTOCOL>(){}[0]
     }
 }
 
@@ -2406,9 +2505,10 @@ final fun (com.ditchoom.sansio/ReadBack.Replayable).com.ditchoom.sansio/encode(c
 final fun (com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/finish(): com.ditchoom.sansio/Handed // com.ditchoom.sansio/finish|finish@com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>(){}[0]
 final fun (com.ditchoom.sansio/Recording<*>).com.ditchoom.sansio/encodeFacts(com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio/encodeFacts|encodeFacts@com.ditchoom.sansio.Recording<*>(com.ditchoom.buffer.BufferFactory){}[0]
 final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/edit(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/RecordingEdit): com.ditchoom.sansio/Edited // com.ditchoom.sansio/edit|edit@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RecordingEdit){}[0]
+final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/encode(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Connections, com.ditchoom.sansio/Began = ..., com.ditchoom.sansio/RealBytesOnCi = ...): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio/encode|encode@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Connections;com.ditchoom.sansio.Began;com.ditchoom.sansio.RealBytesOnCi){}[0]
 final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/encode(com.ditchoom.buffer/BufferFactory, kotlin/String, com.ditchoom.sansio/RealBytesOnCi = ...): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio/encode|encode@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(com.ditchoom.buffer.BufferFactory;kotlin.String;com.ditchoom.sansio.RealBytesOnCi){}[0]
 final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/shape(): com.ditchoom.sansio/Shape // com.ditchoom.sansio/shape|shape@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(){}[0]
-final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/toReadBack(com.ditchoom.buffer/BufferFactory, kotlin/String, com.ditchoom.sansio/RecordingLabel): com.ditchoom.sansio/ReadBack.Replayable // com.ditchoom.sansio/toReadBack|toReadBack@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(com.ditchoom.buffer.BufferFactory;kotlin.String;com.ditchoom.sansio.RecordingLabel){}[0]
+final fun (com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>).com.ditchoom.sansio/toReadBack(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Connections, com.ditchoom.sansio/Began, com.ditchoom.sansio/RecordingLabel): com.ditchoom.sansio/ReadBack.Replayable // com.ditchoom.sansio/toReadBack|toReadBack@com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Connections;com.ditchoom.sansio.Began;com.ditchoom.sansio.RecordingLabel){}[0]
 final fun com.ditchoom.sansio/peerReasonOf(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/PeerReason // com.ditchoom.sansio/peerReasonOf|peerReasonOf(com.ditchoom.buffer.ReadBuffer){}[0]
 final inline fun (com.ditchoom.sansio/FactWriter).com.ditchoom.sansio/group(kotlin/String, com.ditchoom.sansio/Shown, kotlin/Function1<com.ditchoom.sansio/FactWriter, kotlin/Unit>) // com.ditchoom.sansio/group|group@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.sansio.Shown;kotlin.Function1<com.ditchoom.sansio.FactWriter,kotlin.Unit>){}[0]
 final inline fun (com.ditchoom.sansio/Watch).com.ditchoom.sansio/tell(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level, com.ditchoom.sansio/PassCounter, kotlin/Function1<com.ditchoom.sansio/Disclosure, com.ditchoom.sansio/Fact>) // com.ditchoom.sansio/tell|tell@com.ditchoom.sansio.Watch(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level;com.ditchoom.sansio.PassCounter;kotlin.Function1<com.ditchoom.sansio.Disclosure,com.ditchoom.sansio.Fact>){}[0]
