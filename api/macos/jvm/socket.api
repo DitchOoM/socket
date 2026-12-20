@@ -3172,9 +3172,6 @@ public final class com/ditchoom/transport/tls/ApplicationProtocol {
 
 public final class com/ditchoom/transport/tls/ApplicationProtocol$Companion {
 	public final fun checkedOffer (Ljava/util/List;)Ljava/util/List;
-	public final fun getHttp1 ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
-	public final fun getHttp2 ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
-	public final fun getHttp3 ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
 }
 
 public abstract interface class com/ditchoom/transport/tls/CertificateCheck {
