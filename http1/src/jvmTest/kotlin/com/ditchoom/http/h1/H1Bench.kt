@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes

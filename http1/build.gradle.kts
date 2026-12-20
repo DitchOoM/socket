@@ -105,6 +105,8 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(project(":sans-io-testkit"))
+            // The HTTP/1.1 client contracts (Http1KeepAliveContract and the other suites) every HTTP/1.1 engine runs, run on this one.
+            implementation(project(":http1-testkit"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
         }

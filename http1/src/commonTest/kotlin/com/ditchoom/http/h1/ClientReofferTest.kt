@@ -1,5 +1,8 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.h1.testkit.requestHead
+import com.ditchoom.http.h1.testkit.LoggedResponse
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
 import com.ditchoom.outcome.Failure

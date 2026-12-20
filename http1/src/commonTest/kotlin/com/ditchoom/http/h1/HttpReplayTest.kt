@@ -3,6 +3,7 @@
 
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer

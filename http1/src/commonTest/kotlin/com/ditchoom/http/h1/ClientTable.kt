@@ -1,5 +1,7 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpVersion

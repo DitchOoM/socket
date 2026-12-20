@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.h1.testkit.wire
 import com.ditchoom.http.Method
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId

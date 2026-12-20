@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1.fuzz
 
+import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.http.Method
 import com.ditchoom.http.h1.ClientCase
 import com.ditchoom.http.h1.requestHead

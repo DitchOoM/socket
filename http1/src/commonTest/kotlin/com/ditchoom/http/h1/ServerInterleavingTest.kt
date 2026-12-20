@@ -1,5 +1,7 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.http.h1.testkit.ScriptedContent
+import com.ditchoom.http.h1.testkit.RecordingMachine
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
