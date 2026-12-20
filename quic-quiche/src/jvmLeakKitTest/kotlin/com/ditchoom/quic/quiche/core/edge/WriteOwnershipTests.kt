@@ -4,7 +4,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.CallerPayloads
@@ -164,7 +163,7 @@ class WriteOwnershipTests {
     fun segmentsAcceptedByAStreamAreTheLibrarysToGiveBack() =
         withStream { connection, send ->
             // A run of at least the queue's adopt size is kept where it lies until the peer has it: the case that holds the pool's run longest.
-            assertTrue(send.write(byteSegmentsOfChunk(payloads.payload(ADOPTED))).isOk(), "the write was refused")
+            assertTrue(send.write(payloads.segments(ADOPTED)).isOk(), "the write was refused")
             connection.close(Shutdown.Immediate)
             payloads.assertTheLibraryGaveBack("accepted segments")
         }
@@ -173,7 +172,7 @@ class WriteOwnershipTests {
     fun segmentsRefusedByAStreamAreStillTheLibrarysToGiveBack() =
         withStream { _, send ->
             assertTrue(send.finish().isOk(), "the finish was refused")
-            val refused = send.write(byteSegmentsOfChunk(payloads.payload(ADOPTED))).fold({ null }, { it })
+            val refused = send.write(payloads.segments(ADOPTED)).fold({ null }, { it })
             assertEquals(End.WeFinished, refused, "a write after our finish")
             payloads.assertTheLibraryGaveBack("refused segments")
         }
@@ -184,7 +183,7 @@ class WriteOwnershipTests {
             val writing =
                 launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
                     while (true) {
-                        send.write(byteSegmentsOfChunk(payloads.payload(ADOPTED))).fold({ }, { return@launch })
+                        send.write(payloads.segments(ADOPTED)).fold({ }, { return@launch })
                     }
                 }
             withTimeoutOrNull(PARKED) { writing.join() }

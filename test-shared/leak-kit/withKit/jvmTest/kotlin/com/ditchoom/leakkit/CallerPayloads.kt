@@ -1,16 +1,24 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.leakkit
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.openSegmentCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.testkit.Capture
 import com.ditchoom.buffer.testkit.TrackingBufferFactory
 import com.ditchoom.buffer.testkit.tracked
+import kotlinx.coroutines.yield
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Payloads a test takes from the shared I/O pool ([BufferPool.io]) to hand to a write, counted by a tracked factory of their own
@@ -20,8 +28,8 @@ import kotlin.time.Duration.Companion.seconds
  *  - bytes the caller wrote ([com.ditchoom.io.write] of a buffer, a datagram's payload) are BORROWED until the call returns: whatever the
  *    outcome (accepted, refused, deadline passed, cancelled) the buffer is still the caller's, still readable, and freed once, by the
  *    caller. [assertStillTheCallers] is that, and [assertAllBack] after the caller's own free says nothing was freed twice.
- *  - segments the caller wrote are TAKEN at the call, whatever the outcome: the library returns the run, once.
- *    [assertTheLibraryGaveBack] waits for it, woken by the give-back and bounded by [GUARD], never a sleep.
+ *  - segments the caller wrote are TAKEN at the call, whatever the outcome: the library closes them, once, and their runs go back.
+ *    [assertTheLibraryGaveBack] waits for it, bounded by [GUARD], never a sleep.
  */
 class CallerPayloads {
     private val factory: TrackingBufferFactory = BufferPool.io.tracked(Capture.Site)
@@ -64,14 +72,28 @@ class CallerPayloads {
         assertEquals(emptyList(), factory.misuse().map { it::class.simpleName }, "$why: the pool saw a double or foreign free")
     }
 
-    /** The library took the payload as segments: it gives the run back, once, and nobody frees it twice. */
+    private val segmentsBefore = openSegmentCount()
+
+    /** [size] bytes built in the I/O pool's own runs, as the segments a caller hands to a write; the library takes them over. */
+    fun segments(size: Int): ByteSegments {
+        val chain = ChainedWriteBuffer(BufferPool.io)
+        for (i in 0 until size) chain.writeByte(pattern(i, 0))
+        return byteSegmentsOf(chain.sealHandle())
+    }
+
+    /**
+     * The library took segments over: it closed them, once, so none is open beyond those the test began with and their runs are back in
+     * the pool. Waits for it, to [within], by yielding (a run an adopting queue keeps until the peer has it goes back when its
+     * connection ends on the loop), never by sleeping.
+     */
     suspend fun assertTheLibraryGaveBack(
         why: String,
         within: Duration = GUARD,
     ) {
-        val left = factory.awaitReturned(within)
-        assertTrue(left.isEmpty, "$why: the library never gave back the run of segments it took: ${left.describe()}")
-        assertEquals(emptyList(), factory.misuse().map { it::class.simpleName }, "$why: the run was freed twice or by a stranger")
+        val mark = TimeSource.Monotonic.markNow()
+        while (openSegmentCount() > segmentsBefore && mark.elapsedNow() < within) yield()
+        assertEquals(segmentsBefore, openSegmentCount(), "$why: the library never closed the segments it took")
+        assertEquals(emptyList(), factory.misuse().map { it::class.simpleName }, "$why: a payload was freed twice or by a stranger")
     }
 
     private fun pattern(

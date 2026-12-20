@@ -5,7 +5,6 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.CallerPayloads
@@ -129,7 +128,7 @@ class WriteOwnershipTests {
     fun segmentsAcceptedAreTheLibrarysToGiveBack() =
         runTestNoTimeSkipping {
             withClient { client ->
-                assertTrue(client.write(byteSegmentsOfChunk(payloads.payload(SMALL))).isOk(), "the write was refused")
+                assertTrue(client.write(payloads.segments(SMALL)).isOk(), "the write was refused")
                 // Closing the connection ends whatever it still held of them.
                 client.close()
                 payloads.assertTheLibraryGaveBack("accepted segments")
@@ -141,7 +140,7 @@ class WriteOwnershipTests {
         runTestNoTimeSkipping {
             withClient { client ->
                 client.close()
-                assertTrue(!client.write(byteSegmentsOfChunk(payloads.payload(SMALL))).isOk(), "a write on a closed connection was accepted")
+                assertTrue(!client.write(payloads.segments(SMALL)).isOk(), "a write on a closed connection was accepted")
                 payloads.assertTheLibraryGaveBack("refused segments")
             }
         }
@@ -153,7 +152,7 @@ class WriteOwnershipTests {
                 val writing =
                     launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
                         while (true) {
-                            client.write(byteSegmentsOfChunk(payloads.payload(BIG))).fold({ }, { return@launch })
+                            client.write(payloads.segments(BIG)).fold({ }, { return@launch })
                         }
                     }
                 withTimeoutOrNull(PARKED) { writing.join() }
