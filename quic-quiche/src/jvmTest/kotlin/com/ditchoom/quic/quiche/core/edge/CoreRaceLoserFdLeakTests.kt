@@ -21,6 +21,7 @@ import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.Test
@@ -168,7 +169,7 @@ class CoreRaceLoserFdLeakTests {
 
     /** Suspends until every socket opened since [linksBefore] was counted is closed; [HANG_GUARD] only bounds a socket nobody closes. */
     private suspend fun awaitLinksClosed(linksBefore: Int) {
-        withTimeoutOrNull(HANG_GUARD) { OpenLinks.awaitAtMost(linksBefore) }
+        withTimeoutOrNull(HANG_GUARD) { OpenLinks.sockets.first { it <= linksBefore } }
     }
 
     /**

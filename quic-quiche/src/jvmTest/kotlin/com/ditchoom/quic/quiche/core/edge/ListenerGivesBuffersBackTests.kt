@@ -51,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -96,7 +97,7 @@ class ListenerGivesBuffersBackTests {
      * The guard bounds a release that never comes (only a failure reaches it), and the runs still out are then told by the scenario.
      */
     private suspend fun awaitReleased(connectionsBefore: Int) {
-        withTimeoutOrNull(HANG_GUARD) { LiveConns.awaitAtMost(connectionsBefore) }
+        withTimeoutOrNull(HANG_GUARD) { LiveConns.unreleased.first { it <= connectionsBefore } }
     }
 
     /** Runs [body], which reports what it did as steps; fails by step when the pool is not back to where it began. */

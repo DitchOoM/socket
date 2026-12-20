@@ -71,6 +71,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -347,7 +348,7 @@ class EndingsGiveRunsBackTests {
     }
 
     private suspend fun awaitReleased(connectionsBefore: Int) {
-        withTimeoutOrNull(HANG_GUARD) { LiveConns.awaitAtMost(connectionsBefore) }
+        withTimeoutOrNull(HANG_GUARD) { LiveConns.unreleased.first { it <= connectionsBefore } }
     }
 
     // ---- the environment ----
