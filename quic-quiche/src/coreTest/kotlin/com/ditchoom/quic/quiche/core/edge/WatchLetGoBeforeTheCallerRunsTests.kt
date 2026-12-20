@@ -40,7 +40,7 @@ class WatchLetGoBeforeTheCallerRunsTests {
         val watch = Watch()
         var letGoWhenResumed: Boolean? = null
         val caller = Caller<ReadNext> { letGoWhenResumed = watch.letGo }
-        ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(1), 0, ReadCancels {}).also { it.watching(watch) }.answered(ReadNext.Busy)
+        ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(1), 0, watch).answered(ReadNext.Busy)
         assertEquals(true, letGoWhenResumed, "the caller ran with the read's watch still in its job's list")
     }
 

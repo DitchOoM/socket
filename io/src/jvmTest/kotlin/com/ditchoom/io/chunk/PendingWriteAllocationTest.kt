@@ -1,7 +1,7 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ReadBuffer
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -13,8 +13,6 @@ import kotlin.test.assertTrue
  * 88 B here (104 B with the second atomic). Objects are kept in an array so escape analysis cannot remove them; `jvmAllocationC1Test` runs this with C2 off.
  */
 class PendingWriteAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     private class Plain(
         override val buffer: ReadBuffer,
     ) : PendingWrite() {
@@ -28,13 +26,7 @@ class PendingWriteAllocationTest {
         val kept = arrayOfNulls<PendingWrite>(COUNT)
         val buffer = ReadBuffer.EMPTY_BUFFER
         repeat(WARM_UP) { for (i in 0 until COUNT) kept[i] = Plain(buffer) }
-        val id = Thread.currentThread().threadId()
-        val perWrite =
-            List(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
-                for (i in 0 until COUNT) kept[i] = Plain(buffer)
-                (threads.getThreadAllocatedBytes(id) - before) / COUNT
-            }
+        val perWrite = List(AllocationWindows.WINDOWS) { AllocationWindows.bytesOf { for (i in 0 until COUNT) kept[i] = Plain(buffer) } / COUNT }
         println("[pending write allocation] ${perWrite.joinToString()} B per write")
         assertTrue(
             perWrite.min() <= MAX_BYTES_PER_WRITE,
@@ -45,7 +37,6 @@ class PendingWriteAllocationTest {
     private companion object {
         const val COUNT = 10_000
         const val WARM_UP = 5
-        const val ROUNDS = 8
         const val MAX_BYTES_PER_WRITE = 88L
     }
 }
