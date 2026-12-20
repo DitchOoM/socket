@@ -176,6 +176,7 @@ private class Decoded<S : ProtocolSession>(
             private var status = 0
             private val fields = ArrayList<HttpField>()
             private val pieces = ArrayList<PlatformBuffer>()
+            private val times = ArrayList<BodyPiece>()
 
             override fun head(response: ReceivedHead) {
                 if (response.status.code < 200) return
@@ -186,7 +187,9 @@ private class Decoded<S : ProtocolSession>(
             }
 
             override fun piece(content: ByteSegments) {
-                pieces += copyOf(content, memory)
+                val copy = copyOf(content, memory)
+                pieces += copy
+                times += BodyPiece(content.size.inWholeBytes.toInt(), (stamp.now.raw - started.raw).nanoseconds)
                 content.close()
             }
 
@@ -194,7 +197,8 @@ private class Decoded<S : ProtocolSession>(
                 end: End,
                 trailers: Fields,
             ) {
-                if (end is End.PeerFinished && status != 0) {
+                val how = if (status == 0) null else answerEnd(end)
+                if (how != null) {
                     sink.add(
                         Sink.Found(
                             started,
@@ -206,7 +210,7 @@ private class Decoded<S : ProtocolSession>(
                                 fieldsOf(head.fields),
                                 bodyOf(upload, memory),
                             ),
-                            RecordedHttpResponse(status, fields.toList(), bodyOf(pieces, memory)),
+                            RecordedHttpResponse(status, fields.toList(), bodyOf(pieces, memory), times.toList(), how),
                         ),
                     )
                 }
@@ -215,6 +219,15 @@ private class Decoded<S : ProtocolSession>(
         }
     }
 }
+
+/** How an answer that began ended: whole, or cut by a loss or a reset (an exchange nobody can serve, an end of any other kind, has none). */
+private fun answerEnd(end: End): AnswerEnd? =
+    when (end) {
+        is End.PeerFinished -> AnswerEnd.Whole
+        is End.Lost -> AnswerEnd.Lost(end.why)
+        is End.PeerReset -> AnswerEnd.Reset
+        else -> null
+    }
 
 /** The latest reading of the clock any machine call was given: the time a response ended at. */
 private class Stamp {

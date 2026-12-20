@@ -10,6 +10,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.h1.Http1Protocol
 import com.ditchoom.http.h2.Http2Protocol
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Origin
 import com.ditchoom.sansio.ReadBack
@@ -42,6 +44,23 @@ internal sealed interface CallOrder {
 
     /** The order of the recording: a call that skips ahead of an earlier one not yet made does not fit. */
     data object AsRecorded : CallOrder
+}
+
+/** How a peer ends the answers it serves. */
+@ExperimentalHttpApi
+sealed interface AnswerEnds {
+    /** Each answer ends as it was recorded: a whole answer is finished, one a loss cut is cut where it was, by the same loss. The default. */
+    data object AsRecorded : AnswerEnds
+
+    /**
+     * Every answer is cut after its first [pieces] body pieces (as many as it has, at most) by a loss of [why]: the app reads the head, that much
+     * of the body, then the loss. A test runs once for each [pieces] from 0 to the pieces the recording holds, to cut at every body piece.
+     */
+    @Value
+    class CutAfter(
+        val pieces: Int,
+        val why: LossKind,
+    ) : AnswerEnds
 }
 
 /** What a connection of the file that does not say where it went is served as. */
@@ -93,18 +112,31 @@ class HttpPeer private constructor(
     private val order: CallOrder,
     private val unnamed: Unnamed,
     private val served: Served = Served.FromFile,
+    private val ends: AnswerEnds = AnswerEnds.AsRecorded,
 ) : AppPeer {
     /** This peer leaving the query parameters [names] out of what makes two calls the same (a timestamp, a nonce). */
-    fun withIgnoredQuery(vararg names: String): HttpPeer = HttpPeer(ignoredQuery + names, ignoredJson, repeats, order, unnamed, served)
+    fun withIgnoredQuery(vararg names: String): HttpPeer = HttpPeer(ignoredQuery + names, ignoredJson, repeats, order, unnamed, served, ends)
 
     /** This peer leaving the JSON fields [names] out of the comparison of bodies, at any depth (a request id, a sent-at time). */
-    fun withIgnoredJson(vararg names: String): HttpPeer = HttpPeer(ignoredQuery, ignoredJson + names, repeats, order, unnamed, served)
+    fun withIgnoredJson(vararg names: String): HttpPeer = HttpPeer(ignoredQuery, ignoredJson + names, repeats, order, unnamed, served, ends)
 
     /** This peer answering a call made more often than recorded as [repeats] says. */
-    fun withRepeats(repeats: Repeats): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, order, unnamed, served)
+    fun withRepeats(repeats: Repeats): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, order, unnamed, served, ends)
 
     /** This peer insisting on the order of the recording: a call that skips an earlier one not yet made fails the test. */
-    fun withRecordedOrder(): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, CallOrder.AsRecorded, unnamed, served)
+    fun withRecordedOrder(): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, CallOrder.AsRecorded, unnamed, served, ends)
+
+    /**
+     * This peer ending its answers as [ends] says: as recorded (a recorded loss cuts the answer where it was cut), or every answer cut
+     * after some of its body pieces by a loss, the way a test of the app's bad-network path asks.
+     */
+    fun withAnswerEnds(ends: AnswerEnds): HttpPeer = HttpPeer(ignoredQuery, ignoredJson, repeats, order, unnamed, served, ends)
+
+    /** This peer cutting every answer after [pieces] of its body pieces (0: after the head) with a loss of [why]. */
+    fun withAnswersCutAfter(
+        pieces: Int,
+        why: LossKind = LossKind.NetworkGone,
+    ): HttpPeer = withAnswerEnds(AnswerEnds.CutAfter(pieces, why))
 
     /** This peer serving a connection whose file does not say where it went as [host] on [port]. */
     fun withOrigin(
@@ -136,7 +168,7 @@ class HttpPeer private constructor(
                 launch {
                     val _ =
                         run.net.bindTcp(BindTo.anyAddress(Port(port)), run.config) {
-                            serve { HttpServing(pool, run, memory).serve(this) }
+                            serve { HttpServing(pool, run, memory, ends, this).serve() }
                         }
                 }
             }
@@ -144,7 +176,7 @@ class HttpPeer private constructor(
     }
 
     internal fun serving(exchanges: List<HttpExchange>): HttpPeer =
-        HttpPeer(ignoredQuery, ignoredJson, repeats, order, unnamed, Served.These(exchanges))
+        HttpPeer(ignoredQuery, ignoredJson, repeats, order, unnamed, Served.These(exchanges), ends)
 
     /** [authority] as `host:port`: the file's own, or the one this peer was told for a connection the file does not place. */
     internal fun named(authority: String): String =

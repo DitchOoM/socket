@@ -3,6 +3,7 @@ package com.ditchoom.http.testkit
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Value
 import kotlin.time.Duration
 
@@ -56,14 +57,46 @@ class RecordedHttpRequest(
     fun line(): String = "$method $target"
 }
 
-/** What the peer answered: the [status], the [fields] of its head and the [body]. */
+/** One piece of a recorded answer's body, as the client read it: its [size] and when it came, [at] after the request was made. */
+@ExperimentalHttpApi
+@Value
+class BodyPiece(
+    val size: Int,
+    val at: Duration,
+)
+
+/** How a recorded answer ended. */
+@ExperimentalHttpApi
+sealed interface AnswerEnd {
+    /** The peer finished it in order. */
+    data object Whole : AnswerEnd
+
+    /** The path was lost for [why] after the pieces the answer holds: the app read the head, some of the body, and then the loss. */
+    @Value
+    class Lost(
+        val why: LossKind,
+    ) : AnswerEnd
+
+    /** The path was reset after the pieces the answer holds. */
+    data object Reset : AnswerEnd
+}
+
+/**
+ * What the peer answered: the [status], the [fields] of its head and the [body]. [pieces] are the reads of the body in order, with their
+ * times (none when it came as one), and [end] how the answer ended: [AnswerEnd.Whole], or a loss that cut it after [body].
+ */
 @ExperimentalHttpApi
 @Value
 class RecordedHttpResponse(
     val status: Int,
     val fields: List<HttpField>,
     val body: HttpBody,
-)
+    val pieces: List<BodyPiece>,
+    val end: AnswerEnd,
+) {
+    /** An answer that came whole, as one piece. */
+    constructor(status: Int, fields: List<HttpField>, body: HttpBody) : this(status, fields, body, emptyList(), AnswerEnd.Whole)
+}
 
 /**
  * One call of a recorded app, decoded from the bytes of the file by the protocol's own client: what it asked, what it was answered,

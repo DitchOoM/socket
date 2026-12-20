@@ -144,7 +144,7 @@ internal class HttpScrub(
             e.at,
             e.took,
             RecordedHttpRequest(authority, request.method, text(request.target), fields(request.fields), body(request.body)),
-            RecordedHttpResponse(response.status, fields(response.fields), body(response.body)),
+            RecordedHttpResponse(response.status, fields(response.fields), body(response.body), response.pieces, response.end),
         )
     }
 
