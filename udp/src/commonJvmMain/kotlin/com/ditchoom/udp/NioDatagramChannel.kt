@@ -210,14 +210,25 @@ internal abstract class NioDatagramChannelCore(
      *
      * The caller's buffer is borrowed: the JDK's write advances the cursor of the java.nio buffer it is given, so the cursor is put
      * back where it was after the write and a send does not consume. It writes the buffer itself rather than a slice of it: a slice
-     * is an object per send, and `ReadBuffer.slice()` on a pooled payload would pin a chunk out of the pool as well. [to] is the
-     * destination of an any-peer send; null writes to the peer the channel is connected to. A reason that is not a drop throws the
-     * typed [DatagramSendException].
+     * is an object per send, and `ReadBuffer.slice()` on a pooled payload would pin a chunk out of the pool as well. A reason that is
+     * not a drop throws the typed [DatagramSendException].
      */
-    protected fun transmit(
+    protected fun transmitToPeer(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-        to: InetSocketAddress?,
+    ): DatagramSend = transmit(payload, options) { channel.write(it) }
+
+    /** [transmitToPeer] for an any-peer send: the datagram goes to [to]. */
+    protected fun transmitTo(
+        payload: ReadBuffer,
+        options: DatagramSendOptions,
+        to: InetSocketAddress,
+    ): DatagramSend = transmit(payload, options) { channel.send(it, to) }
+
+    private inline fun transmit(
+        payload: ReadBuffer,
+        options: DatagramSendOptions,
+        write: (java.nio.ByteBuffer) -> Int,
     ): DatagramSend {
         if (closed) return DatagramSend.Dropped.Closed
         if (Thread.currentThread() === androidMainThread) return DatagramSend.Dropped.Full
@@ -231,7 +242,7 @@ internal abstract class NioDatagramChannelCore(
         val start = bytes.position()
         val written =
             try {
-                socketCalls.during { if (to == null) channel.write(bytes) else channel.send(bytes, to) }
+                socketCalls.during { write(bytes) }
             } catch (_: ClosedChannelException) {
                 return DatagramSend.Dropped.Closed
             } catch (e: IOException) {
@@ -291,7 +302,7 @@ internal class OnePeerNioDatagramChannel(
     override fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
-    ): DatagramSend = transmit(payload, options, to = null)
+    ): DatagramSend = transmitToPeer(payload, options)
 }
 
 /**
@@ -311,6 +322,6 @@ internal class AnyPeerNioDatagramChannel(
         payload: ReadBuffer,
         options: DatagramSendOptions,
     ): DatagramSend {
-        return transmit(payload, options, to.toInetSocketAddress())
+        return transmitTo(payload, options, to.toInetSocketAddress())
     }
 }

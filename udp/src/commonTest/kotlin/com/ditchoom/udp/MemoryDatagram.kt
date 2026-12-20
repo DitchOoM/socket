@@ -41,12 +41,14 @@ import kotlinx.coroutines.channels.Channel
 @OptIn(ExperimentalDatagramApi::class)
 internal class MemoryDatagramNetwork(
     val capabilities: DatagramCapabilities = FullMemoryCapabilities,
+    /** How many datagrams one endpoint's mailbox holds before a send to it is [DatagramSend.Dropped.Full]. */
+    private val mailboxLen: Int = Channel.UNLIMITED,
 ) {
     private val endpoints = HashMap<SocketAddress, Channel<CopiedDatagram>>()
 
     /** Bind an **addressed** endpoint at [local]; sends addressed to [local] arrive here. */
     fun bind(local: SocketAddress): MemoryAnyPeerDatagramChannel {
-        val inbound = Channel<CopiedDatagram>(Channel.UNLIMITED)
+        val inbound = Channel<CopiedDatagram>(mailboxLen)
         endpoints[local] = inbound
         return MemoryAnyPeerDatagramChannel(MemoryDatagramCore(local, inbound, this, capabilities))
     }
@@ -56,8 +58,8 @@ internal class MemoryDatagramNetwork(
         addrA: SocketAddress,
         addrB: SocketAddress,
     ): Pair<MemoryOnePeerDatagramChannel, MemoryOnePeerDatagramChannel> {
-        val inA = Channel<CopiedDatagram>(Channel.UNLIMITED)
-        val inB = Channel<CopiedDatagram>(Channel.UNLIMITED)
+        val inA = Channel<CopiedDatagram>(mailboxLen)
+        val inB = Channel<CopiedDatagram>(mailboxLen)
         endpoints[addrA] = inA
         endpoints[addrB] = inB
         val a = MemoryOnePeerDatagramChannel(MemoryDatagramCore(addrA, inA, this, capabilities), peer = addrB)
@@ -68,9 +70,11 @@ internal class MemoryDatagramNetwork(
     fun deliver(
         to: SocketAddress,
         datagram: CopiedDatagram,
-    ) {
-        // Unreliable: no endpoint bound at `to` → dropped, like a UDP packet into the void.
-        endpoints[to]?.trySend(datagram)
+    ): DatagramSend {
+        // Unreliable: no endpoint bound at `to` → dropped, like a UDP packet into the void. A full mailbox is the one drop the sender is told.
+        val mailbox = endpoints[to] ?: return DatagramSend.Sent
+        val result = mailbox.trySend(datagram)
+        return if (result.isFailure && !result.isClosed) DatagramSend.Dropped.Full else DatagramSend.Sent
     }
 }
 
@@ -150,7 +154,7 @@ internal class MemoryDatagramCore(
                 LocalAddress.Unknown
             }
 
-        network.deliver(
+        return network.deliver(
             dest,
             CopiedDatagram(
                 payload = delivered,
@@ -160,7 +164,6 @@ internal class MemoryDatagramCore(
                 hopLimit = hopLimit,
             ),
         )
-        return DatagramSend.Sent
     }
 
     fun close(reason: DatagramCloseReason = DatagramCloseReason.Normal) {

@@ -243,10 +243,10 @@ internal class LentPump(
 /** The kind of drop a send the channel did not take for [reason] is; a closed channel is the pump's end, not a drop. */
 private fun dropOf(reason: DatagramDrop): LentDrop =
     when (reason) {
-        DatagramDrop.TooBig -> LentDrop.SendTooLarge
-        DatagramDrop.PathGone -> LentDrop.SendUnreachable
-        DatagramDrop.Full -> LentDrop.SendWouldBlock
-        DatagramDrop.Closed -> LentDrop.SendRefused
+        is DatagramDrop.TooBig -> LentDrop.SendTooLarge
+        is DatagramDrop.PathGone -> LentDrop.SendUnreachable
+        is DatagramDrop.Full -> LentDrop.SendWouldBlock
+        is DatagramDrop.Closed -> LentDrop.SendRefused
     }
 
 /** The form a lent client's receiver found its peer in, beyond the two its setup made. */

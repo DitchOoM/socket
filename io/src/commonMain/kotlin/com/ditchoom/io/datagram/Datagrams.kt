@@ -144,10 +144,10 @@ sealed interface DatagramSend {
             /** The shared [Dropped] for [reason]. */
             fun of(reason: DatagramDrop): Dropped =
                 when (reason) {
-                    DatagramDrop.Full -> Full
-                    DatagramDrop.TooBig -> TooBig
-                    DatagramDrop.PathGone -> PathGone
-                    DatagramDrop.Closed -> Closed
+                    is DatagramDrop.Full -> Full
+                    is DatagramDrop.TooBig -> TooBig
+                    is DatagramDrop.PathGone -> PathGone
+                    is DatagramDrop.Closed -> Closed
                 }
         }
     }

@@ -49,12 +49,15 @@ private class AnyPeerRig(
     }
 }
 
+/** The fabric's mailbox holds this many datagrams: a flood of sends past it is the full queue the contract forces. */
+private const val MAILBOX = 16
+
 internal class MemoryOnePeerDatagramsContractTests : DatagramsContract() {
     override suspend fun rig(): DatagramsRig {
         val a = SocketAddress(IpAddress("10.0.0.1"), com.ditchoom.address.Port(1000))
         val b = SocketAddress(IpAddress("10.0.0.2"), com.ditchoom.address.Port(2000))
-        val (sender, receiver) = MemoryDatagramNetwork().connectedPair(a, b)
-        return OnePeerRig(sender, receiver, senderAsSeenByReceiver = a, fullQueue = FullQueue.HostDecides)
+        val (sender, receiver) = MemoryDatagramNetwork(mailboxLen = MAILBOX).connectedPair(a, b)
+        return OnePeerRig(sender, receiver, senderAsSeenByReceiver = a, fullQueue = FullQueue.CanBeForced)
     }
 }
 
@@ -62,8 +65,8 @@ internal class MemoryAnyPeerDatagramsContractTests : DatagramsContract() {
     override suspend fun rig(): DatagramsRig {
         val a = SocketAddress(IpAddress("10.0.0.1"), com.ditchoom.address.Port(1000))
         val b = SocketAddress(IpAddress("10.0.0.2"), com.ditchoom.address.Port(2000))
-        val net = MemoryDatagramNetwork()
-        return AnyPeerRig(net.bind(a), net.bind(b), to = b, senderAsSeenByReceiver = a, fullQueue = FullQueue.HostDecides)
+        val net = MemoryDatagramNetwork(mailboxLen = MAILBOX)
+        return AnyPeerRig(net.bind(a), net.bind(b), to = b, senderAsSeenByReceiver = a, fullQueue = FullQueue.CanBeForced)
     }
 }
 
@@ -78,7 +81,7 @@ internal class UdpOnePeerDatagramsContractTests : DatagramsContract() {
                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
             )
         val seen = sender.localAddress.fold({ it }, { error("the connected socket has no local address") })
-        return OnePeerRig(sender, receiver, senderAsSeenByReceiver = seen, fullQueue = udpFullQueue)
+        return OnePeerRig(sender, receiver, senderAsSeenByReceiver = seen, fullQueue = FullQueue.HostDecides)
     }
 }
 
@@ -92,10 +95,7 @@ internal class UdpAnyPeerDatagramsContractTests : DatagramsContract() {
             receiver,
             to = receiver.localAddress,
             senderAsSeenByReceiver = sender.localAddress,
-            fullQueue = udpFullQueue,
+            fullQueue = FullQueue.HostDecides,
         )
     }
 }
-
-/** Whether a flood of sends over this platform's real UDP sockets is certain to find the room full. */
-internal expect val udpFullQueue: FullQueue

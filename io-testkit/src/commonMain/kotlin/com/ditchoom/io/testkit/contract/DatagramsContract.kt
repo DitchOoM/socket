@@ -20,12 +20,13 @@ import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.testkit.JupiterTest
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** Whether a test can make an endpoint's send room run out. The engine says which; the contract asserts what that allows. */
 @ExperimentalIoApi
@@ -156,15 +157,21 @@ abstract class DatagramsContract {
                 val payload = payloadOf(64, 2) // borrowed by every send: one buffer serves the whole flood
                 // A bound, not a race: every answer is read, and the loop ends at the first Full or after the bound.
                 while (sends < FLOOD && !sawFull) {
-                    when (val answer = sendWithoutSuspending(rig, payload)) {
-                        DatagramSend.Sent -> Unit
-                        DatagramSend.Dropped.Full -> sawFull = true
-                        else -> error("a flood answered $answer: only Sent and Full are the room running out")
+                    val answer = sendWithoutSuspending(rig, payload)
+                    if (answer === DatagramSend.Dropped.Full) {
+                        sawFull = true
+                    } else {
+                        assertSame(DatagramSend.Sent, answer, "a flood answered $answer: only Sent and Full are the room running out")
                     }
                     sends++
                 }
                 when (rig.fullQueue) {
-                    FullQueue.CanBeForced -> assertTrue(sawFull, "$FLOOD sends never found the room full")
+                    FullQueue.CanBeForced -> {
+                        assertTrue(sawFull, "$FLOOD sends never found the room full")
+                        // Room comes back as the receiver takes a datagram: Full is a state of the moment, not an end.
+                        receiveOne(rig) { it.copy() }.freeIfNeeded()
+                        assertSame(DatagramSend.Sent, sendWithoutSuspending(rig, payload), "a send after room was made")
+                    }
                     FullQueue.HostDecides -> Unit
                 }
             }
@@ -210,23 +217,21 @@ abstract class DatagramsContract {
         runTest {
             withRig { rig ->
                 assertSame(DatagramSend.Sent, sendWithoutSuspending(rig, payloadOf(4, 5)))
-                var escaped: ReceivedDatagram? = null
-                var escapedBytes: Lent? = null
-                val kept =
-                    receiveOne(rig) { datagram ->
-                        escaped = datagram
-                        escapedBytes = datagram.payload
-                        datagram.copy()
-                    }
-                assertEquals(4, kept.remaining(), "copy() keeps the bytes past the block")
-                kept.freeIfNeeded()
-                val leaked = escaped ?: error("the block never ran")
-                assertFailsWith<LentAfterScope> { leaked.payload.remaining }
-                assertFailsWith<LentAfterScope> { leaked.peer }
-                val leakedBytes = escapedBytes ?: error("the block never ran")
-                assertFailsWith<LentAfterScope> { leakedBytes.copy() }
+                // The block hands out everything it was lent: the datagram, its bytes, and a copy it is entitled to keep.
+                val out = receiveOne(rig) { datagram -> Escaped(datagram, datagram.payload, datagram.copy()) }
+                assertEquals(4, out.kept.remaining(), "copy() keeps the bytes past the block")
+                out.kept.freeIfNeeded()
+                assertFailsWith<LentAfterScope> { out.datagram.payload.remaining }
+                assertFailsWith<LentAfterScope> { out.datagram.peer }
+                assertFailsWith<LentAfterScope> { out.bytes.copy() }
             }
         }
+
+    private class Escaped(
+        val datagram: ReceivedDatagram,
+        val bytes: Lent,
+        val kept: ReadBuffer,
+    )
 
     private data class Seen(
         val peer: SocketAddress,
@@ -238,11 +243,10 @@ abstract class DatagramsContract {
         block: (ReceivedDatagram) -> R,
     ): R =
         withContext(kotlinx.coroutines.Dispatchers.Default) {
-            withTimeout(RECEIVE_TIMEOUT_MS) {
-                when (val result = rig.receiver.receive { block(it) }) {
-                    is DatagramReceiveResult.Received -> result.value
-                    is DatagramReceiveResult.Closed -> error("the receiver closed before the datagram arrived: ${result.reason}")
-                }
+            val result = withTimeoutOrNull(RECEIVE_TIMEOUT_MS) { rig.receiver.receive { block(it) } } ?: fail("no datagram arrived")
+            when (result) {
+                is DatagramReceiveResult.Received -> result.value
+                is DatagramReceiveResult.Closed -> fail("the receiver closed before the datagram arrived: ${result.reason}")
             }
         }
 
