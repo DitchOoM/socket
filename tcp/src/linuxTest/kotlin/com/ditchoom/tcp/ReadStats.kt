@@ -38,6 +38,7 @@ internal actual fun runTestNoTimeSkipping(
         val site = Throwable()
         FailureDetail.clear()
         assertNoSocketsOfEarlierTests()
+        FirstLeak.previous.value = site.stackTraceToString().lines().take(FirstLeak.PREVIOUS_FRAMES).joinToString("\n")
         val socketsBefore = IoUringManager.activeSockets
         try {
             withTimeout(timeout) {
@@ -110,6 +111,11 @@ internal object FirstLeak {
         first.compareAndSet(null, "the test started at\n$frames\n${leak.message}")
     }
 
+    /** Where the test that ran last was started, so a socket that appears after it ended names it. */
+    val previous = kotlin.concurrent.AtomicReference("none")
+
+    const val PREVIOUS_FRAMES = 14
+
     fun told(): String = first.value ?: "not recorded: the socket was left by something that is not a test of this run"
 
     private const val MAX_FRAMES = 12
@@ -150,7 +156,8 @@ internal fun assertNoSocketsOfEarlierTests() {
         throw AssertionError(
             "an earlier test left ${IoUringManager.activeSockets - reportedOpen.value} more socket(s) counted open " +
                 "than the ${reportedOpen.value} it was reported for\n" +
-                "${IoUringManager.diagnosticSnapshot()}\nThe first leak of this run was ${FirstLeak.told()}",
+                "${IoUringManager.diagnosticSnapshot()}\nThe test that ran last was started at\n${FirstLeak.previous.value}\n" +
+                "The first leak of this run was ${FirstLeak.told()}",
         )
     }
 }
