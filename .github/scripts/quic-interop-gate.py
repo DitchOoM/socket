@@ -890,6 +890,43 @@ class PeerNoSpareClientIdForNewPath:
         return NotMatched()
 
 
+class PeerPathValidationExpiredBeforeOurNextMove(PeerNoSpareClientIdForNewPath):
+    """The same nginx defect as peer-no-spare-client-id-for-new-path, in the order where nginx's own timer wins the race:
+    it took the first move (one spare id), sent its PATH_CHALLENGE to the OLD address and never validated the new one
+    (nothing it sent there reached an answer of ours), and ngx_quic_expire_path_validation closed the connection after
+    its three tries (1 + 2 + 4 s) from the first datagram it sent to the new address. Our probe from the second moved
+    address (the simulator moves us 5 s after the first, our probe backs off 2 s more) arrives right at that 7 s:
+    before it, nginx logs 'no available client ids' and resets (the other signature); at or after it the connection is
+    already gone, nothing is logged, and the same stateless reset bearing the token of our id 0 answers. The signature
+    needs the reset at least 7 s after the peer's first datagram to the first new address."""
+
+    kind = "peer-path-validation-expired-before-our-next-move"
+    # ngx_quic_expire_path_validation: tries after 1, 2 and 4 s.
+    EXPIRY_S = 7.0
+
+    def match(self, test_evidence, peer_role):
+        destinations = test_evidence.get("peer_new_destinations", [])
+        if peer_role != "server" or test_evidence.get("exits", {}).get("client") != 1 or len(destinations) < 2:
+            return NotMatched()
+        if not destinations[-1]["last_to"] or destinations[0].get("reset_after_s", 0) < self.EXPIRY_S:
+            return NotMatched()
+        wire = test_evidence.get("wire_path_frames")
+        if wire is None or not set(wire["challenges_reached_us"]) <= set(wire["our_responses"]):
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            limit = c.get("remote_active_connection_id_limit", 0)
+            gave_all = limit >= 2 and c.get("new_connection_ids_tx", 0) == limit - 1
+            reset = c.get("peer_stateless_resets", {}).get("datagrams", 0) > 0
+            kept_all = c.get("peer_retired_connection_ids", 1) == 0 and c["path_challenges_rx"] == c["path_responses_tx"]
+            if gave_all and kept_all and reset:
+                return Matched(
+                    f"{c['qlog']}: the peer sent its first datagram to {destinations[0]['to']} and reset the connection "
+                    f"{destinations[0]['reset_after_s']} s later, after its {self.EXPIRY_S:g} s of path validation tries; its limit is "
+                    f"{limit} and we issued {limit - 1}, it retired none, and the challenges that reached us were answered"
+                )
+        return NotMatched()
+
+
 class PeerReboundBeforeOurHandshakeEnded:
     """The peer client's address changed before our handshake with it was confirmed: the simulator moved it at least
     once, the datagrams that reached our side came from two or more addresses, our qlog never sends HANDSHAKE_DONE
@@ -1515,6 +1552,7 @@ SIGNATURES = {
         PeerOldPathDataNeverResent,
         PeerClosedOnAnAddressWeHadLeft,
         PeerNoSpareClientIdForNewPath,
+        PeerPathValidationExpiredBeforeOurNextMove,
         PeerReboundBeforeOurHandshakeEnded,
         PeerRequestNeverArrived,
         PeerServerDidNotChallengeNewPathFirst,
