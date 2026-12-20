@@ -4,7 +4,6 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.Arrival
-import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -12,7 +11,6 @@ import com.ditchoom.io.Lent
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StreamOpen
-import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -57,8 +55,9 @@ import com.ditchoom.http.h3.webtransport.WebTransportStream as RichBidi
  * [com.ditchoom.io.BidiStreams] and [com.ditchoom.io.UniStreams]. The peer's streams reach [acceptEach] and [acceptUniEach] through
  * one handler, which holds each stream open until the block that took it returns or the session ends.
  *
- * Reads copy the bytes QUIC holds into the block's lent buffer (a [ChunkedReads] source over the rich read): the rich stream
- * family beside this one lends QUIC's own bytes in place.
+ * Reads lend the bytes QUIC holds in place, as the core's streams do ([NeutralReads]): a block is shown the stream's own buffer
+ * and what it leaves unread stays there for the next read. Nothing is copied but at the end of a stream that holds fewer bytes
+ * than a read asked for.
  */
 @OptIn(InternalQuicApi::class)
 internal class NeutralWebTransportSession(
@@ -90,7 +89,7 @@ internal class NeutralWebTransportSession(
         val done = CompletableDeferred<Unit>()
         when (incoming) {
             is RichBidi -> bidi.send(Held(NeutralStream(incoming, session), done))
-            is RichReceive -> uni.send(Held(NeutralReceiveStream(incoming, session), done))
+            is RichReceive -> uni.send(Held(NeutralReceiveStream(incoming), done))
         }
         coroutineScope {
             val ended =
@@ -254,10 +253,10 @@ private suspend fun WebTransportStreamCode.resetEnd(
         else -> End.PeerReset(end)
     }
 
-private fun policyOf(wait: Duration): Deadline = if (wait.isInfinite()) Deadline.UntilClosed else Deadline.Within(wait)
+internal fun policyOf(wait: Duration): Deadline = if (wait.isInfinite()) Deadline.UntilClosed else Deadline.Within(wait)
 
 /** One direction of a stream: open, or over as [end] says, which every later call answers. */
-private sealed interface Direction {
+internal sealed interface Direction {
     data object Open : Direction
 
     class Over(
@@ -341,50 +340,18 @@ private class NeutralSendStream(
     }
 }
 
-/** The receiving half of a stream. */
+/** The receiving half of a stream: its reads are [NeutralReads], the stream's own bytes lent in place. */
 private class NeutralReceiveStream(
     private val rich: RichReceive,
-    private val session: Http3Session,
 ) : WebTransportReceiveStream {
-    private val direction = AtomicReference<Direction>(Direction.Open)
+    private val reads = NeutralReads(rich)
 
     override val readPolicy: Deadline get() = rich.readPolicy
 
-    private val source =
-        object : ChunkReads {
-            override suspend fun next(deadline: Duration): Any {
-                when (val now = direction.load()) {
-                    is Direction.Over -> return now.end
-                    Direction.Open -> Unit
-                }
-                val wait = policyOf(deadline)
-                return rich.read(wait) { copy(session.bufferFactory) }.fold(
-                    data = { it },
-                    noData = { none ->
-                        when (none) {
-                            WebTransportRead.End.PeerFinished -> over(End.PeerFinished)
-                            is WebTransportRead.End.PeerReset -> over(none.code.resetEnd(session, deadline))
-                            is WebTransportRead.End.SessionEnded -> over(none.end.toEnd())
-                            WebTransportRead.DeadlinePassed -> DeadlinePassed(0)
-                            is WebTransportRead.Broken -> over(End.Lost(LossKind.Other))
-                        }
-                    },
-                )
-            }
-        }
-
-    override val scopedReads: ScopedReads = ChunkedReads(source, memory = session.bufferFactory)
-
-    private fun over(end: End): End {
-        while (true) {
-            val now = direction.load()
-            if (now is Direction.Over) return now.end
-            if (direction.compareAndSet(now, Direction.Over(end))) return end
-        }
-    }
+    override val scopedReads: ScopedReads get() = reads
 
     override fun stop(code: WebTransportAppErrorCode) {
-        if (over(End.WeClosed(code.end)) is End.WeClosed) rich.stop(code)
+        if (reads.stopped(code)) rich.stop(code)
     }
 }
 
@@ -394,7 +361,7 @@ private class NeutralStream(
     session: Http3Session,
 ) : WebTransportStream {
     override val send: WebTransportSendStream = NeutralSendStream(rich.send, session)
-    override val receive: WebTransportReceiveStream = NeutralReceiveStream(rich.receive, session)
+    override val receive: WebTransportReceiveStream = NeutralReceiveStream(rich.receive)
 }
 
 /** The session as the neutral [WebTransportSession], for code that holds the rich one (a server's offer handler). */
