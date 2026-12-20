@@ -2,16 +2,16 @@ public final class com/ditchoom/tcp/testkit/contract/LoopbackTcpPairs : com/ditc
 	public fun <init> ()V
 	public fun create (Lcom/ditchoom/tcp/RecordingNetwork;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun dispose ()V
+	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/tcp/testkit/contract/RecordedTcpPairs {
 	public abstract fun create (Lcom/ditchoom/tcp/RecordingNetwork;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun dispose ()V
+	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/testkit/contract/RecordedTcpPairs$DefaultImpls {
-	public static fun dispose (Lcom/ditchoom/tcp/testkit/contract/RecordedTcpPairs;)V
+	public static fun dispose (Lcom/ditchoom/tcp/testkit/contract/RecordedTcpPairs;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/tcp/testkit/contract/TcpBidiStreamContract : com/ditchoom/io/testkit/contract/BidiStreamContract {
@@ -23,6 +23,7 @@ public abstract class com/ditchoom/tcp/testkit/contract/TcpBidiStreamContract : 
 
 public abstract class com/ditchoom/tcp/testkit/contract/TcpByteLinkContract : com/ditchoom/io/testkit/ByteLinkContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;Lcom/ditchoom/tcp/testkit/contract/TcpLinks;)V
+	protected fun disposed (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected fun rig (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

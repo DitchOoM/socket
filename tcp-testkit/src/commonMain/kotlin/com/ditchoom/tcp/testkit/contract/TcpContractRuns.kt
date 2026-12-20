@@ -3,6 +3,7 @@ package com.ditchoom.tcp.testkit.contract
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.TestStartMarker
+import com.ditchoom.io.testkit.awaitTeardown
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -10,7 +11,6 @@ import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -38,7 +38,7 @@ internal fun runTcpContract(
             try {
                 body()
             } finally {
-                withContext(NonCancellable) { teardown() }
+                awaitTeardown(teardown)
             }
         }
     }

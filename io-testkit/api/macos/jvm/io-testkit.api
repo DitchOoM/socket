@@ -5,9 +5,11 @@ public abstract class com/ditchoom/io/testkit/ByteLinkContract {
 	public final fun aWriteTakesTheSegmentsWhole ()V
 	public final fun afterTheEndEveryReadSaysSoAgain ()V
 	public final fun closingAUsedLinkIsHarmless ()V
+	protected fun disposed (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun finishingOurDirectionReportsOnceAndLeavesReadsWorking ()V
 	public final fun readsDeliverEveryByteInOrderWhateverTheRoom ()V
 	protected abstract fun rig (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun runLinkTest (Lkotlin/jvm/functions/Function2;)V
 	public final fun stopNeverSuspendsAndLeavesTheLinkUsable ()V
 	protected final fun text (Ljava/lang/String;)Lcom/ditchoom/buffer/ReadBuffer;
 }
@@ -243,6 +245,35 @@ public final class com/ditchoom/io/testkit/ReadOutcomesKt {
 	public static final fun wroteBytes (Lcom/ditchoom/io/WriteResult;)I
 }
 
+public final class com/ditchoom/io/testkit/TestStartMarker {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/TestStartMarker;
+	public final fun current ()Lcom/ditchoom/io/testkit/TestStartMarker$Start;
+	public final fun describe ()Ljava/lang/String;
+	public final fun record (Ljava/lang/Throwable;)V
+}
+
+public abstract interface class com/ditchoom/io/testkit/TestStartMarker$Start {
+}
+
+public final class com/ditchoom/io/testkit/TestStartMarker$Start$At : com/ditchoom/io/testkit/TestStartMarker$Start {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrames ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/TestStartMarker$Start$None : com/ditchoom/io/testkit/TestStartMarker$Start {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/TestStartMarker$Start$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/TestTeardownKt {
+	public static final fun awaitTeardown (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/io/testkit/contract/BidiConnection {
 	public fun <init> (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/BidiStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/reflect/KClass;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/BidiStreams;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/reflect/KClass;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -280,6 +311,11 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamsContract {
 
 public abstract interface class com/ditchoom/io/testkit/contract/ContractFactory {
 	public abstract fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/testkit/contract/ContractFactory$DefaultImpls {
+	public static fun dispose (Lcom/ditchoom/io/testkit/contract/ContractFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/testkit/contract/ContractSenderFailed : java/lang/IllegalStateException {
@@ -438,6 +474,10 @@ public abstract class com/ditchoom/io/testkit/contract/StoppableReceiveStreamCon
 	public final fun afterTheStopOurReadsEndByUs ()V
 	public final fun ourSendHalfGoesOn ()V
 	public final fun theStopFailsThePeersWriteWithTheCode ()V
+}
+
+public final class com/ditchoom/io/testkit/contract/StreamFixturesKt {
+	public static final fun map (Lcom/ditchoom/io/testkit/contract/ContractFactory;Lkotlin/jvm/functions/Function2;)Lcom/ditchoom/io/testkit/contract/ContractFactory;
 }
 
 public final class com/ditchoom/io/testkit/contract/UniConnection {

@@ -47,6 +47,7 @@ final enum class com.ditchoom.io.testkit/FileCall : kotlin/Enum<com.ditchoom.io.
 
 abstract fun interface <#A: out kotlin/Any?> com.ditchoom.io.testkit.contract/ContractFactory { // com.ditchoom.io.testkit.contract/ContractFactory|null[0]
     abstract suspend fun create(): #A // com.ditchoom.io.testkit.contract/ContractFactory.create|create(){}[0]
+    open suspend fun dispose() // com.ditchoom.io.testkit.contract/ContractFactory.dispose|dispose(){}[0]
 }
 
 abstract interface com.ditchoom.io.testkit.contract/DatagramsRig { // com.ditchoom.io.testkit.contract/DatagramsRig|null[0]
@@ -1219,6 +1220,7 @@ abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.tes
 
     abstract suspend fun rig(kotlin.collections/List<kotlin/String>): com.ditchoom.io.testkit/ByteLinkRig // com.ditchoom.io.testkit/ByteLinkContract.rig|rig(kotlin.collections.List<kotlin.String>){}[0]
     final fun text(kotlin/String): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.testkit/ByteLinkContract.text|text(kotlin.String){}[0]
+    open suspend fun disposed() // com.ditchoom.io.testkit/ByteLinkContract.disposed|disposed(){}[0]
 
     // Targets: [apple]
     final fun aLinkOfNoBytesIsFinishedAtOnce() // com.ditchoom.io.testkit/ByteLinkContract.aLinkOfNoBytesIsFinishedAtOnce|aLinkOfNoBytesIsFinishedAtOnce(){}[0]
@@ -1240,6 +1242,9 @@ abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.tes
 
     // Targets: [apple]
     final fun readsDeliverEveryByteInOrderWhateverTheRoom() // com.ditchoom.io.testkit/ByteLinkContract.readsDeliverEveryByteInOrderWhateverTheRoom|readsDeliverEveryByteInOrderWhateverTheRoom(){}[0]
+
+    // Targets: [apple]
+    final fun runLinkTest(kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>) // com.ditchoom.io.testkit/ByteLinkContract.runLinkTest|runLinkTest(kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
 
     // Targets: [apple]
     final fun stopNeverSuspendsAndLeavesTheLinkUsable() // com.ditchoom.io.testkit/ByteLinkContract.stopNeverSuspendsAndLeavesTheLinkUsable|stopNeverSuspendsAndLeavesTheLinkUsable(){}[0]
@@ -1264,6 +1269,9 @@ abstract class com.ditchoom.io.testkit/ByteLinkContract { // com.ditchoom.io.tes
 
     // Targets: [js, wasmJs]
     final fun readsDeliverEveryByteInOrderWhateverTheRoom(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/ByteLinkContract.readsDeliverEveryByteInOrderWhateverTheRoom|readsDeliverEveryByteInOrderWhateverTheRoom(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun runLinkTest(kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/ByteLinkContract.runLinkTest|runLinkTest(kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
 
     // Targets: [js, wasmJs]
     final fun stopNeverSuspendsAndLeavesTheLinkUsable(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/ByteLinkContract.stopNeverSuspendsAndLeavesTheLinkUsable|stopNeverSuspendsAndLeavesTheLinkUsable(){}[0]
@@ -2123,13 +2131,40 @@ final object com.ditchoom.io.testkit.echo/EchoCorruption { // com.ditchoom.io.te
     }
 }
 
+final object com.ditchoom.io.testkit/TestStartMarker { // com.ditchoom.io.testkit/TestStartMarker|null[0]
+    final fun current(): com.ditchoom.io.testkit/TestStartMarker.Start // com.ditchoom.io.testkit/TestStartMarker.current|current(){}[0]
+    final fun describe(): kotlin/String // com.ditchoom.io.testkit/TestStartMarker.describe|describe(){}[0]
+    final fun record(kotlin/Throwable) // com.ditchoom.io.testkit/TestStartMarker.record|record(kotlin.Throwable){}[0]
+
+    sealed interface Start { // com.ditchoom.io.testkit/TestStartMarker.Start|null[0]
+        final class At : com.ditchoom.io.testkit/TestStartMarker.Start { // com.ditchoom.io.testkit/TestStartMarker.Start.At|null[0]
+            constructor <init>(kotlin/String) // com.ditchoom.io.testkit/TestStartMarker.Start.At.<init>|<init>(kotlin.String){}[0]
+
+            final val frames // com.ditchoom.io.testkit/TestStartMarker.Start.At.frames|{}frames[0]
+                final fun <get-frames>(): kotlin/String // com.ditchoom.io.testkit/TestStartMarker.Start.At.frames.<get-frames>|<get-frames>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit/TestStartMarker.Start.At.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit/TestStartMarker.Start.At.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.testkit/TestStartMarker.Start.At.toString|toString(){}[0]
+        }
+
+        final object None : com.ditchoom.io.testkit/TestStartMarker.Start { // com.ditchoom.io.testkit/TestStartMarker.Start.None|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit/TestStartMarker.Start.None.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit/TestStartMarker.Start.None.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.testkit/TestStartMarker.Start.None.toString|toString(){}[0]
+        }
+    }
+}
+
 final fun (com.ditchoom.io/WriteResult).com.ditchoom.io.testkit/wroteBytes(): kotlin/Int // com.ditchoom.io.testkit/wroteBytes|wroteBytes@com.ditchoom.io.WriteResult(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/buffer(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.testkit/buffer|buffer@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/bufferOrNull(): com.ditchoom.buffer/ReadBuffer? // com.ditchoom.io.testkit/bufferOrNull|bufferOrNull@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/isPeerFinished(): kotlin/Boolean // com.ditchoom.io.testkit/isPeerFinished|isPeerFinished@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/isPeerReset(): kotlin/Boolean // com.ditchoom.io.testkit/isPeerReset|isPeerReset@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.io.testkit/peerResetOrNull(): com.ditchoom.outcome/End.PeerReset? // com.ditchoom.io.testkit/peerResetOrNull|peerResetOrNull@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
+final fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.io.testkit.contract/ContractFactory<#A>).com.ditchoom.io.testkit.contract/map(kotlin.coroutines/SuspendFunction1<#A, #B>): com.ditchoom.io.testkit.contract/ContractFactory<#B> // com.ditchoom.io.testkit.contract/map|map@com.ditchoom.io.testkit.contract.ContractFactory<0:0>(kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final fun com.ditchoom.io.testkit.echo/ago(kotlin.time/Duration): kotlin/String // com.ditchoom.io.testkit.echo/ago|ago(kotlin.time.Duration){}[0]
 final fun com.ditchoom.io.testkit.message/memoryLossyPair(kotlin/String = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryLossyChannel, com.ditchoom.io.testkit.message/MemoryLossyChannel> // com.ditchoom.io.testkit.message/memoryLossyPair|memoryLossyPair(kotlin.String;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
 final fun com.ditchoom.io.testkit.message/memoryMessagePair(com.ditchoom.io.message/MessageLimit = ..., com.ditchoom.io.message/MessageLimit = ...): kotlin/Pair<com.ditchoom.io.testkit.message/MemoryMessageChannel, com.ditchoom.io.testkit.message/MemoryMessageChannel> // com.ditchoom.io.testkit.message/memoryMessagePair|memoryMessagePair(com.ditchoom.io.message.MessageLimit;com.ditchoom.io.message.MessageLimit){}[0]
 final fun com.ditchoom.io.testkit/memoryStreamPair(): kotlin/Pair<com.ditchoom.io.testkit/MemoryStream, com.ditchoom.io.testkit/MemoryStream> // com.ditchoom.io.testkit/memoryStreamPair|memoryStreamPair(){}[0]
+final suspend fun com.ditchoom.io.testkit/awaitTeardown(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.io.testkit/awaitTeardown|awaitTeardown(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]

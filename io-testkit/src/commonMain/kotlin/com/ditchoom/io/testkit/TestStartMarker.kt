@@ -1,5 +1,6 @@
 package com.ditchoom.io.testkit
 
+import com.ditchoom.outcome.Value
 import kotlin.concurrent.atomics.AtomicReference
 
 /**
@@ -15,6 +16,7 @@ object TestStartMarker {
         data object None : Start
 
         /** The last recorded start: [frames] are the first lines of the stack of the call, which name the test method. */
+        @Value
         class At(
             val frames: String,
         ) : Start
@@ -30,7 +32,15 @@ object TestStartMarker {
      * machinery, not the test that called).
      */
     fun record(site: Throwable) {
-        last.store(Start.At(site.stackTraceToString().lines().take(FRAMES).joinToString("\n")))
+        last.store(
+            Start.At(
+                site
+                    .stackTraceToString()
+                    .lines()
+                    .take(FRAMES)
+                    .joinToString("\n"),
+            ),
+        )
     }
 
     /** The marker in words for a failure report. */

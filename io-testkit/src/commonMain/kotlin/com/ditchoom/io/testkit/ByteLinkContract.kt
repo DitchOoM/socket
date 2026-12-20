@@ -16,12 +16,10 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -71,7 +69,7 @@ abstract class ByteLinkContract {
             try {
                 body()
             } finally {
-                withContext(NonCancellable) { disposed() }
+                awaitTeardown { disposed() }
             }
         }
     }

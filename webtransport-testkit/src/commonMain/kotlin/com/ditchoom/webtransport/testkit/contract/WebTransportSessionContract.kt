@@ -5,6 +5,7 @@ import com.ditchoom.io.Arrival
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.TestStartMarker
+import com.ditchoom.io.testkit.awaitTeardown
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -19,7 +20,6 @@ import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestResult
@@ -59,8 +59,8 @@ abstract class WebTransportSessionContract(
                 try {
                     body()
                 } finally {
-                    // Awaited, and not cancellable: the test is over however it ended, and the next starts from nothing left open.
-                    withContext(NonCancellable) { rigs.dispose() }
+                    // Awaited: the test is over however it ended, and the next starts from nothing left open.
+                    awaitTeardown { rigs.dispose() }
                 }
             }
         }

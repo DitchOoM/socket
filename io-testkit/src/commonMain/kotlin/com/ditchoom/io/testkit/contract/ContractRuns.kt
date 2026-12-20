@@ -1,10 +1,10 @@
 package com.ditchoom.io.testkit.contract
 
 import com.ditchoom.io.testkit.TestStartMarker
+import com.ditchoom.io.testkit.awaitTeardown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -28,8 +28,8 @@ internal fun runContractTest(
             try {
                 body()
             } finally {
-                // Awaited, and not cancellable: the test is over however it ended, and the next one starts from nothing left open.
-                withContext(NonCancellable) { factory.dispose() }
+                // Awaited: the test is over however it ended, and the next one starts from nothing left open.
+                awaitTeardown { factory.dispose() }
             }
         }
     }

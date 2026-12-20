@@ -172,6 +172,5 @@ abstract class TcpRecordingContract(
     }
 
     /** One test of the suite: its pairs are closed, and awaited, when it ends, however it ends (the kit takes no after-test hook of the framework). */
-    private fun runRecorded(body: suspend CoroutineScope.() -> Unit) =
-        runTcpContract(pairs::dispose, body)
+    private fun runRecorded(body: suspend CoroutineScope.() -> Unit) = runTcpContract(pairs::dispose, body)
 }
