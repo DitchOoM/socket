@@ -67,7 +67,7 @@ class ReplyDeadlineInSilenceVirtualTests {
                 lateinit var stream: QuicStream
                 var requested = false
                 launch {
-                    stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                    stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                     assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(REQUEST), SendEnd.Finish))
                     requested = true
                 }

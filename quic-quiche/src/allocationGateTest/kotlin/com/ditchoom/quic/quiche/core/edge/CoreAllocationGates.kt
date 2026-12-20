@@ -104,7 +104,7 @@ class CoreAllocationGates {
                 val (send, receive) =
                     client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { fail("not opened: $it") }
                 val payload = payloadOf(ECHO_PAYLOAD)
                 gate.check(
@@ -127,7 +127,7 @@ class CoreAllocationGates {
                 val stream =
                     client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { fail("not opened: $it") }
                 val source = payloadOf(VALUE_SEND)
                 gate.check(
@@ -160,7 +160,7 @@ class CoreAllocationGates {
             val (send, receive) =
                 client.connection
                     .public()
-                    .openStream()
+                    .open()
                     .getOrElse { fail("not opened: $it") }
             gate.check(
                 which,

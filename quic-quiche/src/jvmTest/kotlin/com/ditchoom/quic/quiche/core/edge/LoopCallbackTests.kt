@@ -123,7 +123,7 @@ class LoopCallbackTests {
                 val stream =
                     client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { error("no stream") }
                 val codec = PingViewCodec()
                 var remaining = WARM_UP
@@ -189,7 +189,7 @@ class LoopCallbackTests {
                 val stream =
                     client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { error("no stream") }
                 val codec = PingViewCodec()
                 val seen =
@@ -224,7 +224,7 @@ class LoopCallbackTests {
                 val stream =
                     client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { error("no stream") }
                 loopName = client.loop.name
                 val codec = PingCodec()
@@ -247,7 +247,7 @@ class LoopCallbackTests {
                 val stream =
                     client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { error("no stream") }
                 val codec = PingViewCodec()
                 stream.receiveFrames(codec) { ping: PingView, reply: QuicSendStream ->
@@ -286,7 +286,7 @@ class LoopCallbackTests {
                 val strictStream =
                     client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { error("no stream") }
                 val ranOn = java.util.concurrent.CopyOnWriteArrayList<String>()
                 strictStream.receiveFrames(codec) { ping: PingView, reply: QuicSendStream ->

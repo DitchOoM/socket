@@ -410,7 +410,7 @@ class CoreEarlyDataServerTests {
             clientOptions.copy(
                 resumption =
                     QuicResumption.ResumeWithEarlyData(ticket) {
-                        val (send, receive) = openStream().orFail()
+                        val (send, receive) = open().orFail()
                         send.sendAndFinish(text(EARLY_PAYLOAD), STREAM_DEADLINE)
                         early.complete(receive)
                     },

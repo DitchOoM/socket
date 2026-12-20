@@ -51,7 +51,7 @@ class DispatcherLeakTests {
 
     private suspend fun used(port: Int): WeakReference<QuicConnection> {
         val connection = connectCore(port, loops = loops).connection.public()
-        withContext(connection.dispatcher) { connection.openStream().getOrElse { fail("$it") } }
+        withContext(connection.dispatcher) { connection.open().getOrElse { fail("$it") } }
         connection.close(Shutdown.Immediate)
         return WeakReference(connection)
     }

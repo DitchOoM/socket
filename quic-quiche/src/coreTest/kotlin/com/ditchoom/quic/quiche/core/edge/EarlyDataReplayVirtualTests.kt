@@ -77,7 +77,7 @@ class EarlyDataReplayVirtualTests {
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     runs++
-                    val stream = openStream().orFail()
+                    val stream = open().orFail()
                     stream.send.sendAndFinish(text(REQUEST), 1.hours)
                     early = stream
                 }

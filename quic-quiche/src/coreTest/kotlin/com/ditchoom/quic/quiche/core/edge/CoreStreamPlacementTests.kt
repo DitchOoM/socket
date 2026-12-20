@@ -202,7 +202,7 @@ class CoreStreamPlacementTests {
     private suspend fun warmUp(connection: QuicConnection) {
         val s = connection.openOrFail()
         repeat(WARM_UP) { s.trip(it) }
-        s.send.finish()
+        s.send.closeWrite()
         served.store(Served("", emptyMap()))
     }
 
@@ -239,7 +239,7 @@ class CoreStreamPlacementTests {
         var seq = 0
         while (true) {
             val now = together()
-            if (now.side == StreamSide.Loop) return now.also { s.send.finish() }
+            if (now.side == StreamSide.Loop) return now.also { s.send.closeWrite() }
             s.trip(seq++)
             paced()
         }
@@ -423,8 +423,8 @@ class CoreStreamPlacementTests {
                 // Real time only for the sibling's steps to interleave with the stream's; no claim depends on it.
                 delay(10.milliseconds)
             }
-            busy.send.finish()
-            quiet.send.finish()
+            busy.send.closeWrite()
+            quiet.send.closeWrite()
             val now = served.load()
             val busySteps = now.of[busy.id.id].orEmpty()
             val quietSteps = now.of[quiet.id.id].orEmpty()

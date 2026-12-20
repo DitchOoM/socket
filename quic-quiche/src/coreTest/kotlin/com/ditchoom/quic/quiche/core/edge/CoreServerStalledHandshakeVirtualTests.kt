@@ -72,7 +72,7 @@ class CoreServerStalledHandshakeVirtualTests {
                     }
                 }
             try {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 var echoed: String? = null
                 launch {
                     stream.send.seam.writeAndFree(text(PAYLOAD), SendEnd.More)

@@ -176,7 +176,7 @@ class CoreDecodePlacementTests {
             }
         }) { server ->
             val client = connect(server.port)
-            val (send, _) = client.openStream().getOrElse { error("no stream") }
+            val (send, _) = client.open().getOrElse { error("no stream") }
             repeat(ROUNDS) {
                 if (it > 0) withTimeout(WAIT) { aboutToPark.receive() }
                 // The reader is a few instructions from parked; this is the time it takes to park, not to be scheduled.
@@ -216,7 +216,7 @@ class CoreDecodePlacementTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                val (send, _) = client.open().getOrElse { error("no stream") }
                 // 8 KiB at the Transform rate is over the loop's turn.
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(1, 8 * 1024)))
                 withTimeout(WAIT) { done.await() }
@@ -257,7 +257,7 @@ class CoreDecodePlacementTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                val (send, _) = client.open().getOrElse { error("no stream") }
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(0, 16)))
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(1, 8 * 1024)))
                 withTimeout(WAIT) { entered.await() }
@@ -292,7 +292,7 @@ class CoreDecodePlacementTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                val (send, _) = client.open().getOrElse { error("no stream") }
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(1, 8)))
                 kotlinx.coroutines.delay(300.milliseconds)
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(2, 8)))
@@ -323,7 +323,7 @@ class CoreDecodePlacementTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                val (send, _) = client.open().getOrElse { error("no stream") }
                 for (id in 1..5) {
                     assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(id, 8)))
                     // The reader parks again before the next frame arrives, so each is offered to the loop.

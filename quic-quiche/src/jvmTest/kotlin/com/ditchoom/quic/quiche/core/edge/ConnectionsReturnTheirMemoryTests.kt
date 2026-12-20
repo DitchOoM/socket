@@ -100,7 +100,7 @@ class ConnectionsReturnTheirMemoryTests {
                     repeat(connections) {
                         val c: QuicConnection = connectCore(server.port, loops = loops).connection.public()
                         if (echo) {
-                            val s = c.openStream().getOrElse { error("$it") }
+                            val s = c.open().getOrElse { error("$it") }
                             repeat(echoes) {
                                 val out = BufferPool.io.allocate(64.bytes)
                                 repeat(64) { out.writeByte(1) }

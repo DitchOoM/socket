@@ -233,7 +233,7 @@ class FrameReceiveTests {
                 core.public().handleStreams { served.complete(serve(ValueSendTests.receiveOf(this))) }
             }) { server ->
                 val connection = connect(server.port)
-                val (send, _) = connection.openStream().getOrElse { fail("no stream was opened: $it") }
+                val (send, _) = connection.open().getOrElse { fail("no stream was opened: $it") }
                 client(send)
                 withTimeout(ValueSendTests.WAIT) { served.await() }
                 connection.close()

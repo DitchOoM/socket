@@ -102,9 +102,9 @@ class CloseOvertakesResetVirtualTests {
         var closed = false
         launch {
             client.asBlock {
-                val open = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val open = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(open.send.seam.writeAndFree(payload()))
-                val finished = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val finished = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(finished.send.seam.writeAndFree(payload(), SendEnd.Finish))
                 opened.complete(open.id.id to finished.id.id)
                 blockMayEnd.await()

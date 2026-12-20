@@ -75,7 +75,7 @@ class SpentStreamTests {
                     val connection = client.connection.public()
                     val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     repeat(STREAMS) {
-                        val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+                        val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
                         payload.resetForRead()
                         if (send.seam.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
                         while (true) {

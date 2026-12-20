@@ -108,7 +108,7 @@ class QuicFactsVirtualTests {
             }
             var sent = false
             launch {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 val bytes =
                     BufferFactory.Default.allocate(600.bytes).apply {
                         repeat(600) { writeByte(it.toByte()) }

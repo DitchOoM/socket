@@ -40,7 +40,7 @@ internal class BothEnds(
 
     /** A client stream, opened by a byte sent on it. */
     suspend fun opened(): QuicStream {
-        val near = client.openStream().getOrElse { throw AssertionError("not opened: $it") }
+        val near = client.open().getOrElse { throw AssertionError("not opened: $it") }
         near.send.write(bytesOf("!")).fold({ }, { throw AssertionError("not sent: $it") })
         return near
     }

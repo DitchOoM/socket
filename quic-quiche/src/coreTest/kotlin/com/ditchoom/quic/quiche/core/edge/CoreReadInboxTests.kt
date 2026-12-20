@@ -72,7 +72,7 @@ class CoreReadInboxTests {
             val cue = Channel<Unit>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(0))))
                 assertSame<Any>(
                     ScopedRead.DeadlinePassed,
@@ -92,7 +92,7 @@ class CoreReadInboxTests {
             val cue = Channel<Unit>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 repeat(ROUNDS) { round ->
                     assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(round))))
                     coroutineScope {
@@ -115,7 +115,7 @@ class CoreReadInboxTests {
             val cue = Channel<Unit>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(0))))
                 coroutineScope {
                     val first = async(start = CoroutineStart.UNDISPATCHED) { readExactly(receive, MESSAGE) }
@@ -139,7 +139,7 @@ class CoreReadInboxTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(0))))
                 assertContentEquals(message(0), readExactly(receive, MESSAGE))
                 val rest = Collect()
@@ -164,7 +164,7 @@ class CoreReadInboxTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(0)), SendEnd.Finish))
                 assertContentEquals(message(0), readExactly(receive, MESSAGE))
                 repeat(

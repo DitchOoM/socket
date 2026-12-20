@@ -160,7 +160,7 @@ class CoreConnectionEndContractTests {
                     }
                 val connect =
                     connectBlock(listener.port.number, patient) { connection ->
-                        val stream = connection.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                        val stream = connection.open().getOrElse { throw AssertionError("no stream: $it") }
                         assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(text(REQUEST), SendEnd.Finish))
                         withTimeout(CLOSE_BOUND) { connection.awaitEnd() }
                     }

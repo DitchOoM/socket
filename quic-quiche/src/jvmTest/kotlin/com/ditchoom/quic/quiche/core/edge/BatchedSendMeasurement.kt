@@ -161,7 +161,7 @@ class BatchedSendMeasurement {
                                         Cell(
                                             "upload, client $mode",
                                             run = {
-                                                val (send, _) = connection.openStream().getOrElse { fail("no stream: $it") }
+                                                val (send, _) = connection.open().getOrElse { fail("no stream: $it") }
                                                 sendAll(send, values)
                                                 send.finish()
                                                 val got = withTimeout(120.seconds) { uploaded.receive() }
@@ -180,7 +180,7 @@ class BatchedSendMeasurement {
                                         Cell(
                                             "download, server $mode",
                                             run = {
-                                                val (send, receive) = connection.openStream().getOrElse { fail("no stream: $it") }
+                                                val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
                                                 send.seam.tryWriteValue(REQUEST, Bytes)
                                                 send.finish()
                                                 var got = 0L

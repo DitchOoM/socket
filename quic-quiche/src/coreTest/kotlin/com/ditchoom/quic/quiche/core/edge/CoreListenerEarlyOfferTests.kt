@@ -151,7 +151,7 @@ class CoreListenerEarlyOfferTests {
             clientOptions.copy(
                 resumption =
                     QuicResumption.ResumeWithEarlyData(ticket) {
-                        val (send, receive) = openStream().orFail()
+                        val (send, receive) = open().orFail()
                         send.sendAndFinish(text(EARLY_PAYLOAD), STEP)
                         early.complete(receive)
                     },

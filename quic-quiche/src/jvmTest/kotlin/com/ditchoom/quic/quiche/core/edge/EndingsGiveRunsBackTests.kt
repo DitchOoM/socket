@@ -492,7 +492,7 @@ class EndingsGiveRunsBackTests {
         val s = open().opened()
         s.say(PAYLOAD)
         s.hear(PAYLOAD)
-        s.finish().let { }
+        s.closeWrite().let { }
     }
 
     // ---- the endings ----
@@ -933,7 +933,7 @@ class EndingsGiveRunsBackTests {
             val ticket = withTimeout(WAIT) { cache.kept.await() }
             val resume =
                 QuicResumption.ResumeWithEarlyData(ticket) {
-                    val s = openStream().opened()
+                    val s = open().opened()
                     s.say(PAYLOAD)
                     s.finish().let { }
                 }

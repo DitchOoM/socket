@@ -39,7 +39,7 @@ class StreamPerRequestSettleTests {
                     val payload = BufferFactory.Default.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     val inboxes = ArrayList<ReadInbox>()
                     repeat(STREAMS) {
-                        val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+                        val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
                         payload.position(0)
                         send.write(payload, SendEnd.Finish)
                         // The echo and its FIN have both arrived when the read is made, so one read has them together.

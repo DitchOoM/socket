@@ -100,7 +100,7 @@ class ValueSendTests {
             val got = Channel<Frames>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core -> core.public().handleStreams { got.send(framesOf(receiveOf(this))) } }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 body(send) { withTimeout(WAIT) { got.receive() } }
                 client.close()
             }

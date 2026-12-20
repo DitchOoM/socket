@@ -86,7 +86,7 @@ internal object QuicFixtures {
         }
         if (checkThread) assertOnMainLike("stream read")
         assertEquals("echo:hello", reply.toString())
-        stream.send.finish()
+        stream.send.closeWrite()
         if (checkThread) assertOnMainLike("stream finish")
     }
 }

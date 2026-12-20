@@ -65,7 +65,7 @@ class CoreReceiverTests {
             val echoed = CountingEcho()
             withCoreServer(onConnection = { core -> core.public().handleStreams(echoed::echo) }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 val collected = Collected()
                 assertSame(StreamReceive.Receiving, receive.receive(collected))
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(big()), SendEnd.Finish))
@@ -102,7 +102,7 @@ class CoreReceiverTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 repeat(ROUNDS) { round ->
                     val message = ByteArray(MESSAGE) { (it + round).toByte() }
                     assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message)))
@@ -145,7 +145,7 @@ class CoreReceiverTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 coroutineScope {
                     launch {
                         val chunk = BufferFactory.Default.allocate(LARGE_CHUNK.bytes)
@@ -229,7 +229,7 @@ class CoreReceiverTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 coroutineScope {
                     launch {
                         val chunk = BufferFactory.Default.allocate(LARGE_CHUNK.bytes)
@@ -275,7 +275,7 @@ class CoreReceiverTests {
         recordedBlocking {
             withCoreServer(onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 val collected = Collected()
                 assertSame(StreamReceive.Receiving, receive.receive(collected))
                 assertSame(StreamReceive.NotReceiving.AlreadyReading, receive.receive(Collected()))
@@ -294,7 +294,7 @@ class CoreReceiverTests {
                 connection.handleStreams { connection.abort(QuicError.ApplicationError(CLOSE_CODE)) }
             }) { server ->
                 val client = connect(server.port)
-                val (send, receive) = client.openStream().orFail()
+                val (send, receive) = client.open().orFail()
                 val collected = Collected()
                 receive.receive(collected)
                 send.seam.writeAndFree(bytes(ByteArray(MESSAGE)))
@@ -315,7 +315,7 @@ class CoreReceiverTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                val (send, _) = client.openStream().orFail()
+                val (send, _) = client.open().orFail()
                 val chunk = ByteArray(MESSAGE)
                 val stopped =
                     withTimeout(WAIT) {

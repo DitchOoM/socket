@@ -215,7 +215,7 @@ class CoreCandidateRaceTests {
                         resumption =
                             QuicResumption.ResumeWithEarlyData(ticket) {
                                 runs.incrementAndFetch()
-                                openStream().orFail().send.finishOrFail()
+                                open().orFail().send.finishOrFail()
                             },
                     )
                 // A blackhole first, so the race really reaches both candidates: the block runs at the top of every

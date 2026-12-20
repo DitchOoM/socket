@@ -221,7 +221,7 @@ class CoreLoopWritesTests {
             withContext(c.dispatcher) {
                 val s = c.openOrFail()
                 assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(20_000, COUNT), policy = WRITE))
-                s.send.finish()
+                s.send.closeWrite()
                 c.close(Shutdown.Graceful())
             }
             assertEquals(20_000, counted.await())
@@ -237,7 +237,7 @@ class CoreLoopWritesTests {
                     assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(64, COUNT), policy = WRITE))
                     currentCoroutineContext().cancel()
                 }
-                s.send.finish()
+                s.send.closeWrite()
             }
             assertEquals(64, counted.await())
         }

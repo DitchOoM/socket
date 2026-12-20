@@ -67,7 +67,7 @@ class QuicIdleTimeoutVirtualTests {
             val client = pair.client.connection.public()
             val serving = launch { server.handleStreams { echo(this as QuicStream) } }
             try {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertEquals("warmup", roundTrip(pair, stream, "warmup"))
                 // From now on nothing the server sends reaches the client: its last receipt is fixed, and the probe it sends is
                 // the last thing that restarts its idle timer (RFC 9000 10.1); the server hears it a half round trip later.
@@ -129,7 +129,7 @@ class QuicIdleTimeoutVirtualTests {
         val client = pair.client.connection.public()
         val serving = launch { server.handleStreams { echo(this as QuicStream) } }
         try {
-            val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+            val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             assertEquals("warmup", roundTrip(pair, stream, "warmup"))
             val from = pair.now()
             pair.runFor(wait)
@@ -165,7 +165,7 @@ class QuicIdleTimeoutVirtualTests {
                     }
                 }
             try {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 put(pair, stream, "hello")
                 val policy =
                     assertIs<Deadline.Within>(resolveStreamReadPolicy(options(SILENCE_IDLE)), "the default policy is a bounded one")
@@ -207,7 +207,7 @@ class QuicIdleTimeoutVirtualTests {
                     }
                 }
             try {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 put(pair, stream, "hello")
                 assertEquals("hi", readText(pair, stream, 5.seconds))
                 assertEquals(

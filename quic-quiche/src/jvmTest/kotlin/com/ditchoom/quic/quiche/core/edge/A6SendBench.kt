@@ -133,7 +133,7 @@ class A6SendBench {
                     run {
                         val checking = if (round == 0) Check.Hash else Check.CountOnly
                         check.store(checking)
-                        val (send, _) = client.openStream().getOrElse { fail("no stream was opened: $it") }
+                        val (send, _) = client.open().getOrElse { fail("no stream was opened: $it") }
                         val loopBefore = loopAllocated()
                         val callerBefore = threads.getThreadAllocatedBytes(self)
                         val waitsBefore = case.sender.waits

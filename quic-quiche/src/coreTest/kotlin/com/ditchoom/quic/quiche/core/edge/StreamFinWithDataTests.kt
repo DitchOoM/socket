@@ -70,7 +70,7 @@ class StreamFinWithDataTests {
             }) { listener ->
                 val client = connectCore(listener.port, loops = loops)
                 val connection = client.connection.public()
-                val (send, receive) = connection.openStream().getOrElse { error("no stream: $it") }
+                val (send, receive) = connection.open().getOrElse { error("no stream: $it") }
                 val stream = receive as CoreReceiveStream
                 val before = client.connection.queued()
                 send.write(request(), SendEnd.Finish)

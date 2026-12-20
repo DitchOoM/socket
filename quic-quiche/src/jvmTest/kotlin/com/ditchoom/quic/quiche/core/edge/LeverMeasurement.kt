@@ -645,7 +645,7 @@ class LeverMeasurement {
         connection: QuicConnection,
         bytes: Long,
     ) {
-        val (send, receive) = connection.openStream().getOrElse { fail("no stream: $it") }
+        val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
         push(send, bytes)
         send.finish()
         val got = read(receive, 1)[0]
@@ -657,7 +657,7 @@ class LeverMeasurement {
         bytes: Long,
     ) {
         var got = 0L
-        val (send, receive) = connection.openStream().getOrElse { fail("no stream: $it") }
+        val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
         request(connection, send, Ask.Download, bytes)
         drain(receive) { chunk ->
             got += chunk.remaining()
@@ -673,7 +673,7 @@ class LeverMeasurement {
         argument: Long,
         answers: Int,
     ): LongArray {
-        val (send, receive) = connection.openStream().getOrElse { fail("no stream: $it") }
+        val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
         request(connection, send, what, argument)
         return read(receive, answers)
     }

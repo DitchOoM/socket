@@ -59,7 +59,7 @@ class FinBeforeCloseVirtualTests {
             lateinit var stream: QuicStream
             var opened = false
             launch {
-                stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes()))
                 opened = true
             }
@@ -113,7 +113,7 @@ class FinBeforeCloseVirtualTests {
             }
             var finished = false
             launch {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(), SendEnd.Finish))
                 finished = true
             }

@@ -125,7 +125,7 @@ class CoreDispatcherTests {
     private suspend fun tripOn(connection: QuicConnection) {
         val stream = connection.openOrFail()
         trip(stream)
-        stream.send.finish()
+        stream.send.closeWrite()
         stream.receive.seam
             .read(READ) { it.position(it.limit()) }
             .fold({ fail("more than was sent") }, { })

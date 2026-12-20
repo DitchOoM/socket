@@ -98,8 +98,8 @@ class ReceiverBackpressureTests {
                 }) { server ->
                     val slow = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
                     val fast = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
-                    val slowStream = slow.openStream().getOrElse { fail("not opened: $it") }
-                    val fastStream = fast.openStream().getOrElse { fail("not opened: $it") }
+                    val slowStream = slow.open().getOrElse { fail("not opened: $it") }
+                    val fastStream = fast.open().getOrElse { fail("not opened: $it") }
                     val slowQueued = AtomicLong()
                     val chunk = BufferFactory.Default.allocate(CHUNK.bytes)
                     val slowWriter =

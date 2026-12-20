@@ -388,7 +388,7 @@ class CoreEarlyEdgeTests {
         )
 
     private suspend fun com.ditchoom.quic.session.QuicEarlyDataScope.openEarlyStream() {
-        val (send, _) = openStream().orFail()
+        val (send, _) = open().orFail()
         send.sendAndFinish(text(EARLY_PAYLOAD), STEP)
     }
 

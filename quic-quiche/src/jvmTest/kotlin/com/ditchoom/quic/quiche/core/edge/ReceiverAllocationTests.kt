@@ -54,7 +54,7 @@ class ReceiverAllocationTests {
     fun anEchoDrivenFromTheReceiverAllocatesNothingOnTheLaneOrTheLoop() =
         measured { port ->
             val connection = connect(port)
-            val stream = connection.openStream().getOrElse { fail("not opened: $it") }
+            val stream = connection.open().getOrElse { fail("not opened: $it") }
             val pingPong = PingPong(stream, ECHO_WARM_UP + ECHOES)
             // The first ping returns before the receiver is registered: a stream has one sender at a time, and a ping
             // from the lane while this one is still inside trySend would be told SenderBusy.
@@ -73,7 +73,7 @@ class ReceiverAllocationTests {
     fun aDownloadIntoAReceiverAllocatesNothingPerRead() =
         measured { port ->
             val connection = connect(port)
-            val stream = connection.openStream().getOrElse { fail("not opened: $it") }
+            val stream = connection.open().getOrElse { fail("not opened: $it") }
             val count = Counting(WARM_BYTES)
             assertSame(StreamReceive.Receiving, stream.receive.receive(count))
             if (stream.send.seam.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
@@ -94,7 +94,7 @@ class ReceiverAllocationTests {
             val payload = payloadOf(ECHO)
 
             suspend fun one() {
-                val stream = connection.openStream().getOrElse { fail("not opened: $it") }
+                val stream = connection.open().getOrElse { fail("not opened: $it") }
                 val done = Ended()
                 stream.receive.receive(done)
                 payload.position(0)

@@ -178,7 +178,7 @@ class FrameReceiveAllocationTests {
         val (send, receive) =
             client.connection
                 .public()
-                .openStream()
+                .open()
                 .getOrElse { error("no stream was opened: $it") }
         for (round in 0 until WARM_UP / batch) echo(send, receive, batch)
         val codecBytes = codecOnly(threads)

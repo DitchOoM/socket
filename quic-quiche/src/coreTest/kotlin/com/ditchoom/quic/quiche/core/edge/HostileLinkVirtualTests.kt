@@ -131,7 +131,7 @@ class HostileLinkVirtualTests {
                 var echoed = 0
                 var done = false
                 launch {
-                    val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                    val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                     assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(SMALL), SendEnd.More))
                     pair.link.rebind(End.Client, pathKeyOf("127.0.0.1", pair.clientPort() + REBOUND_BY))
                     assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(SMALL), SendEnd.Finish))
@@ -167,7 +167,7 @@ class HostileLinkVirtualTests {
             val back = ByteSink()
             var done = false
             launch {
-                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 val sent = pattern(size)
                 var at = 0
                 while (at < size) {

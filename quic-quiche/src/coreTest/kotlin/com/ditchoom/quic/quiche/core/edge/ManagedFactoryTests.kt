@@ -118,7 +118,7 @@ class ManagedFactoryTests {
         val (copied, got) =
             withDrainingListener(BufferFactory.managed()) {
                 val staged = assertIs<StagedMemory>(bufferFactory, "a managed factory is staged in BufferPool.io")
-                val stream = openStream().orFail()
+                val stream = open().orFail()
                 repeat(2) { stream.send.write(managedBuffer(SENT / 2), SendEnd.More).orReturn { fail("not sent: $it") } }
                 staged.copiedBytes
             }
@@ -133,7 +133,7 @@ class ManagedFactoryTests {
     fun aStrictFactoryFailsAtTheFirstManagedCopy() {
         var failed: ManagedCopyException? = null
         withDrainingListener(BufferFactory.managed().strictNoManagedCopies(), expected = SENT / 2) {
-            val stream = openStream().orFail()
+            val stream = open().orFail()
             failed = assertFailsWith<ManagedCopyException> { stream.send.write(managedBuffer(SENT / 2), SendEnd.More) }
             // Not a failed test of the connection: it is still usable for what copies nothing.
             stream.send.write(
@@ -152,7 +152,7 @@ class ManagedFactoryTests {
     fun aNativeFactoryCopiesNothingAcrossTheBoundary_evenStrict() {
         val (copied, _) =
             withDrainingListener(BufferPool.io.strictNoManagedCopies()) {
-                val stream = openStream().orFail()
+                val stream = open().orFail()
                 val native = BufferFactory.Default.allocate(SENT.bytes).apply { repeat(SENT) { writeByte(1) } }
                 native.resetForRead()
                 stream.send.write(native, SendEnd.More).orReturn { fail("not sent: $it") }
@@ -167,7 +167,7 @@ class ManagedFactoryTests {
         val (copied, got) =
             withDrainingListener(BufferFactory.managed().strictNoManagedCopies(), expected = 2 * BUILT) {
                 val staged = assertIs<StagedMemory>(bufferFactory, "a managed factory is staged in BufferPool.io")
-                val stream = openStream().orFail()
+                val stream = open().orFail()
                 repeat(2) {
                     stream.send
                         .write { repeat(BUILT / 8) { writeLong(7L) } }

@@ -82,7 +82,7 @@ class CoreBlockedLoopTests {
             ) { server ->
                 try {
                     val c = connectCore(server.port, loops = loops).connection.public()
-                    val s = c.openStream().getOrElse { fail("$it") }
+                    val s = c.open().getOrElse { fail("$it") }
                     launch { s.send.finish() }
                     val id = stream.await()
                     assertTrue(

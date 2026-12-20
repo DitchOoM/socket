@@ -252,7 +252,7 @@ class BatchedSendLanMeasurement {
     ) {
         val (send, receive) = connection.open().getOrElse { fail("no stream: $it") }
         push(connection, send, mib.toLong() * MIB)
-        send.finish()
+        send.closeWrite()
         drain(receive) { it.position(it.limit()) }
     }
 
@@ -293,7 +293,7 @@ class BatchedSendLanMeasurement {
         } finally {
             request.freeIfNeeded()
         }
-        send.finish()
+        send.closeWrite()
         drain(receive, onChunk)
     }
 

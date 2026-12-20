@@ -73,7 +73,7 @@ class FinWithDataVirtualTests {
                 val (send, _) =
                     pair.client.connection
                         .public()
-                        .openStream()
+                        .open()
                         .getOrElse { error("no stream was opened: $it") }
                 send.seam.writeValue(NOTE, NoteCodec, SendEnd.Finish)
                 sent = true

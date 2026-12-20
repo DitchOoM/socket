@@ -208,7 +208,7 @@ class CoreResumptionVirtualTests {
         val written = CompletableDeferred<QuicStream>()
         val resumption =
             QuicResumption.ResumeWithEarlyData(ticket) {
-                val stream = openStream().orFail()
+                val stream = open().orFail()
                 stream.send.sendAndFinish(text(REQUEST), REPLAY_DEADLINE)
                 written.complete(stream)
             }

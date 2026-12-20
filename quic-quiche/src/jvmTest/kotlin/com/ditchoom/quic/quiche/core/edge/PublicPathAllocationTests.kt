@@ -114,7 +114,7 @@ class PublicPathAllocationTests {
     private fun echoOnOneStream(observed: Observed) =
         measured(observed) { port ->
             val connection = connect(port, observed)
-            val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+            val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
             val payload = payloadOf(ECHO)
             val take = Take()
 
@@ -141,7 +141,7 @@ class PublicPathAllocationTests {
             val take = Take()
 
             suspend fun one() {
-                val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+                val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
                 payload.position(0)
                 if (!send.unmoved(payload, SendEnd.Finish)) fail("the request was not written")
                 while (true) {
@@ -164,7 +164,7 @@ class PublicPathAllocationTests {
     fun anEchoOnOneStreamWithKeepingReadsThatLeaveHalfForTheNext() =
         measured { port ->
             val connection = connect(port)
-            val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+            val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
             val payload = payloadOf(ECHO)
             val take = Take()
 
@@ -194,7 +194,7 @@ class PublicPathAllocationTests {
             val take = Take()
 
             suspend fun one() {
-                val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+                val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
                 payload.position(0)
                 if (!send.unmoved(payload, SendEnd.Finish)) fail("the request was not written")
                 while (true) {
@@ -223,7 +223,7 @@ class PublicPathAllocationTests {
     private fun download(observed: Observed) =
         measured(observed) { port ->
             val connection = connect(port, observed)
-            val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
+            val (send, receive) = connection.open().getOrElse { fail("not opened: $it") }
             if (!send.unmoved(byteOf(DOWNLOAD), SendEnd.Finish)) fail("the request was not written")
             val take = Take()
             var reads = 0L
@@ -387,7 +387,7 @@ class PublicPathAllocationTests {
             stream =
                 client.connection
                     .public()
-                    .openStream()
+                    .open()
                     .getOrElse { fail("not opened: $it") }
         }
 
@@ -403,7 +403,7 @@ class PublicPathAllocationTests {
         }
 
         override suspend fun echo(payload: PlatformBuffer) {
-            val stream = connection.openStream().getOrElse { fail("not opened: $it") }
+            val stream = connection.open().getOrElse { fail("not opened: $it") }
             publicRoundTrip(stream, payload)
             stream.send.finish().orReturn { fail("the finish was not written") }
             stream.receive.read { Unit }.fold({ fail("the server sent more than the echo") }, { end ->
