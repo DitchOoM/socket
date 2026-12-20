@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalWasmJsInterop::class)
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.io.InternalIoApi::class, ExperimentalWasmJsInterop::class)
 
 package com.ditchoom.webtransport
 
