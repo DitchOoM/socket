@@ -685,12 +685,29 @@ mavenPublishing {
 
 // ─── Automatic-Module-Name on every published module's jvm jar ─────────────────────────────────
 //
-// A consumer that puts these jars on the JPMS module path needs a stable module name per jar. Stamp
-// the jvm target jar — `jvmJar` for the multiplatform modules, `jar` for the pure-JVM ones — of every
-// module that publishes with `com.ditchoom.<project name, '-' -> '.'>`. The attribute is additive, so
-// the multi-release jars keep `Multi-Release: true` and anything else already on the manifest.
+// A consumer that puts these jars on the JPMS module path needs a stable module name per jar. The name is the module's ARTIFACT id
+// (not its Gradle project name: the host projects of the three natives modules are all called `linux-x64`, `macos-arm64` ... and
+// would otherwise share one name), `com.ditchoom.` + the artifact id with '-' as '.', except where the jar's packages say better:
+// a module name should be the root package of the jar, so `sans-io` is `com.ditchoom.sansio` and `http1` is `com.ditchoom.http.h1`.
+// The attribute is additive, so the multi-release jars keep `Multi-Release: true` and anything else already on the manifest.
+// `checkJarModules` (below) fails when a jar has no name, two jars share one, or a package is in two jars.
+val automaticModuleNameOverrides =
+    mapOf(
+        "sans-io" to "com.ditchoom.sansio",
+        "sans-io-call" to "com.ditchoom.sansio.call",
+        "sans-io-testkit" to "com.ditchoom.sansio.testkit",
+        "http-core" to "com.ditchoom.http",
+        "http" to "com.ditchoom.http.client",
+        "http1" to "com.ditchoom.http.h1",
+        "http2" to "com.ditchoom.http.h2",
+        "http3" to "com.ditchoom.http.h3",
+        "http1-testkit" to "com.ditchoom.http.h1.testkit",
+        "http2-testkit" to "com.ditchoom.http.h2.testkit",
+        "network-monitor" to "com.ditchoom.network",
+    )
 allprojects {
-    val automaticModuleName = "com.ditchoom." + name.replace("-", ".")
+    val artifact = (if (this == rootProject || file("gradle.properties").exists()) findProperty("artifactName")?.toString() else null) ?: name
+    val automaticModuleName = automaticModuleNameOverrides[artifact] ?: ("com.ditchoom." + artifact.replace("-", "."))
     plugins.withId("maven-publish") {
         tasks.withType(Jar::class).configureEach {
             if (name != "jvmJar" && name != "jar") return@configureEach
@@ -3257,6 +3274,64 @@ gradle.projectsEvaluated {
             for ((pkg, jars) in packagesToJars) {
                 if (jars.size > 1) logger.lifecycle("split: $pkg in ${jars.joinToString(", ")}")
             }
+        }
+    }
+}
+
+// ─── checkJarModules ────────────────────────────────────────────────────────────────────────────
+//
+// What a JPMS consumer needs of the published jars, read from the jars themselves (the jvm jar of every module that publishes):
+//   1. every jar names itself (`Automatic-Module-Name`), and no two jars share a name;
+//   2. no package is in two jars (the module path refuses the pair at startup);
+//   3. a multi-release jar adds no package of its own under `META-INF/versions/N` (a modular jar is refused with one).
+// `checkSplitPackages` reads the sources and runs in `check`; this reads what was built, so it sees what generated code and the
+// multi-release tiers add. It is run by the java-probe module's `moduleRun` and by CI after the jars exist.
+val checkJarModules =
+    tasks.register("checkJarModules") {
+        group = "verification"
+        description = "Fails when a published jvm jar has no Automatic-Module-Name, shares one, shares a package, or a versioned tier adds a package"
+        outputs.upToDateWhen { false }
+    }
+gradle.projectsEvaluated {
+    val jarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
+    checkJarModules.configure {
+        dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
+        val jars = jarTasks.map { it.project.path to it.archiveFile }
+        doLast {
+            val problems = mutableListOf<String>()
+            val names = linkedMapOf<String, MutableList<String>>()
+            val packageOwners = linkedMapOf<String, MutableList<String>>()
+            for ((path, file) in jars) {
+                val jar = file.get().asFile
+                if (!jar.exists()) continue
+                ZipFile(jar).use { zip ->
+                    val manifest = zip.getEntry("META-INF/MANIFEST.MF")?.let { zip.getInputStream(it).bufferedReader().readText() } ?: ""
+                    val name = manifest.lineSequence().firstOrNull { it.startsWith("Automatic-Module-Name:") }?.substringAfter(':')?.trim()
+                    if (name.isNullOrEmpty()) problems += "$path: ${jar.name} has no Automatic-Module-Name" else names.getOrPut(name) { mutableListOf() } += path
+                    val base = linkedSetOf<String>()
+                    val versioned = linkedMapOf<String, String>()
+                    zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".class") }.forEach { entry ->
+                        val slash = entry.name.lastIndexOf('/')
+                        if (slash < 0) return@forEach
+                        val dir = entry.name.substring(0, slash)
+                        if (dir.startsWith("META-INF/versions/")) {
+                            val inner = dir.removePrefix("META-INF/versions/").substringAfter('/', "")
+                            if (inner.isNotEmpty()) versioned[inner.replace('/', '.')] = dir
+                        } else if (!dir.startsWith("META-INF")) {
+                            base += dir.replace('/', '.')
+                        }
+                    }
+                    for (pkg in base) packageOwners.getOrPut(pkg) { mutableListOf() } += path
+                    for ((pkg, dir) in versioned) if (pkg !in base) problems += "$path: $dir adds package $pkg that the base tier does not have"
+                }
+            }
+            for ((name, owners) in names) if (owners.size > 1) problems += "module name $name is on ${owners.joinToString(", ")}"
+            for ((pkg, owners) in packageOwners) if (owners.size > 1) problems += "package $pkg is in ${owners.joinToString(", ")}"
+            if (problems.isNotEmpty()) throw GradleException("checkJarModules (${problems.size}):\n" + problems.joinToString("\n") { "  - $it" })
+            logger.lifecycle("checkJarModules: ${names.size} module names, ${packageOwners.size} packages, none shared")
         }
     }
 }
