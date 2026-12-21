@@ -54,6 +54,16 @@ class LentBatchAtEndTests {
     }
 
     @Test
+    fun anEndWhileTheBlockReadsThenAFailedTakeStillLeavesTheBlockToFreeWhatItTookWhenItReturns() {
+        assertTrue(batch.takeNext())
+        val at = batch.lease.ended()
+        assertEquals(LentAtEnd.ReceiverFrees, at.holder, "the block is still reading what it took")
+        assertFalse(batch.takeNext(), "the connection owns the rest now")
+        batch.hide()
+        assertEquals(listOf(1) + List(LENT - 1) { 0 }, slots.map { it.frees }, "the block returned: it frees the one it took, once")
+    }
+
+    @Test
     fun anEndBeforeTheFirstTakeLeavesEveryDatagramToTheConnection() {
         val at = batch.lease.ended()
         assertEquals(0, at.taken)
