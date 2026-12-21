@@ -1,13 +1,14 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Violation
-import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.io.Lent
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.sansio.Fields
 import kotlin.jvm.JvmInline
 
 /** A client's ask for one WebTransport session: the Extended CONNECT's target and what it offers. */
@@ -17,7 +18,7 @@ class WebTransportRequest(
     /** Offered in `WT-Available-Protocols`, in preference order; empty offers none. */
     val subprotocols: List<String> = emptyList(),
     /** Extra request fields, sent after the pseudo-headers. */
-    val headers: List<QpackHeaderField> = emptyList(),
+    val headers: Fields = Fields.Empty,
     /** How the session's received datagrams reach the application. */
     val datagrams: WebTransportDatagramDelivery = WebTransportDatagramDelivery.Queued,
 )
@@ -140,8 +141,8 @@ sealed interface WebTransportConnectFailure {
     /** The server answered [status], not 2xx, with [headers]. */
     @Value
     class Rejected(
-        val status: Int,
-        val headers: List<QpackHeaderField>,
+        val status: Status,
+        val headers: Fields,
     ) : WebTransportConnectFailure
 
     /** The server chose [answered], which was not offered; the session was closed with `WT_ALPN_ERROR`. */

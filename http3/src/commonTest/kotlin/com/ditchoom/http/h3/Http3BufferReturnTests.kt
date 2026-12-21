@@ -6,6 +6,10 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.serveHttp3
@@ -84,7 +88,7 @@ class Http3BufferReturnTests {
         val role: suspend () -> Unit = {
             runHttp3Client(QuicLink(connection, config), config, -1) {
                 try {
-                    val response = request(Http3Request(method = "GET", authority = "h.test", path = "/"))
+                    val response = request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")))
                     try {
                         response.body
                             .retainAll(64.MiB)
@@ -124,8 +128,9 @@ class Http3BufferReturnTests {
                         .orReturn { throw AssertionError("body: $it") }
                         .use { it.contiguous() }
                         .freeIfNeeded()
-                    response.send(200)
+                    response.send(Status(200))
                 } catch (_: Http3StreamException) {
+                    response.reset(Http3ErrorCode.MESSAGE_ERROR)
                 }
             }
         }

@@ -1,10 +1,14 @@
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3TransportException
-import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Response
+import com.ditchoom.sansio.Fields
 
 /**
  * The request a server *promised* it would push (RFC 9114 §4.6 / §7.2.5), decoded from a
@@ -13,11 +17,11 @@ import com.ditchoom.http.h3.client.Http3Response
  * [Http3ServerPush.cancel] it if not).
  */
 data class Http3PromisedRequest(
-    val method: String,
-    val scheme: String,
-    val authority: String,
-    val path: String,
-    val headers: List<QpackHeaderField>,
+    val method: Method,
+    val scheme: Scheme,
+    val authority: Authority,
+    val path: RequestTarget,
+    val headers: Fields,
 )
 
 /**

@@ -1,6 +1,10 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Wire
@@ -113,7 +117,7 @@ class Http3PushAndConnectTests {
             ),
         )
 
-    private val get = Http3Request(method = "GET", authority = "h.test", path = "/")
+    private val get = Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/"))
 
     private fun promiseFor(
         method: String,
@@ -171,7 +175,7 @@ class Http3PushAndConnectTests {
                         val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked(), maxPushId = 8)
                         connection.request(get).close()
                         val promised = connection.pushes.first()
-                        assertEquals(row.method, promised.promisedRequest.method, row.rule)
+                        assertEquals(row.method, promised.promisedRequest.method.token, row.rule)
                         got =
                             try {
                                 val pushed = promised.response()
@@ -346,7 +350,10 @@ class Http3PushAndConnectTests {
                             }
                         },
                 )
-            Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = { ran = true }).serve()
+            Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = {
+                ran = true
+                response.send(Status.Ok)
+            }).serve()
             assertFalse(connection.closeErrorCode.isCompleted, "a CONNECT is never a connection error")
         }
         return ran to peer

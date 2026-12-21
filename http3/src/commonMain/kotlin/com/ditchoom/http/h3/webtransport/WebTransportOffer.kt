@@ -4,6 +4,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3Frame
@@ -14,9 +15,11 @@ import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.toQpack
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -39,7 +42,7 @@ class WebTransportAnswer(
     /** The subprotocol chosen from the client's offer, sent as `WT-Protocol`. */
     val subprotocol: WebTransportSubprotocol = WebTransportSubprotocol.None,
     /** Extra response fields, sent after `:status`. */
-    val headers: List<QpackHeaderField> = emptyList(),
+    val headers: Fields = Fields.Empty,
     /** How the session's received datagrams reach the application. */
     val datagrams: WebTransportDatagramDelivery = WebTransportDatagramDelivery.Queued,
 )
@@ -91,7 +94,7 @@ sealed interface WebTransportReject {
     /** [status] is not a 4xx or 5xx; nothing was sent and the offer is still open. */
     @Value
     class NotAnErrorStatus(
-        val status: Int,
+        val status: Status,
     ) : WebTransportReject
 
     /** The status could not be written, as [failure] says. */
@@ -112,7 +115,7 @@ class WebTransportOffer internal constructor(
     /** The client's `WT-Available-Protocols`, in its preference order; empty when it offered none. */
     val offeredSubprotocols: List<String>,
     /** The request's fields other than its pseudo-headers. */
-    val headers: List<QpackHeaderField>,
+    val headers: Fields,
     private val connect: ServedConnect,
 ) {
     private val answered = AtomicInt(OPEN)
@@ -146,7 +149,7 @@ class WebTransportOffer internal constructor(
             }
         val section =
             try {
-                connect.encode(listOf(QpackHeaderField(":status", "200")) + chosen + answer.headers)
+                connect.encode(listOf(QpackHeaderField(":status", "200")) + chosen + answer.headers.toQpack())
             } catch (unsendable: Http3StreamException) {
                 return WebTransportAccept.AnswerUnsendable(unsendable.violation)
             }
@@ -168,16 +171,16 @@ class WebTransportOffer internal constructor(
     }
 
     /** Answers [status], a 4xx or 5xx, and finishes the CONNECT stream. */
-    suspend fun reject(status: Int = 404): WebTransportReject {
-        if (status !in 400..599) return WebTransportReject.NotAnErrorStatus(status)
-        val section = connect.encode(listOf(QpackHeaderField(":status", status.toString())))
+    suspend fun reject(status: Status = Status.NotFound): WebTransportReject {
+        if (status.code !in 400..599) return WebTransportReject.NotAnErrorStatus(status)
+        val section = connect.encode(listOf(QpackHeaderField(":status", status.code.toString())))
         if (!answered.compareAndSet(OPEN, ANSWERED)) {
             section.freeIfNeeded()
             return WebTransportReject.AlreadyAnswered
         }
         return when (val written = connect.write(section, SendEnd.Finish)) {
             HeadWrite.Written -> {
-                connect.core.tell { SessionRefusedByUs(it, WebTransportServerRefusal.Answered(status)) }
+                connect.core.tell { SessionRefusedByUs(it, WebTransportServerRefusal.Answered(status.code)) }
                 connect.notEstablished()
                 WebTransportReject.Rejected
             }

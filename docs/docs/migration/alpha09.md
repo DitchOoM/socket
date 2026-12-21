@@ -186,6 +186,7 @@ Http(TcpConnection.transport("example.com", 443, config), Authority("example.com
 
 ```kotlin
 // alpha09
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.connectWebTransport
@@ -193,7 +194,7 @@ import com.ditchoom.http.h3.webtransport.connectWebTransport
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) { /* this: QuicConnection */ }
 bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of("cert.pem", "key.pem")) { serve { } }
 connectHttp3(Quiche, Origin.Https("example.com", 443)) { /* this: Http3Connection */ }
-bindHttp3(Quiche, QuicTlsConfig.of("cert.pem", "key.pem"), at = BindTo.Ephemeral, onRequest = { }) { awaitCancellation() }
+bindHttp3(Quiche, QuicTlsConfig.of("cert.pem", "key.pem"), at = BindTo.Ephemeral, onRequest = { response.send(Status.Ok) }) { awaitCancellation() }
 connectWebTransport(Quiche, Url.Https("https://example.com/wt")) { /* this: WebTransportSession */ }
 ```
 

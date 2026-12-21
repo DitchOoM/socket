@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
@@ -63,7 +64,7 @@ class NativeWebTransportEndsTest {
                         close((made as WebTransportCloseOf.Made).close)
                     }
                 },
-                onRequest = { },
+                onRequest = { response.send(Status.NotFound) },
             ) {
                 val session = sessions.connect("https://localhost:$port/wt", client)
                 val end = withTimeout(10.seconds) { session.awaitEnd() }

@@ -359,6 +359,27 @@ sealed interface com.ditchoom.http/RetryHint { // com.ditchoom.http/RetryHint|nu
     }
 }
 
+sealed interface com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers|null[0]
+    final class Received : com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers.Received|null[0]
+        constructor <init>(com.ditchoom.sansio/Fields) // com.ditchoom.http/Trailers.Received.<init>|<init>(com.ditchoom.sansio.Fields){}[0]
+
+        final val fields // com.ditchoom.http/Trailers.Received.fields|{}fields[0]
+            final fun <get-fields>(): com.ditchoom.sansio/Fields // com.ditchoom.http/Trailers.Received.fields.<get-fields>|<get-fields>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Trailers.Received.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/Trailers.Received.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/Trailers.Received.toString|toString(){}[0]
+    }
+
+    final object None : com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers.None|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/Trailers.None.toString|toString(){}[0]
+    }
+
+    final object NotReached : com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers.NotReached|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/Trailers.NotReached.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http/Url { // com.ditchoom.http/Url|null[0]
     abstract val origin // com.ditchoom.http/Url.origin|{}origin[0]
         abstract fun <get-origin>(): com.ditchoom.http/Origin // com.ditchoom.http/Url.origin.<get-origin>|<get-origin>(){}[0]
