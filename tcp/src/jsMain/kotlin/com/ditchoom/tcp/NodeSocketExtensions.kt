@@ -111,7 +111,7 @@ internal suspend fun connect(
                         if (errorCode(e) == NO_APPLICATION_PROTOCOL_ALERT) {
                             TransportException(TransportFailure.Tls.NoApplicationProtocol(offered))
                         } else {
-                            wrapNodeError(e, WhileDialing.To(dialed))
+                            wrapNodeError(e, WhileDialing.To(dialed), NodeHost.running)
                         },
                     )
                 }
@@ -155,6 +155,7 @@ internal suspend fun Socket.write(buffer: Uint8Array) {
 internal fun wrapNodeError(
     e: dynamic,
     context: WhileDialing,
+    host: NodeHost,
 ): TransportException {
     val errorStr = e.toString() as String
     val code = errorCode(e)
@@ -171,7 +172,7 @@ internal fun wrapNodeError(
         (code == "ENETUNREACH" || code == "EHOSTUNREACH" || code == "EHOSTDOWN") && context is WhileDialing.Not ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.Text(errorStr)))
         // N22 (linux tcp_diag.c:642-653, android netd NetlinkHandler.cpp:124-155): the system destroyed the socket. On Windows the Win32 meaning was not read, so it stays unmapped.
-        code == "ECONNABORTED" && context is WhileDialing.Not && !runsOnWindows() ->
+        code == "ECONNABORTED" && context is WhileDialing.Not && host is NodeHost.Other ->
             TransportException(TransportFailure.Closed.LinkLost(LossKind.DestroyedByOs, PlatformDetail.Text(errorStr)))
         code == "ETIMEDOUT" ->
             TransportException(
@@ -242,7 +243,21 @@ internal fun wrapNodeError(
     }
 }
 
-private fun runsOnWindows(): Boolean = js("process.platform") == "win32"
+/**
+ * The OS Node runs on, as far as the error mapping cares. The mapper takes it as an input; [NodeHost.running] is the one
+ * place `process.platform` is read.
+ */
+internal sealed interface NodeHost {
+    data object Windows : NodeHost
+
+    data object Other : NodeHost
+
+    companion object {
+        /** Read once at the edge: `process` does not exist in a browser, which is not Windows. */
+        val running: NodeHost =
+            if (js("typeof process !== 'undefined' && process.platform === 'win32'") as Boolean) Windows else Other
+    }
+}
 
 /** Node's `code` for the error [e], when it has one. */
 private fun errorCode(e: dynamic): String? =

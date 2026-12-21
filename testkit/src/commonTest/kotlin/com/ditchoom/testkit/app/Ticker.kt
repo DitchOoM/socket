@@ -76,35 +76,39 @@ class Ticker(
         subscribeAfter: Duration,
     ): Ticks {
         val socket = connect(Dial(TICKER_HOST, TICKER_PORT)).fold({ it }, { error("not connected: $it") })
-        delay(subscribeAfter)
-        val began = currentTime()
-        val frames = ArrayList<String>()
-        val times = ArrayList<Long>()
-        val buffered = StringBuilder()
-        val _ = socket.write { writeText("SUB\n") }
-        val end =
-            socket.readEach {
-                val got = readString()
-                when (parsing) {
-                    Parsing.Gathering -> {
-                        buffered.append(got)
-                        while (buffered.length >= 4 && buffered.length >= 4 + buffered.substring(0, 4).toInt()) {
-                            val size = buffered.substring(0, 4).toInt()
-                            frames += buffered.substring(4, 4 + size)
+        // Whatever the parser does, the connection ends with the call: its staging memory goes back (linear memory is never collected).
+        try {
+            delay(subscribeAfter)
+            val began = currentTime()
+            val frames = ArrayList<String>()
+            val times = ArrayList<Long>()
+            val buffered = StringBuilder()
+            val _ = socket.write { writeText("SUB\n") }
+            val end =
+                socket.readEach {
+                    val got = readString()
+                    when (parsing) {
+                        Parsing.Gathering -> {
+                            buffered.append(got)
+                            while (buffered.length >= 4 && buffered.length >= 4 + buffered.substring(0, 4).toInt()) {
+                                val size = buffered.substring(0, 4).toInt()
+                                frames += buffered.substring(4, 4 + size)
+                                times += currentTime() - began
+                                buffered.deleteRange(0, 4 + size)
+                            }
+                        }
+                        Parsing.OnePerRead -> {
+                            val size = got.substring(0, 4).toInt()
+                            frames += got.substring(4, 4 + size)
                             times += currentTime() - began
-                            buffered.deleteRange(0, 4 + size)
                         }
                     }
-                    Parsing.OnePerRead -> {
-                        val size = got.substring(0, 4).toInt()
-                        frames += got.substring(4, 4 + size)
-                        times += currentTime() - began
-                    }
                 }
-            }
-        check(end === com.ditchoom.outcome.End.PeerFinished) { "the stream ended with $end" }
-        socket.close()
-        return Ticks(frames, times)
+            check(end === com.ditchoom.outcome.End.PeerFinished) { "the stream ended with $end" }
+            return Ticks(frames, times)
+        } finally {
+            socket.close()
+        }
     }
 }
 
