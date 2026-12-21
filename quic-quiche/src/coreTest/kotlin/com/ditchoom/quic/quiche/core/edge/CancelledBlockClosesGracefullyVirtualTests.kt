@@ -86,7 +86,7 @@ class CancelledBlockClosesGracefullyVirtualTests {
         VirtualPair.with(options) { pair ->
             val serverSide = pair.accept()
             val client = pair.client.connection.public()
-            val block = launch { runCatching { client.asBlock { error("handler bug") } } }
+            val block = launch { runCatching { client.asBlock { error("handler bug") } }.exceptionOrNull() }
             pair.runUntil { serverSide.end() is EdgeEnd.Ended }
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
             val closed = assertIs<ConnEnd.ByPeerApplication>(end, "a throw is a failure: $end")
