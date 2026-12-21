@@ -14,12 +14,14 @@ import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
-import com.ditchoom.sansio.MachineFactory
-import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Op
+import com.ditchoom.sansio.ProtocolSession
+import com.ditchoom.sansio.Replaying
+import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.testkit.view
 import com.ditchoom.tcp.bindTcp
@@ -42,6 +44,8 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal class H2TestServer(
     private val settings: H2ServerSettings = H2ServerSettings.Default,
+    /** Where each accepted connection's session keeps what its machine was offered and what it wrote ([Replaying.Off]: nowhere). */
+    private val replaying: Replaying = Replaying.Off,
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val bound = CompletableDeferred<Int>()
@@ -50,7 +54,7 @@ internal class H2TestServer(
             bindTcp(BindTo.Ephemeral) {
                 bound.complete(port.number)
                 serve {
-                    val session = Session(Echo(settings), Limits.Default, Reconnect.Never)
+                    val session = Session(Echo(settings), replaying)
                     session.runOn(transport(TransportConfig.Default))
                 }
             }
@@ -63,7 +67,12 @@ internal class H2TestServer(
 
     private class Echo(
         private val settings: H2ServerSettings,
-    ) : MachineFactory {
+    ) : ProtocolSession {
+        override fun replay(
+            call: CallParts,
+            reply: Reply<Any>,
+        ): Op = throw UnsupportedOperationException("a server has no calls to make again")
+
         override fun machine(
             session: Session,
             link: LinkAttempt,
