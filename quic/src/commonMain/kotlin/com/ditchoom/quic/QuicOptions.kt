@@ -203,6 +203,8 @@ sealed interface IdleTimeout {
         companion object {
             /** The timeout of [duration], or [Made.NotPositive]. */
             fun of(duration: Duration): Made = if (duration.isPositive()) Made.Ok(After(duration)) else Made.NotPositive(duration)
+
+            internal fun fixed(duration: Duration): After = After(duration)
         }
     }
 
@@ -813,7 +815,7 @@ class QuicOptions
                     flowControl = FlowControl.Default,
                     congestionControl = CongestionControl.Bbr2,
                     pacing = Pacing.Unlimited,
-                    idleTimeout = IdleTimeout.After(30.seconds),
+                    idleTimeout = IdleTimeout.After.fixed(30.seconds),
                     keepAlive = KeepAlivePolicy.Off,
                     streamReadPolicy = Deadline.Within(DEFAULT_STREAM_DEADLINE),
                     closeLinger = QuicCloseLinger.Default,
