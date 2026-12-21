@@ -208,6 +208,12 @@ from it when you read it. To handle one, read the fact; do not parse the text. A
 | `SocketResourceException` | `SocketResourceException(reason, "text")` | `SocketResourceException(reason, PlatformDetail.of("text"))` |
 | `SSLHandshakeFailedException`, `SSLProtocolException` | `...("text")` | `...(TlsFault.Platform(PlatformDetail.of("text")))`; read `fault` (`IoFailed`, `HandshakeTimedOut`, `SetupFailed`, `TrustStoreNotLoaded`, ...) |
 
+| Failure | alpha09 | alpha10 |
+|---|---|---|
+| `ECONNABORTED` at a connect (Linux, Android, JVM, Node; not Windows) | `Closed.ConnectionReset` | `Connect.LinkLost(dialed, LossKind.DestroyedByOs)` |
+| Apple defunct socket (`EBADF`) at a connect | `IoFault.Platform` | `Connect.LinkLost(dialed, LossKind.DestroyedByOs)` |
+| `NetworkAccess.RemotePolicy`, `NetworkAccess.InterfaceRestricted` | added and removed inside alpha10 (nothing produced them): not in alpha09 | do not exist; `AccessDenied.cause` is always `Cause.Local`, and a `when` over `NetworkAccess` has no arm for either |
+
 ```kotlin skip="alpha09 API: the code this page replaces"
 // alpha09
 catch (e: SocketClosedException.General) { if (e.message == "Socket is closed") reconnect() }

@@ -85,6 +85,15 @@ class WrapNodeErrorMappingTests {
     }
 
     @Test
+    fun n22_econnabortedAtConnect_isTheOsDestroyingTheSocketWhileConnectingOnEveryHostButWindows() {
+        val dialing = WhileDialing.To(Dialed.Target(Dial("example.com", 80)))
+        val result = wrapNodeError(nodeError("ECONNABORTED", "connect ECONNABORTED"), dialing, NodeHost.Other)
+        assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(assertIs<TransportException>(result).failure).kind)
+        val windows = wrapNodeError(nodeError("ECONNABORTED", "connect ECONNABORTED"), dialing, NodeHost.Windows)
+        assertTrue(assertIs<TransportException>(windows).failure !is TransportFailure.Connect.LinkLost)
+    }
+
+    @Test
     fun n22_econnabortedOnReadOrWriteOnWindows_staysUnmapped() {
         val result = wrapNodeError(nodeError("ECONNABORTED", "read ECONNABORTED"), WhileDialing.Not, NodeHost.Windows)
         assertIs<IoFault.Platform>(assertIs<TransportException>(result).failure)

@@ -20,8 +20,8 @@ internal sealed interface WithheldAccess {
 /**
  * [reason] is an `nw_path_unsatisfied_reason_t` (Network.framework path.h): 1 `cellular_denied` ("The user has disabled cellular"),
  * 2 `wifi_denied`, 3 `local_network_denied`; 0 `not_available` ("No reason is given") and 4 `vpn_inactive` are no user's refusal.
- * No reason names [NetworkAccess.InterfaceRestricted]: the shim sets no prohibit-expensive or prohibit-constrained on its
- * connections, and a denied interface is already the more specific [NetworkAccess.CellularData] or [NetworkAccess.WifiData].
+ * No reason names a restricted interface: the shim sets no prohibit-expensive or prohibit-constrained on its connections, and a
+ * denied interface is already the more specific [NetworkAccess.CellularData] or [NetworkAccess.WifiData].
  */
 internal fun withheldAccess(reason: Int): WithheldAccess =
     when (reason) {
