@@ -172,7 +172,17 @@ class ScrubTests {
         runTest {
             val files = MemoryFiles()
             val net = cannedNetwork(canned())
-            val _ = recordAppOn(net, "orders.rec", HttpPeer.Default, secrets = Secrets.of(*all.toTypedArray()), files = files, where = RunsWhere.Local) { shop() }
+            val _ =
+                recordAppOn(
+                    net,
+                    "orders.rec",
+                    HttpPeer.Default,
+                    secrets = Secrets.of(*all.toTypedArray()),
+                    files = files,
+                    where = RunsWhere.Local,
+                ) {
+                    shop()
+                }
             val file = files.written.getValue("orders.rec")
 
             fun x(s: String) = "x".repeat(s.length)
@@ -191,12 +201,36 @@ class ScrubTests {
         runTest {
             val secrets = Secrets.of(*all.toTypedArray())
             val first = MemoryFiles()
-            val _ = recordAppOn(cannedNetwork(canned()), "orders.rec", HttpPeer.Default, secrets = secrets, files = first, where = RunsWhere.Local) { shop() }
+            val _ =
+                recordAppOn(
+                    cannedNetwork(canned()),
+                    "orders.rec",
+                    HttpPeer.Default,
+                    secrets = secrets,
+                    files = first,
+                    where = RunsWhere.Local,
+                ) { shop() }
             // Something else ran in between: the sessions of this process are numbered on, and the file must not show it.
             val between = MemoryFiles()
-            val _ = recordAppOn(cannedNetwork(canned()), "other.rec", HttpPeer.Default, secrets = secrets, files = between, where = RunsWhere.Local) { shop() }
+            val _ =
+                recordAppOn(
+                    cannedNetwork(canned()),
+                    "other.rec",
+                    HttpPeer.Default,
+                    secrets = secrets,
+                    files = between,
+                    where = RunsWhere.Local,
+                ) { shop() }
             val second = MemoryFiles()
-            val _ = recordAppOn(cannedNetwork(canned()), "orders.rec", HttpPeer.Default, secrets = secrets, files = second, where = RunsWhere.Local) { shop() }
+            val _ =
+                recordAppOn(
+                    cannedNetwork(canned()),
+                    "orders.rec",
+                    HttpPeer.Default,
+                    secrets = secrets,
+                    files = second,
+                    where = RunsWhere.Local,
+                ) { shop() }
             val a = first.written.getValue("orders.rec")
             val b = second.written.getValue("orders.rec")
             assertEquals(a.limit(), b.limit(), "the two files have one size")
@@ -218,7 +252,15 @@ class ScrubTests {
             delay(5_000)
             val files = MemoryFiles()
             val net = cannedNetwork(canned())
-            val _ = recordAppOn(net, "orders.rec", HttpPeer.Default, secrets = Secrets.of(QUERY_SECRET), files = files, where = RunsWhere.Local) { shop() }
+            val _ =
+                recordAppOn(
+                    net,
+                    "orders.rec",
+                    HttpPeer.Default,
+                    secrets = Secrets.of(QUERY_SECRET),
+                    files = files,
+                    where = RunsWhere.Local,
+                ) { shop() }
             val began = read(files.written.getValue("orders.rec")).began
             val at = assertIs<Began.At>(began)
             assertEquals(5_000L, at.epochMillis, "the network's wall clock, read when the app started")
@@ -261,7 +303,8 @@ class ScrubTests {
         runTest {
             val files = MemoryFiles()
             val net = cannedNetwork(canned(extra = listOf("content-type" to "image/png")))
-            val held = assertIs<AppRecorded.Held>(recordAppOn(net, "a.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) { shop() })
+            val held =
+                assertIs<AppRecorded.Held>(recordAppOn(net, "a.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) { shop() })
             assertTrue(assertIs<HeldBack.CouldNotCheck>(held.why).places.any { "image/png" in it })
             assertEquals(listOf("scratch/raw/a.rec"), files.written.keys.toList())
         }
@@ -300,7 +343,15 @@ class ScrubTests {
         runTest {
             val files = MemoryFiles()
             val net = cannedNetwork(canned())
-            val _ = recordAppOn(net, "orders.rec", HttpPeer.Default, secrets = Secrets.of(QUERY_SECRET), files = files, where = RunsWhere.Local) { shop() }
+            val _ =
+                recordAppOn(
+                    net,
+                    "orders.rec",
+                    HttpPeer.Default,
+                    secrets = Secrets.of(QUERY_SECRET),
+                    files = files,
+                    where = RunsWhere.Local,
+                ) { shop() }
             val file = files.written.getValue("orders.rec")
             val text = describe(RecordingSource { file.also { it.position(0) } }, HttpPeer.Default)
             assertTrue(text.startsWith("socket recording SCRUBBED"), text)
@@ -314,7 +365,9 @@ class ScrubTests {
         runTest {
             val files = MemoryFiles()
             val held =
-                assertIs<AppRecorded.Held>(recordAppOn(cannedNetwork(canned()), "p.rec", ClaimsNothing, files = files, where = RunsWhere.Local) { shop() })
+                assertIs<AppRecorded.Held>(
+                    recordAppOn(cannedNetwork(canned()), "p.rec", ClaimsNothing, files = files, where = RunsWhere.Local) { shop() },
+                )
             val why = assertIs<HeldBack.Unclaimed>(held.why)
             assertEquals(1, why.sessions.size, "both calls share one connection")
             assertEquals(listOf("scratch/raw/p.rec"), files.written.keys.toList())
@@ -324,7 +377,10 @@ class ScrubTests {
     fun nothingRecordedHoldsTheRecordingBack() =
         runTest {
             val files = MemoryFiles()
-            val held = assertIs<AppRecorded.Held>(recordAppOn(cannedNetwork(canned()), "e.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) { })
+            val held =
+                assertIs<AppRecorded.Held>(
+                    recordAppOn(cannedNetwork(canned()), "e.rec", HttpPeer.Default, files = files, where = RunsWhere.Local) { },
+                )
             assertEquals(HeldBack.NothingRecorded, held.why)
             assertTrue(files.written.isEmpty())
         }

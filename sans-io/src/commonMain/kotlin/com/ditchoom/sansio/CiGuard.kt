@@ -14,13 +14,19 @@ internal expect fun runsOnCi(): Boolean
 @ExperimentalSansIoApi
 public sealed interface RunsWhere {
     /** Read the environment: `CI` set and not empty, `false` or `0` means [Ci]. */
-    public data object Detected : RunsWhere
+    public object Detected : RunsWhere {
+        override fun toString(): String = "RunsWhere.Detected"
+    }
 
     /** A developer's machine: a recording of real bytes may be written. */
-    public data object Local : RunsWhere
+    public object Local : RunsWhere {
+        override fun toString(): String = "RunsWhere.Local"
+    }
 
     /** A continuous-integration machine: a recording of real bytes is refused unless [RealBytesOnCi.Allow] is said. */
-    public data object Ci : RunsWhere
+    public object Ci : RunsWhere {
+        override fun toString(): String = "RunsWhere.Ci"
+    }
 }
 
 @OptIn(ExperimentalSansIoApi::class)

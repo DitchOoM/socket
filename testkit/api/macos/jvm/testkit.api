@@ -475,10 +475,10 @@ public final class com/ditchoom/testkit/app/RealBytesRefused : java/lang/Illegal
 }
 
 public final class com/ditchoom/testkit/app/RecordAppKt {
-	public static final fun recordApp (Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun recordApp$default (Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun recordAppOn (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun recordAppOn$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun recordApp (Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun recordApp$default (Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun recordAppOn (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun recordAppOn$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;[Lcom/ditchoom/testkit/app/AppPeer;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/testkit/app/AppFiles;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/testkit/app/TcpPeer : com/ditchoom/testkit/app/AppPeer {
@@ -964,8 +964,8 @@ public final class com/ditchoom/testkit/flight/RecordingFileUnreadable : java/la
 }
 
 public final class com/ditchoom/testkit/flight/ReplayEvidence {
-	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;ILcom/ditchoom/sansio/RunsWhere;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;ILcom/ditchoom/sansio/RunsWhere;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getRecorder ()Lcom/ditchoom/sansio/Recorder;
 }
 
