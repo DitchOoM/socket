@@ -764,6 +764,19 @@ final class com.ditchoom.http/ContentTooLarge : com.ditchoom.http/HttpRejected {
     final fun toString(): kotlin/String // com.ditchoom.http/ContentTooLarge.toString|toString(){}[0]
 }
 
+final class com.ditchoom.http/ExchangeProgress { // com.ditchoom.http/ExchangeProgress|null[0]
+    constructor <init>(com.ditchoom.sansio/Session) // com.ditchoom.http/ExchangeProgress.<init>|<init>(com.ditchoom.sansio.Session){}[0]
+
+    final val download // com.ditchoom.http/ExchangeProgress.download|{}download[0]
+        final fun <get-download>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.http/ExchangeProgress.download.<get-download>|<get-download>(){}[0]
+    final val upload // com.ditchoom.http/ExchangeProgress.upload|{}upload[0]
+        final fun <get-upload>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.http/ExchangeProgress.upload.<get-upload>|<get-upload>(){}[0]
+
+    final fun <#A1: com.ditchoom.http/ReceivedHead> events(com.ditchoom.http/ResponseEvents<#A1>): com.ditchoom.http/ResponseEvents<#A1> // com.ditchoom.http/ExchangeProgress.events|events(com.ditchoom.http.ResponseEvents<0:0>){0§<com.ditchoom.http.ReceivedHead>}[0]
+    final fun content(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent): com.ditchoom.http/MessageContent // com.ditchoom.http/ExchangeProgress.content|content(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http/ExchangeProgress.toString|toString(){}[0]
+}
+
 final class com.ditchoom.http/FieldList : com.ditchoom.sansio/Fields, com.ditchoom.sansio/FieldsWriter { // com.ditchoom.http/FieldList|null[0]
     constructor <init>(com.ditchoom.buffer/BufferFactory) // com.ditchoom.http/FieldList.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
 

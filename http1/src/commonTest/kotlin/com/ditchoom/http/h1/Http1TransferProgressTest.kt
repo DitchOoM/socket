@@ -74,7 +74,7 @@ class Http1TransferProgressTest {
             }
 
         override fun run(now: Nanos) {
-            val _ = client.send(head, counted, progress.events(nothing))
+            client.send(head, counted, progress.events(nothing)).let { }
         }
 
         override fun settled(outcome: OpResult) = Unit
@@ -92,7 +92,7 @@ class Http1TransferProgressTest {
     private fun submit(call: Call) {
         var place = Seq(-1)
         session.reserve(call, { error("full") }, { error("ended") }) { place = it }.let { }
-        val _ = session.submit(place)
+        session.submit(place).let { }
     }
 
     @Test

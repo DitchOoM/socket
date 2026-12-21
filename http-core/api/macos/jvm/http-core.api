@@ -164,6 +164,15 @@ public final class com/ditchoom/http/ContentTooLarge : com/ditchoom/http/HttpRej
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/ExchangeProgress {
+	public fun <init> (Lcom/ditchoom/sansio/Session;)V
+	public final fun content (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;)Lcom/ditchoom/http/MessageContent;
+	public final fun events (Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/ResponseEvents;
+	public final fun getDownload ()Lcom/ditchoom/sansio/TransferProgress;
+	public final fun getUpload ()Lcom/ditchoom/sansio/TransferProgress;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface annotation class com/ditchoom/http/ExperimentalHttpApi : java/lang/annotation/Annotation {
 }
 

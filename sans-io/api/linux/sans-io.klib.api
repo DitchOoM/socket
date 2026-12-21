@@ -79,6 +79,10 @@ abstract fun interface com.ditchoom.sansio/SessionStateSink { // com.ditchoom.sa
     }
 }
 
+abstract fun interface com.ditchoom.sansio/TransferChange { // com.ditchoom.sansio/TransferChange|null[0]
+    abstract fun changed(com.ditchoom.sansio/TransferProgress) // com.ditchoom.sansio/TransferChange.changed|changed(com.ditchoom.sansio.TransferProgress){}[0]
+}
+
 abstract interface <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio/Conformance { // com.ditchoom.sansio/Conformance|null[0]
     abstract val leaves // com.ditchoom.sansio/Conformance.leaves|{}leaves[0]
         abstract fun <get-leaves>(): kotlin.collections/List<#A> // com.ditchoom.sansio/Conformance.leaves.<get-leaves>|<get-leaves>(){}[0]
@@ -269,6 +273,23 @@ sealed interface <#A: com.ditchoom.sansio/Kept> com.ditchoom.sansio/WhenFull { /
 
     final object Stop : com.ditchoom.sansio/WhenFull<com.ditchoom.sansio/FromStart> { // com.ditchoom.sansio/WhenFull.Stop|null[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio/WhenFull.Stop.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.sansio/Acked { // com.ditchoom.sansio/Acked|null[0]
+    final class Bytes : com.ditchoom.sansio/Acked { // com.ditchoom.sansio/Acked.Bytes|null[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.sansio/Acked.Bytes.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+        final val bytes // com.ditchoom.sansio/Acked.Bytes.bytes|{}bytes[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/Acked.Bytes.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Acked.Bytes.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Acked.Bytes.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Acked.Bytes.toString|toString(){}[0]
+    }
+
+    final object NotTracked : com.ditchoom.sansio/Acked { // com.ditchoom.sansio/Acked.NotTracked|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Acked.NotTracked.toString|toString(){}[0]
     }
 }
 
@@ -523,6 +544,8 @@ sealed interface com.ditchoom.sansio/Provocation { // com.ditchoom.sansio/Provoc
         final fun toString(): kotlin/String // com.ditchoom.sansio/Provocation.NotByBytes.toString|toString(){}[0]
     }
 }
+
+sealed interface com.ditchoom.sansio/Queued // com.ditchoom.sansio/Queued|null[0]
 
 sealed interface com.ditchoom.sansio/ReadBack { // com.ditchoom.sansio/ReadBack|null[0]
     final class ForReading : com.ditchoom.sansio/ReadBack { // com.ditchoom.sansio/ReadBack.ForReading|null[0]
@@ -846,6 +869,55 @@ sealed interface com.ditchoom.sansio/ToolSource { // com.ditchoom.sansio/ToolSou
 
     final object None : com.ditchoom.sansio/ToolSource { // com.ditchoom.sansio/ToolSource.None|null[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio/ToolSource.None.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.sansio/TransferCallback { // com.ditchoom.sansio/TransferCallback|null[0]
+    final class Threw : com.ditchoom.sansio/TransferCallback { // com.ditchoom.sansio/TransferCallback.Threw|null[0]
+        constructor <init>(kotlin/Throwable) // com.ditchoom.sansio/TransferCallback.Threw.<init>|<init>(kotlin.Throwable){}[0]
+
+        final val error // com.ditchoom.sansio/TransferCallback.Threw.error|{}error[0]
+            final fun <get-error>(): kotlin/Throwable // com.ditchoom.sansio/TransferCallback.Threw.error.<get-error>|<get-error>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/TransferCallback.Threw.toString|toString(){}[0]
+    }
+
+    final object Active : com.ditchoom.sansio/TransferCallback // com.ditchoom.sansio/TransferCallback.Active|null[0]
+
+    final object Done : com.ditchoom.sansio/TransferCallback // com.ditchoom.sansio/TransferCallback.Done|null[0]
+
+    final object NotSet : com.ditchoom.sansio/TransferCallback // com.ditchoom.sansio/TransferCallback.NotSet|null[0]
+}
+
+sealed interface com.ditchoom.sansio/TransferState { // com.ditchoom.sansio/TransferState|null[0]
+    final class Over : com.ditchoom.sansio/TransferState { // com.ditchoom.sansio/TransferState.Over|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.sansio/TransferState.Over.<init>|<init>(com.ditchoom.outcome.End){}[0]
+
+        final val end // com.ditchoom.sansio/TransferState.Over.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.sansio/TransferState.Over.end.<get-end>|<get-end>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/TransferState.Over.toString|toString(){}[0]
+    }
+
+    final object Moving : com.ditchoom.sansio/TransferState { // com.ditchoom.sansio/TransferState.Moving|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/TransferState.Moving.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.sansio/TransferTotal { // com.ditchoom.sansio/TransferTotal|null[0]
+    final class Known : com.ditchoom.sansio/TransferTotal { // com.ditchoom.sansio/TransferTotal.Known|null[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.sansio/TransferTotal.Known.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+        final val bytes // com.ditchoom.sansio/TransferTotal.Known.bytes|{}bytes[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/TransferTotal.Known.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/TransferTotal.Known.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio/TransferTotal.Known.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/TransferTotal.Known.toString|toString(){}[0]
+    }
+
+    final object Unknown : com.ditchoom.sansio/TransferTotal { // com.ditchoom.sansio/TransferTotal.Unknown|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/TransferTotal.Unknown.toString|toString(){}[0]
     }
 }
 
@@ -1986,6 +2058,7 @@ final class com.ditchoom.sansio/Session { // com.ditchoom.sansio/Session|null[0]
     final fun settleRing(kotlin/Int, com.ditchoom.sansio/Seq, com.ditchoom.sansio/Settlement): com.ditchoom.sansio/Settle // com.ditchoom.sansio/Session.settleRing|settleRing(kotlin.Int;com.ditchoom.sansio.Seq;com.ditchoom.sansio.Settlement){}[0]
     final fun slot(com.ditchoom.sansio/Seq): kotlin/Int // com.ditchoom.sansio/Session.slot|slot(com.ditchoom.sansio.Seq){}[0]
     final fun submit(com.ditchoom.sansio/Seq): com.ditchoom.sansio/Submit // com.ditchoom.sansio/Session.submit|submit(com.ditchoom.sansio.Seq){}[0]
+    final fun transfer(): com.ditchoom.sansio/TransferMeter // com.ditchoom.sansio/Session.transfer|transfer(){}[0]
     final fun uploadCopy(com.ditchoom.buffer.pool/ByteSegments): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio/Session.uploadCopy|uploadCopy(com.ditchoom.buffer.pool.ByteSegments){}[0]
     final fun uploadDropped(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.sansio/Session.uploadDropped|uploadDropped(com.ditchoom.buffer.pool.ByteSegments){}[0]
     final fun uploadEnded(com.ditchoom.sansio/Seq, com.ditchoom.sansio/Fields) // com.ditchoom.sansio/Session.uploadEnded|uploadEnded(com.ditchoom.sansio.Seq;com.ditchoom.sansio.Fields){}[0]
@@ -2092,6 +2165,43 @@ final class com.ditchoom.sansio/Target { // com.ditchoom.sansio/Target|null[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Target.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Target.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/Target.toString|toString(){}[0]
+}
+
+final class com.ditchoom.sansio/TransferBoard { // com.ditchoom.sansio/TransferBoard|null[0]
+    final fun endPass() // com.ditchoom.sansio/TransferBoard.endPass|endPass(){}[0]
+    final fun meter(): com.ditchoom.sansio/TransferMeter // com.ditchoom.sansio/TransferBoard.meter|meter(){}[0]
+}
+
+final class com.ditchoom.sansio/TransferMeter : com.ditchoom.sansio/Queued { // com.ditchoom.sansio/TransferMeter|null[0]
+    final val progress // com.ditchoom.sansio/TransferMeter.progress|{}progress[0]
+        final fun <get-progress>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.sansio/TransferMeter.progress.<get-progress>|<get-progress>(){}[0]
+
+    final fun acked(kotlin/Long) // com.ditchoom.sansio/TransferMeter.acked|acked(kotlin.Long){}[0]
+    final fun declared(kotlin/Long) // com.ditchoom.sansio/TransferMeter.declared|declared(kotlin.Long){}[0]
+    final fun over(com.ditchoom.outcome/End) // com.ditchoom.sansio/TransferMeter.over|over(com.ditchoom.outcome.End){}[0]
+    final fun received(kotlin/Long) // com.ditchoom.sansio/TransferMeter.received|received(kotlin.Long){}[0]
+    final fun sent(kotlin/Long) // com.ditchoom.sansio/TransferMeter.sent|sent(kotlin.Long){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio/TransferMeter.toString|toString(){}[0]
+}
+
+final class com.ditchoom.sansio/TransferProgress { // com.ditchoom.sansio/TransferProgress|null[0]
+    final val acked // com.ditchoom.sansio/TransferProgress.acked|{}acked[0]
+        final fun <get-acked>(): com.ditchoom.sansio/Acked // com.ditchoom.sansio/TransferProgress.acked.<get-acked>|<get-acked>(){}[0]
+    final val callback // com.ditchoom.sansio/TransferProgress.callback|{}callback[0]
+        final fun <get-callback>(): com.ditchoom.sansio/TransferCallback // com.ditchoom.sansio/TransferProgress.callback.<get-callback>|<get-callback>(){}[0]
+    final val pending // com.ditchoom.sansio/TransferProgress.pending|{}pending[0]
+        final fun <get-pending>(): com.ditchoom.sansio/TransferTotal // com.ditchoom.sansio/TransferProgress.pending.<get-pending>|<get-pending>(){}[0]
+    final val received // com.ditchoom.sansio/TransferProgress.received|{}received[0]
+        final fun <get-received>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/TransferProgress.received.<get-received>|<get-received>(){}[0]
+    final val sent // com.ditchoom.sansio/TransferProgress.sent|{}sent[0]
+        final fun <get-sent>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/TransferProgress.sent.<get-sent>|<get-sent>(){}[0]
+    final val state // com.ditchoom.sansio/TransferProgress.state|{}state[0]
+        final fun <get-state>(): com.ditchoom.sansio/TransferState // com.ditchoom.sansio/TransferProgress.state.<get-state>|<get-state>(){}[0]
+    final val total // com.ditchoom.sansio/TransferProgress.total|{}total[0]
+        final fun <get-total>(): com.ditchoom.sansio/TransferTotal // com.ditchoom.sansio/TransferProgress.total.<get-total>|<get-total>(){}[0]
+
+    final fun onChange(com.ditchoom.sansio/TransferChange) // com.ditchoom.sansio/TransferProgress.onChange|onChange(com.ditchoom.sansio.TransferChange){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio/TransferProgress.toString|toString(){}[0]
 }
 
 final class com.ditchoom.sansio/UploadEnded : com.ditchoom.sansio/HoldsBytes, com.ditchoom.sansio/ReplayInput { // com.ditchoom.sansio/UploadEnded|null[0]

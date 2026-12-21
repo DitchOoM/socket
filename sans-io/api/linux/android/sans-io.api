@@ -4,6 +4,22 @@ public final class com/ditchoom/sansio/Abandoned : com/ditchoom/sansio/ReplayInp
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public abstract interface class com/ditchoom/sansio/Acked {
+}
+
+public final class com/ditchoom/sansio/Acked$Bytes : com/ditchoom/sansio/Acked {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/Acked$NotTracked : com/ditchoom/sansio/Acked {
+	public static final field INSTANCE Lcom/ditchoom/sansio/Acked$NotTracked;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/AllLayers {
 	public static final field INSTANCE Lcom/ditchoom/sansio/AllLayers;
 	public final fun at-TFXZBsI (I)Lcom/ditchoom/sansio/Selection;
@@ -1210,6 +1226,9 @@ public final class com/ditchoom/sansio/Put$Companion {
 	public final fun getTaken-BKN86N8 ()I
 }
 
+public abstract interface class com/ditchoom/sansio/Queued {
+}
+
 public abstract interface class com/ditchoom/sansio/RandomSource {
 	public abstract fun fill (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public abstract fun nextInt ()I
@@ -1870,6 +1889,7 @@ public final class com/ditchoom/sansio/Session {
 	public final fun settleRing-yA1IKNk (IJI)I
 	public final fun slot-KmzA5Kg (J)I
 	public final fun submit-eaLv0VM (J)I
+	public final fun transfer ()Lcom/ditchoom/sansio/TransferMeter;
 	public final fun uploadCopy-KMeLy0M (J)J
 	public final fun uploadDropped-XKxGLLw (J)V
 	public final fun uploadEnded-Zopnj7E (JLcom/ditchoom/sansio/Fields;)V
@@ -2111,6 +2131,88 @@ public final class com/ditchoom/sansio/ToolSource$Named : com/ditchoom/sansio/To
 
 public final class com/ditchoom/sansio/ToolSource$None : com/ditchoom/sansio/ToolSource {
 	public static final field INSTANCE Lcom/ditchoom/sansio/ToolSource$None;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/TransferBoard {
+	public final fun endPass ()V
+	public final fun meter ()Lcom/ditchoom/sansio/TransferMeter;
+}
+
+public abstract interface class com/ditchoom/sansio/TransferCallback {
+}
+
+public final class com/ditchoom/sansio/TransferCallback$Active : com/ditchoom/sansio/TransferCallback {
+	public static final field INSTANCE Lcom/ditchoom/sansio/TransferCallback$Active;
+}
+
+public final class com/ditchoom/sansio/TransferCallback$Done : com/ditchoom/sansio/TransferCallback {
+	public static final field INSTANCE Lcom/ditchoom/sansio/TransferCallback$Done;
+}
+
+public final class com/ditchoom/sansio/TransferCallback$NotSet : com/ditchoom/sansio/TransferCallback {
+	public static final field INSTANCE Lcom/ditchoom/sansio/TransferCallback$NotSet;
+}
+
+public final class com/ditchoom/sansio/TransferCallback$Threw : com/ditchoom/sansio/TransferCallback {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getError ()Ljava/lang/Throwable;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/TransferChange {
+	public abstract fun changed (Lcom/ditchoom/sansio/TransferProgress;)V
+}
+
+public final class com/ditchoom/sansio/TransferMeter : com/ditchoom/sansio/Queued {
+	public final fun acked (J)V
+	public final fun declared (J)V
+	public final fun getProgress ()Lcom/ditchoom/sansio/TransferProgress;
+	public final fun over (Lcom/ditchoom/outcome/End;)V
+	public final fun received (J)V
+	public final fun sent (J)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/TransferProgress {
+	public final fun getAcked ()Lcom/ditchoom/sansio/Acked;
+	public final fun getCallback ()Lcom/ditchoom/sansio/TransferCallback;
+	public final fun getPending ()Lcom/ditchoom/sansio/TransferTotal;
+	public final fun getReceived-6dmygjs ()J
+	public final fun getSent-6dmygjs ()J
+	public final fun getState ()Lcom/ditchoom/sansio/TransferState;
+	public final fun getTotal ()Lcom/ditchoom/sansio/TransferTotal;
+	public final fun onChange (Lcom/ditchoom/sansio/TransferChange;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/TransferState {
+}
+
+public final class com/ditchoom/sansio/TransferState$Moving : com/ditchoom/sansio/TransferState {
+	public static final field INSTANCE Lcom/ditchoom/sansio/TransferState$Moving;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/TransferState$Over : com/ditchoom/sansio/TransferState {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/TransferTotal {
+}
+
+public final class com/ditchoom/sansio/TransferTotal$Known : com/ditchoom/sansio/TransferTotal {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/TransferTotal$Unknown : com/ditchoom/sansio/TransferTotal {
+	public static final field INSTANCE Lcom/ditchoom/sansio/TransferTotal$Unknown;
 	public fun toString ()Ljava/lang/String;
 }
 
