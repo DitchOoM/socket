@@ -12,7 +12,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.FieldNames
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_NOT
 import com.ditchoom.http.h2.H2Link.Companion.STEP_ON
@@ -22,8 +21,6 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Where
-
-private val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
 
 // The client's reading of a response: header blocks to heads and trailers, DATA to pieces (RFC 9113 §8.1, §8.3.2, §6.1).
 
@@ -75,16 +72,7 @@ internal fun H2Client.onBlock(
 }
 
 // The Content-Length of the head just decoded: BodyBound.None when absent, Invalid when invalid or contradictory.
-internal fun H2Client.expectedLength(): BodyBound {
-    val f = link.decoder.fields
-    var bound = BodyBound.None
-    for (i in 0 until f.size) {
-        if (f.id(i) != CONTENT_LENGTH) continue
-        bound = bound.declare(f.arena, f.valueStart(i), f.valueEnd(i))
-        if (bound.isInvalid) return bound
-    }
-    return bound
-}
+internal fun H2Client.expectedLength(): BodyBound = link.decoder.contentLength()
 
 internal fun H2Client.beginData(
     stream: Int,

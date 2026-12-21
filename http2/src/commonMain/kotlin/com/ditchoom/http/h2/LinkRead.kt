@@ -145,6 +145,7 @@ internal fun H2Link.onFrame(
             if (flags and ACK != 0) {
                 if (ping == PingState.Sent && payload == probePayload) {
                     ping = PingState.None
+                    finalGoAway()
                     val took = (nowRaw - pingSentAt).nanoseconds
                     watch.tell(Http2, Level.Info) { link -> H2PingAcked(link, took) }
                 }
@@ -169,7 +170,8 @@ internal fun H2Link.onHeaders(
     end: Int,
 ): Int {
     if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
-    if (stream and 1 == 0 || streams.isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
+    // An even id is the server's to open; a client opens its streams with HEADERS, so for a server an idle stream is the usual case.
+    if (stream and 1 == 0 || (role == H2Role.Client && streams.isIdle(stream))) return fail(H2Violation.Frame.IdleStream)
     // The header block is still decoded below (the table must follow the encoder): only the reply differs.
     val step = streams.headersStart(stream)
     if (step != STEP_ON) return step
@@ -341,7 +343,8 @@ internal fun H2Link.onGoAway(
     val reason = reasonOf(b, start + 8, start + length)
     goAway = End.PeerClosed(code, reason)
     if (last < goAwayLast) goAwayLast = last
-    if (conn == Conn.Open || conn == Conn.Preface) conn = Conn.Draining
+    // A client's GOAWAY says nothing of the requests a server takes (it speaks of the streams the server opens, and a server opens none).
+    if (role == H2Role.Client && (conn == Conn.Open || conn == Conn.Preface)) conn = Conn.Draining
     // §6.8: streams above the last id were not processed.
     val cut = streams.goAwayCut(goAwayLast)
     watch.tell(Http2, Level.Warning) { link -> H2GoAwayReceived(link, goAwayLast.toLong(), code, cut) }
