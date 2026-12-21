@@ -1,0 +1,125 @@
+package com.ditchoom.http.h2.server
+
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.Responded
+import com.ditchoom.http.client.defaultPump
+import com.ditchoom.http.h2.H2ServerSettings
+import com.ditchoom.http.h2.H2Stream
+import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.h2.RequestKind
+import com.ditchoom.http.server.HttpServer
+import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.tcp.TlsServerConfig
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * One request of an HTTP/2 server and the answer to it: the [com.ditchoom.http.server.ServerExchange] every HTTP version shares, and what
+ * only a stream has. A handler returns the [Responded] its answer gave; RST_STREAM ends both directions (RFC 9113 sections 5.1 and 6.4), so
+ * [reset] is here and not on the response body.
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public interface Http2ServerExchange : ServerExchange {
+    /** The stream's id on the connection. */
+    public val stream: H2Stream
+
+    /** What the request asked for: plain, CONNECT, or an extended CONNECT (RFC 8441) when the server enabled it. */
+    public val kind: RequestKind
+
+    /** RST_STREAM([code]) instead of an answer (REFUSED_STREAM tells the client the request was never processed). Never suspends; the first end wins. */
+    public fun reset(code: H2StreamCode): Responded
+}
+
+/** How a server's connections carry HTTP/2: TLS with ALPN `h2`, or cleartext with prior knowledge (RFC 9113 section 3.3). No `h2c` upgrade: RFC 9113 section 3.1 deprecates it. */
+@ExperimentalHttpApi
+public sealed interface Http2Security {
+    /** TLS with [config]; `h2` is offered through ALPN whatever [config] lists. */
+    public class Tls(
+        public val config: TlsServerConfig,
+    ) : Http2Security {
+        override fun toString(): String = "Http2Security.Tls"
+    }
+
+    /** No TLS: a client that knows the server speaks HTTP/2 sends the connection preface at once. */
+    public object Cleartext : Http2Security {
+        override fun toString(): String = "Http2Security.Cleartext"
+    }
+}
+
+/**
+ * What an HTTP/2 server connection is told: the protocol's [settings] (what it advertises, and the bounds it keeps), how long a handler's
+ * read of a request waits for its next bytes ([readPolicy]) and a write of a response for the peer's window ([writePolicy]), where the
+ * connection is pumped ([dispatcher], never a main dispatcher) and where handlers run ([workers]). Built from [Default] with one `with…`
+ * per field.
+ */
+@ExperimentalHttpApi
+public class Http2ServerOptions private constructor(
+    public val settings: H2ServerSettings,
+    public val readPolicy: Deadline,
+    public val writePolicy: Deadline,
+    /**
+     * Where the connection is pumped, and where its lane runs. The default, on the JVM and Android, is the library's pump threads, one per
+     * connection for life; elsewhere `Dispatchers.Default`, one task at a time.
+     */
+    public val dispatcher: CoroutineDispatcher,
+    /** Where handlers run: suspend code never runs on the connection's thread. `Dispatchers.Default` by default. */
+    public val workers: CoroutineDispatcher,
+    /** How long a connection may carry no exchange (no request head arrived, or every stream ended) before the server says goodbye to it. [Deadline.UntilClosed]: never. */
+    public val idleWait: Deadline,
+) {
+    public fun withSettings(settings: H2ServerSettings): Http2ServerOptions =
+        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
+
+    public fun withReadPolicy(policy: Deadline): Http2ServerOptions =
+        Http2ServerOptions(settings, policy, writePolicy, dispatcher, workers, idleWait)
+
+    public fun withWritePolicy(policy: Deadline): Http2ServerOptions =
+        Http2ServerOptions(settings, readPolicy, policy, dispatcher, workers, idleWait)
+
+    public fun withDispatcher(dispatcher: CoroutineDispatcher): Http2ServerOptions =
+        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
+
+    public fun withIdleWait(wait: Deadline): Http2ServerOptions =
+        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, wait)
+
+    public fun withWorkers(workers: CoroutineDispatcher): Http2ServerOptions =
+        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
+
+    override fun toString(): String = "Http2ServerOptions($settings, readPolicy=$readPolicy, writePolicy=$writePolicy)"
+
+    public companion object {
+        /** [H2ServerSettings.Default], no bound on a read or a write wait, the library's pump, handlers on `Dispatchers.Default`, two minutes of idleness. */
+        public val Default: Http2ServerOptions =
+            Http2ServerOptions(
+                H2ServerSettings.Default,
+                Deadline.UntilClosed,
+                Deadline.UntilClosed,
+                defaultPump(),
+                Dispatchers.Default,
+                Deadline.Within(2.minutes),
+            )
+    }
+}
+
+/**
+ * An HTTP/2 server bound to [port]: a handle that belongs to the owner that bound it, so that owner's shutdown stops it accepting and ends
+ * every connection with the two-step GOAWAY. Its connections are one group: [drain] ends them spread over a time, for a rolling deploy.
+ */
+@ExperimentalHttpApi
+public interface Http2Server : HttpServer {
+    /**
+     * Ends every connection this server accepted gracefully, spread evenly over [over] (oldest first), each within [each]'s limit: the
+     * new version takes new connections while the old one finishes its streams. Stops accepting first.
+     */
+    public suspend fun drain(
+        over: Duration,
+        each: Shutdown.Graceful = Shutdown.Graceful(),
+    ): ShutdownReport
+}

@@ -138,9 +138,9 @@ class RollingDeployQuicheVirtualTests {
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             val clock = HandClock()
-            // Observers are told on their own worker, after the fact, never by the time the report is read. This one is held until
-            // the test lets it go, so the report is always read first, and the throw is awaited, not looked for.
-            val observerMayGo = AtomicInt(0)
+            // A config whose ending work runs on the test's dispatcher is told on that dispatcher too (TransportConfig.withEndWork), so
+            // the observer runs on the one thread the test steps and must not wait for anything the test does later: the throw is
+            // awaited, not looked for, and told once.
             val drainThrew = CompletableDeferred<ScopeDrainThrew>()
             val drainThrowsTold = AtomicInt(0)
             val config =
@@ -151,7 +151,6 @@ class RollingDeployQuicheVirtualTests {
                         Scopes.Info,
                         Observer {
                             if (it is ScopeDrainThrew) {
-                                while (observerMayGo.load() == 0) Unit
                                 drainThrowsTold.incrementAndFetch()
                                 drainThrew.complete(it)
                             }
@@ -194,7 +193,6 @@ class RollingDeployQuicheVirtualTests {
             pair.runUntil { eastReport.isCompleted }
             assertSame(ShutdownReport.Clean, eastReport.await(), "the server end said goodbye in time")
             assertEquals(listOf("server"), moved.filter { it == "server" }, "the server end was told to move once")
-            observerMayGo.store(1)
             val threw = drainThrew.await()
             assertEquals("the server's own", threw.cause.message, "the throw is told with its cause")
             assertTrue(!westReport.isCompleted, "the client end still waits for what nobody acknowledged")

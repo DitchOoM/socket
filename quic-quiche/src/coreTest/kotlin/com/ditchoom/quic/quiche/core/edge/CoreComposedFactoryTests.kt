@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.CountingBufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.counting
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.CountingBufferFactory
+import com.ditchoom.buffer.pool.counting
 import com.ditchoom.buffer.withSizeLimit
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer

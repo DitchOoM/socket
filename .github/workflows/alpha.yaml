@@ -80,6 +80,7 @@ jobs:
     if: inputs.dry_run
     uses: ./.github/workflows/build-linux.yaml
     with:
+      release-measure: true
       version: ${{ needs.plan.outputs.version }}
 
   build-apple:

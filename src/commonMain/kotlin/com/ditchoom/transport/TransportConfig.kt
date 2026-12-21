@@ -329,7 +329,11 @@ class TransportConfig private constructor(
             watch = Watch.of(observing, ObserverDrains.on(endWork), clocks.monotonic, disclosure),
         )
 
-    /** This configuration running an owner's ending work on [dispatcher]: a simulation's, which its test steps. Production never sets it. */
+    /**
+     * This configuration running an owner's ending work on [dispatcher]: a simulation's, which its test steps. Production never sets it.
+     * Its observers are told on [dispatcher] as well, in the test's own steps and on its thread: an observer there must return,
+     * never wait for something the test does later (nothing else runs to let it go).
+     */
     @InternalIoApi
     fun withEndWork(dispatcher: CoroutineDispatcher): TransportConfig =
         with(endWork = dispatcher, watch = Watch.of(observing, ObserverDrains.on(dispatcher), clocks.monotonic, disclosure))

@@ -3873,10 +3873,15 @@ final object com.ditchoom.http.h3/Http3FrameCancelPushCodec : com.ditchoom.buffe
 }
 
 final object com.ditchoom.http.h3/Http3FrameCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameCodec|null[0]
+    final val dispatchValueCount // com.ditchoom.http.h3/Http3FrameCodec.dispatchValueCount|{}dispatchValueCount[0]
+        final fun <get-dispatchValueCount>(): kotlin/Int // com.ditchoom.http.h3/Http3FrameCodec.dispatchValueCount.<get-dispatchValueCount>|<get-dispatchValueCount>(){}[0]
+
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame // com.ditchoom.http.h3/Http3FrameCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
+    final fun dispatchValueAt(kotlin/Int): kotlin/Int // com.ditchoom.http.h3/Http3FrameCodec.dispatchValueAt|dispatchValueAt(kotlin.Int){}[0]
     final fun encode(com.ditchoom.http.h3/Http3Frame, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FrameCodec.encode|encode(com.ditchoom.http.h3.Http3Frame;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun isDispatchValue(kotlin/Int): kotlin/Boolean // com.ditchoom.http.h3/Http3FrameCodec.isDispatchValue|isDispatchValue(kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FrameDataCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameDataCodec|null[0]

@@ -64,6 +64,11 @@ on:
         required: false
         default: true
         type: boolean
+      release-measure:
+        description: "Run the pre-release measurements (:quic-quiche:releaseMeasureTest) on the FFM leg. Only the release workflows (alpha.yaml, merged.yaml) set it; review.yaml leaves it off."
+        required: false
+        default: false
+        type: boolean
       version:
         # REQUIRED, with no fallback to computing it here on purpose — see the matching note in
         # build-apple.yaml. An optional "compute it yourself" default would silently restore the
@@ -2004,6 +2009,18 @@ jobs:
           .github/scripts/gradle-retry.sh :quic-quiche:jvmTest --tests '*HostErrnoTableTests' ${{ matrix.leg.args }} \
             -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest -x :quic-quiche:timingSensitiveTest \
             -PlinuxTargets=false --continue --no-configuration-cache ${{ inputs.gradle-args }}
+
+      # The pre-release measurements (memory per idle connection and the like): the release workflows only, so a PR lane never
+      # runs them. One leg is enough: they measure the library, not a backend pair. A red here fails this workflow, and the
+      # release's validate and publish jobs need it.
+      - name: Pre-release measurements (${{ matrix.leg.name }})
+        if: ${{ !cancelled() && inputs.release-measure && matrix.leg.name == 'FFM' }}
+        timeout-minutes: 15
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+        run: |
+          .github/scripts/gradle-retry.sh :quic-quiche:releaseMeasureTest ${{ matrix.leg.args }} -PlinuxTargets=false \
+            --no-configuration-cache ${{ inputs.gradle-args }}
 
       # Every module's allocation gates on the JDK 17 launcher, the oldest runtime consumers run: the 0 B claims hold there or
       # they are not claims. jvmAllocationTest is the root build's gate task for each module (the gate classes are kept out of
