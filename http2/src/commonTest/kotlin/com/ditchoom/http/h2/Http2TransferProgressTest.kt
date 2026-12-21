@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming")
 @file:OptIn(
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.sansio.InternalSansIoApi::class,
@@ -14,18 +15,19 @@ import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Acked
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Replaying
+import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.TransferCallback
 import com.ditchoom.sansio.TransferChange
 import com.ditchoom.sansio.TransferProgress
 import com.ditchoom.sansio.TransferState
 import com.ditchoom.sansio.TransferTotal
-import com.ditchoom.sansio.sync.Acked
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -67,14 +69,23 @@ class Http2TransferProgressTest {
         override fun save(into: CallBuilder) = Unit
     }
 
+    /** A call not yet submitted, so a callback can be set before its first pass. */
+    private fun prepare(
+        head: RequestHead,
+        content: MessageContent = MessageContent.None,
+    ): Exchanged = Exchanged(head, content)
+
+    private fun submit(call: Exchanged): Exchanged {
+        var placed = Seq(-1)
+        session.reserve(call, { error("full") }, { error("ended") }) { placed = it }.let { }
+        val _ = session.submit(placed)
+        return call
+    }
+
     private fun begin(
         head: RequestHead,
         content: MessageContent = MessageContent.None,
-    ): Exchanged {
-        val call = Exchanged(head, content)
-        session.reserve(call, { error("full") }, { error("ended") }) { }.let { }
-        return call
-    }
+    ): Exchanged = submit(prepare(head, content))
 
     private fun linkUp(hello: ByteArray = serverHello): MachineHarness {
         session.startOn(transport)
@@ -215,14 +226,16 @@ class Http2TransferProgressTest {
     @Test
     fun anUploadHeldBackByTheWindowMovesWhenTheWindowOpens() {
         // The server's stream window is 5 octets: the pieces wait for credit, and the count follows what the connection took.
+        val link = linkUp(settings(4 to 5L) + settingsAck)
         val call =
-            begin(
+            prepare(
                 request(Method.Post, "/up", "host" to "example.test", "content-length" to "9"),
                 Scripted(listOf("abc", "def", "ghi")),
             )
         val calls = ArrayList<String>()
         watch(call.progress.upload, calls)
-        val link = linkUp(settings(4 to 5L) + settingsAck)
+        submit(call)
+        transport.advance(1_000)
         assertEquals(1, calls.size, "$calls")
         assertEquals("0/6 Known(9 B) Known(3 B) moving", calls.single())
         link.feed(buffer(frame(WINDOW_UPDATE, 0, 1, int32(10))))
