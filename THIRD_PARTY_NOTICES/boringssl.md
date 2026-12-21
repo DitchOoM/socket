@@ -1,7 +1,7 @@
 # BoringSSL
 
 - Upstream: https://boringssl.googlesource.com/boringssl (Google). Licence: a mix, set out in the upstream `LICENSE` file reproduced below: OpenSSL licence and original SSLeay licence (files taken from OpenSSL), ISC (files new in BoringSSL), MIT (`third_party/fiat`, compiled into the library).
-- Where it is inside our artifacts: BoringSSL is statically linked into `libquiche` (macOS, Windows, Android, and the Linux fallback) through the `boring-sys` 4.22.0 crate, and into the Linux and Apple klibs of `:quic-quiche` through `libquiche.a` and the canonical BoringSSL bundle (`com.ditchoom.boringssl:boringssl-canonical`, a separate artifact).
+- Where it is inside our artifacts (read from artifacts built 2026-12-21): statically linked into `libquiche` of the `quic-quiche-natives-<host>` jars (Linux checked on a built jar: no libssl in its NEEDED list, BoringSSL strings inside), the `libquiche.so` of the aar, and the `libquiche.a` of the Apple klibs, through the `boring-sys` 4.22.0 crate. NOT inside the `libquiche.a` of the Linux klibs: it leaves `SSL_CTX_new` undefined and the link takes BoringSSL from the canonical bundle (`com.ditchoom.boringssl:boringssl-canonical`, a separate artifact with its own notice duty). The Linux klibs carry this file anyway.
 - Source of the text below: `deps/boringssl/LICENSE` of the `boring-sys` 4.22.0 crate. The BoringSSL commit the Linux builds use (`44b3df6f`, the boring-sys 4.22.0 ABI, see `gradle/libs.versions.toml`) is the same project; its `LICENSE` has not been compared line by line here.
 - The Arm and x86-64 assembly in BoringSSL carries `CRYPTOGAMS by <appro@openssl.org>` in its headers (visible in `strings libquiche.dylib`); upstream licenses it under the OpenSSL licence text below.
 
