@@ -11,15 +11,19 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Tallied
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 
 /** A [CoreServer] as the public [QuicListener]: each accepted connection in its public shape. */
+@OptIn(InternalSocketApi::class)
 internal class CoreListener(
     private val server: CoreServer,
-) : QuicListener {
+) : QuicListener,
+    Tallied by server.ledgers {
     override val port: Port get() = Port(server.port)
 
     override suspend fun accept(): QuicAccept =

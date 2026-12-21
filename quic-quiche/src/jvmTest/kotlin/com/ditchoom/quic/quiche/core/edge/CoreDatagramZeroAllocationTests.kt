@@ -86,11 +86,14 @@ class CoreDatagramZeroAllocationTests {
                 val parkedAfter = AllocationWindows.allocatedBytes(self)
                 val receiveBefore = AllocationWindows.allocatedBytes(self)
                 var steps = 0
+                var undelivered = 0
                 while (steps < HELD - 1) {
-                    assertSame(ReceiveStep.Delivered, receiver.receiveStep(handler))
+                    // Not assertSame: kotlin.test looks its asserter up on every call (a 24 B iterator, which only C2 removes).
+                    if (receiver.receiveStep(handler) !== ReceiveStep.Delivered) undelivered++
                     steps++
                 }
                 val receiveAfter = AllocationWindows.allocatedBytes(self)
+                assertEquals(0, undelivered, "every step of the batch delivered")
                 if (round >= WARM_ROUNDS) {
                     val i = round - WARM_ROUNDS
                     sent[i] = full - before

@@ -44,7 +44,7 @@ internal class BoundIoUringChannel(
 
 /**
  * Bind a fresh IPv4 loopback datagram socket and wrap it exactly as `UdpSocket.bind` does — same
- * channel class, same [IoUringManager.onSocketOpened] accounting — plus the [beforeSubmit] seam.
+ * channel class, same [IoUringManager.onSocketOpened] seat — plus the [beforeSubmit] seam.
  */
 @ExperimentalDatagramApi
 internal fun boundLoopbackIoUringChannel(beforeSubmit: suspend () -> Unit = {}): BoundIoUringChannel {
@@ -75,8 +75,8 @@ internal fun boundLoopbackIoUringChannel(beforeSubmit: suspend () -> Unit = {}):
             localAddress = boundLocal,
             ipv6 = false,
             clocks = Clocks.System,
+            seat = IoUringManager.onSocketOpened(),
             beforeSubmit = beforeSubmit,
         )
-    IoUringManager.onSocketOpened()
     return BoundIoUringChannel(fd, channel)
 }

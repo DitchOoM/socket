@@ -96,7 +96,8 @@ class ReadFrameAllocationTests {
                     val public =
                         Path(
                             write = { send.write(it, SendEnd.More).fold({ }, { fail("not written: $it") }) },
-                            read = { receive.read { remaining.also { skip() } }.getOrElse { fail("no bytes: $it") } },
+                            // Unit, not the byte count: a count past 127 is a boxed Integer per read that only C2 removes, and the read is not what makes it.
+                            read = { receive.read { skip() }.getOrElse { fail("no bytes: $it") } },
                         )
                     val core =
                         Path(

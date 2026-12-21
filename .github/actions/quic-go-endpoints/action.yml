@@ -14,12 +14,12 @@ runs:
         [ -n "$sha" ] || { echo "::error::could not read quic-go's HEAD"; exit 1; }
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
     - id: restore
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ runner.temp }}/peers
         key: quic-go-endpoints-${{ runner.os }}-${{ runner.arch }}-${{ steps.rev.outputs.sha }}
     - if: ${{ steps.restore.outputs.cache-hit != 'true' }}
-      uses: actions/setup-go@v6
+      uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
       with:
         go-version: stable
         cache: false
@@ -28,7 +28,7 @@ runs:
       run: .github/scripts/build-quic-go-interop.sh "$RUNNER_TEMP/peers" "${{ steps.rev.outputs.sha }}"
     # Never from a ci/** push: its entry would sit in a ref scope no other run reads.
     - if: ${{ steps.restore.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ runner.temp }}/peers
         key: quic-go-endpoints-${{ runner.os }}-${{ runner.arch }}-${{ steps.rev.outputs.sha }}

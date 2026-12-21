@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.nativeLinks
@@ -77,7 +78,7 @@ class NativeLinksJvmTests {
                     buffers,
                     UdpBatching.Newest,
                     links.clients,
-                ).io(ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM)) {}
+                ).io(ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM), LinkLedger()) {}
             val firstPort = opened.local.port
             val beside = assertIs<Beside.Opened>(io.openBeside(loopback, SocketTicket(1), SocketPin.Default))
             assertNotEquals(firstPort, beside.local.port, "the second socket shares the first one's port")

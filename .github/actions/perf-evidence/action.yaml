@@ -45,7 +45,7 @@ runs:
     - name: Upload the measured numbers
       if: ${{ steps.merge.outputs.found == 'true' }}
       continue-on-error: true
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: perf-evidence-${{ inputs.lane }}
         path: perf-evidence-${{ inputs.lane }}.json
@@ -54,7 +54,7 @@ runs:
 
     - name: Upload the Flight Recorder files
       continue-on-error: true
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: jfr-evidence-${{ inputs.lane }}
         path: "**/build/jvm-logs/jfr-*/*.jfr"

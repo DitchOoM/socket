@@ -44,11 +44,13 @@ internal class Release(
     private val q: QuicheConnRef,
     private val qlog: Qlog,
     private val sink: ConnSink,
+    /** The endpoint's tally of connections not yet released: this one is counted in it from its making to its free. */
+    private val ledger: ConnLedger,
 ) {
     private val state = AtomicReference<Freeing>(Freeing.Live)
 
     init {
-        LiveConns.made()
+        ledger.made()
     }
 
     /** Any thread: free the connection when nobody is inside, then run [then]. */
@@ -107,7 +109,7 @@ internal class Release(
                     freeRest(paths, was.then)
                 } finally {
                     sink.released()
-                    LiveConns.released()
+                    ledger.released()
                 }
             }
             is Freeing.QuicheFreedRequested ->
@@ -115,7 +117,7 @@ internal class Release(
                     try {
                         freeRest(paths, was.then)
                     } finally {
-                        LiveConns.released()
+                        ledger.released()
                     }
                 }
             is Freeing.Live, is Freeing.QuicheFreed, is Freeing.Freed -> Unit

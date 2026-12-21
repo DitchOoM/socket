@@ -31,6 +31,7 @@ import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.link.BatchNotEmpty
 import com.ditchoom.quic.quiche.link.BesideLink
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.LinkRefused
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.SlabDoesNotFit
@@ -71,6 +72,7 @@ class LinkBatchIoSlabTests {
             { SocketProbe.Open },
             slab,
             unconnectedTo,
+            ledger = LinkLedger(),
         )
 
     private fun batch(): ReceiveBatch =
@@ -253,6 +255,7 @@ class LinkBatchIoSlabTests {
                 },
                 { SocketProbe.Open },
                 slab,
+                ledger = LinkLedger(),
             )
         val second = SocketTicket(1)
         assertIs<com.ditchoom.quic.quiche.core.udp.Beside.Opened>(moved.openBeside(peerPath, second, SocketPin.Default))

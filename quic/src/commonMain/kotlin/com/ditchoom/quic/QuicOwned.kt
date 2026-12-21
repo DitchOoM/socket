@@ -18,9 +18,11 @@ import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.isDrain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
@@ -109,9 +111,17 @@ suspend fun ConnectionScope.takenOnto(
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
     owned.placed(place)
     connection.ownedWith(onThrow)
-    connection.onEnded { leave(place) }
+    val counted = counting(connection)
+    connection.onEnded {
+        leave(place)
+        counted.dispose()
+    }
     return Outcome.ok(connection)
 }
+
+/** [endpoint]'s sockets and connections counted in this owner's facts, when it tallies them; the handle ends its part. */
+private fun ConnectionScope.counting(endpoint: Any): DisposableHandle =
+    if (endpoint is Tallied) facts.attach(endpoint) else DisposableHandle { }
 
 /** The listener [inner] as this owner holds it: its accepted connections are the owner's too, and it closes the socket once they ended. */
 @InternalQuicApi
@@ -119,7 +129,7 @@ suspend fun ConnectionScope.listenedOn(
     inner: QuicListener,
     onThrow: OnThrow,
 ): Outcome<QuicListener> {
-    val listener = OwnedQuicListener(inner, this, onThrow, LinkNames.next("quic-server"))
+    val listener = OwnedQuicListener(inner, this, onThrow, LinkNames.next("quic-server"), counting(inner))
     val place = admit(listener) ?: return Outcome.failed(refuse(listener))
     listener.placed(place)
     return Outcome.ok(listener)
@@ -135,6 +145,8 @@ internal class OwnedQuicListener(
     private val scope: ConnectionScope,
     override val onThrow: OnThrow,
     override val at: Where.Link,
+    /** Ends this listener's part in its owner's tallies once the listener closed. */
+    private val counted: DisposableHandle,
 ) : QuicListener,
     Owned {
     private val placed = AtomicReference<Placed?>(null)
@@ -229,6 +241,7 @@ internal class OwnedQuicListener(
         // The owner ends the connections itself, in parallel; the socket closes after the last of them.
         noneLeft.await()
         withContext(NonCancellable) { inner.closeAll() }
+        counted.dispose()
         return OwnedEnd.Clean
     }
 
@@ -237,6 +250,7 @@ internal class OwnedQuicListener(
         why: UnfinishedWhy,
     ): OwnedEnd {
         withContext(NonCancellable) { inner.closeAll() }
+        counted.dispose()
         return OwnedEnd.Clean
     }
 

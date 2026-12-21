@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.isWildcard
 import com.ditchoom.quic.quiche.link.BesideLink
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.toPathKey
@@ -212,6 +213,7 @@ internal fun bindKeyOf(
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun LinkedSocket.io(
     slab: ReceiveSlab,
+    ledger: LinkLedger,
     wake: () -> Unit,
 ): LinkBatchIo =
     LinkBatchIo(
@@ -229,6 +231,7 @@ internal fun LinkedSocket.io(
         links.probe,
         slab,
         wake = wake,
+        ledger = ledger,
         unconnectedTo =
             when (peer) {
                 is SocketPeer.Connected -> if (clients == ClientSockets.UnconnectedNamingPeer) peer.peer else null

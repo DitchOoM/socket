@@ -607,6 +607,7 @@ public final class com/ditchoom/transport/ConnectionScope {
 	public static synthetic fun drain-KLykuaI$default (Lcom/ditchoom/transport/ConnectionScope;JLcom/ditchoom/transport/Shutdown$Graceful;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun drainThrew (Lcom/ditchoom/sansio/Where$Link;Ljava/lang/Throwable;)V
 	public final fun getConfig ()Lcom/ditchoom/transport/TransportConfig;
+	public final fun getFacts ()Lcom/ditchoom/transport/ScopeCounts;
 	public final fun getOnThrow ()Lcom/ditchoom/transport/OnThrow;
 	public final fun getState ()Lcom/ditchoom/transport/ScopeState;
 	public final fun getWhenScopeEnds ()Lcom/ditchoom/transport/Shutdown;
@@ -1669,6 +1670,12 @@ public final class com/ditchoom/transport/ResolveFailure$Unsupported : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/ScopeCounts {
+	public final fun attach (Lcom/ditchoom/transport/Tallied;)Lkotlinx/coroutines/DisposableHandle;
+	public final fun getLiveConns ()Lkotlinx/coroutines/flow/Flow;
+	public final fun getOpenLinks ()Lkotlinx/coroutines/flow/Flow;
+}
+
 public final class com/ditchoom/transport/ScopeDrainThrew : com/ditchoom/sansio/Fact, com/ditchoom/transport/ScopeObserved {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -2119,6 +2126,11 @@ public final class com/ditchoom/transport/SystemTrustFailure$UnreadableCertifica
 	public final fun getIndex ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/Tallied {
+	public abstract fun getLiveConns ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getOpenLinks ()Lkotlinx/coroutines/flow/StateFlow;
 }
 
 public abstract interface class com/ditchoom/transport/TlsFault : com/ditchoom/transport/TransportFailure$Tls {

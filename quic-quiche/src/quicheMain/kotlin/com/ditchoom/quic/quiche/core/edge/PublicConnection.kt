@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -57,6 +57,7 @@ import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.StagedMemory
 import com.ditchoom.transport.StreamOnThrow
+import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -135,7 +136,8 @@ internal class CoreQuicConnection(
     /** What the handshake settled of datagrams: the endpoint is handed out only when the peer agreed to them. */
     private val negotiation: Negotiation,
 ) : QuicConnection,
-    ObservableQuicLink {
+    ObservableQuicLink,
+    Tallied by core.ledgers {
     private val streams = PublicStreams(core, codes)
 
     override val remotePort: Int get() = core.remoteAddress.port.number
