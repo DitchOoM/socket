@@ -9,6 +9,10 @@ on:
       - 'docs/**'
       - '.github/workflows/docs-markdown.yaml'
 
+# Least privilege: the site build only reads the repository (the repository default token is read/write).
+permissions:
+  contents: read
+
 # Mirrors review.yaml's group so a force-push on a markdown-heavy PR cancels the in-flight run
 # rather than accumulating one run per push.
 concurrency:
