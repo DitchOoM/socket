@@ -16,7 +16,7 @@ class ExpectationTest {
     ): RequestHead {
         val fields = FieldList(BufferFactory.Default)
         for (v in values) fields.add(FieldName("expect"), v)
-        return RequestHead(Method.Post, RequestTarget.of("/"), version, fields)
+        return RequestHead(Method.Post, RequestTarget("/"), version, fields)
     }
 
     private fun of(
