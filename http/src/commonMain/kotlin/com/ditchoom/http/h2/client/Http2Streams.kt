@@ -403,7 +403,7 @@ internal open class CallHandle(
 
     override suspend fun response(interim: InterimHeads): Outcome<Http2Response> = lane.response(interim)
 
-    override fun reset(code: H2StreamCode) = lane.resetBoth(code.code)
+    override fun reset(code: H2StreamCode): Unit = lane.resetBoth(code.code)
 }
 
 /** The handle of a request with content. */
@@ -462,7 +462,7 @@ public class Http2Response internal constructor(
      */
     public fun trailers(): Trailers = lane.trailers()
 
-    override fun close() = lane.release()
+    override fun close(): Unit = lane.release()
 
     override fun toString(): String = "Http2Response(${lane.id})"
 }
