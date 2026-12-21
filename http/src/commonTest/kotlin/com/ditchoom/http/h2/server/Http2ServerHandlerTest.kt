@@ -213,6 +213,37 @@ class Http2ServerHandlerTest {
         assertTrue(peer.headsOn(1, peer.frames()).none { it.says("100") })
     }
 
+    // A tunnel (`acceptTunnel`) answers with `answerStreaming` and then reads the request's content through the stream, not through the
+    // request body view: it must never be invited with a 100, whatever the request's `expect` says (a POST here: the peer has no CONNECT).
+    @OptIn(com.ditchoom.http.InternalHttpApi::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.http.ExperimentalHttpApi::class)
+    @Test
+    fun aStreamedAnswerOfAnExpectingRequestSendsNo100ContinueWhenItsContentIsRead() {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        owner.serving(net, Http2ServerOptions.Default) {
+            val begun = answerStreaming(ok) as StreamedAnswer.Begun
+            val streamReads =
+                object : com.ditchoom.io.ReceiveStream {
+                    override val readPolicy: Deadline get() = begun.stream.readPolicy
+
+                    @com.ditchoom.io.InternalIoApi
+                    override val scopedReads get() = begun.stream.scopedReads
+                }
+            streamReads.readEach { }
+            begun.stream.closeWrite()
+            begun.stream.ended()
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
+        val every = peer.frames()
+        val first = peer.headsOn(1, every)
+        assertEquals(1, first.count { it.says("200") }, "the tunnel's head went out: $first of ${every.map { it.type to it.stream }}")
+        peer.data(1, "body", end = true)
+        val all = first + peer.headsOn(1, peer.frames())
+        assertTrue(all.none { it.says("100") }, "no 100 for a tunnel's reads: $all")
+    }
+
     // Both orders of "the first read" and "the final answer" inside ONE flush window (the handler's two coroutines both run before the
     // connection's lane flushes, which is what the peer's frames() call forces): the lane applies the answer first, so no 100 follows it.
     @Test
