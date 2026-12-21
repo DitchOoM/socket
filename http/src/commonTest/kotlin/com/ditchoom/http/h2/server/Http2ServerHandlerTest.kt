@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -195,6 +196,34 @@ class Http2ServerHandlerTest {
         peer.data(1, "body", end = true)
         val heads = peer.headsOn(1, peer.frames())
         assertTrue(heads.none { it.says("100") }, "no 100 after a final head: $heads")
+    }
+
+    // Both orders of "the first read" and "the final answer" inside ONE flush window (the handler's two coroutines both run before the
+    // connection's lane flushes, which is what the peer's frames() call forces): the lane applies the answer first, so no 100 follows it.
+    @Test
+    fun aFirstReadAndAFinalAnswerInOneFlushNeverPutThe100AfterTheFinalHead() {
+        for (readFirst in listOf(true, false)) {
+            val net = VirtualTransport(VirtualClock())
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+            owner.serving(net, Http2ServerOptions.Default) {
+                coroutineScope {
+                    if (readFirst) launch { request.body.readEach { } }
+                    val answered = respond(ok)
+                    if (!readFirst) launch { request.body.readEach { } }
+                    answered
+                }
+            }
+            val peer = Http2ClientPeer(net.open())
+            peer.hello()
+            peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
+            val heads = peer.headsOn(1, peer.frames())
+            val final = heads.indexOfFirst { it.says("200") }
+            assertTrue(final >= 0, "answered (readFirst=$readFirst): $heads")
+            assertTrue(
+                heads.withIndex().none { (i, f) -> i > final && f.says("100") },
+                "no 100 after the final head (readFirst=$readFirst): $heads",
+            )
+        }
     }
 
     @Test
