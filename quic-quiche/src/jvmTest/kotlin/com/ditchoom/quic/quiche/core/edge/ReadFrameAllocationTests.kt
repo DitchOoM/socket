@@ -4,12 +4,12 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.read
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.io.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -40,7 +40,11 @@ class ReadFrameAllocationTests {
             skipOnMissingNativeLib(ReadFrameAllocationTests::class) {
                 withEchoServer { port ->
                     val client = connectCore(port, factory = BufferPool.io)
-                    val (send, receive) = client.connection.public().open().getOrElse { fail("no stream: $it") }
+                    val (send, receive) =
+                        client.connection
+                            .public()
+                            .open()
+                            .getOrElse { fail("no stream: $it") }
                     val stream = client.connection.openStream()
                     val payload = payload()
 
@@ -117,8 +121,14 @@ class ReadFrameAllocationTests {
                     )
                     client.connection.close(QuicError.NoError)
                     listOf("seam" to SEAM_MAX, "public" to PUBLIC_MAX, "core" to CORE_MAX).forEachIndexed { i, (name, max) ->
-                        assertTrue(least[i].held <= max.held, "a $name read of held bytes allocated ${least[i].held} B, more than ${max.held}")
-                        assertTrue(least[i].waiting <= max.waiting, "a $name read that waited allocated ${least[i].waiting} B, more than ${max.waiting}")
+                        assertTrue(
+                            least[i].held <= max.held,
+                            "a $name read of held bytes allocated ${least[i].held} B, more than ${max.held}",
+                        )
+                        assertTrue(
+                            least[i].waiting <= max.waiting,
+                            "a $name read that waited allocated ${least[i].waiting} B, more than ${max.waiting}",
+                        )
                     }
                 }
             }
