@@ -104,6 +104,17 @@ jobs:
           path: interop-failures
           retention-days: 7
           compression-level: 9
+      # A red pair's test leaves its flight bundle (and any replay file) under build/core-flight: kept whatever else the job did.
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && hashFiles('build/core-flight/**', '*/build/core-flight/**') != '' }}
+        with:
+          name: core-flight-interop-native-macos-arm64
+          path: |
+            build/core-flight/
+            **/build/core-flight/
+
+          retention-days: 14
+          if-no-files-found: ignore
 
   # Our client as Kotlin/Native: on macOS arm64, and inside a booted iOS simulator, the only place the
   # Apple client's Network.framework datapath meets a foreign QUIC stack. The client is the K/N test binary
@@ -241,6 +252,17 @@ jobs:
           path: interop-failures
           retention-days: 7
           compression-level: 9
+      # A red pair's test leaves its flight bundle (and any replay file) under build/core-flight: kept whatever else the job did.
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && hashFiles('build/core-flight/**', '*/build/core-flight/**') != '' }}
+        with:
+          name: core-flight-interop-native-kn
+          path: |
+            build/core-flight/
+            **/build/core-flight/
+
+          retention-days: 14
+          if-no-files-found: ignore
 
   # Both Linux test binaries are linked on x64 (the arm64 one cross-compiled, as build-linux.yaml's `link` does)
   # against the run's quiche natives, then each runs on its own architecture.
@@ -336,6 +358,17 @@ jobs:
           name: interop-results-native-linux-${{ matrix.arch }}-kn
           path: interop-results
           retention-days: 14
+      # A red pair's test leaves its flight bundle (and any replay file) under build/core-flight: kept whatever else the job did.
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && hashFiles('build/core-flight/**', '*/build/core-flight/**') != '' }}
+        with:
+          name: core-flight-interop-native-linux-${{ matrix.arch }}-kn
+          path: |
+            build/core-flight/
+            **/build/core-flight/
+
+          retention-days: 14
+          if-no-files-found: ignore
 
   windows-x64:
     name: "Windows x64 (JVM)"
@@ -388,6 +421,17 @@ jobs:
           path: interop-failures
           retention-days: 7
           compression-level: 9
+      # A red pair's test leaves its flight bundle (and any replay file) under build/core-flight: kept whatever else the job did.
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && hashFiles('build/core-flight/**', '*/build/core-flight/**') != '' }}
+        with:
+          name: core-flight-interop-native-windows-x64
+          path: |
+            build/core-flight/
+            **/build/core-flight/
+
+          retention-days: 14
+          if-no-files-found: ignore
 
   gate:
     name: "native gate"

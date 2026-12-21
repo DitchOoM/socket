@@ -485,5 +485,6 @@ jobs:
             .ci/consumer-smoke/build/jvm-crash
             .ci/consumer-smoke/build/test-results
             .ci/consumer-smoke/build/reports/tests
+            .ci/consumer-smoke/build/core-flight
           if-no-files-found: ignore
           retention-days: 14

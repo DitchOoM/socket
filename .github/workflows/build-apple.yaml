@@ -1302,6 +1302,7 @@ jobs:
           path: |
             build/measure/
             quic-quiche/build/test-results/macosArm64MeasureTest/
+            **/build/core-flight/
           retention-days: 14
           if-no-files-found: ignore
 
