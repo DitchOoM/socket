@@ -93,7 +93,7 @@ internal suspend fun coreConnect(
     val ready =
         when (
             val answer =
-                OnSetupLane.within(deadline.remaining(), deadline.clocks.marks, UnstartedClient::release) {
+                OnSetupLane.within(deadline.remaining(), deadline.clocks, UnstartedClient::release) {
                     connectOnLane(
                         capture,
                         radioWait,

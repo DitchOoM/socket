@@ -1,3 +1,5 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Host
@@ -9,7 +11,9 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
@@ -104,6 +108,7 @@ internal suspend fun connectCore(
     options: QuicOptions = coreTestOptions,
     tokens: ClientTokens = ClientTokens.NotKept,
     timeout: Duration = 10.seconds,
+    clocks: Clocks = Clocks.System,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
@@ -118,7 +123,7 @@ internal suspend fun connectCore(
         options = if (options.sessionStore === QuicSessionStore.Default) options.withSessionStore(QuicSessionStore.NotKept) else options,
         factory = factory,
         api = api,
-        deadline = ConnectDeadline.after(timeout),
+        deadline = ConnectDeadline.after(timeout, clocks),
         readPolicy = Deadline.Within(10.seconds),
         writePolicy = Deadline.Within(10.seconds),
         wrapIo = wrapIo,

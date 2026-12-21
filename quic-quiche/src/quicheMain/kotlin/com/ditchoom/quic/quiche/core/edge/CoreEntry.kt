@@ -219,7 +219,7 @@ internal suspend fun serveOverLent(
 
 /** The quiche binding, loaded on the lane within what is left of [deadline]; it holds nothing to release. */
 private suspend fun quicheApiWithin(deadline: ConnectDeadline): LaneAnswer<QuicheApi> =
-    OnSetupLane.within(deadline.remaining(), deadline.clocks.marks, release = {}) { quicheApi }
+    OnSetupLane.within(deadline.remaining(), deadline.clocks, release = {}) { quicheApi }
 
 /** Whether a connected attempt reached its caller. */
 private enum class Handed { No, Yes }
