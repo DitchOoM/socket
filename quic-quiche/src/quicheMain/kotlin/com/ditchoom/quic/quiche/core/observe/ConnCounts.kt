@@ -16,6 +16,7 @@ internal class ConnCounts(
     val timer = TimerCounts()
 
     private val entered = Counter()
+    private val refilledDry = Counter()
     private val busy = Counter()
     private val handed = Counter()
     private val endsLeft = Counter()
@@ -42,6 +43,9 @@ internal class ConnCounts(
     private val callbackSampled = Counter()
     private val callbackCalls = Counter()
     private val callbackOver = Counter()
+
+    /** Feeds after a dry write that moved queued RFC 9221 datagrams into quiche: each leads to one more call asking quiche for packets. */
+    val datagramRefillsAfterDry: Long get() = refilledDry.value()
 
     /** Times a caller entered a free connection and served it on its own thread. */
     val enteredInPlace: Long get() = entered.value()
@@ -156,6 +160,8 @@ internal class ConnCounts(
     fun decodeReprobed() = reprobed.increment()
 
     fun enteredInPlace() = entered.increment()
+
+    fun datagramsRefilledAfterDry() = refilledDry.increment()
 
     fun leftForHolder() = busy.increment()
 
