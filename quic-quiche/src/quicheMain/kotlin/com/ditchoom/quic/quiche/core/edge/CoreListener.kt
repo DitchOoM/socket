@@ -11,7 +11,7 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.Counted
+import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +24,7 @@ import kotlinx.coroutines.supervisorScope
 internal class CoreListener(
     private val server: CoreServer,
 ) : QuicListener,
-    Counted {
+    Tallied {
     override val openLinks: StateFlow<Int> get() = server.ledgers.openLinks
     override val liveConns: StateFlow<Int> get() = server.ledgers.liveConns
 

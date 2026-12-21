@@ -50,7 +50,7 @@ import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.Counted
+import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
@@ -139,7 +139,7 @@ internal class CoreQuicConnection(
     private val negotiation: Negotiation,
 ) : QuicConnection,
     ObservableQuicLink,
-    Counted {
+    Tallied {
     private val streams = PublicStreams(core, codes)
 
     override val openLinks: StateFlow<Int> get() = core.ledgers.openLinks

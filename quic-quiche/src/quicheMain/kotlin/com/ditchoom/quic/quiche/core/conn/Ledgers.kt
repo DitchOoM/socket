@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.quic.quiche.link.LinkLedger
-import com.ditchoom.transport.Counted
+import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -20,7 +20,7 @@ internal class Ledgers(
     val links: LinkLedger = LinkLedger(),
     val conns: ConnLedger = ConnLedger(),
 ) : AbstractCoroutineContextElement(Key),
-    Counted {
+    Tallied {
     override val openLinks: StateFlow<Int> get() = links.sockets
     override val liveConns: StateFlow<Int> get() = conns.unreleased
 

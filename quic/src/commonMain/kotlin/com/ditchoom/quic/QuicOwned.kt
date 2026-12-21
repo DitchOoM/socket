@@ -10,7 +10,7 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.Counted
+import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
@@ -121,7 +121,7 @@ suspend fun ConnectionScope.takenOnto(
 
 /** [endpoint]'s sockets and connections counted in this owner's facts, when it tallies them; the handle ends its part. */
 private fun ConnectionScope.counting(endpoint: Any): DisposableHandle =
-    if (endpoint is Counted) facts.attach(endpoint) else DisposableHandle { }
+    if (endpoint is Tallied) facts.attach(endpoint) else DisposableHandle { }
 
 /** The listener [inner] as this owner holds it: its accepted connections are the owner's too, and it closes the socket once they ended. */
 @InternalQuicApi

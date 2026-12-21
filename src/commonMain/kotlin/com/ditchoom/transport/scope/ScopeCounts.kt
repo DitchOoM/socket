@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.update
  * takes the endpoint sums them in [ScopeCounts].
  */
 @InternalSocketApi
-interface Counted {
+interface Tallied {
     /** Sockets this endpoint opened and has not yet closed. */
     val openLinks: StateFlow<Int>
 
@@ -36,10 +36,10 @@ interface Counted {
 class ScopeCounts internal constructor() {
     /** The endpoints still taking work, and those that ended but may still have a socket to close or a connection to release. */
     private class Held(
-        val active: List<Counted>,
-        val retired: List<Counted>,
+        val active: List<Tallied>,
+        val retired: List<Tallied>,
     ) {
-        val all: List<Counted> get() = active + retired
+        val all: List<Tallied> get() = active + retired
     }
 
     // Each change restarts the sums over what is held now.
@@ -55,7 +55,7 @@ class ScopeCounts internal constructor() {
      * Counts [endpoint] in the sums. Disposing the handle says the endpoint ended: it stays counted until its own tallies are
      * back to zero (its socket closes after its connection ended), and is dropped at the next attach after that.
      */
-    fun attach(endpoint: Counted): DisposableHandle {
+    fun attach(endpoint: Tallied): DisposableHandle {
         changes.update { held ->
             Held(held.active + endpoint, held.retired.filter { it.openLinks.value != 0 || it.liveConns.value != 0 })
         }
@@ -64,7 +64,7 @@ class ScopeCounts internal constructor() {
         }
     }
 
-    private fun summed(of: (Counted) -> StateFlow<Int>): Flow<Int> =
+    private fun summed(of: (Tallied) -> StateFlow<Int>): Flow<Int> =
         changes
             .flatMapLatest { held ->
                 val endpoints = held.all
