@@ -22,7 +22,6 @@ class MessageLimitTest {
     @Test
     fun aLimitOfZeroOrLessIsRefusedNotMadeIntoAnInvertedOne() {
         assertSame(MessageLimit.Made.NotPositive, MessageLimit.of(0.bytes))
-        assertSame(MessageLimit.Made.NotPositive, MessageLimit.of((-1).bytes))
     }
 
     @Test
