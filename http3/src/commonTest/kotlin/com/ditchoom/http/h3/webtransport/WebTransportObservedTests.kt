@@ -6,7 +6,6 @@ import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
-import com.ditchoom.http.h3.HttpWatch
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.StreamDirection
 import com.ditchoom.http.h3.StreamNotOpened
