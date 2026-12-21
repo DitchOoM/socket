@@ -3,6 +3,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
@@ -50,3 +52,25 @@ public fun RecordingNetwork.transport(
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
 ): Transport = TcpConnection.transport(to, config, tls, options, Reach.Through(this))
+
+// The server verbs of `:tcp` with their listener from a RecordingNetwork: each connection the server accepts is recorded too.
+
+/** [bindTcp] on this network, with an owner of its own for [block]: the connections [block]'s server accepts are told to the recording. */
+public suspend fun <R> RecordingNetwork.bindTcp(
+    at: BindTo,
+    config: TransportConfig = TransportConfig.Default,
+    backlog: Backlog = Backlog.OsDefault,
+    onThrow: OnThrow = OnThrow.Cut,
+    tls: ServerTls = ServerTls.Plaintext,
+    options: TcpOptions = TcpOptions.Default,
+    block: @IoDsl suspend TcpListener.() -> R,
+): Outcome<R> = bindTcp(at, config, backlog, onThrow, tls, options, Reach.Through(this), block)
+
+/** [TcpListener.bind] on this network: the connections the server accepts are told to the recording. */
+public suspend fun RecordingNetwork.bind(
+    at: BindTo,
+    config: TransportConfig = TransportConfig.Default,
+    backlog: Backlog = Backlog.OsDefault,
+    tls: ServerTls = ServerTls.Plaintext,
+    options: TcpOptions = TcpOptions.Default,
+): Outcome<TcpListener> = TcpListener.bind(at, config, backlog, tls, options, Reach.Through(this))

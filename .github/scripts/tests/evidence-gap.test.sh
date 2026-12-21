@@ -2,7 +2,7 @@
 #
 # Tests for evidence-gap.py: a failed JVM test with a bundle (a file named after its method in build/core-flight/<Class>/, or a
 # manifest line naming files) passes; a failed test with none is reported as an evidence gap with a GitHub annotation and exits 1;
-# a failure of a Kotlin/JS or Kotlin/Native task, which have no listener, is not read; a result file that does not parse is a gap,
+# a failure of a Kotlin/JS or Kotlin/Native task is read too (the build's Gradle-side listener writes its bundle); a result file that does not parse is a gap,
 # never a pass; a tree with no failure passes; a parameterised name and a [jvm] suffix find their bundle.
 set -uo pipefail
 
@@ -82,13 +82,20 @@ python3 -I "$script" --root "$tmp/unnamed" >"$tmp/out" 2>&1
 grep -q 'core-flight/unnamed/ holds one' "$tmp/out"
 check "the gap says the bundle is under unnamed/" $?
 
-# a JS or Native failure is not read (no listener there)
+# a JS or Native failure is read: with no bundle it is a gap, with the Gradle-side bundle (<method>.<task>.failure.txt) it passes
 tree js/m jsNodeTest com.example.JsTests broken failure
 tree native/m macosArm64Test com.example.NativeTests broken failure
 python3 -I "$script" --root "$tmp/js" >"$tmp/out" 2>&1
-check "a Kotlin/JS failure is not an evidence gap" $?
+[ $? -eq 1 ]; check "a Kotlin/JS failure with no bundle is an evidence gap" $?
 python3 -I "$script" --root "$tmp/native" >"$tmp/out" 2>&1
-check "a Kotlin/Native failure is not an evidence gap" $?
+[ $? -eq 1 ]; check "a Kotlin/Native failure with no bundle is an evidence gap" $?
+mkdir -p "$tmp/js/m/build/core-flight/JsTests" "$tmp/native/m/build/core-flight/NativeTests"
+: >"$tmp/js/m/build/core-flight/JsTests/broken.jsNodeTest.failure.txt"
+: >"$tmp/native/m/build/core-flight/NativeTests/broken.macosArm64Test.failure.txt"
+python3 -I "$script" --root "$tmp/js" >"$tmp/out" 2>&1
+check "a Kotlin/JS failure with the Gradle-side bundle passes" $?
+python3 -I "$script" --root "$tmp/native" >"$tmp/out" 2>&1
+check "a Kotlin/Native failure with the Gradle-side bundle passes" $?
 
 # an allocation gate and Lincheck are JVM tasks
 tree gate/m jvmAllocationTest com.example.AllocTests noAlloc failure

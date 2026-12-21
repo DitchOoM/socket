@@ -66,8 +66,9 @@ has "$tmp/out" './gradlew :http-testkit:linuxX64Test --tests "com.ditchoom.http.
 check "the linuxX64 rerun names its Gradle task" $?
 has "$tmp/out" './gradlew :tcp:jsBrowserTest --tests "com.ditchoom.tcp.WrapNodeErrorMappingTests.n22_'; check "the browser rerun names jsBrowserTest" $?
 has "$tmp/out" "needs a headless Chrome"; check "the browser rerun says it needs Chrome" $?
-has "$tmp/out" "flight: none (no flight listener on this platform)"; check "a platform with no flight listener says so" $?
-has "$tmp/out" "evidence gap check: 10 of 10 failed test(s) left no bundle"; check "the job's own evidence-gap verdict is repeated" $?
+has "$tmp/out" "flight: none (artifact not available)"; check "a failure with no artifact says its flight bundle is not available" $?
+has "$tmp/out" "evidence check here: not run (no artifact of this lane to read: no bundle was looked at)"; check "with nothing downloaded the check says it was not run" $?
+has "$tmp/out" "evidence gap check the job itself ran: 10 of 10 failed test(s) left no bundle"; check "the job's own evidence-gap verdict is repeated, labelled as the job's" $?
 has "$tmp/out" "rerun on Mac (Apple silicon): gradle: "; check "the Mac rig is named for the macOS job" $?
 has "$tmp/out" "rerun on Linux rig (x64): "; check "the Linux rig is named for the Linux job" $?
 
@@ -109,6 +110,19 @@ has "$tmp/out" "keylog: $ql/server/keys.log"; check "the cell's keylog is listed
 has "$tmp/out" "tarball: $tmp/gate/artifacts/interop-results-our-server-quiche-loss/failed-logs/our-server__quiche/handshakeloss.tar.gz"
 check "the failed-cell tarball is listed" $?
 
+# --- a browser cannot write files: a bundle file printed to the log between markers is decoded and listed for its test
+cp -R "$fx/scrub-wave" "$tmp/mark"
+b64="$(printf 'the failure text' | base64 | tr -d '\n')"
+printf "LOG: '::core-flight-file::tcp/build/core-flight/ScrubTests/nothingRecordedHoldsTheRecordingBack.failure.txt::%s::end::'\n" "$b64" >>"$tmp/mark/logs/1202.log"
+red "$tmp/mark"
+has "$tmp/out" "browser bundle files printed to the log: 1"; check "a marker line in the log is counted" $?
+f="$(grep -m1 '      flight: .*mark.*nothingRecordedHoldsTheRecordingBack.failure.txt' "$tmp/out" | sed 's/.*flight: //')"
+[ -n "$f" ] && [ "$(cat "$f")" = "the failure text" ]; check "the marker's file is decoded and listed as the test's flight file" $?
+
+# --- --no-download says the evidence check was not run (it used to repeat the job's "every one has a bundle" beside "artifact not available")
+python3 -I "$script" --offline "$fx/scrub-wave" >"$tmp/out" 2>&1
+has "$tmp/out" "evidence check here: not run"; check "with no artifact the check says it was not run" $?
+
 # --- infrastructure and build failures are labelled, and are not tests
 red "$fx/infra"
 has "$tmp/out" "INFRA FAILURE (no test failed): apt/dpkg lock held by another process"; check "an apt lock is labelled infrastructure" $?
@@ -122,7 +136,8 @@ red "$fx/infra"; python3 -I "$script" --offline "$fx/infra" --job malloc >"$tmp/
 python3 -I "$script" --coverage >"$tmp/out" 2>&1
 has "$tmp/out" "build-linux : quiche-jvm"; check "--coverage lists the quiche JVM lane" $?
 grep -E "^build-linux : quiche-jvm" "$tmp/out" | grep -q " yes "; check "the quiche JVM lane uploads its flight bundles" $?
-grep -E "^quic-interop-native : linux-kn " "$tmp/out" | grep -q " NO "; check "the native interop lane is named as uploading none" $?
+grep -E "^quic-interop-native : linux-kn " "$tmp/out" | grep -q " yes "; check "the native interop lane uploads its flight bundles" $?
+grep -E "^build-linux : abi-linux" "$tmp/out" | grep -q " NO "; check "a lane that runs no test of ours is still named as uploading none" $?
 
 echo "passed: $pass failed: $fail"
 [ "$fail" -eq 0 ]

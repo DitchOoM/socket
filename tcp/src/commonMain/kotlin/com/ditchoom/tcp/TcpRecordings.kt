@@ -26,6 +26,9 @@ public object TcpWire {
     /** The protocol a recorded TCP connection speaks, as the connection list of a file names it. */
     public const val PROTOCOL: String = "tcp/1"
 
+    /** The protocol of a connection a recorded server accepted: listed and recorded for reading, never played by a peer. */
+    public const val ACCEPTED_PROTOCOL: String = "tcp/1-accepted"
+
     internal const val CONNECT: String = "connect"
     internal const val READ: String = "read"
     internal const val WRITE: String = "write"

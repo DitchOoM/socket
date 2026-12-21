@@ -202,6 +202,13 @@ internal sealed interface WrittenFile {
         override val holds: String get() = "state notes"
     }
 
+    /** What the connections of the test's testkit network did, as a file a replay reads ([FailureReplays]). */
+    class Replay(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "network replay recording (both ends of each connection)"
+    }
+
     /** The heap of the test's process when the test failed. */
     class Heap(
         override val path: String,
@@ -443,6 +450,7 @@ object TestFlights {
      */
     fun begin(test: TestName? = null) {
         FlightEvidence.limitBytes(flightLimitBytes())
+        FailureReplays.begin()
         if (FlightEvidence.keep() == KeepStart.Started) spillFor(test)
         begunWith.store(platformTraces())
         KernelBaseline.ask()
@@ -456,6 +464,7 @@ object TestFlights {
 
     /** A test runner's hook: the test passed or was skipped, and what was kept is dropped, the files written with it. */
     fun passed() {
+        FailureReplays.end()
         LateLoopCapture.end()
         FlightEvidence.discard()
     }
@@ -491,7 +500,7 @@ object TestFlights {
         layers: String,
     ): EvidenceWritten {
         LateLoopCapture.end()
-        val ring = writeLayers(test, layers)
+        val ring = writeLayers(test, layers) + FailureReplays.save(test)
         if (FlightEvidence.current() is Evidence.Off) {
             if (ring.isNotEmpty()) manifest(test, EvidenceWritten.Files(ring))
             return if (ring.isEmpty()) EvidenceWritten.NoConnections else EvidenceWritten.Files(ring)
@@ -509,7 +518,7 @@ object TestFlights {
         failure: Throwable,
         layers: String,
     ): EvidenceWritten {
-        val files = writeFailure(test, failure) + writeThreadsNow(test) + writeLayers(test, layers)
+        val files = writeFailure(test, failure) + writeThreadsNow(test) + writeLayers(test, layers) + FailureReplays.save(test)
         val evidence = if (files.isEmpty()) EvidenceWritten.NoConnections else EvidenceWritten.Files(files)
         manifest(test, evidence)
         return evidence
@@ -543,7 +552,7 @@ object TestFlights {
         }
 
     private fun failedFiles(test: TestName): EvidenceWritten =
-        failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"), emptyList())
+        failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"), FailureReplays.save(test))
 
     /**
      * [failed], with the [coroutines], [jobs] and [resumes] a recorded body took inside the test, while its other
@@ -1087,6 +1096,7 @@ object TestFlights {
             FlightEvidence.limitBytes(flightLimitBytes())
             val start = FlightEvidence.keep()
             if (start == KeepStart.Started) {
+                FailureReplays.begin()
                 spillFor((testNameOf(capture.site) as? SiteName.Found)?.name)
                 begunWith.store(platformTraces())
                 KernelBaseline.ask()
@@ -1162,7 +1172,7 @@ object TestFlights {
                         is EvidenceWritten.NoConnections, is EvidenceWritten.Unwritable -> emptyList()
                     }
                 StateNotes.clear()
-                val first = writeFailure(test, failure) + state
+                val first = writeFailure(test, failure) + state + FailureReplays.save(test)
                 val evidence =
                     when (val claim = capture.claim()) {
                         // No detection took it: the body's children are cancelled by now, and this is the aftermath.
