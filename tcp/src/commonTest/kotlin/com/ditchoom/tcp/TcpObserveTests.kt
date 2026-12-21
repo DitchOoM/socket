@@ -33,6 +33,9 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.connect
+import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.Buffers
@@ -64,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -80,13 +84,16 @@ class TcpObserveTests {
 
     private val secretBody = "PAYLOAD-MARKER-4471"
 
-    private suspend fun CoroutineScope.roundTrip(config: TransportConfig) {
-        val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+    private suspend fun CoroutineScope.roundTrip(
+        net: FakeNetwork,
+        config: TransportConfig,
+    ) {
+        val server = net.bindLoopback(0).orReturn { fail("not bound: $it") }
         try {
             val serving = launch { server.serve { echoUntilEnd() } }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed = async(Dispatchers.Default) { session.runOn(TcpConnection.transport(Dial("localhost", server.port), config)) }
+            val closed = async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port), config)) }
             session.send(frames, body(secretBody))
             withTimeout(20.seconds) { frames.received.receive() }
             session.finish(frames)
@@ -99,10 +106,10 @@ class TcpObserveTests {
 
     @Test
     fun aDebugRecordingKeepsItsFactsInOrder_andNoneOfItsPayloadOrItsHost() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-            roundTrip(TransportConfig.Default.observe(Tcp.Debug + Sessions.Debug, recorder))
+            roundTrip(net, TransportConfig.Default.observe(Tcp.Debug + Sessions.Debug, recorder))
             val kept = recorder.recording().all
             val facts = kept.map { it.fact }
             assertTrue(facts.any { it is Joined }, "$kept")
@@ -118,16 +125,24 @@ class TcpObserveTests {
             assertEquals(sent, received, "the server echoed every byte")
             assertEquals(kept.map { it.seq }.sorted(), kept.map { it.seq }, "in the order recorded")
             val text = kept.joinToString("\n")
-            for (hidden in listOf(secretBody, "localhost", "127.0.0.1", "::1")) assertFalse(text.contains(hidden), "$hidden is in:\n$text")
+            for (hidden in listOf(
+                secretBody,
+                "localhost",
+                FAKE_SERVER,
+                "127.0.0.1",
+                "::1",
+            )) {
+                assertFalse(text.contains(hidden), "$hidden is in:\n$text")
+            }
         }
 
     @Test
     fun anInfoRecordingKeepsWhatHappenedAndNoChunk_andAWarningOneKeepsNoConnect() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val info = Recorder(1.MiB, WhenFull.DropOldest)
             val warning = Recorder(1.MiB, WhenFull.DropOldest)
-            roundTrip(TransportConfig.Default.observe(Tcp.Info, info).observe(Tcp.Warning, warning))
+            roundTrip(net, TransportConfig.Default.observe(Tcp.Info, info).observe(Tcp.Warning, warning))
             val infoFacts = info.recording().of(Tcp).map { it.fact }
             assertTrue(infoFacts.any { it is Connected }, "$infoFacts")
             assertTrue(infoFacts.any { it is Ended }, "$infoFacts")
@@ -137,10 +152,10 @@ class TcpObserveTests {
 
     @Test
     fun aConnectionWithNoUnsentLimitSaysSoOnce_atInfo_andNeverRepeatsIt() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-            roundTrip(TransportConfig.Default.observe(Tcp.Info, recorder))
+            roundTrip(net, TransportConfig.Default.observe(Tcp.Info, recorder))
             val said =
                 recorder
                     .recording()
@@ -155,11 +170,11 @@ class TcpObserveTests {
 
     @Test
     fun anObserverAndARecorderTogether_theObserverIsToldOnlyWhatItAskedFor() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val events = Channel<Observed>(Channel.UNLIMITED)
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-            roundTrip(TransportConfig.Default.observe(Tcp.Debug, recorder).observe(Tcp.Info, Observer { events.trySend(it) }))
+            roundTrip(net, TransportConfig.Default.observe(Tcp.Debug, recorder).observe(Tcp.Info, Observer { events.trySend(it) }))
             val seen = ArrayList<Observed>()
             withTimeout(10.seconds) {
                 while (seen.none { it is Ended }) seen += events.receive()
@@ -172,10 +187,10 @@ class TcpObserveTests {
 
     @Test
     fun readingTheTcpLayerBackIsTypedAndEveryFactItHoldsIsNamed() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-            roundTrip(TransportConfig.Default.observe(Tcp.Debug, recorder))
+            roundTrip(net, TransportConfig.Default.observe(Tcp.Debug, recorder))
             val kept: List<com.ditchoom.sansio.Recorded<SocketObserved>> = recorder.recording().of(Tcp)
             val words =
                 kept.map { r ->
@@ -205,10 +220,10 @@ class TcpObserveTests {
 
     @Test
     fun aClientConnectionTellsWhatItsMemoryCameToRightAfterItsEnd_underTheNameOfItsOtherFacts() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-            roundTrip(TransportConfig.Default.observe(Tcp.Info + Buffers.Info, recorder))
+            roundTrip(net, TransportConfig.Default.observe(Tcp.Info + Buffers.Info, recorder))
             val kept = recorder.recording().all.map { it.fact }
             val ended = kept.indexOfFirst { it is Ended }
             val buffers = kept.indexOfFirst { it is BuffersEnded }
@@ -284,10 +299,10 @@ class TcpObserveTests {
 
     @Test
     fun theFactsOfOnePassOfTheSessionLaneShareItsNumber_andTheSocketsSayElsewhere() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-            roundTrip(TransportConfig.Default.observe(Sessions.Debug + Tcp.Debug, recorder))
+            roundTrip(net, TransportConfig.Default.observe(Sessions.Debug + Tcp.Debug, recorder))
             val kept = recorder.recording().all.map { it.fact }
             val lane = kept.filter { it is BytesIn || it is Flushed || it is SessionChanged }
             assertTrue(lane.isNotEmpty() && lane.all { it.pass is Pass.On }, "$lane")
