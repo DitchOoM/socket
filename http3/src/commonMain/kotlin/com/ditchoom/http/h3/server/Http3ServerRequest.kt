@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.server
 
-import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
@@ -11,6 +10,7 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.H3Body
+import com.ditchoom.http.h3.H3Fields
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3MessageRules

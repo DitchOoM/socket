@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.Status
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
@@ -8,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response

@@ -1,10 +1,9 @@
 package com.ditchoom.http.h3.server
 
-import com.ditchoom.buffer.managed
-import com.ditchoom.http.h3.fieldsOfSection
-import com.ditchoom.http.Status
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamReader
@@ -14,6 +13,7 @@ import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.webTransport
+import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.webtransport.AvailableProtocols

@@ -1,15 +1,14 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.sansio.Fields
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Violation
-import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.io.Lent
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.sansio.Fields
 import kotlin.jvm.JvmInline
 
 /** A client's ask for one WebTransport session: the Extended CONNECT's target and what it offers. */
