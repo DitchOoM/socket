@@ -38,6 +38,21 @@ class TcpNatTests {
         }
 
     @Test
+    fun strerrorWritesTheLibcsTextIntoADirectBufferOnEveryBinding() {
+        for (nat in bindings()) {
+            val into = ByteBuffer.allocateDirect(256)
+            val length = nat.strerror(2, into) // ENOENT: 2 on Linux and Darwin
+            assertTrue(length > 0, "${nat.backend}: $length")
+            into.limit(length)
+            val text = Charsets.UTF_8.decode(into).toString()
+            assertTrue(text.isNotEmpty() && !text.contains('\u0000'), "${nat.backend}: $text")
+            // A buffer too small to hold the text still ends in a NUL and answers a length that fits.
+            val small = ByteBuffer.allocateDirect(4)
+            assertTrue(nat.strerror(2, small) in 0..3, "${nat.backend}: small buffer")
+        }
+    }
+
+    @Test
     fun theRuntimePicksTheBindingItsJdkHas() {
         requireBuiltHost()
         val expected = if (Runtime.version().feature() >= 21) TcpNat.Backend.Ffm else TcpNat.Backend.Jni
