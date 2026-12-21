@@ -23,6 +23,8 @@ sealed interface com.ditchoom.http.tunnel/TunnelNotAccepted : com.ditchoom.outco
         final val first // com.ditchoom.http.tunnel/TunnelNotAccepted.AlreadyAnswered.first|{}first[0]
             final fun <get-first>(): com.ditchoom.http/Responded // com.ditchoom.http.tunnel/TunnelNotAccepted.AlreadyAnswered.first.<get-first>|<get-first>(){}[0]
 
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.tunnel/TunnelNotAccepted.AlreadyAnswered.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.tunnel/TunnelNotAccepted.AlreadyAnswered.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.tunnel/TunnelNotAccepted.AlreadyAnswered.toString|toString(){}[0]
     }
 

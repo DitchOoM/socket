@@ -52,7 +52,9 @@ public abstract interface class com/ditchoom/http/tunnel/TunnelNotAccepted : com
 
 public final class com/ditchoom/http/tunnel/TunnelNotAccepted$AlreadyAnswered : com/ditchoom/http/tunnel/TunnelNotAccepted {
 	public fun <init> (Lcom/ditchoom/http/Responded;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFirst ()Lcom/ditchoom/http/Responded;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
