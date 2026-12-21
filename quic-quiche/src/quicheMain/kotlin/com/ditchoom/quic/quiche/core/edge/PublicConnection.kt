@@ -217,34 +217,19 @@ internal class CoreQuicConnection(
         var end: ConnectionBlockEnd = ConnectionBlockEnd.Threw
         try {
             return block(this).also { end = ConnectionBlockEnd.Returned }
-        } catch (cancelled: CancellationException) {
-            end = ConnectionBlockEnd.Cancelled
-            throw cancelled
         } finally {
-            val how = end
+            val how = end.settled()
             withContext(NonCancellable) {
                 plain.blockEnded()
                 when (how) {
                     ConnectionBlockEnd.Returned -> close(Shutdown.Graceful())
-                    ConnectionBlockEnd.Cancelled -> closeAfterCancel()
+                    // The work will never finish: its streams were cut above, the connection ends gracefully with NO_ERROR.
+                    ConnectionBlockEnd.Cancelled ->
+                        ended(CloseAsker.App, Shutdown.Graceful(), UnfinishedWhy.Cut) { core.closeAsConfigured(it) }
                     ConnectionBlockEnd.Threw -> closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
                 }
             }
         }
-    }
-
-    /**
-     * Its block was cancelled: the work will never finish, so its open streams were cut (reset with the write-cut code),
-     * while the connection still ends gracefully with NO_ERROR, after the layer above said its goodbye, within the
-     * options' close linger.
-     */
-    private suspend fun closeAfterCancel(): ShutdownReport {
-        val how = Shutdown.Graceful()
-        ownership.load().layer.let { layer -> withTimeoutOrNull(how.within) { layer.finish() } }
-        val outcome = core.closeAsConfigured(CloseAsker.App)
-        core.edge.freed.await()
-        core.hold.letGo()
-        return reportOf(outcome, CloseAsker.App, how, UnfinishedWhy.Cut)
     }
 
     override fun changeStandbyLink(link: StandbyLink): StandbyLinkChange = core.changeStandbyLink(link)
@@ -389,7 +374,7 @@ internal class CoreQuicConnection(
     override suspend fun close(how: Shutdown): ShutdownReport = closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
 
     override suspend fun abort(error: QuicError) {
-        ended(CloseChoice.Immediate(error), CloseAsker.App, Shutdown.Immediate, UnfinishedWhy.Immediate)
+        ended(CloseAsker.App, Shutdown.Immediate, UnfinishedWhy.Immediate) { core.close(CloseChoice.Immediate(error), it) }
     }
 
     @InternalQuicApi
@@ -397,18 +382,18 @@ internal class CoreQuicConnection(
         how: Shutdown,
         by: CloseAsker,
         why: UnfinishedWhy,
-    ): ShutdownReport = ended(coreChoiceOf(how, why), by, how, why)
+    ): ShutdownReport = ended(by, how, why) { core.close(coreChoiceOf(how, why), it) }
 
-    /** Closes as [choice] says, waits until the connection ended and quiche freed it, and answers what it left undelivered. */
+    /** Closes as [close] says, waits until the connection ended and quiche freed it, and answers what it left undelivered. */
     private suspend fun ended(
-        choice: CloseChoice,
         by: CloseAsker,
         how: Shutdown,
         why: UnfinishedWhy,
+        close: suspend (CloseAsker) -> CloseOutcome,
     ): ShutdownReport {
         // The layer above ends first: its goodbye, then every request it carries, within the close's own limit.
         if (how is Shutdown.Graceful) ownership.load().layer.let { layer -> withTimeoutOrNull(how.within) { layer.finish() } }
-        val outcome = core.close(choice, by)
+        val outcome = close(by)
         core.edge.freed.await()
         core.hold.letGo()
         return reportOf(outcome, by, how, why)
@@ -592,16 +577,6 @@ internal class CoreQuicConnection(
 private val LONGEST_LIMIT = 365.days
 
 /** What a throw out of a stream's block or handler cuts, once the connection's own choice is resolved. */
-/** How a served connection's block ended. */
-private sealed interface ConnectionBlockEnd {
-    data object Returned : ConnectionBlockEnd
-
-    /** Its scope was cancelled: not a failure of the handler. */
-    data object Cancelled : ConnectionBlockEnd
-
-    data object Threw : ConnectionBlockEnd
-}
-
 private enum class Thrown { CutsStream, FinishesStream, CutsConnection }
 
 /** What an owner and a protocol above a connection set on it: the throw rule of its stream blocks, and the layer that ends before it. */

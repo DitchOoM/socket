@@ -74,7 +74,8 @@ class CancelledBlockClosesGracefullyVirtualTests {
             val end = assertIs<EdgeEnd.Ended>(serverSide.end()).end
             val closed = assertIs<ConnEnd.ByPeerTransport>(end, "the peer reads a plain close, not a failed handler: $end")
             assertEquals(QuicError.NoError, closed.error)
-            assertTrue(pair.now() - cancelledAt < LINGER_NANOS, "the close came within the linger: ${(pair.now() - cancelledAt) / 1_000_000} ms")
+            val elapsedMs = (pair.now() - cancelledAt) / 1_000_000
+            assertTrue(pair.now() - cancelledAt < LINGER_NANOS, "the close came within the linger: $elapsedMs ms")
             val stream = met.receive()
             val reset = assertIs<ScopedRead.End.PeerReset>(stream, "the open stream was cut, not finished: $stream")
             assertEquals(QuicAppErrorCode(CUT_CODE), reset.code)
