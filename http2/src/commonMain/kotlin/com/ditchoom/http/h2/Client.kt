@@ -284,6 +284,7 @@ public class H2Client(
         slot.noContent = if (request.method == Method.Head) Owed.Yes else Owed.No
         slot.expected = BodyBound.None
         slot.received = 0
+        slot.stopped = Owed.No
         slot.stalledAt = NOT_STALLED
         active++
         watch.tell(Http2, Level.Info) { link ->

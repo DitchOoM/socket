@@ -21,6 +21,7 @@ import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h2.ExtendedConnect
@@ -308,6 +309,13 @@ internal class StreamLane(
             return
         }
         head.complete(HeadResult.Arrived(response.toHead(core.memory)))
+        // An error status stops the request content (the connection's machine stops framing it too): what the writer still holds goes back,
+        // and its next write ends with this side's reset, no error (RFC 9113 §8.1). The response is read on.
+        if (stopsRequestContent(response.status.code) && halves.load() === Halves.Open) {
+            dropHeld()
+            requestEnded()
+            pipe.endWrites(End.WeReset(H2Code.NoError))
+        }
     }
 
     override fun piece(content: ByteSegments) = pipe.deliver(content)

@@ -13,6 +13,7 @@ import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_NOT
 import com.ditchoom.http.h2.H2Link.Companion.STEP_ON
 import com.ditchoom.http.h2.H2Wire.END_STREAM
@@ -62,6 +63,7 @@ internal fun H2Client.onBlock(
     watch.tell(Http2, Level.Info) { link -> H2StreamAnswered(Where.Stream(link, slot.id.toLong()), code) }
     slot.events.head(head)
     if (slot.reset == Owed.Yes || slot.receive == Receive.Done) return STEP_ON
+    if (slot.send != Send.Done && stopsRequestContent(code)) stopContent(slot)
     if (endStream) {
         if (slot.expected.fitAtEnd(0) != BodyFit.Fits) return streamError(slot, H2Violation.Message.ContentLength)
         completeResponse(slot, Fields.Empty)
