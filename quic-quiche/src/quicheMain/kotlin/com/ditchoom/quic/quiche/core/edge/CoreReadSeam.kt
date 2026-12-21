@@ -142,7 +142,9 @@ internal class CoreReadSeam(
             raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         }
         val place = stream.connection.placeOf(currentCoroutineContext())
-        return answered(inbox.took(inbox.next(deadlineOf(policy), place, want, NoQuestion)))
+        // Nothing is held on the operand stack across the park: what a suspend frame spills is what is live there.
+        val parked = inbox.next(deadlineOf(policy), place, want, NoQuestion)
+        return answered(inbox.took(parked))
     }
 
     /** A receive's read: the loop may decode its frame while the read is parked, and the ask is let go when the read comes back. */
