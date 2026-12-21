@@ -60,7 +60,7 @@ internal class PipeMemory(
 
     /** A stream's pipe was made. */
     fun streamOpened() {
-        open.incrementAndFetch()
+        open.fetchAndAdd(1)
     }
 
     /**
@@ -69,7 +69,7 @@ internal class PipeMemory(
      * (a buffer taken from it must go back to it, so it cannot be swapped for another while one may be out).
      */
     fun streamClosed() {
-        if (open.decrementAndFetch() == 0) source.trim()
+        if (open.fetchAndAdd(-1) == 1) source.trim()
     }
 
     /** The connection ended: what the pool keeps idle goes back to the factory. */
