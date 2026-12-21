@@ -107,16 +107,16 @@ object UdpToxiServer {
         val request = readRequest(socket) ?: return
         val response =
             when {
-                request.method.token == "GET" && request.path.text == "/health" -> ok("ok")
+                request.method == "GET" && request.path == "/health" -> ok("ok")
                 // What each leg DID, so a consumer can prove a schedule was applied and not merely
                 // accepted — the difference between "loss absorbed by recovery" and "loss never
                 // happened", which a successful echo alone cannot distinguish.
-                request.method.token == "GET" && request.path.matches(RELAY_PATH) -> handleStats(request.path.text)
-                request.method.token == "POST" && request.path.text == "/relays" -> handleUpsert(request.body, relayScope)
-                request.method.token == "POST" && request.path.matches(SCHEDULE_PATH) ->
-                    handleSetSchedule(request.path.text, request.query, request.body)
-                request.method.token == "DELETE" && request.path.matches(SCHEDULE_PATH) ->
-                    handleClearSchedule(request.path.text)
+                request.method == "GET" && request.path.matches(RELAY_PATH) -> handleStats(request.path)
+                request.method == "POST" && request.path == "/relays" -> handleUpsert(request.body, relayScope)
+                request.method == "POST" && request.path.matches(SCHEDULE_PATH) ->
+                    handleSetSchedule(request.path, request.query, request.body)
+                request.method == "DELETE" && request.path.matches(SCHEDULE_PATH) ->
+                    handleClearSchedule(request.path)
                 else -> status("404 Not Found", "not found")
             }
         socket.write(Deadline.Within(5.seconds)) { writeText(response) }.orReturn { throw it.asWriteException(5.seconds) }
