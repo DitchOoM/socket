@@ -20,7 +20,7 @@ import kotlin.test.assertFailsWith
  * [PipeMemory]: [join] takes a buffer, holds it (no other join may hold it too) and gives it back; [end] is the connection ending.
  * [Validate]: no two joins ever held one buffer, whatever order the pool's takes, give-backs and the trim met in.
  *
- * [GivesBackTwiceModel] is the control: a join that gives its buffer back twice, so two streams can hold one buffer. It MUST fail.
+ * [UsesAfterGivingBackModel] is the control: a join that is still holding its buffer when it has given it back, so another stream can be handed it. It MUST fail.
  */
 abstract class PipeMemoryModel {
     private val holding = ConcurrentHashMap.newKeySet<Int>()
@@ -28,9 +28,11 @@ abstract class PipeMemoryModel {
     private val memory = PipeMemory(BufferFactory.managed())
     private val staging = Staging(memory.factory)
 
-    protected abstract fun giveBack(
+    /** The join is done with [buffer]: it stops holding it ([holding] loses [id]) and gives it back, in some order. */
+    protected abstract fun done(
         staging: Staging,
         buffer: com.ditchoom.buffer.PlatformBuffer,
+        id: Int,
     )
 
     @Operation
@@ -39,8 +41,11 @@ abstract class PipeMemoryModel {
         val id = System.identityHashCode(buffer)
         // Two streams holding one buffer at once is one writing over the other's bytes.
         if (!holding.add(id)) crossed.set(true)
+        done(staging, buffer, id)
+    }
+
+    protected fun release(id: Int) {
         holding.remove(id)
-        giveBack(staging, buffer)
     }
 
     @Operation
@@ -51,19 +56,24 @@ abstract class PipeMemoryModel {
 }
 
 class RealPipeMemoryModel : PipeMemoryModel() {
-    override fun giveBack(
+    override fun done(
         staging: Staging,
         buffer: com.ditchoom.buffer.PlatformBuffer,
-    ) = staging.giveBack(buffer)
+        id: Int,
+    ) {
+        release(id)
+        staging.giveBack(buffer)
+    }
 }
 
-class GivesBackTwiceModel : PipeMemoryModel() {
-    override fun giveBack(
+class UsesAfterGivingBackModel : PipeMemoryModel() {
+    override fun done(
         staging: Staging,
         buffer: com.ditchoom.buffer.PlatformBuffer,
+        id: Int,
     ) {
         staging.giveBack(buffer)
-        staging.giveBack(buffer)
+        release(id)
     }
 }
 
@@ -83,9 +93,9 @@ class Http2PipeMemoryLincheckTest {
     }
 }
 
-class GivesBackTwiceLincheckTest {
+class UsesAfterGivingBackLincheckTest {
     @Test
-    fun aBufferGivenBackTwiceIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(GivesBackTwiceModel::class.java) }
+    fun aBufferStillHeldAfterItWasGivenBackIsCaught() {
+        assertFailsWith<LincheckAssertionError> { options().check(UsesAfterGivingBackModel::class.java) }
     }
 }

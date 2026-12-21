@@ -145,4 +145,15 @@ class Http2PipeMemoryTest {
         assertEquals(0, memory.keptBuffers())
         memory.ended()
     }
+
+    @Test
+    fun aBufferGivenBackTwiceIsHandedToOneStreamOnly() {
+        val staging = Staging(PipeMemory(BufferFactory.managed()).factory)
+        val buffer = staging.take(1024)
+        staging.giveBack(buffer)
+        staging.giveBack(buffer)
+        val first = staging.take(1024)
+        val second = staging.take(1024)
+        assertTrue(first !== second, "one buffer given back twice was handed to two streams")
+    }
 }
