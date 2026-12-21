@@ -165,7 +165,7 @@ class DriverLaneAllocationTest {
 
     private fun minBytesPerRound(round: () -> Unit): List<Long> {
         repeat(WARM_UP) { round() }
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
         return List(ROUNDS) {
             val before = threads.getThreadAllocatedBytes(id)
             round()

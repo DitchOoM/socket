@@ -113,7 +113,7 @@ internal class ThreadGroupMeter(
             .getAllStackTraces()
             .keys
             .filter { name.holds(it.name) }
-            .map { it.threadId() }
+            .map { it.id }
             .toLongArray()
 
     fun cpuNanos(): Long = ids().sumOf { MeasureKit.threads.getThreadCpuTime(it).coerceAtLeast(0) }

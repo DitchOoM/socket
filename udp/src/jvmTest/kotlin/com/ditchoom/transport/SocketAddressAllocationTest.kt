@@ -33,7 +33,7 @@ class SocketAddressAllocationTest {
     private val bean = ManagementFactory.getThreadMXBean() as ThreadMXBean
 
     private inline fun allocatedBytes(block: () -> Unit): Long {
-        val tid = Thread.currentThread().threadId()
+        val tid = Thread.currentThread().id
         val before = bean.getThreadAllocatedBytes(tid)
         block()
         val after = bean.getThreadAllocatedBytes(tid)

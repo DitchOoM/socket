@@ -208,7 +208,7 @@ class SeatReaderUnreadTest {
         val seatReader = SeatReader({ client.read(it.nioBytes()) }, chunks, { error("a blocking channel never leaves the reader waiting") })
         val payload = ByteBuffer.allocateDirect(2)
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
         try {
             return runBlocking {
                 suspend fun round() =

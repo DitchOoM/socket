@@ -85,7 +85,7 @@ class CodecWriteAllocationTest {
     fun aSmallCodecWriteAllocatesNothingPerMessage() =
         withLink { link, peer ->
             val drain = ByteBuffer.allocateDirect(4 * OPS * MESSAGE)
-            val id = Thread.currentThread().threadId()
+            val id = Thread.currentThread().id
 
             suspend fun round(count: Int): Long {
                 val before = threads.getThreadAllocatedBytes(id)

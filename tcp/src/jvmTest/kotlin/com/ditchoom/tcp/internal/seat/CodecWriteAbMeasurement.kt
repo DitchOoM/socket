@@ -156,7 +156,7 @@ class CodecWriteAbMeasurement {
         val scratch = BufferFactory.Default.allocate(size.bytes)
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val os = ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
-        val id = Thread.currentThread().threadId()
+        val id = Thread.currentThread().id
         val firsts = LongArray(bursts)
 
         fun osCalls() = WriteCounting.snapshots()["jvm-seat"]?.osCalls ?: 0L
