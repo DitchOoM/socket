@@ -4,9 +4,15 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.nio.channels.SocketChannel
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** The libc texts behind a JDK socket exception, built in this module without `:tcp-natives`. */
@@ -52,12 +58,44 @@ class HostErrnoTableTests {
         assertEquals(JdkErrnoTable.NotLocalized, hostErrnoTable())
     }
 
-    /** The text the JDK itself gets for [errno]: a failed `open` of a descriptor beyond the limit is not portable, so ask libc's table directly. */
-    private fun libcText(errno: Int): String =
-        when (errno) {
-            JdkErrnoTable.ECONNREFUSED -> "Connection refused"
-            JdkErrnoTable.EMFILE -> "Too many open files"
-            JdkErrnoTable.ENFILE -> "Too many open files in system"
-            else -> error("no English text for $errno")
+    @Test
+    fun theJdksOwnRefusedConnectMessageIsFoundInTheTableInThisLocale() {
+        if (!linux || !ffm) return
+        val table = hostErrnoTable()
+        assertIs<JdkErrnoTable.Built>(table)
+        val message = refusedConnectMessage()
+        // Under a translated LC_ALL (SOCKET_EXPECT_TRANSLATED_LOCALE=1, set by CI's locale step) the JDK's words are not English:
+        // a run that was meant to prove the translated path and saw English would pass on the English table alone.
+        if (System.getenv("SOCKET_EXPECT_TRANSLATED_LOCALE") == "1") {
+            assertNotEquals("Connection refused", message.substringBefore(" ("), "the translated locale did not reach the JDK: $message")
         }
+        assertEquals(JdkErrnoTable.ECONNREFUSED, table.errnoOf(message), "the table does not hold the JDK's own words: $message")
+    }
+
+    /** The text libc gives [errno] in this process's locale: English when the JDK's own words are English, else asked of the same libc in a child with this environment. */
+    private fun libcText(errno: Int): String {
+        val english =
+            when (errno) {
+                JdkErrnoTable.ECONNREFUSED -> "Connection refused"
+                JdkErrnoTable.EMFILE -> "Too many open files"
+                JdkErrnoTable.ENFILE -> "Too many open files in system"
+                else -> error("no English text for $errno")
+            }
+        if (refusedConnectMessage().substringBefore(" (") == "Connection refused") return english
+        val script = "import locale, os; locale.setlocale(locale.LC_ALL, ''); print(os.strerror($errno), end='')"
+        val process = ProcessBuilder("python3", "-c", script).redirectErrorStream(true).start()
+        val text = process.inputStream.readBytes().toString(Charsets.UTF_8)
+        check(process.waitFor(30, TimeUnit.SECONDS) && process.exitValue() == 0) { "python3 strerror($errno) failed: $text" }
+        return text
+    }
+
+    private fun refusedConnectMessage(): String {
+        val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        try {
+            SocketChannel.open().use { it.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port)) }
+        } catch (e: java.io.IOException) {
+            return e.message.orEmpty()
+        }
+        error("a connect to a closed loopback port succeeded")
+    }
 }
