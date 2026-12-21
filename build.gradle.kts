@@ -8,9 +8,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.net.URI
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 import java.util.Base64
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipFile
@@ -1654,7 +1654,9 @@ project(":quic-quiche") {
         doLast {
             check(ran.get() > 0) { "handshakeSweepTest ran no test: its filter matches no class" }
             val missing = sweepTests.filter { it !in classesRun }
-            check(missing.isEmpty()) { "handshakeSweepTest did not run $missing: a sweep class is in no task (jvmTest and jvmSimTest exclude it)" }
+            check(missing.isEmpty()) {
+                "handshakeSweepTest did not run $missing: a sweep class is in no task (jvmTest and jvmSimTest exclude it)"
+            }
         }
     }
     tasks.register<Test>("timingSensitiveTest") {
