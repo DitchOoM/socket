@@ -56,6 +56,12 @@ internal class AppSide(
         }
     }
 
+    /** The seat's close as a writer that gave up makes it: the seat closes, then its channel. */
+    fun closeSeat() {
+        seat.close()
+        seat.closeChannelFromCaller()
+    }
+
     /** The seat's graceful end (our FIN, then the drain); returns when the channel is closed. */
     suspend fun finish() {
         val ended = CompletableDeferred<Unit>()
@@ -290,7 +296,7 @@ internal object SeatScenarios {
             app = {
                 read()
                 say("close")
-                seat.close()
+                closeSeat()
                 read()
                 write("x".toByteArray())
             },
@@ -307,7 +313,7 @@ internal object SeatScenarios {
                 val reading = scope.async(start = CoroutineStart.UNDISPATCHED) { read() }
                 yield()
                 say("close")
-                seat.close()
+                closeSeat()
                 reading.await()
                 write("x".toByteArray())
             },
