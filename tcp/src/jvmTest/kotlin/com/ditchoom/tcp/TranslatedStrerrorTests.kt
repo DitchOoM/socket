@@ -59,6 +59,8 @@ class TranslatedStrerrorTests {
             } catch (_: java.io.IOException) {
                 emptyList()
             }
+        // A locale the run's own environment names (LC_ALL: CI's locale step, or a LOCPATH archive) counts even if `locale -a` omits it.
+        System.getenv("LC_ALL")?.takeIf { it.isNotEmpty() && it != "C" && it != "POSIX" && !it.startsWith("en") }?.let { return it }
         return listOf("de_DE.UTF-8", "fr_FR.UTF-8", "es_ES.UTF-8", "ja_JP.UTF-8").firstOrNull { want ->
             listed.any { it.equals(want, true) || it.equals(want.replace("UTF-8", "utf8"), true) }
         }
