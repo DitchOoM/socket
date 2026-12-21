@@ -161,7 +161,7 @@ class Http2ServerHandlerTest {
         peer.hello()
         peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
         val first = peer.headsOn(1, peer.frames())
-        assertEquals(1, first.count { it.says("100") }, "100 Continue went out when the handler first read: $first")
+        assertEquals(1, first.count { it.says("100") }, "100 Continue went out when the handler first read: ${first.map { f -> f.payload.joinToString(" ") { (it.toInt() and 0xFF).toString(16) } }}")
         assertTrue(first.none { it.says("200") })
         peer.data(1, "body", end = true)
         assertEquals(1, peer.headsOn(1, peer.frames()).count { it.says("200") }, "then the final answer")
