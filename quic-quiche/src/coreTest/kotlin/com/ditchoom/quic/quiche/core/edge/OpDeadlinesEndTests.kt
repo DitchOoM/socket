@@ -68,7 +68,9 @@ class OpDeadlinesEndTests {
             slot.complete(lease)
         }
 
-        override fun gone(end: ConnEnd) = slot.completeExceptionally(IllegalStateException("the connection ended"))
+        override fun gone(end: ConnEnd) {
+            slot.completeExceptionally(IllegalStateException("the connection ended"))
+        }
     }
 
     /** Inside: lends the slot the shelf offers next and gives it back, saying which. */
@@ -83,7 +85,9 @@ class OpDeadlinesEndTests {
             slot.complete(lease)
         }
 
-        override fun gone(end: ConnEnd) = slot.completeExceptionally(IllegalStateException("the connection ended"))
+        override fun gone(end: ConnEnd) {
+            slot.completeExceptionally(IllegalStateException("the connection ended"))
+        }
     }
 
     private companion object {

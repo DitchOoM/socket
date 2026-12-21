@@ -21,16 +21,16 @@ class ArrayQueueDispatcherTests {
         val handing =
             Thread({
                 try {
-                    dispatcher.dispatch(Dispatchers.Default) { }
+                    dispatcher.dispatch(Dispatchers.Default, Runnable { })
                 } catch (e: Throwable) {
                     outcome.set(e)
                 }
             }, "full-dispatcher-hander")
         try {
             // The consumer holds the first task, so nothing it is handed after that leaves the queue.
-            dispatcher.dispatch(Dispatchers.Default) { busy.await() }
+            dispatcher.dispatch(Dispatchers.Default, Runnable { busy.await() })
             while (dispatcher.depth != 0) Thread.onSpinWait()
-            repeat(ArrayQueueDispatcher.CAPACITY) { dispatcher.dispatch(Dispatchers.Default) { } }
+            repeat(ArrayQueueDispatcher.CAPACITY) { dispatcher.dispatch(Dispatchers.Default, Runnable { }) }
             assertEquals(ArrayQueueDispatcher.CAPACITY, dispatcher.depth)
 
             handing.start()
