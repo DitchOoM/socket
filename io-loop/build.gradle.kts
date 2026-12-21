@@ -96,6 +96,16 @@ linkerOpts.linux = -lpthread""",
     }
 }
 
+// liburing.a is linked into the Linux klibs (configureUringRingCinterop above). A klib has no place for loose files (see
+// GenerateThirdPartyNoticeHolder), so the Linux klibs carry its licence as `ThirdPartyNotices.TEXTS`.
+val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/linuxMain")
+val generateThirdPartyNoticeHolder by tasks.registering(com.ditchoom.conventions.GenerateThirdPartyNoticeHolder::class) {
+    notices.from(rootProject.fileTree("THIRD_PARTY_NOTICES") { include("liburing.md") })
+    packageName.set("com.ditchoom.io.loop")
+    about.set("The licence of liburing, whose liburing.a is linked into this klib.")
+    outputDir.set(thirdPartyNoticeHolderDir)
+}
+
 kotlin {
     jvmToolchain(21)
 
@@ -151,7 +161,10 @@ kotlin {
             dependsOn(loopShared)
         }
         if (linuxTargets) {
-            named("linuxMain") { dependsOn(loopShared) }
+            named("linuxMain") {
+                dependsOn(loopShared)
+                kotlin.srcDir(generateThirdPartyNoticeHolder.map { thirdPartyNoticeHolderDir })
+            }
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
