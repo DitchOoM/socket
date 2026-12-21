@@ -169,30 +169,44 @@ class Http2PipeMemoryTest {
         return runtime.totalMemory() - runtime.freeMemory()
     }
 
-    @Test
-    fun anIdleConnectionThatServedAStreamHoldsOnlyItsCappedPool() {
-        fun idleConnections(count: Int): List<PipeMemory> =
-            List(count) {
-                PipeMemory(BufferFactory.managed()).also {
-                    // One stream joined a frame in it and was done: the buffer went back to the pool and stays, as an idle connection holds it.
-                    val staging = Staging(it.factory)
-                    staging.giveBack(staging.take(IDLE_JOIN_BYTES))
-                }
-            }
-        val few = idleConnections(FEW_IDLE)
+    private fun heldPerIdleConnection(served: (PipeMemory) -> Unit): Long {
+        fun connections(count: Int): List<PipeMemory> = List(count) { PipeMemory(BufferFactory.managed()).also(served) }
+        val few = connections(FEW_IDLE)
         val heapFew = settledHeap()
-        val many = idleConnections(MANY_IDLE)
+        val many = connections(MANY_IDLE)
         val heapMany = settledHeap()
-        val perConnection = (heapMany - heapFew) / (MANY_IDLE - FEW_IDLE)
-        println("[h2 idle connection] $perConnection B held by an idle connection that served a stream (was 0 B: each stream's pool died with it)")
         assertTrue(few.size + many.size > 0)
-        assertTrue(perConnection <= IDLE_MAX_BYTES, "an idle connection holds $perConnection B, over the pinned $IDLE_MAX_BYTES B")
+        return (heapMany - heapFew) / (MANY_IDLE - FEW_IDLE)
+    }
+
+    @Test
+    fun anIdleConnectionWhoseStreamsNeverJoinedHoldsNoPool() {
+        val held =
+            heldPerIdleConnection {
+                // Streams came and went, each with its staging, and no read had to join pieces.
+                repeat(3) { _ -> Staging(it.factory) }
+            }
+        println("[h2 idle connection] $held B held by an idle connection whose streams never joined (was 0 B)")
+        assertTrue(held <= NO_POOL_MAX_BYTES, "an idle connection holds $held B, over the pinned $NO_POOL_MAX_BYTES B")
+    }
+
+    @Test
+    fun anIdleConnectionThatJoinedOnceHoldsOnlyItsCappedPool() {
+        val held =
+            heldPerIdleConnection {
+                // One stream joined a frame and was done: the buffer went back to the pool and stays, as an idle connection holds it.
+                val staging = Staging(it.factory)
+                staging.giveBack(staging.take(IDLE_JOIN_BYTES))
+            }
+        println("[h2 idle connection] $held B held by an idle connection that joined once (was 0 B: each stream's own pool died with it)")
+        assertTrue(held <= JOINED_MAX_BYTES, "an idle connection holds $held B, over the pinned $JOINED_MAX_BYTES B")
     }
 
     private companion object {
         const val IDLE_JOIN_BYTES = 8192
         const val FEW_IDLE = 500
         const val MANY_IDLE = 2500
-        const val IDLE_MAX_BYTES = 1_000_000L
+        const val NO_POOL_MAX_BYTES = 1_000_000L
+        const val JOINED_MAX_BYTES = 1_000_000L
     }
 }
