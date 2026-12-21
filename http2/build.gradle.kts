@@ -126,6 +126,10 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(project(":sans-io-testkit"))
+            // The frames the real h2spec sent (147 cases, recorded) and the table every HTTP/2 server engine runs; this module's server runs them.
+            implementation(project(":http2-testkit"))
+            // The rules of a request's fields every HTTP version answers the same (h2spec's 8.1.2 rows, moved down); this module runs them.
+            implementation(project(":http-testkit"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
         }

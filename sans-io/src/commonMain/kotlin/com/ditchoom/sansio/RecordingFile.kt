@@ -35,12 +35,20 @@ public value class RecordingLabel internal constructor(
          */
         public val Scrubbed: RecordingLabel = RecordingLabel("SCRUBBED check before sharing")
 
+        /**
+         * Bytes a pinned outside tool sent to our own test server on this machine, with nothing of a person in them: a conformance
+         * fixture. It may be written on CI and replayed without naming [RealBytesOnCi.Allow], because it holds no user data. Only
+         * [recordConformance] writes it, and every such file says where its bytes came from ([Provenance]).
+         */
+        public val Synthetic: RecordingLabel = RecordingLabel("SYNTHETIC test tools only, no user data")
+
         /** The label whose first-line text is [line]; a file whose first line names none is damaged. */
         internal fun named(line: String): RecordingLabel =
             when (line) {
                 Facts.line -> Facts
                 RealBytes.line -> RealBytes
                 Scrubbed.line -> Scrubbed
+                Synthetic.line -> Synthetic
                 else -> throw Damage("the first line names no label")
             }
     }
@@ -244,7 +252,7 @@ public class RecordingMiscounted(
 }
 
 /**
- * The `v4` recording file: written from a recording the app saves, read back into a recording a test replays.
+ * The `v5` recording file: written from a recording the app saves, read back into a recording a test replays.
  *
  * ```
  * @OptIn(RecordsRealBytes::class)
@@ -263,7 +271,7 @@ public class RecordingMiscounted(
 @ExperimentalSansIoApi
 public object RecordingFile {
     /** The format this build writes and reads. */
-    public const val VERSION: Int = 4
+    public const val VERSION: Int = 5
 
     /** The longest line of the text header. */
     public const val MAX_LINE: Int = 256
@@ -315,6 +323,8 @@ public sealed interface ReadBack {
         public val began: Began,
         public val label: RecordingLabel,
         public val recorder: Recorder<FromStart>,
+        /** Where a [RecordingLabel.Synthetic] file's bytes came from; none for every other label. */
+        public val provenance: ToolSource = ToolSource.None,
     ) : ReadBack {
         /** Gives every copy back; the recording is empty after it. */
         public fun release(): Unit = recorder.release()
@@ -395,7 +405,7 @@ public fun Recording<out Replayable>.encode(
     where: RunsWhere = RunsWhere.Detected,
 ): PlatformBuffer {
     if (onCi.refuses && where.isCi()) throw RealBytesRefusedOnCi()
-    return RecordingWriter.real(this, memory, connections, began, RecordingLabel.RealBytes)
+    return RecordingWriter.real(this, memory, connections, began, RecordingLabel.RealBytes, ToolSource.None)
 }
 
 /**
@@ -423,7 +433,7 @@ public fun Recording<*>.encodeFacts(memory: BufferFactory): PlatformBuffer = Rec
 
 /**
  * The file of a recording read back or made by [shrinkRecording][ReadBack.Replayable] and `scrubbed`: written with the connections, the start and the
- * label it has ([RecordingLabel.RealBytes] or [RecordingLabel.Scrubbed]). A scrubbed file may be written on a CI machine; a file
+ * label it has ([RecordingLabel.RealBytes], [RecordingLabel.Scrubbed] or [RecordingLabel.Synthetic]). A scrubbed or synthetic file may be written on a CI machine; a file
  * of real bytes is refused there unless [onCi] says [RealBytesOnCi.Allow]. Give the buffer back with `freeNativeMemory()`.
  *
  * ```
@@ -441,5 +451,5 @@ public fun ReadBack.Replayable.encode(
     where: RunsWhere = RunsWhere.Detected,
 ): PlatformBuffer {
     if (label == RecordingLabel.RealBytes && onCi.refuses && where.isCi()) throw RealBytesRefusedOnCi()
-    return RecordingWriter.real(recorder.recording(), memory, connections, began, label)
+    return RecordingWriter.real(recorder.recording(), memory, connections, began, label, provenance)
 }

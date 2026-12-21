@@ -181,3 +181,57 @@ public final class com/ditchoom/http/testkit/Repeats$Recorded : com/ditchoom/htt
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/testkit/rules/Judged : java/lang/Enum {
+	public static final field Accepted Lcom/ditchoom/http/testkit/rules/Judged;
+	public static final field Malformed Lcom/ditchoom/http/testkit/rules/Judged;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/testkit/rules/Judged;
+	public static fun values ()[Lcom/ditchoom/http/testkit/rules/Judged;
+}
+
+public abstract interface class com/ditchoom/http/testkit/rules/MessageJudge {
+	public abstract fun judge (Lcom/ditchoom/http/testkit/rules/MessageSection;)Lcom/ditchoom/http/testkit/rules/Judged;
+}
+
+public final class com/ditchoom/http/testkit/rules/MessageRules {
+	public static final field INSTANCE Lcom/ditchoom/http/testkit/rules/MessageRules;
+	public final fun failures (Lcom/ditchoom/http/testkit/rules/Wire;Lcom/ditchoom/http/testkit/rules/MessageJudge;)Ljava/util/List;
+	public final fun getCases ()Ljava/util/List;
+}
+
+public final class com/ditchoom/http/testkit/rules/MessageSection {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getData ()Ljava/util/List;
+	public final fun getFields ()Ljava/util/List;
+	public final fun getTrailers ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/testkit/rules/RuleCase {
+	public fun <init> (Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;Lcom/ditchoom/http/testkit/rules/MessageSection;Lcom/ditchoom/http/testkit/rules/Judged;Lcom/ditchoom/http/testkit/rules/Said;)V
+	public final fun expected (Lcom/ditchoom/http/testkit/rules/Wire;)Lcom/ditchoom/http/testkit/rules/Said;
+	public final fun getH1 ()Lcom/ditchoom/http/testkit/rules/Said;
+	public final fun getH2h3 ()Lcom/ditchoom/http/testkit/rules/Judged;
+	public final fun getId ()Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;
+	public final fun getSection ()Lcom/ditchoom/http/testkit/rules/MessageSection;
+}
+
+public final class com/ditchoom/http/testkit/rules/Said : java/lang/Enum {
+	public static final field Accepted Lcom/ditchoom/http/testkit/rules/Said;
+	public static final field Malformed Lcom/ditchoom/http/testkit/rules/Said;
+	public static final field Meaningless Lcom/ditchoom/http/testkit/rules/Said;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/testkit/rules/Said;
+	public static fun values ()[Lcom/ditchoom/http/testkit/rules/Said;
+}
+
+public final class com/ditchoom/http/testkit/rules/Wire : java/lang/Enum {
+	public static final field Http1 Lcom/ditchoom/http/testkit/rules/Wire;
+	public static final field Http2 Lcom/ditchoom/http/testkit/rules/Wire;
+	public static final field Http3 Lcom/ditchoom/http/testkit/rules/Wire;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/testkit/rules/Wire;
+	public static fun values ()[Lcom/ditchoom/http/testkit/rules/Wire;
+}
+

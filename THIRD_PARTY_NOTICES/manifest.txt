@@ -1,12 +1,14 @@
 # mode  path  notice
 # header: the file's first 8 lines hold "Third-party notice: THIRD_PARTY_NOTICES/<notice>".
-# listed: the file cannot carry a comment (data, archive, PEM, checksummed); the notice names it.
+# listed: the file cannot carry a comment (data, archive, PEM, checksummed); the notice names it. A directory may be listed: all its files are that data.
 # scripts/check-third-party-notices.py (run by .github/scripts/tests/third-party-notices.test.sh) enforces this file.
 header http1/src/commonTest/kotlin/com/ditchoom/http/h1/LlhttpVectors.kt llhttp.md
 header http1/src/commonTest/kotlin/com/ditchoom/http/h1/LlhttpTables.kt llhttp.md
 header http2/src/commonTest/kotlin/com/ditchoom/http/h2/H2SpecVectors.kt h2spec.md
 header http2/src/commonTest/kotlin/com/ditchoom/http/h2/H2SpecRows.kt h2spec.md
 header http2/src/commonTest/kotlin/com/ditchoom/http/h2/ServerConformanceTest.kt h2spec.md
+header http2-testkit/src/commonMain/kotlin/com/ditchoom/http/h2/testkit/H2SpecFixtureData.kt h2spec.md
+listed http2-testkit/fixtures/h2spec h2spec.md
 header quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecLedger.kt h3spec.md
 header quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conformance/H3SpecTransportRows.kt h3spec.md
 listed http3/h3spec/cases.txt h3spec.md

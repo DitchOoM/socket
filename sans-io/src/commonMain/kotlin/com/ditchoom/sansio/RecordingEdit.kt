@@ -280,4 +280,8 @@ public fun Recording<out Replayable>.toReadBack(
     connections: Connections,
     began: Began,
     label: RecordingLabel,
-): ReadBack.Replayable = ReadBack.Replayable(connections, began, label, Editing(this, memory).copyAll())
+): ReadBack.Replayable {
+    // The synthetic label is [recordConformance]'s alone: a recording made here would claim "no user data" with nobody having checked.
+    if (label == RecordingLabel.Synthetic) throw SyntheticRefused("only recordConformance writes the synthetic label")
+    return ReadBack.Replayable(connections, began, label, Editing(this, memory).copyAll())
+}

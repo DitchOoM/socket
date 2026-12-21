@@ -21,7 +21,9 @@ printf 'low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n' >"$tmp/cg/memory.events"
 mk() { printf '#!/bin/sh\n%s\n' "$2" >"$tmp/$1"; chmod +x "$tmp/$1"; }
 mk ok 'echo out-line; echo err-line >&2; sleep 1; exit 0'
 mk three 'echo "args: $*"; exit 3'
-mk segv 'sleep 0.5; kill -SEGV $$'
+# segv waits for $WAITFILE (a memory log the launcher is writing) instead of a fixed sleep: the launcher's sampler
+# may not have run yet on a loaded machine; test 7 waits for both files because a rotation is mv, then write
+mk segv 'until [ -s "$WAITFILE" ] && [ -s "$WAITFILE2" ]; do sleep 0.05; done; kill -SEGV $$'
 mk longrun 'sleep 30'
 mk oomer 'echo "oom_kill 1" > "$CGROUPFILE"; kill -KILL $$'
 
@@ -29,16 +31,16 @@ mk oomer 'echo "oom_kill 1" > "$CGROUPFILE"; kill -KILL $$'
 d="$tmp/e1"
 out="$(bash "$script" "$d" ok "$tmp/ok" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && [ "$(field "$d" exit_status)" = 0 ] && [ "$(field "$d" signal)" = none ] && [ "$(field "$d" state)" = exited ] \
-  && ! ls "$d"/mem.log* >/dev/null 2>&1 && ! [ -e "$d/kernel.txt" ] && echo "$out" | grep -q out-line && echo "$out" | grep -q err-line; check "a pass is recorded with status 0, output intact, no memory log or kernel file kept" $?
+  && ! ls "$d"/mem.log* >/dev/null 2>&1 && ! [ -e "$d/kernel.txt" ] && grep -q out-line <<<"$out" && grep -q err-line <<<"$out"; check "a pass is recorded with status 0, output intact, no memory log or kernel file kept" $?
 
 # 2. a nonzero exit keeps its status and arguments reach the binary
 d="$tmp/e2"
 out="$(bash "$script" "$d" three "$tmp/three" --a "b c" 2>&1)"; rc=$?
-[ "$rc" -eq 3 ] && [ "$(field "$d" exit_status)" = 3 ] && [ "$(field "$d" signal)" = none ] && echo "$out" | grep -q 'args: --a b c' && [ -s "$d/kernel.txt" ]; check "exit 3 is recorded as 3, no signal, arguments passed, kernel evidence written" $?
+[ "$rc" -eq 3 ] && [ "$(field "$d" exit_status)" = 3 ] && [ "$(field "$d" signal)" = none ] && grep -q 'args: --a b c' <<<"$out" && [ -s "$d/kernel.txt" ]; check "exit 3 is recorded as 3, no signal, arguments passed, kernel evidence written" $?
 
 # 3. SIGSEGV
 d="$tmp/e3"
-bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1; rc=$?
+WAITFILE="$d/mem.log" WAITFILE2="$d/mem.log" bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1; rc=$?
 [ "$rc" -eq 139 ] && [ "$(field "$d" signal)" = 11 ] && [ "$(field "$d" signal_name)" = SEGV ] && [ -f "$d/segv.kexe.gz" ] && [ -s "$d/mem.log" ]; check "a SIGSEGV death is recorded as signal 11, with the binary and the memory log kept" $?
 
 # 4. SIGKILL from outside: the pid comes from the record, the kill is ours, on our own child only
@@ -47,8 +49,8 @@ bash "$script" "$d" longrun "$tmp/longrun" >/dev/null 2>&1 &
 lp=$!
 echo "$lp" >"$tmp/pids"
 cpid=""
-for _ in $(seq 1 50); do cpid="$(field "$d" child_pid)"; [ -n "$cpid" ] && break; sleep 0.1; done
-sleep 0.5
+until cpid="$(field "$d" child_pid)"; [ -n "$cpid" ]; do sleep 0.05; done
+until [ -s "$d/mem.log" ]; do sleep 0.05; done # the binary is running and was sampled
 [ -n "$cpid" ] && kill -KILL "$cpid"
 wait "$lp"; rc=$?
 [ "$rc" -eq 137 ] && [ "$(field "$d" signal)" = 9 ] && [ "$(field "$d" signal_name)" = KILL ] && [ "$(field "$d" state)" = exited ] && [ -s "$d/mem.log" ] && [ -f "$d/longrun.kexe.gz" ]; check "a binary SIGKILLed from outside is recorded as signal 9" $?
@@ -59,8 +61,7 @@ d="$tmp/e5"
 bash "$script" "$d" longrun "$tmp/longrun" >/dev/null 2>&1 &
 lp=$!
 echo "$lp" >"$tmp/pids"
-for _ in $(seq 1 50); do [ -n "$(field "$d" child_pid)" ] && break; sleep 0.1; done
-sleep 0.3
+until [ -n "$(field "$d" child_pid)" ]; do sleep 0.05; done # child_pid is written after the forwarding traps exist
 kill -TERM "$lp"
 wait "$lp"; rc=$?
 [ "$rc" -eq 143 ] && [ "$(field "$d" forwarded_to_child)" = TERM ] && [ "$(field "$d" signal)" = 15 ]; check "SIGTERM to the launcher reaches the binary and is recorded" $?
@@ -74,7 +75,7 @@ printf 'oom_kill 0\n' >"$tmp/cg/memory.events"
 
 # 7. over the cap the binary is dropped and the record says so; the memory log rotates at its line limit
 d="$tmp/e7"
-NATIVE_EXIT_KEXE_CAP_BYTES=1 NATIVE_EXIT_MEM_LINES=2 bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1
+WAITFILE="$d/mem.log.1" WAITFILE2="$d/mem.log" NATIVE_EXIT_KEXE_CAP_BYTES=1 NATIVE_EXIT_MEM_LINES=2 bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1
 [ ! -e "$d/segv.kexe.gz" ] && grep -q '^kexe_dropped=' "$d/exit.txt" && [ -f "$d/mem.log.1" ] && [ "$(wc -l <"$d/mem.log")" -le 2 ]; check "a binary over the cap is dropped and said so; the memory log rotates" $?
 
 # 8. a run through linux-native-crash.sh `cores` is handed the status when armed
@@ -84,16 +85,16 @@ echo "cores called: $*" >>"$FAKE_LOG"
 C
 chmod +x "$tmp/fakecrash"
 d="$tmp/e8"
-FAKE_LOG="$tmp/fake.log" NATIVE_CRASH_DIR="$tmp/nc" NATIVE_CRASH="$tmp/fakecrash" bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1
+WAITFILE="$d/mem.log" WAITFILE2="$d/mem.log" FAKE_LOG="$tmp/fake.log" NATIVE_CRASH_DIR="$tmp/nc" NATIVE_CRASH="$tmp/fakecrash" bash "$script" "$d" segv "$tmp/segv" >/dev/null 2>&1
 grep -q "cores called: cores $tmp/nc $tmp/segv .* 139" "$tmp/fake.log"; check "an armed core capture is asked to read the cores of a signal death" $?
 
 # 9. the launcher is wired to host tasks only: simctl spawn runs a simulator binary inside the simulator, where neither the
 # stub nor bash exists (alpha09 run 50585515983: exit 127 "env: bash: No such file or directory" on every simulator task)
 root="$here/../../../build.gradle.kts"
 block="$(sed -n '/^\/\/ ─── Native test exit capture/,/^\/\/ ─── Built on JDK/p' "$root")"
-printf '%s\n' "$block" | grep -q 'withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeHostTest>' \
-    && ! printf '%s\n' "$block" | grep -q 'withType<[^>]*KotlinNativeTest>' \
-    && ! printf '%s\n' "$block" | grep -q 'withType<[^>]*KotlinNativeSimulatorTest>'; check "the launcher wraps host tests only, never a simulator test" $?
+grep -q 'withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeHostTest>' <<<"$block" \
+    && ! grep -q 'withType<[^>]*KotlinNativeTest>' <<<"$block" \
+    && ! grep -q 'withType<[^>]*KotlinNativeSimulatorTest>' <<<"$block"; check "the launcher wraps host tests only, never a simulator test" $?
 
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

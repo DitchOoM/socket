@@ -107,6 +107,8 @@ kotlin {
             implementation(project(":sans-io-testkit"))
             // The HTTP/1.1 client contracts (Http1KeepAliveContract and the other suites) every HTTP/1.1 engine runs, run on this one.
             implementation(project(":http1-testkit"))
+            // The rules of a request's fields every HTTP version answers the same (h2spec's 8.1.2 rows, moved down); this module runs them.
+            implementation(project(":http-testkit"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
         }

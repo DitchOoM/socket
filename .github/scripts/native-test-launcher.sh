@@ -70,30 +70,41 @@ start_s=$SECONDS
   echo "cgroup_oom_kill_before=$oom_before"
 } >"$rec"
 
-"$binary" "$@" &
-child=$!
-echo "child_pid=$child" >>"$rec"
-
+# The forwarding traps are installed BEFORE the binary starts, and child_pid is published only after both exist:
+# a reader that waits for child_pid in exit.txt may signal the launcher at once without the signal arriving
+# while the default action (die, child orphaned) is still in force.
+child=""
 forwarded=""
-forward() { forwarded="$1"; kill "-$1" "$child" 2>/dev/null; }
+forward() { forwarded="$1"; [ -n "$child" ] && kill "-$1" "$child" 2>/dev/null; }
 trap 'forward TERM' TERM
 trap 'forward INT' INT
 trap 'forward HUP' HUP
 
-sample() { # one line a second, two files of MEM_LINES lines: the newest 300-600 seconds survive
-  local n=0 rss mem avail
+"$binary" "$@" &
+child=$!
+echo "child_pid=$child" >>"$rec"
+
+n=0
+sample_once() { # one line; two files of MEM_LINES lines: the newest 300-600 seconds survive
+  local rss mem avail
+  if [ -r "/proc/$child/status" ]; then
+    rss="$(awk '/^VmRSS/ { r = $2 } /^VmHWM/ { h = $2 } END { print r "kB hwm " h "kB" }' "/proc/$child/status" 2>/dev/null)"
+  else
+    rss="$(ps -o rss= -p "$child" 2>/dev/null | tr -d ' ')kB"
+  fi
+  mem="$(cat "$CGROUP_DIR/memory.current" 2>/dev/null || echo n/a)"
+  avail="$(awk '/^MemAvailable/ { print $2 "kB" }' /proc/meminfo 2>/dev/null)"
+  if [ "$n" -ge "$MEM_LINES" ]; then mv "$dir/mem.log" "$dir/mem.log.1"; n=0; fi # rotate before writing: mem.log never goes missing
+  echo "$(date +%s) rss=$rss cgroup_current=$mem mem_available=${avail:-n/a}" >>"$dir/mem.log"
+  n=$((n + 1))
+}
+# The first line is taken here, synchronously, so even a run that ends at once leaves a memory log; the
+# background sampler (a subshell, with its own counter) continues from there.
+sample_once
+sample() {
   while kill -0 "$child" 2>/dev/null; do
-    if [ -r "/proc/$child/status" ]; then
-      rss="$(awk '/^VmRSS/ { r = $2 } /^VmHWM/ { h = $2 } END { print r "kB hwm " h "kB" }' "/proc/$child/status" 2>/dev/null)"
-    else
-      rss="$(ps -o rss= -p "$child" 2>/dev/null | tr -d ' ')kB"
-    fi
-    mem="$(cat "$CGROUP_DIR/memory.current" 2>/dev/null || echo n/a)"
-    avail="$(awk '/^MemAvailable/ { print $2 "kB" }' /proc/meminfo 2>/dev/null)"
-    echo "$(date +%s) rss=$rss cgroup_current=$mem mem_available=${avail:-n/a}" >>"$dir/mem.log"
-    n=$((n + 1))
-    if [ "$n" -ge "$MEM_LINES" ]; then mv "$dir/mem.log" "$dir/mem.log.1"; n=0; fi
     sleep "$SAMPLE_SECONDS"
+    sample_once
   done
 }
 sample </dev/null >/dev/null 2>&1 &

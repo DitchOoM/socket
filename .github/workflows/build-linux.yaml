@@ -1511,8 +1511,19 @@ jobs:
             "https://github.com/summerwind/h2spec/releases/download/${H2SPEC_VERSION}/h2spec_linux_amd64.tar.gz"
           echo "${H2SPEC_SHA256}  $dir/h2spec.tar.gz" | sha256sum -c -
           tar -xzf "$dir/h2spec.tar.gz" -C "$dir" h2spec
-          H2SPEC_BIN="$dir/h2spec" ./gradlew :http2:cleanJvmTest :http2:jvmTest --tests '*H2SpecRealTest' \
+          # H2SpecRealTest also holds http2-testkit's recorded fixtures to a fresh capture of the tool: a fixture the tool no longer
+          # matches fails the step with "fixture stale", and the fresh capture is kept for the artifact below (no bot commits it).
+          H2SPEC_BIN="$dir/h2spec" H2SPEC_FRESH_DIR="$RUNNER_TEMP/h2spec-fresh" ./gradlew :http2:cleanJvmTest :http2:jvmTest --tests '*H2SpecRealTest' \
             --no-configuration-cache --no-scan
+
+      - name: Upload the fresh h2spec capture (fixture stale)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: h2spec-fixtures-fresh
+          path: ${{ runner.temp }}/h2spec-fresh
+          if-no-files-found: ignore
+          retention-days: 14
 
       # Node/JS runs the SAME common QuicHarnessIntegrationTests (via the earlier
       # :quic-quiche:jsNodeTest step), but QUIC isn't implemented on JS yet, so

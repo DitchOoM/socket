@@ -1,0 +1,163 @@
+public final class com/ditchoom/http/h2/testkit/ClientEnding : java/lang/Enum {
+	public static final field Closed Lcom/ditchoom/http/h2/testkit/ClientEnding;
+	public static final field Open Lcom/ditchoom/http/h2/testkit/ClientEnding;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h2/testkit/ClientEnding;
+	public static fun values ()[Lcom/ditchoom/http/h2/testkit/ClientEnding;
+}
+
+public abstract interface class com/ditchoom/http/h2/testkit/FixtureFault {
+}
+
+public final class com/ditchoom/http/h2/testkit/FixtureFault$Damaged : com/ditchoom/http/h2/testkit/FixtureFault {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Ljava/lang/String;
+	public final fun getFailure ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FixtureFault$Malformed : com/ditchoom/http/h2/testkit/FixtureFault {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhat ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FixtureFault$Missing : com/ditchoom/http/h2/testkit/FixtureFault {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/testkit/FixtureFault$Missing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FixtureFault$NoProvenance : com/ditchoom/http/h2/testkit/FixtureFault {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/testkit/FixtureFault$NoProvenance;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FixtureFault$NotReplayable : com/ditchoom/http/h2/testkit/FixtureFault {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/testkit/FixtureFault$NotReplayable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FixtureFault$WrongCase : com/ditchoom/http/h2/testkit/FixtureFault {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNamed ()Ljava/lang/String;
+	public final fun getSaid ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FixtureFault$WrongTool : com/ditchoom/http/h2/testkit/FixtureFault {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FixtureUnreadable : java/lang/IllegalStateException {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/http/h2/testkit/FixtureFault;)V
+	public final fun getFault ()Lcom/ditchoom/http/h2/testkit/FixtureFault;
+	public final fun getFile ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FramePacer {
+	public fun <init> (Lcom/ditchoom/http/h2/testkit/H2Connection;)V
+	public final fun getDone ()Z
+	public final fun getReady ()Z
+	public final fun getSatisfied ()Z
+	public final fun offer (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun offer (Lcom/ditchoom/http/h2/testkit/FrameSeen;)V
+	public final fun release ()Lcom/ditchoom/http/h2/testkit/FramePacer$Released;
+}
+
+public abstract interface class com/ditchoom/http/h2/testkit/FramePacer$Released {
+}
+
+public final class com/ditchoom/http/h2/testkit/FramePacer$Released$Send : com/ditchoom/http/h2/testkit/FramePacer$Released {
+	public fun <init> (Lcom/ditchoom/http/h2/testkit/H2Phase;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPhase ()Lcom/ditchoom/http/h2/testkit/H2Phase;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FramePacer$Released$Waiting : com/ditchoom/http/h2/testkit/FramePacer$Released {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/testkit/FramePacer$Released$Waiting;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/FrameSeen {
+	public fun <init> (IIII)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFlags ()I
+	public final fun getLength ()I
+	public final fun getStream ()I
+	public final fun getType ()I
+	public final fun getWireBytes ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/H2Connection {
+	public final fun getEnding ()Lcom/ditchoom/http/h2/testkit/ClientEnding;
+	public final fun getFinished ()Z
+	public final fun getPhases ()Ljava/util/List;
+	public final fun getServerFrames ()Ljava/util/List;
+	public final fun hello ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun stream ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/H2Fixture {
+	public final fun getConnections ()Ljava/util/List;
+	public final fun getId ()Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;
+	public final fun getVerdict ()Lcom/ditchoom/sansio/CaptureVerdict;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/testkit/H2Phase {
+	public final fun bytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun getAwaits ()Ljava/util/List;
+	public final fun getSize ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h2/testkit/H2ServerEngine {
+	public abstract fun getHello ()Ljava/util/List;
+	public abstract fun offer (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/util/List;
+}
+
+public final class com/ditchoom/http/h2/testkit/H2SpecFixtures {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/testkit/H2SpecFixtures;
+	public static final field TOOL_VERSION Ljava/lang/String;
+	public final fun fileBytes (Ljava/lang/String;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun fileName (Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;)Ljava/lang/String;
+	public final fun fixture (Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;)Lcom/ditchoom/http/h2/testkit/H2Fixture;
+	public final fun getAll ()Ljava/util/List;
+	public final fun getIds ()Ljava/util/List;
+	public final fun getNOTICE ()Ljava/lang/String;
+	public final fun parse (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/http/h2/testkit/H2Fixture;
+	public final fun provenanceOf (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/sansio/Provenance;
+}
+
+public abstract class com/ditchoom/http/h2/testkit/Http2ServerMachineContract {
+	public fun <init> ()V
+	protected abstract fun engine (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/http/h2/testkit/H2ServerEngine;
+	public final fun failures ()Ljava/util/List;
+	public final fun failuresOf (Lcom/ditchoom/http/h2/testkit/H2Fixture;)Ljava/util/List;
+	public final fun getCases ()Ljava/util/List;
+}
+
