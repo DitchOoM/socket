@@ -336,6 +336,9 @@ the QPACK codec's own type now (`@InternalHttpApi`): nothing public takes or ret
 | alpha09 | alpha10 |
 |---|---|
 | `Http3Request("GET", "example.com", "/")` | `Http3Request(Method.Get, Authority("example.com"), RequestTarget.Root)` |
+| `Http3Request(..., body = buffer)`; `request.copy(...)` | `Http3Request(..., body = RequestBody.Bytes(buffer))`; `RequestBody.None` is the default. `Http3Request` is a value: no `copy`, no `componentN` |
+| `@OptIn(ExperimentalSansIoApi::class)` to build a request with `Fields` | not needed: `Fields`, `FieldsWriter`, `FieldName` and `FieldIndexOutOfRange` are stable |
+| a second `response.send(...)`, `finish()` or `reset(code)` threw `IllegalStateException` | writes nothing and returns `Responded.AlreadyAnswered(first)`, holding the answer the first call gave |
 | `Http3Request(..., headers = listOf(QpackHeaderField("a", "b")))` | `Http3Request(..., headers = fields)`, `fields` a `FieldList` you built (`fields.add(FieldName("a"), "b")`) |
 | `connection.request(method = "POST", authority = a, path = p) { }` | `connection.request(method = Method.Post, authority = Authority(a), path = RequestTarget(p)) { }` |
 | `response.status` (an `Int`) | `response.status` (a `Status`); `response.status.code` is the number |

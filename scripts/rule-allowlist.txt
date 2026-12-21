@@ -47,8 +47,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/ConnectHttp3.kt|N|2|(b) 
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|N|1|(b) resetQuietly sends RESET_STREAM/STOP_SENDING and returns; it does not wait for the peer
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:lock|4|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Interception.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Request.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Interception.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Response.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Settings.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|N|1|(b) resetQuietly then notEstablished: a reset and a local state change, no peer wait
@@ -60,7 +59,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:lock|4|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerRequest.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerResponse.kt|Z:message-exception|6|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerResponse.kt|Z:message-exception|5|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/WebTransportServing.kt|N|1|(b) offer.abandon() resets the CONNECT stream: a reset, no peer wait
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportBlockRun.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportBlockRun.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -162,7 +161,7 @@ network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetwor
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetworkId.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkInterfaceInfo.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitor.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitorScript.kt|Z:message-exception|6|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitorScript.kt|Z:message-exception|8|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/ObservationRelay.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/ScriptedNetworkMonitor.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/internal/BlockingWork.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -389,7 +388,7 @@ testkit/src/commonMain/kotlin/com/ditchoom/testkit/TestTimeScale.kt|Z:nullable|1
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/echo/EchoWriteFully.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultSchedule.kt|Z:message-exception|13|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultScheduleCodec.kt|Z:bare-exception|8|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultScheduleCodec.kt|Z:message-exception|6|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultScheduleCodec.kt|Z:message-exception|8|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/FaultScheduleCodec.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/ImpairmentEngine.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/ImpairmentEngine.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception

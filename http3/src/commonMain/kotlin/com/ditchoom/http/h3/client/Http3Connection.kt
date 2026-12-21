@@ -373,7 +373,7 @@ class Http3Connection private constructor(
         val chain = config.interceptorChain
         // No interceptor: the request itself, with no wrapper and no extra suspension.
         if (chain === Interceptors.None) return send(request)
-        val open = RequestOpen((request.body as? RequestBody.Bytes)?.content) { send(request) }
+        val open = RequestOpen(request.body) { send(request) }
         val call =
             OpenCall(
                 OpenKind.Request,
@@ -384,7 +384,7 @@ class Http3Connection private constructor(
     }
 
     private suspend fun send(request: Http3Request): Http3Response {
-        val body = (request.body as? RequestBody.Bytes)?.content
+        val body = request.body
         val stream =
             openRequestStream(
                 request.method,
@@ -392,10 +392,15 @@ class Http3Connection private constructor(
                 request.authority,
                 request.path,
                 request.headers,
-                if (body == null) SendEnd.Finish else SendEnd.More,
+                when (body) {
+                    RequestBody.None -> SendEnd.Finish
+                    is RequestBody.Bytes -> SendEnd.More
+                },
             )
         return inFlight(stream) {
-            if (body != null) cancelOnThrow(stream) { Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish) }
+            if (body is RequestBody.Bytes) {
+                cancelOnThrow(stream) { Http3StreamWriter.writeBody(stream, body.content, Http3DataPiece(), SendEnd.Finish) }
+            }
             readResponse(stream, request.method.token)
         }
     }
@@ -452,7 +457,7 @@ class Http3Connection private constructor(
     ): Http3Response {
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return send(method, authority, path, scheme, headers, body)
-        val open = RequestOpen(null) { send(method, authority, path, scheme, headers, body) }
+        val open = RequestOpen(RequestBody.None) { send(method, authority, path, scheme, headers, body) }
         // A body written in pieces by a function cannot be known to be written twice: only a request that never left is sent again.
         return open.unwrap(
             open.through(chain, OpenCall(OpenKind.Request, OpenTarget.Named("$method $authority$path"), ReplaySafety.Unsafe)),

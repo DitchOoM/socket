@@ -32,9 +32,7 @@ class Http3Request(
 /** What a buffered [Http3Request] sends after its HEADERS frame. */
 sealed interface RequestBody {
     /** No content: the HEADERS frame carries the stream's FIN. */
-    object None : RequestBody {
-        override fun toString(): String = "None"
-    }
+    data object None : RequestBody
 
     /**
      * [content], position to limit, as DATA frames and the FIN. It is read in place and stays the caller's; a retry of the request

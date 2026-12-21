@@ -48,13 +48,17 @@ internal sealed interface RequestAnswer {
  * [Http3RequestIntercepted]. A body that is a buffer is read from where it started on each attempt.
  */
 internal class RequestOpen(
-    private val body: ReadBuffer?,
+    private val body: RequestBody,
     private val send: suspend () -> Http3Response,
 ) : OpenAttempt<RequestAnswer, Http3Response>() {
-    private val bodyStart = body?.position() ?: 0
+    private val bodyStart =
+        when (body) {
+            RequestBody.None -> 0
+            is RequestBody.Bytes -> body.content.position()
+        }
 
     override suspend fun open(): RequestAnswer {
-        body?.position(bodyStart)
+        if (body is RequestBody.Bytes) body.content.position(bodyStart)
         return try {
             RequestAnswer.Sent(send())
         } catch (e: Http3TransportException) {
