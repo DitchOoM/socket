@@ -623,12 +623,11 @@ internal class HpackDecoder(
     private fun parseStatus(
         vs: Int,
         ve: Int,
-    ): Int {
-        return PseudoRules.statusCode(arena, vs, ve).fold(
+    ): Int =
+        PseudoRules.statusCode(arena, vs, ve).fold(
             parsed = { if (it.code != 101) it.code else INVALID_STATUS },
             malformed = { INVALID_STATUS },
         )
-    }
 
     companion object {
         const val OK = -1
