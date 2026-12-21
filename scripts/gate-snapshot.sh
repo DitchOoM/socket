@@ -106,21 +106,28 @@ run_remote() { # <sha> <gradle args...>
   ssh "$host" "mkdir -p $(printf %q "$xfer")" || die "cannot create $xfer on $host"
   df_before="$(ssh "$host" "df -Pk $q | awk 'NR==2 {printf \"%d GB free\", \$4/1024/1024}'" 2>/dev/null)"
 
-  # Objects: skip when the host has the commit; else a thin pack, then a full one.
-  if ! ssh "$host" "git -C $(printf %q "$rrepo") cat-file -e $sha^{commit}" 2>/dev/null; then
-    local tips pack="$logdir/.objects.pack"
-    tips="$(git -C "$repo" for-each-ref --format='^%(objectname)' refs/remotes)"
-    { echo "$sha"; [ -z "$tips" ] || echo "$tips"; } | git -C "$repo" pack-objects --revs --thin --stdout >"$pack" 2>/dev/null
+  # Objects: skip when the host holds the commit COMPLETE (every tree and blob; a bare commit object is not enough,
+  # a pack that omitted shared objects leaves one that passes cat-file -e); else a thin pack against only the
+  # remote-tracking tips the host really has, then a full one.
+  if ! host_complete; then
+    local tips have pack="$logdir/.objects.pack"
+    tips="$(git -C "$repo" for-each-ref --format='%(objectname)' refs/remotes | sort -u)"
+    have=""
+    if [ -n "$tips" ]; then
+      # One ssh round: which tips does the host have as commits.
+      have="$(printf '%s\n' "$tips" | ssh "$host" "git -C $(printf %q "$rrepo") cat-file --batch-check" 2>/dev/null | awk '$2 == "commit" {print "^" $1}')"
+    fi
+    { echo "$sha"; [ -z "$have" ] || echo "$have"; } | git -C "$repo" pack-objects --revs --thin --stdout >"$pack" 2>/dev/null
     scp -q "$pack" "$host:$xfer/objects.pack" && \
       ssh "$host" "cd $(printf %q "$rrepo") && git index-pack --stdin --fix-thin <$(printf %q "$xfer")/objects.pack >/dev/null" 2>/dev/null
-    if ! ssh "$host" "git -C $(printf %q "$rrepo") cat-file -e $sha^{commit}" 2>/dev/null; then
-      echo "gate-snapshot: host lacks the base commits; sending the full history"
+    if ! host_complete; then
+      echo "gate-snapshot: host lacks objects of the thin pack's base; sending the full history"
       echo "$sha" | git -C "$repo" pack-objects --revs --stdout >"$pack" 2>/dev/null
       scp -q "$pack" "$host:$xfer/objects.pack" && \
         ssh "$host" "cd $(printf %q "$rrepo") && git index-pack --stdin <$(printf %q "$xfer")/objects.pack >/dev/null" 2>/dev/null
     fi
     rm -f "$pack"
-    ssh "$host" "git -C $(printf %q "$rrepo") cat-file -e $sha^{commit}" 2>/dev/null || { remote_cleanup; die "could not get $sha12 onto $host"; }
+    host_complete || { remote_cleanup; die "could not get a complete $sha12 onto $host"; }
   fi
   scp -q "$self" "$host:$xfer/gate-snapshot.sh" || { remote_cleanup; die "cannot copy the script to $host"; }
 
@@ -148,6 +155,10 @@ run_remote() { # <sha> <gradle args...>
   lb="$(ssh "$host" "find $(printf %q "$xfer") $(printf %q "$rlog") -maxdepth 0 2>/dev/null | wc -l" | tr -d ' ')"
   echo "gate-snapshot: host=$host commit=$sha12 tasks=\"$*\" result=$result duration=$(($(date +%s) - start))s log=$logdir host-df-before=\"$df_before\" host-df-after=\"$df_after\" left behind: $lw worktrees, $lb bundles"
   exit "$code"
+}
+
+host_complete() { # the host clone holds $sha with every object reachable from it: rev-list prints no "?" line
+  ssh "$host" "out=\$(git -C $(printf %q "$rrepo") rev-list --objects --missing=print $sha 2>/dev/null) || exit 1; if printf '%s\n' \"\$out\" | grep -q '^?'; then exit 1; fi; exit 0" 2>/dev/null
 }
 
 remote_cleanup() { # removes our transfer folder and evidence copy on the host, only under the remote root
