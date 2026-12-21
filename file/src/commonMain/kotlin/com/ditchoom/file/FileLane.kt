@@ -1,5 +1,6 @@
 package com.ditchoom.file
 
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -15,20 +16,29 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal class FileLane(
-    private val dispatcher: CoroutineDispatcher,
+    @PublishedApi internal val dispatcher: CoroutineDispatcher,
     private val capacity: Int,
 ) {
-    private val inFlight = AtomicInt(0)
+    @PublishedApi
+    internal val inFlight = AtomicInt(0)
 
     /** Calls queued or running now. */
     val busy: Int get() = inFlight.load()
 
-    suspend fun <R : Outcome<*>> run(op: () -> R): R {
+    /** Takes a place in the lane, or the failure that says it has none. */
+    @PublishedApi
+    internal fun admit(): Failure? {
         if (inFlight.addAndFetch(1) > capacity) {
             inFlight.addAndFetch(-1)
-            @Suppress("UNCHECKED_CAST")
-            return Outcome.failed(FileFailure.Busy) as R
+            return FileFailure.Busy
         }
+        return null
+    }
+
+    /** Runs [op] on the lane; an inline function, so a value-class answer (an [Outcome]) is never boxed through a generic. */
+    suspend inline fun <T> run(crossinline op: () -> Outcome<T>): Outcome<T> {
+        val full = admit()
+        if (full != null) return Outcome.failed(full)
         try {
             return withContext(dispatcher) { op() }
         } finally {
