@@ -35,17 +35,13 @@ internal fun FakeNetwork.bindLoopback(
     return checkNotNull(bound) { "the fake bind did not finish" }
 }
 
-/** [PlatformTcpListener.Companion.allocate] on this network. */
-internal fun FakeNetwork.server(config: TcpConfig = TcpConfig.Default): PlatformTcpListener = allocateServer(config)
+/** [PlatformTcpListener.Companion.allocate] on this network, over [config] as a connect through it would run it (its clocks, its facts). */
+internal fun FakeNetwork.server(config: TransportConfig = TransportConfig.Default): PlatformTcpListener =
+    allocateServer(TcpConfig.server(disclosedThrough(Reach.Through(this), config)))
 
-/** [PlatformTcpListener.Companion.allocate] over [config], on this network. */
-internal fun FakeNetwork.server(config: TransportConfig): PlatformTcpListener = allocateServer(TcpConfig.server(config))
-
-/** [TcpConnection.Companion.allocate] on this network. */
-internal fun FakeNetwork.client(config: TcpConfig = TcpConfig.Default): TcpClientConnection = allocateClient(config)
-
-/** [TcpConnection.Companion.allocate] over [config], on this network. */
-internal fun FakeNetwork.client(config: TransportConfig): TcpClientConnection = allocateClient(TcpConfig.client(config))
+/** [TcpConnection.Companion.allocate] on this network, over [config] as a connect through it would run it (its clocks, its facts). */
+internal fun FakeNetwork.client(config: TransportConfig = TransportConfig.Default): TcpClientConnection =
+    allocateClient(TcpConfig.client(disclosedThrough(Reach.Through(this), config)))
 
 /**
  * [PlatformTcpListener.bindLoopback] of [listener] on this network, as the machine [FAKE_SERVER]; the bind has finished when

@@ -7,12 +7,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
@@ -40,15 +39,14 @@ private class ForeignReadBuffer(
 class ForeignReadBufferWriteTests {
     @Test
     fun foreignBufferWindowArrivesByteExact() =
-        runTest {
-            val net = FakeNetwork(this)
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTest
+        runTestNoTimeSkipping {
+            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val wanted = 40
-            val server = net.server()
-            val flow = net.bindLoopback(server)
+            val server = PlatformTcpListener.allocate()
+            val flow = server.bindLoopback()
             val received = CompletableDeferred<List<Byte>>()
             val serverJob =
-                launch {
+                launch(Dispatchers.Default) {
                     flow.serveEach { peer ->
                         val got = ArrayList<Byte>()
                         while (got.size < wanted) {
@@ -59,8 +57,8 @@ class ForeignReadBufferWriteTests {
                         received.complete(got)
                     }
                 }
-            val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(Dial(FAKE_SERVER, server.port()))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client.open(Dial("127.0.0.1", server.port()))
 
             // The window [7, 47) of 64 bytes; every byte outside it is a sentinel that must never reach the wire.
             val backing = BufferFactory.Default.allocate(64.bytes)
