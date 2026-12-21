@@ -300,8 +300,7 @@ internal class StreamLane(
         return list
     }
 
-    private fun refusalOf(end: End): Failure =
-        if (end is End.PeerReset && end.code == H2Code.RefusedStream) NotProcessed(end.code) else end
+    private fun refusalOf(end: End): Failure = if (end is End.PeerReset && end.code == H2Code.RefusedStream) NotProcessed(end.code) else end
 
     private fun responseEnded() {
         while (true) {

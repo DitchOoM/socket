@@ -21,8 +21,8 @@ import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ConnectProtocol
 import com.ditchoom.http.h2.H2Settings
-import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.H2Stream
+import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.H2TunnelOpen
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi

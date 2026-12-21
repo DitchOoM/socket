@@ -7,9 +7,13 @@
 
 package com.ditchoom.http.h2.client
 
+import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.HttpUnfinished
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestUnfinished
@@ -18,11 +22,6 @@ import com.ditchoom.http.client.pumpOf
 import com.ditchoom.http.h2.ConnectNotSupported
 import com.ditchoom.http.h2.ConnectionSpecificField
 import com.ditchoom.http.h2.H2Client
-import com.ditchoom.http.FieldNotAllowed
-import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.LengthMismatch
-import com.ditchoom.http.ContentLengthMismatch
-import com.ditchoom.http.h2.H2Open
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode

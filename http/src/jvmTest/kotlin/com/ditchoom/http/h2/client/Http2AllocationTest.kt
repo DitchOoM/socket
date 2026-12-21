@@ -102,7 +102,10 @@ class Http2AllocationTest {
             println("[h2 read] $best B over ${ROUNDS * CHUNKS} DATA chunks fed and read ($chunks read in all)")
             assertTrue(chunks >= (WARM_UP + ROUNDS) * CHUNKS)
             assertEquals(0L, best, "a DATA chunk fed and read allocates: a wrapper, a box or a copy per chunk")
-            rig.exchange.reset(com.ditchoom.http.h2.H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel))
+            rig.exchange.reset(
+                com.ditchoom.http.h2
+                    .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),
+            )
         }
 
     @Test
@@ -135,7 +138,10 @@ class Http2AllocationTest {
             }
             println("[h2 write] $best B over ${ROUNDS * CHUNKS} writes the lane took at once")
             assertEquals(0L, best, "a write the lane took at once allocates: a continuation, a waiter or a wrapper")
-            rig.exchange.reset(com.ditchoom.http.h2.H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel))
+            rig.exchange.reset(
+                com.ditchoom.http.h2
+                    .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),
+            )
         }
 
     @Test
@@ -179,7 +185,10 @@ class Http2AllocationTest {
                 measured <= SUSPENDED_WRITE_MAX_BYTES * ROUNDS,
                 "a write that waits for the window allocates ${measured.toDouble() / ROUNDS} B, over the $SUSPENDED_WRITE_MAX_BYTES B a suspended call needs",
             )
-            rig.exchange.reset(com.ditchoom.http.h2.H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel))
+            rig.exchange.reset(
+                com.ditchoom.http.h2
+                    .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),
+            )
         }
 
     @Test
@@ -195,7 +204,10 @@ class Http2AllocationTest {
             repeat(WARM_UP) {
                 val call = connection.connection.send(get).fold({ it }, { fail("no stream: $it") })
                 connection.peer.feed(responses[next++])
-                call.response().fold({ r -> r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") }); r.close() }, { fail("$it") })
+                call.response().fold({ r ->
+                    r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") })
+                    r.close()
+                }, { fail("$it") })
                 connection.peer.discard()
             }
             var best = Long.MAX_VALUE
@@ -204,13 +216,19 @@ class Http2AllocationTest {
                 repeat(ROUNDS) {
                     val call = connection.connection.send(get).fold({ it }, { fail("no stream: $it") })
                     connection.peer.feed(responses[next++])
-                    call.response().fold({ r -> r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") }); r.close() }, { fail("$it") })
+                    call.response().fold({ r ->
+                        r.body.read(atLeast = 1) { skip() }.fold({ seen++ }, { fail("no bytes: $it") })
+                        r.close()
+                    }, { fail("$it") })
                     connection.peer.discard()
                 }
                 best = minOf(best, AllocationWindows.allocatedBytes() - before)
             }
             println("[h2 exchange] ${best.toDouble() / ROUNDS} B an exchange: send, head, one chunk, close ($seen exchanges)")
-            assertTrue(best <= EXCHANGE_MAX_BYTES * ROUNDS, "an exchange allocates ${best.toDouble() / ROUNDS} B, over the pinned $EXCHANGE_MAX_BYTES B")
+            assertTrue(
+                best <= EXCHANGE_MAX_BYTES * ROUNDS,
+                "an exchange allocates ${best.toDouble() / ROUNDS} B, over the pinned $EXCHANGE_MAX_BYTES B",
+            )
         }
 
     private class Connected(

@@ -397,6 +397,8 @@ call except what the table lists.
 
 ```kotlin given="owner: ConnectionScope, transport: Transport, origin: Origin, request: RequestHead"
 import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.http.RequestHead
+import com.ditchoom.sansio.Transport
 
 // alpha10: the response is read in place; its trailers are known once the body ended
 val connection = owner.connectHttp2(transport, origin)

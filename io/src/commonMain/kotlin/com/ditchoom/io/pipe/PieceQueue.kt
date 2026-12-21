@@ -70,7 +70,6 @@ class PieceQueue {
         return head.handles[headAt++]
     }
 
-    /** Whether no entry waits, as of now: from any thread. */
     // The producer's: a spare the consumer gave back, or a new chunk.
     private fun takeSpare(): Chunk {
         for (cell in spares) {
@@ -85,6 +84,7 @@ class PieceQueue {
         for (cell in spares) if (cell.compareAndSet(NoChunk, chunk)) return
     }
 
+    /** Whether no entry waits, as of now: from any thread. */
     fun isEmptyNow(): Boolean = popped.load() == pushed.load()
 
     companion object {

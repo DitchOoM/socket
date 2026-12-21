@@ -49,7 +49,17 @@ internal class Http2Peer(
             val id =
                 ((bytes[at + 5].toInt() and 0x7F) shl 24) or ((bytes[at + 6].toInt() and 0xFF) shl 16) or
                     ((bytes[at + 7].toInt() and 0xFF) shl 8) or (bytes[at + 8].toInt() and 0xFF)
-            found.add(Frame(bytes[at + 3].toInt() and 0xFF, bytes[at + 4].toInt() and 0xFF, id, bytes.copyOfRange(at + HEADER, at + HEADER + n)))
+            found.add(
+                Frame(
+                    bytes[at + 3].toInt() and 0xFF,
+                    bytes[at + 4].toInt() and 0xFF,
+                    id,
+                    bytes.copyOfRange(
+                        at + HEADER,
+                        at + HEADER + n,
+                    ),
+                ),
+            )
             at += HEADER + n
         }
         return found
@@ -126,7 +136,14 @@ internal class Http2Peer(
         bytes: Int,
         count: Int,
     ): ReadBuffer {
-        val one = if (type == DATA) frame(DATA, 0, stream, ByteArray(bytes) { 'x'.code.toByte() }) else frame(WINDOW_UPDATE, 0, stream, int32(bytes))
+        val one =
+            if (type ==
+                DATA
+            ) {
+                frame(DATA, 0, stream, ByteArray(bytes) { 'x'.code.toByte() })
+            } else {
+                frame(WINDOW_UPDATE, 0, stream, int32(bytes))
+            }
         val all = BufferFactory.managed().allocate((one.size * count).bytes)
         repeat(count) { for (b in one) all.writeByte(b) }
         all.resetForRead()
@@ -138,7 +155,8 @@ internal class Http2Peer(
         stream: Int,
         bytes: Int,
     ): ReadBuffer {
-        val all = frame(HEADERS, END_HEADERS, stream, statusBlock(200)) + frame(DATA, END_STREAM, stream, ByteArray(bytes) { 'x'.code.toByte() })
+        val all =
+            frame(HEADERS, END_HEADERS, stream, statusBlock(200)) + frame(DATA, END_STREAM, stream, ByteArray(bytes) { 'x'.code.toByte() })
         return BufferFactory.managed().allocate(all.size.bytes).also {
             for (b in all) it.writeByte(b)
             it.resetForRead()
@@ -152,10 +170,11 @@ internal class Http2Peer(
     fun discard() = link.discardOutput()
 
     private fun send(bytes: ByteArray) {
-        val buffer: ReadBuffer = BufferFactory.managed().allocate(maxOf(1, bytes.size).bytes).also {
-            for (b in bytes) it.writeByte(b)
-            it.resetForRead()
-        }
+        val buffer: ReadBuffer =
+            BufferFactory.managed().allocate(maxOf(1, bytes.size).bytes).also {
+                for (b in bytes) it.writeByte(b)
+                it.resetForRead()
+            }
         link.feed(buffer)
     }
 
@@ -183,13 +202,14 @@ internal class Http2Peer(
             flags: Int,
             stream: Int,
             payload: ByteArray = ByteArray(0),
-        ): ByteArray = byteArrayOf(
-            (payload.size ushr 16).toByte(),
-            (payload.size ushr 8).toByte(),
-            payload.size.toByte(),
-            type.toByte(),
-            flags.toByte(),
-        ) + int32(stream) + payload
+        ): ByteArray =
+            byteArrayOf(
+                (payload.size ushr 16).toByte(),
+                (payload.size ushr 8).toByte(),
+                payload.size.toByte(),
+                type.toByte(),
+                flags.toByte(),
+            ) + int32(stream) + payload
 
         // :status 200 is the static table's index 8 (0x88); any other is a literal without indexing, name index 8.
         private fun statusBlock(status: Int): ByteArray =

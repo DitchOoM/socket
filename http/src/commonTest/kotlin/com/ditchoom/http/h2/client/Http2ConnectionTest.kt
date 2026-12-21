@@ -12,9 +12,9 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.RequestUnfinished
-import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.client.Http2Alpn
 import com.ditchoom.http.client.HttpBusy
@@ -138,7 +138,13 @@ class Http2ConnectionTest {
             rig.peer.windowUpdate(0, 100)
             runCurrent()
             writing.await().value()
-            assertEquals(90, rig.peer.frames().filter { it.type == Http2Peer.DATA }.sumOf { it.payload.size })
+            assertEquals(
+                90,
+                rig.peer
+                    .frames()
+                    .filter { it.type == Http2Peer.DATA }
+                    .sumOf { it.payload.size },
+            )
             assertEquals(0L, testScheduler.currentTime, "the wait was a wait for the window, not for time")
             exchange.reset(H2StreamCode(H2Code.Cancel))
             rig.owner.shutdown().let { }
@@ -216,7 +222,13 @@ class Http2ConnectionTest {
             assertEquals(2, frames.size)
             assertTrue(frames.all { it.endStream }, "a request with no content ends its stream on its HEADERS")
             // The first request's :authority went into the HPACK table (index 62); the second, which had its own Host, is that entry: the same value.
-            assertEquals(listOf(0x82, 0x87, 0xBE, 0x84), frames[1].payload.map { it.toInt() and 0xFF }, "a request with no Host carries the origin's as :authority")
+            assertEquals(
+                listOf(0x82, 0x87, 0xBE, 0x84),
+                frames[1].payload.map {
+                    it.toInt() and 0xFF
+                },
+                "a request with no Host carries the origin's as :authority",
+            )
             none.reset(H2StreamCode(H2Code.Cancel))
             withHost.reset(H2StreamCode(H2Code.Cancel))
             rig.owner.shutdown().let { }
@@ -247,7 +259,13 @@ class Http2ConnectionTest {
             rig.peer.goAway(lastStream = 1, code = 0)
             assertEquals(H2Code.RefusedStream, assertIs<NotProcessed>(second.response().failure()).code)
             rig.peer.head(1, 200, end = true)
-            assertEquals(200, first.response().value().head.status.code)
+            assertEquals(
+                200,
+                first
+                    .response()
+                    .value()
+                    .head.status.code,
+            )
             rig.owner.shutdown().let { }
         }
 
@@ -264,7 +282,14 @@ class Http2ConnectionTest {
     @Test
     fun aSecondRequestWaitsForTheStreamLimitThenIsBusyAtTheDeadline() =
         runTest {
-            val rig = connected(Http2Options.Default.withSlotWait(com.ditchoom.io.Deadline.Within(5.seconds)), Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L)
+            val rig =
+                connected(
+                    Http2Options.Default.withSlotWait(
+                        com.ditchoom.io.Deadline
+                            .Within(5.seconds),
+                    ),
+                    Http2Peer.SETTINGS_MAX_CONCURRENT_STREAMS to 1L,
+                )
             val first = rig.connection.send(request(path = "/a")).value()
             val second = async { rig.connection.send(request(path = "/b")) }
             runCurrent()
@@ -289,7 +314,13 @@ class Http2ConnectionTest {
             assertFalse(second.isCompleted)
             rig.peer.head(1, 200, end = true)
             runCurrent()
-            assertEquals(3, second.await().value().stream.id)
+            assertEquals(
+                3,
+                second
+                    .await()
+                    .value()
+                    .stream.id,
+            )
             first.response().value().close()
             rig.owner.shutdown().let { }
         }
@@ -320,7 +351,13 @@ class Http2ConnectionTest {
             assertSame(boom, thrown.exceptionOrNull())
             val rst = rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }
             assertEquals(Http2Peer.INTERNAL_ERROR.toLong(), rst.code)
-            assertEquals(3, rig.connection.send(request()).value().stream.id)
+            assertEquals(
+                3,
+                rig.connection
+                    .send(request())
+                    .value()
+                    .stream.id,
+            )
             rig.owner.shutdown().let { }
         }
 
@@ -334,7 +371,13 @@ class Http2ConnectionTest {
             val response = call.response().value()
             rig.peer.frames()
             response.close()
-            assertEquals(Http2Peer.CANCEL.toLong(), rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }.code)
+            assertEquals(
+                Http2Peer.CANCEL.toLong(),
+                rig.peer
+                    .frames()
+                    .single { it.type == Http2Peer.RST_STREAM }
+                    .code,
+            )
             rig.owner.shutdown().let { }
         }
 
@@ -348,7 +391,13 @@ class Http2ConnectionTest {
             runCurrent()
             rig.peer.interim(1, 103, "link" to "</s.css>")
             rig.peer.head(1, 200, end = true)
-            assertEquals(200, waiting.await().value().head.status.code)
+            assertEquals(
+                200,
+                waiting
+                    .await()
+                    .value()
+                    .head.status.code,
+            )
             assertEquals(listOf(103), seen)
             rig.owner.shutdown().let { }
         }
