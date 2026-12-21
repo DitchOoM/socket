@@ -82,6 +82,8 @@ fun commandOutput(
         ""
     }
 
+// The daemon's own settings the wrapper adds to every command line: not what a run was started with.
+val noiseProperties = listOf("user.", "file.", "org.gradle.", "java.", "os.", "sun.", "kotlin.daemon", "idea.")
 val secretish = Regex("(?i)(key|secret|token|passw|credential|signing|auth)")
 
 fun reproduceText(
@@ -94,7 +96,9 @@ fun reproduceText(
     val start = task.project.gradle.startParameter
     val properties =
         start.projectProperties.filter { (k, _) -> !secretish.containsMatchIn(k) }.map { (k, v) -> "-P$k=$v" } +
-            start.systemPropertiesArgs.filter { (k, _) -> !secretish.containsMatchIn(k) }.map { (k, v) -> "-D$k=$v" }
+            start.systemPropertiesArgs
+                .filter { (k, _) -> !secretish.containsMatchIn(k) && noiseProperties.none { k.startsWith(it) } }
+                .map { (k, v) -> "-D$k=$v" }
     val failed = facts.failed.toList()
     val ran = facts.running.keys.toList()
     // One --tests per failed test; a test that began and never ended (a crash, a kill, a hang) is named the same way.
@@ -109,15 +113,17 @@ fun reproduceText(
         (task as? org.gradle.api.tasks.testing.Test)?.let {
             runCatching { it.javaLauncher.get().metadata.javaRuntimeVersion }.getOrNull()
         }
+    // Only the files of this task's failed tests: `<Class>/<method>.*` (the directory is shared by every task of the module).
+    val failedFiles = failed.map { it.substringBeforeLast('.').substringAfterLast('.') + "/" + it.substringAfterLast('.') + "." }
     val seedLines =
         flight
             .walkTopDown()
-            .filter { it.isFile && it.name.endsWith(".failure.txt") }
+            .filter { f -> f.isFile && f.name.endsWith(".failure.txt") && failedFiles.any { f.relativeTo(flight).path.replace('\\', '/').startsWith(it) } }
             .flatMap { f ->
                 f.useLines { lines -> lines.filter { Regex("(?i)\\b(seed|schedule|interleaving)\\b").containsMatchIn(it) }.take(3).map { l -> "${f.name}: ${l.trim().take(200)}" }.toList() }
             }.take(10)
             .toList()
-    val replays = flight.walkTopDown().filter { it.isFile && it.name.contains(".replay.") }.map { it.relativeTo(rootCheckout).path.replace('\\', '/') }.toList()
+    val replays = flight.walkTopDown().filter { f -> f.isFile && f.name.contains(".replay.") && failedFiles.any { f.relativeTo(flight).path.replace('\\', '/').startsWith(it) } }.map { it.relativeTo(rootCheckout).path.replace('\\', '/') }.toList()
     return buildString {
         appendLine("REPRODUCE: ${task.path}")
         appendLine("commit: $commit" + if (changed > 0) " (plus $changed uncommitted changes in the checkout this ran from: commit them to be sure of the same code)" else "")
@@ -189,6 +195,7 @@ fun dumpTestProcesses(
     ProcessHandle.current().descendants().filter { isTestProcess(it.info()) }.forEach { process ->
         writeStacks(process.pid(), process.info(), out, "${task.name}-$round-${process.pid()}")
     }
+    File(flight, "REPRODUCE.${task.name}.txt").writeText(reproduceText(task, facts, flight))
     task.logger.lifecycle("NO-PROGRESS WATCHDOG: ${task.path} quiet for $quietSeconds s; stacks of its test processes are in ${out.relativeTo(rootCheckout).path}")
 }
 
