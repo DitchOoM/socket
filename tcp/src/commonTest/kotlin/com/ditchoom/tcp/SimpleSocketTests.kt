@@ -276,21 +276,6 @@ class SimpleSocketTests {
 
 expect fun supportsIPv6(): Boolean
 
-/**
- * Both tests wait on the handler's own signal — a [CompletableDeferred] the collector completes with
- * what it read, once it has closed the accepted socket — and assert on that value. They used to
- * `delay(100)` and then read a `var` the collector had set on `Dispatchers.Default`: on a loaded
- * Linux runner the constant lost the race against accept + `readString` and the counter read 0, and
- * on Kotlin/Native the read itself was an unsynchronised cross-thread read that need not have seen
- * the write even when the server had handled the client (#381). The server is closed and the job
- * cancelled only after the signal, so teardown never races the handler either.
- *
- * [serverAcceptsBothIPv4AndIPv6] additionally opens the IPv6 client its name has always promised
- * (#518); until then it connected over IPv4 twice over — once in the name and never in the body —
- * so a listener that was quietly IPv4-only satisfied it.
- */
-class IPv6SocketTests
-
 class ServerCancellationTests {
     @Test
     fun serverClosesQuickly() =
