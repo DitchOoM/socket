@@ -207,7 +207,7 @@ class WrapJvmExceptionTests {
     @Test
     fun l26b_econnabortedAtConnect_isTheOsDestroyingTheSocketWhileConnecting() {
         val original = java.net.SocketException("Software caused connection abort (connect failed)")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result = english(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertEquals(LossKind.DestroyedByOs, assertIs<TransportFailure.Connect.LinkLost>(result.failure).kind)
         assertSame(original, result.cause)
     }
