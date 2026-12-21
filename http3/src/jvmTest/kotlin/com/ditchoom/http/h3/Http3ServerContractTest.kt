@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
@@ -33,8 +34,9 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.fail
@@ -56,6 +58,7 @@ class Http3ServerContractTest {
 
     private class Rig(
         private val pair: VirtualPair,
+        private val scope: CoroutineScope,
     ) : ServerRig {
         override val version: HttpVersion = HttpVersion.Http3
         override val internalErrorCode: Long = Http3ErrorCode.INTERNAL_ERROR
@@ -64,8 +67,9 @@ class Http3ServerContractTest {
         override suspend fun <T> serving(
             onRequest: suspend ServerExchange.() -> Responded,
             block: suspend ServerClient.() -> T,
-        ): T =
-            coroutineScope {
+        ): T {
+            // The test's own scope, as every virtual-pair test launches in: a handler that throws ends its exchange, not the scope.
+            with(scope) {
                 val accepted = async { pair.accept() }
                 pair.runUntil(within = 60.seconds) { accepted.isCompleted }
                 val server = accepted.await().public()
@@ -79,8 +83,9 @@ class Http3ServerContractTest {
                 pair.runUntil(within = 120.seconds) { result.isCompleted }
                 serving.cancel()
                 running.cancel()
-                result.await()
+                return result.await()
             }
+        }
     }
 
     private class Client(
@@ -130,7 +135,7 @@ class Http3ServerContractTest {
     }
 
     private fun contract(row: suspend HttpServerContract.() -> Unit) =
-        VirtualPair.with(options, oneWay = 5.milliseconds) { pair -> HttpServerContract(Rig(pair)).row() }
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair -> HttpServerContract(Rig(pair, this)).row() }
 
     @Test fun aWholeAnswerIsSentAndSaysHowManyBytesWentOut() = contract { aWholeAnswerIsSentAndSaysHowManyBytesWentOut() }
 

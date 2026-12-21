@@ -544,3 +544,27 @@ Change the two imports; no other code changes.
 | `ContentLengthMismatch(declared: Long, offered: Long)` | `ContentLengthMismatch.Passed(declared, offered)` (more content than declared) and `ContentLengthMismatch.Short(declared, offered)` (less); a mismatch caught at the send of a head, before any content, is `ContentLengthMismatch.Declared(declared)` |
 
 `H3Watch` was internal; it is now the shared `HttpWatch`, and the HTTP/3 link names (`h3#N`) do not change.
+
+## The server types of every HTTP version are in `http-core`; the HTTP/3 server answers on them
+
+`ServerExchange`, `ServerRequest`, `ServerResponseBody`, `HttpServer` and `ServedConnection` (package `com.ditchoom.http.server`) were in the artifact `http`; they are now in `http-core`, in the same package, so no import changes.
+An HTTP/3 server answers on the same exchange the HTTP/2 server does, and the same rows (`HttpServerContract`) run against both.
+`http-core` now depends on `io` (the stream types the exchange names), so `http-core`, `http1` and `http2` bring kotlinx-coroutines to their classpath; their sources still name none of it.
+
+| Was | Now |
+|---|---|
+| artifact `http`: `com.ditchoom.http.server.ServerExchange`, `ServerRequest`, `ServerResponseBody`, `HttpServer`, `ServedConnection` | artifact `http-core`, same package and names |
+| `onRequest = { response.send(Status.Ok, fields, body) }` | `onRequest = { respond(ResponseHead(Status.Ok, HttpVersion.Http3, fields), body) }` |
+| `response.send(Status.NotFound)` | `respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty))` |
+| `response.sendHeaders(status, fields)`, `response.writeBody(chunk)`, `response.finish(trailers)` | `respond(head) { write { ... }; closeWrite(trailers) }`; the block's return ends the response |
+| `response.reset(Http3ErrorCode.REQUEST_REJECTED)` (a `Long`) | `reset(QuicAppErrorCode(Http3ErrorCode.REQUEST_REJECTED))` on the `Http3ServerExchange` |
+| `request.method`, `request.path`, `request.headers` | `request.head.method`, `request.head.target`, `request.head.fields` |
+| `request.scheme`, `request.authority` | `scheme`, `authority` on the `Http3ServerExchange` |
+| `request.body` (a `ByteIn`) | `request.body` (a `ReceiveStream`, which is a `ByteIn`) |
+| `com.ditchoom.http.h3.server.Responded` | `com.ditchoom.http.Responded` |
+| `bindHttp3(..., qpackCapacity = c, replaySafety = r, webTransport = w)` | `bindHttp3(..., options = Http3ServerOptions.Default.withQpackCapacity(c).withReplaySafety(r).withWebTransport(w))`; the same for `serveHttp3` |
+| `Http3ReplaySafety.isReplaySafe(request: Http3ServerRequest)` | `isReplaySafe(request: RequestHead)` |
+| `Http3Server.stopAccepting()` | the same, now the override of `HttpServer.stopAccepting()` |
+| `Http3ServerRequest`, `Http3ServerResponse` (public) | internal: use the exchange |
+
+`scripts/convert-h3-server-handlers.py` converts handlers of the old shape in a source tree; run it, then fix what the compiler still names.
