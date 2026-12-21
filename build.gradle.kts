@@ -2076,6 +2076,24 @@ val allocationGatePatterns: List<String> =
             .map { it.substringBefore('#').trim() }
             .filter { it.isNotEmpty() }
 extra["allocationGatePatterns"] = allocationGatePatterns
+
+// Whether [file], under the test classes directory [dir], is a class an allocation gate pattern names (a nested class counts as its outer one).
+fun hasGateClass(
+    dir: File,
+    file: File,
+    matchers: List<Regex>,
+): Boolean {
+    if (!file.isFile || !file.name.endsWith(".class")) return false
+    val name =
+        file
+            .relativeTo(dir)
+            .path
+            .removeSuffix(".class")
+            .substringBefore('$')
+            .replace(File.separatorChar, '.')
+    return matchers.any { it.matches(name) }
+}
+
 val modulesWithOwnAllocationTask = setOf(":http3", ":quic-quiche")
 subprojects {
     afterEvaluate {
@@ -2113,6 +2131,12 @@ subprojects {
                     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
                 }
                 doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")
+                // A module with no gate class has nothing to run: skip it instead of starting a JVM that scans every test class
+                // (on a JDK 17 launcher that scan fails outright on a module whose test classpath carries Java 21 or 25 classes).
+                val gateMatchers = allocationGatePatterns.map { Regex(it.split("*").joinToString(".*") { part -> Regex.escape(part) }) }
+                onlyIf("the module has an allocation gate class") {
+                    testClassesDirs.files.any { dir -> dir.isDirectory && dir.walkTopDown().any { hasGateClass(dir, it, gateMatchers) } }
+                }
             }
         jvmTestTask.filter {
             allocationGatePatterns.forEach(::excludeTestsMatching)
@@ -2313,9 +2337,11 @@ allprojects {
         }
     tasks
         .withType<org.gradle.api.tasks.testing.Test>()
-        .matching { it.name == "jvmTest" }
+        // The allocation gates take jvmTest's launcher (a Provider), so they log and check it the same way: a CI step that runs
+        // only them on a 17 launcher can then show every gate task ran there.
+        .matching { it.name in setOf("jvmTest", "jvmAllocationTest", "http3AllocationTest") }
         .configureEach {
-            if (requestedLauncher != null && project.path != ":quic-quiche") {
+            if (requestedLauncher != null && project.path != ":quic-quiche" && name == "jvmTest") {
                 javaLauncher.set(
                     project.extensions.getByType<JavaToolchainService>().launcherFor {
                         languageVersion.set(JavaLanguageVersion.of(requestedLauncher))
