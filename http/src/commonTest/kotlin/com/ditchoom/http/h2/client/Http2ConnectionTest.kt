@@ -129,7 +129,7 @@ class Http2ConnectionTest {
             assertEquals("late", sent.first().text())
             assertTrue(sent.last().endStream)
             response.close()
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -156,7 +156,7 @@ class Http2ConnectionTest {
             )
             assertEquals(0L, testScheduler.currentTime, "the wait was a wait for the window, not for time")
             exchange.reset(H2StreamCode(H2Code.Cancel))
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -174,7 +174,7 @@ class Http2ConnectionTest {
             assertEquals(Http2Peer.HEADERS, last.type)
             assertTrue(last.endStream, "the trailing HEADERS ends the stream")
             assertEquals(1, last.stream)
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -185,7 +185,7 @@ class Http2ConnectionTest {
             val bad = FieldList(BufferFactory.managed()).also { it.add(FieldName("connection"), "close") }
             assertEquals("connection", assertIs<FieldNotAllowed>(exchange.body.closeWrite(bad).failure()).name.text)
             exchange.reset(H2StreamCode(H2Code.Cancel))
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -204,7 +204,7 @@ class Http2ConnectionTest {
             assertEquals("x-sum", received.fields.name(0).text)
             assertEquals("abc", seen.toString())
             response.close()
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -218,7 +218,7 @@ class Http2ConnectionTest {
             response.body.readEach { }
             assertSame(Trailers.None, response.trailers())
             response.close()
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -240,7 +240,7 @@ class Http2ConnectionTest {
             )
             none.reset(H2StreamCode(H2Code.Cancel))
             withHost.reset(H2StreamCode(H2Code.Cancel))
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -255,7 +255,7 @@ class Http2ConnectionTest {
             assertEquals(Http2Peer.CANCEL.toLong(), rst.code)
             assertEquals(H2Code.Cancel, assertIs<End.WeReset>(exchange.response().failure()).code)
             assertEquals(H2Code.Cancel, assertIs<End.WeReset>(exchange.body.write { writeText("late") }.failure()).code)
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -275,7 +275,7 @@ class Http2ConnectionTest {
                     .value()
                     .head.status.code,
             )
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -285,7 +285,7 @@ class Http2ConnectionTest {
             val exchange = rig.connection.open(request(Method.Post, "/upload")).value()
             rig.peer.rst(1, Http2Peer.REFUSED_STREAM)
             assertEquals(H2Code.RefusedStream, assertIs<NotProcessed>(exchange.response().failure()).code)
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -310,7 +310,7 @@ class Http2ConnectionTest {
             runCurrent()
             assertEquals(HttpBusy.Streams, assertIs<Busy>(second.await().failure()).what)
             first.reset(H2StreamCode(H2Code.Cancel))
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -331,7 +331,7 @@ class Http2ConnectionTest {
                     .stream.id,
             )
             first.response().value().close()
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -348,7 +348,7 @@ class Http2ConnectionTest {
             val next = rig.connection.send(request(path = "/next")).value()
             assertEquals(3, next.stream.id)
             next.reset(H2StreamCode(H2Code.Cancel))
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -367,7 +367,7 @@ class Http2ConnectionTest {
                     .value()
                     .stream.id,
             )
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -387,7 +387,7 @@ class Http2ConnectionTest {
                     .single { it.type == Http2Peer.RST_STREAM }
                     .code,
             )
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -408,7 +408,7 @@ class Http2ConnectionTest {
                     .head.status.code,
             )
             assertEquals(listOf(103), seen)
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -526,7 +526,7 @@ class Http2ConnectionTest {
             assertEquals("first-piece", first)
             all.close()
             response.close()
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     @Test
@@ -548,7 +548,7 @@ class Http2ConnectionTest {
             assertEquals(FRAME.toLong(), memory.bytesAsked - before, "contiguous() copies the body once")
             all.close()
             response.close()
-            rig.owner.shutdown().let { }
+            endAsTheServerDoes(rig.owner, rig.peer)
         }
 
     private companion object {
