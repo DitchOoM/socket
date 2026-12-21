@@ -146,6 +146,16 @@ public class Session internal constructor(
     /** The passes of this session's lane: its facts carry the number of the pass that made them. */
     internal val passes = PassCounter()
 
+    /** The transfers that moved in the lane's pass now running: their callbacks are told when the pass ends ([topFlush], [topEnd]). */
+    private val transfers = TransferBoard()
+
+    /**
+     * A meter for one transfer (an upload, a download) of a call on this session. The lane that moves the bytes writes it; its
+     * [TransferMeter.progress] is what the app reads and sets a callback on, which this session calls at the end of a pass.
+     */
+    @InternalSansIoApi
+    public fun transfer(): TransferMeter = transfers.meter()
+
     /** What keeps this session's replay inputs: [ReplayLane.Off] until [runOn] finds its transport replays. */
     private val replay = AtomicReference<ReplayLane>(ReplayLane.Off)
 
@@ -664,6 +674,7 @@ public class Session internal constructor(
             if (now.raw >= closeAt) return Next.abort(l.code)
         }
         val next = m.onFlush(out, now)
+        transfers.endPass()
         observing.load().tell(Sessions, Level.Debug, passes) { Flushed(at, next) }
         if (closeAt == Long.MAX_VALUE) return next
         // A re-offer is always followed by another flush, which comes back here for the deadline.
@@ -678,6 +689,7 @@ public class Session internal constructor(
             is Phase.Up -> {
                 phase = Phase.Over(end)
                 p.machine.onEnd(end, now)
+                transfers.endPass()
             }
             is Phase.Opened -> phase = Phase.Missed(end)
             else -> throw LinkNotOpen()

@@ -164,6 +164,17 @@ public final class com/ditchoom/http/ContentTooLarge : com/ditchoom/http/HttpRej
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/ExchangeProgress {
+	public fun <init> (Lcom/ditchoom/sansio/Session;)V
+	public final fun content (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/UploadCount;)Lcom/ditchoom/http/MessageContent;
+	public static synthetic fun content$default (Lcom/ditchoom/http/ExchangeProgress;Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/UploadCount;ILjava/lang/Object;)Lcom/ditchoom/http/MessageContent;
+	public final fun events (Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/ResponseEvents;
+	public final fun getDownload ()Lcom/ditchoom/sansio/TransferProgress;
+	public final fun getUpload ()Lcom/ditchoom/sansio/TransferProgress;
+	public final fun getUploadMeter ()Lcom/ditchoom/sansio/TransferMeter;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/Expectation {
 	public static final field Companion Lcom/ditchoom/http/Expectation$Companion;
 }
@@ -1227,6 +1238,14 @@ public final class com/ditchoom/http/Unsupported : com/ditchoom/http/HttpRejecte
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getVersion-oZG0mM8 ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/UploadCount : java/lang/Enum {
+	public static final field ByMachine Lcom/ditchoom/http/UploadCount;
+	public static final field WhenTaken Lcom/ditchoom/http/UploadCount;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/UploadCount;
+	public static fun values ()[Lcom/ditchoom/http/UploadCount;
 }
 
 public final class com/ditchoom/http/UploadTap : com/ditchoom/http/ContentOutlet {

@@ -1,4 +1,9 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(
+    com.ditchoom.buffer.InternalBufferApi::class,
+    InternalHttpApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.sansio.InternalSansIoApi::class,
+)
 
 package com.ditchoom.http.h2
 
@@ -202,11 +207,23 @@ public class H2Client(
         request: RequestHead,
         content: MessageContent,
         events: ResponseEvents<ReceivedHead>,
+    ): H2Open = send(request, content, events, com.ditchoom.sansio.TransferMeter.Off)
+
+    /**
+     * As [send], and the content bytes that go into DATA frames are counted in [upload] as they do: bytes a flow-control window holds
+     * back are not counted until they are written.
+     */
+    @com.ditchoom.sansio.InternalSansIoApi
+    public fun send(
+        request: RequestHead,
+        content: MessageContent,
+        events: ResponseEvents<ReceivedHead>,
+        upload: com.ditchoom.sansio.TransferMeter,
     ): H2Open {
         if (request.method == Method.Connect) throw ConnectNotSupported()
         val declared = checkRequest(request.fields)
         if (content === MessageContent.None && declared.declaresContent) throw declared.mismatch(0)
-        return open(request, NoExtended, content, events, declared)
+        return open(request, NoExtended, content, events, declared, upload)
     }
 
     /**
@@ -252,6 +269,7 @@ public class H2Client(
         content: MessageContent,
         events: ResponseEvents<ReceivedHead>,
         declared: BodyBound,
+        upload: com.ditchoom.sansio.TransferMeter = com.ditchoom.sansio.TransferMeter.Off,
     ): H2Open {
         if (link.conn != Conn.Preface && link.conn != Conn.Open) return H2Open.Closed
         if (nextId > MAX_STREAM_ID) return H2Open.Closed
@@ -280,6 +298,7 @@ public class H2Client(
         slot.flow.connection = ConnCredit.OnRelease
         slot.declared = declared
         slot.offered = 0
+        slot.upload = upload
         slot.hasPending = Owed.No
         slot.noContent = if (request.method == Method.Head) Owed.Yes else Owed.No
         slot.expected = BodyBound.None
