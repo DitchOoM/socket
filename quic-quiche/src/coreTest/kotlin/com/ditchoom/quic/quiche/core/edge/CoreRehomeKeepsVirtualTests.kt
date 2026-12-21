@@ -42,7 +42,7 @@ class CoreRehomeKeepsVirtualTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
     /** What the edge does for a report: names the network, then asks for a socket beside the carrying one. */

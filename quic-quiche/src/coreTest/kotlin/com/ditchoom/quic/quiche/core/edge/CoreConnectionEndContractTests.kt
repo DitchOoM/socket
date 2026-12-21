@@ -118,7 +118,7 @@ class CoreConnectionEndContractTests {
     @Test
     fun bothEndsReturnWithTheIdleTimeout() =
         recordedBlocking {
-            val idle = options.withIdleTimeout(IdleTimeout.After(1.seconds))
+            val idle = options.withIdleTimeout((IdleTimeout.After.of(1.seconds) as IdleTimeout.After.Made.Ok).timeout)
             val handled = CompletableDeferred<QuicConnectionEnd>()
             serving(idle) { listener ->
                 val serving =
@@ -139,7 +139,7 @@ class CoreConnectionEndContractTests {
     fun aBlockThatNeverReadsTheReplyReturnsWithTheServersClose() =
         recordedBlocking {
             // The client's idle timeout is far past the bound: only the server's close can end the wait in time.
-            val patient = options.withIdleTimeout(IdleTimeout.After(60.seconds))
+            val patient = options.withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
             serving(options) { listener ->
                 val serving =
                     launch {
@@ -226,6 +226,6 @@ class CoreConnectionEndContractTests {
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                 .withPeerVerification(PeerVerification.Skipped)
-                .withIdleTimeout(IdleTimeout.After(10.seconds))
+                .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

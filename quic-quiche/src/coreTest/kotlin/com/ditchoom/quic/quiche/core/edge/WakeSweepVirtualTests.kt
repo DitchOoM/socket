@@ -28,9 +28,9 @@ class WakeSweepVirtualTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withKeepAlive(KeepAlivePolicy.Every(2.seconds))
+            .withKeepAlive((KeepAlivePolicy.Every.of(2.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)
 
     private suspend fun VirtualPair.dark() {
         defaultDark = true

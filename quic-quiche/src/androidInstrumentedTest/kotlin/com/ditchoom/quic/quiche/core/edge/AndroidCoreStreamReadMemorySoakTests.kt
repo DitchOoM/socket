@@ -46,7 +46,7 @@ class AndroidCoreStreamReadMemorySoakTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(5.minutes))
+            .withIdleTimeout((IdleTimeout.After.of(5.minutes) as IdleTimeout.After.Made.Ok).timeout)
 
     @After
     fun closeLoops() = loops.close()

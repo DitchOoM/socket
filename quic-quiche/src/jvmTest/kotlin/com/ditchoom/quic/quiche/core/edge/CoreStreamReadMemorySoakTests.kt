@@ -52,7 +52,7 @@ class CoreStreamReadMemorySoakTests {
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
             // Longer than the whole soak, so a slow runner cannot idle the connection out mid-measurement.
-            .withIdleTimeout(IdleTimeout.After(5.minutes))
+            .withIdleTimeout((IdleTimeout.After.of(5.minutes) as IdleTimeout.After.Made.Ok).timeout)
 
     @AfterTest
     fun closeLoops() = loops.close()

@@ -779,7 +779,7 @@ class LeverMeasurement {
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
                 .withPeerVerification(PeerVerification.Skipped)
-                .withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withEarlyData(ServerEarlyData.Accepted)
                 .withFlowControl(
                     FlowControl.Default

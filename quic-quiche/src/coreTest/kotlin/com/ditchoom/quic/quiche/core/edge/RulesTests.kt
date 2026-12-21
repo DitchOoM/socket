@@ -116,11 +116,20 @@ class RulesTests {
     @Test
     fun aGracefulCloseIsLimitedToTenSecondsWhateverTheIdleTimeout() {
         for (idle in listOf(5.seconds, 60.seconds)) {
-            val graceful = assertIs<CloseChoice.Graceful>(closeChoiceOf(defaults.withIdleTimeout(IdleTimeout.After(idle))), "$idle")
+            val graceful =
+                assertIs<CloseChoice.Graceful>(
+                    closeChoiceOf(defaults.withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)),
+                    "$idle",
+                )
             assertEquals(10_000 * ms, graceful.limitNanos, "$idle")
             assertEquals(DrainUntil.Acknowledged, graceful.waits)
         }
-        val peerDone = assertIs<CloseChoice.Graceful>(closeChoiceOf(defaults.withCloseLinger(QuicCloseLinger.UntilPeerDone(3.seconds))))
+        val peerDone =
+            assertIs<CloseChoice.Graceful>(
+                closeChoiceOf(
+                    defaults.withCloseLinger((QuicCloseLinger.UntilPeerDone.of(3.seconds) as QuicCloseLinger.UntilPeerDone.Made.Ok).linger),
+                ),
+            )
         assertEquals(3_000 * ms, peerDone.limitNanos)
         assertEquals(DrainUntil.PeerDone, peerDone.waits)
         val now = assertIs<CloseChoice.Immediate>(closeChoiceOf(defaults.withCloseLinger(QuicCloseLinger.Immediate)))

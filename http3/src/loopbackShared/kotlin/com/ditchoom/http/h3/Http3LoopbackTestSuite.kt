@@ -1164,7 +1164,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                 val serverOptions =
                     QuicOptions.Default
                         .withPeerVerification(PeerVerification.Skipped)
-                        .withIdleTimeout(IdleTimeout.After(10.seconds.scaled))
+                        .withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         .forHttp3Server()
 
                 withLoopbackQuicServer(
@@ -1228,7 +1228,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             QuicOptions.Default
                                 .withPeerVerification(
                                     PeerVerification.Skipped,
-                                ).withIdleTimeout(IdleTimeout.After(10.seconds.scaled))
+                                ).withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         val rawResult =
                             connectQuic(
                                 Quiche,

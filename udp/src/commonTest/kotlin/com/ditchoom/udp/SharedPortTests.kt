@@ -52,7 +52,7 @@ class SharedPortTests {
     private val peer = SocketAddress(IpAddress("192.0.2.20"), Port(51234))
     private val relay = SocketAddress(IpAddress("192.0.2.10"), Port(3478))
 
-    private val quicBytes = FirstBytes.range(64, 127) + FirstBytes.range(192, 255)
+    private val quicBytes = (FirstBytes.of(64, 127) as FirstBytes.Made.Ok).bytes + (FirstBytes.of(192, 255) as FirstBytes.Made.Ok).bytes
 
     /** QUIC on a port that never relays: 64..127 and 192..255 from anyone. */
     private val quic = ChannelClaim("QUIC", quicBytes)
@@ -62,8 +62,8 @@ class SharedPortTests {
         ChannelClaim(
             "QUIC",
             listOf(
-                Cover(FirstBytes.range(80, 127) + FirstBytes.range(192, 255)),
-                Cover(FirstBytes.range(64, 79), ClaimSources.AnyExcept(relays)),
+                Cover((FirstBytes.of(80, 127) as FirstBytes.Made.Ok).bytes + (FirstBytes.of(192, 255) as FirstBytes.Made.Ok).bytes),
+                Cover((FirstBytes.of(64, 79) as FirstBytes.Made.Ok).bytes, ClaimSources.AnyExcept(relays)),
             ),
         )
 
@@ -229,7 +229,7 @@ class SharedPortTests {
     fun theRfc9443TableHoldsForEveryFirstByte() =
         runTest {
             val channel = FakeChannel(local)
-            val limits = ShareLimits.Default.withInboxSlots(300)
+            val limits = (ShareLimits.Default.withInboxSlots(300) as ShareLimits.Made.Ok).limits
             val received = mutableMapOf<String, MutableList<Pair<Int, SocketAddress>>>()
             val shared =
                 channel
@@ -321,7 +321,7 @@ class SharedPortTests {
             val rejected = assertIs<ClaimsOverlap>(failureOf(refused))
             assertEquals("QUIC", rejected.first)
             assertEquals("TURN ChannelData", rejected.second)
-            assertEquals(FirstBytes.range(64, 79), rejected.bytes)
+            assertEquals((FirstBytes.of(64, 79) as FirstBytes.Made.Ok).bytes, rejected.bytes)
             runCurrent()
             assertEquals(0, channel.consumed, "nothing was read: the check ran at open")
             assertTrue(factory.made.isNotEmpty() && factory.made.all { it.freed }, "what the refused claims allocated was freed")
@@ -395,7 +395,7 @@ class SharedPortTests {
     fun emptyAndOversizeDatagramsAreCountedNotRouted() =
         runTest {
             val channel = FakeChannel(local)
-            val shared = shareQuicAndStun(channel, ShareLimits.Default.withSlotBytes(16.bytes))
+            val shared = shareQuicAndStun(channel, (ShareLimits.Default.withSlotBytes(16.bytes) as ShareLimits.Made.Ok).limits)
             channel.deliverEmpty(from = peer)
             channel.deliver(0x00, from = peer, payloadSize = 17)
             channel.deliver(0x00, from = peer, payloadSize = 16)
@@ -459,7 +459,7 @@ class SharedPortTests {
     fun aStalledHandleDropsWhatArrivesAndNeverStallsTheOthers() =
         runTest {
             val channel = FakeChannel(local)
-            val shared = shareQuicAndStun(channel, ShareLimits.Default.withInboxSlots(2))
+            val shared = shareQuicAndStun(channel, (ShareLimits.Default.withInboxSlots(2) as ShareLimits.Made.Ok).limits)
 
             repeat(5) { i -> channel.deliver(0x00, from = peer, payloadSize = 4 + i) } // nobody drains STUN
             channel.deliver(0xC0.toByte(), from = peer) // QUIC behind the pile-up
@@ -523,7 +523,7 @@ class SharedPortTests {
     fun aSendThatFindsTheSocketBusyAndNoRoomInItsOutboxAnswersFull() =
         runTest {
             val channel = FakeChannel(local)
-            val shared = shareQuicAndStun(channel, ShareLimits.Default.withOutboxSlots(1))
+            val shared = shareQuicAndStun(channel, (ShareLimits.Default.withOutboxSlots(1) as ShareLimits.Made.Ok).limits)
             val answers = mutableListOf<DatagramSend>()
             channel.duringSend = {
                 channel.duringSend = {}

@@ -377,14 +377,40 @@ sealed interface com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/Datagr
 
 sealed interface com.ditchoom.udp/Dscp { // com.ditchoom.udp/Dscp|null[0]
     final class Code : com.ditchoom.udp/Dscp { // com.ditchoom.udp/Dscp.Code|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.udp/Dscp.Code.<init>|<init>(kotlin.Int){}[0]
-
         final val value // com.ditchoom.udp/Dscp.Code.value|{}value[0]
             final fun <get-value>(): kotlin/Int // com.ditchoom.udp/Dscp.Code.value.<get-value>|<get-value>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Dscp.Code.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/Dscp.Code.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/Dscp.Code.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.udp/Dscp.Code.Made|null[0]
+            final class Ok : com.ditchoom.udp/Dscp.Code.Made { // com.ditchoom.udp/Dscp.Code.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.udp/Dscp.Code) // com.ditchoom.udp/Dscp.Code.Made.Ok.<init>|<init>(com.ditchoom.udp.Dscp.Code){}[0]
+
+                final val dscp // com.ditchoom.udp/Dscp.Code.Made.Ok.dscp|{}dscp[0]
+                    final fun <get-dscp>(): com.ditchoom.udp/Dscp.Code // com.ditchoom.udp/Dscp.Code.Made.Ok.dscp.<get-dscp>|<get-dscp>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Dscp.Code.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.udp/Dscp.Code.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.udp/Dscp.Code.Made.Ok.toString|toString(){}[0]
+            }
+
+            final class OutOfRange : com.ditchoom.udp/Dscp.Code.Made { // com.ditchoom.udp/Dscp.Code.Made.OutOfRange|null[0]
+                constructor <init>(kotlin/Int) // com.ditchoom.udp/Dscp.Code.Made.OutOfRange.<init>|<init>(kotlin.Int){}[0]
+
+                final val given // com.ditchoom.udp/Dscp.Code.Made.OutOfRange.given|{}given[0]
+                    final fun <get-given>(): kotlin/Int // com.ditchoom.udp/Dscp.Code.Made.OutOfRange.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Dscp.Code.Made.OutOfRange.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.udp/Dscp.Code.Made.OutOfRange.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.udp/Dscp.Code.Made.OutOfRange.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.udp/Dscp.Code.Companion|null[0]
+            final fun of(kotlin/Int): com.ditchoom.udp/Dscp.Code.Made // com.ditchoom.udp/Dscp.Code.Companion.of|of(kotlin.Int){}[0]
+        }
     }
 
     final object OsDefault : com.ditchoom.udp/Dscp { // com.ditchoom.udp/Dscp.OsDefault|null[0]
@@ -396,14 +422,40 @@ sealed interface com.ditchoom.udp/Dscp { // com.ditchoom.udp/Dscp|null[0]
 
 sealed interface com.ditchoom.udp/HopLimitPreference { // com.ditchoom.udp/HopLimitPreference|null[0]
     final class Hops : com.ditchoom.udp/HopLimitPreference { // com.ditchoom.udp/HopLimitPreference.Hops|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.udp/HopLimitPreference.Hops.<init>|<init>(kotlin.Int){}[0]
-
         final val value // com.ditchoom.udp/HopLimitPreference.Hops.value|{}value[0]
             final fun <get-value>(): kotlin/Int // com.ditchoom.udp/HopLimitPreference.Hops.value.<get-value>|<get-value>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/HopLimitPreference.Hops.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/HopLimitPreference.Hops.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/HopLimitPreference.Hops.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.udp/HopLimitPreference.Hops.Made|null[0]
+            final class Ok : com.ditchoom.udp/HopLimitPreference.Hops.Made { // com.ditchoom.udp/HopLimitPreference.Hops.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.udp/HopLimitPreference.Hops) // com.ditchoom.udp/HopLimitPreference.Hops.Made.Ok.<init>|<init>(com.ditchoom.udp.HopLimitPreference.Hops){}[0]
+
+                final val hops // com.ditchoom.udp/HopLimitPreference.Hops.Made.Ok.hops|{}hops[0]
+                    final fun <get-hops>(): com.ditchoom.udp/HopLimitPreference.Hops // com.ditchoom.udp/HopLimitPreference.Hops.Made.Ok.hops.<get-hops>|<get-hops>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/HopLimitPreference.Hops.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.udp/HopLimitPreference.Hops.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.udp/HopLimitPreference.Hops.Made.Ok.toString|toString(){}[0]
+            }
+
+            final class OutOfRange : com.ditchoom.udp/HopLimitPreference.Hops.Made { // com.ditchoom.udp/HopLimitPreference.Hops.Made.OutOfRange|null[0]
+                constructor <init>(kotlin/Int) // com.ditchoom.udp/HopLimitPreference.Hops.Made.OutOfRange.<init>|<init>(kotlin.Int){}[0]
+
+                final val given // com.ditchoom.udp/HopLimitPreference.Hops.Made.OutOfRange.given|{}given[0]
+                    final fun <get-given>(): kotlin/Int // com.ditchoom.udp/HopLimitPreference.Hops.Made.OutOfRange.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/HopLimitPreference.Hops.Made.OutOfRange.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.udp/HopLimitPreference.Hops.Made.OutOfRange.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.udp/HopLimitPreference.Hops.Made.OutOfRange.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.udp/HopLimitPreference.Hops.Companion|null[0]
+            final fun of(kotlin/Int): com.ditchoom.udp/HopLimitPreference.Hops.Made // com.ditchoom.udp/HopLimitPreference.Hops.Companion.of|of(kotlin.Int){}[0]
+        }
     }
 
     final object OsDefault : com.ditchoom.udp/HopLimitPreference { // com.ditchoom.udp/HopLimitPreference.OsDefault|null[0]
@@ -871,15 +923,6 @@ final class com.ditchoom.udp/ClaimIsEmpty : com.ditchoom.udp/ShareRejected { // 
     final fun toString(): kotlin/String // com.ditchoom.udp/ClaimIsEmpty.toString|toString(){}[0]
 }
 
-final class com.ditchoom.udp/ClaimValueOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.udp/ClaimValueOutOfRange|null[0]
-    final val message // com.ditchoom.udp/ClaimValueOutOfRange.message|{}message[0]
-        final fun <get-message>(): kotlin/String // com.ditchoom.udp/ClaimValueOutOfRange.message.<get-message>|<get-message>(){}[0]
-    final val value // com.ditchoom.udp/ClaimValueOutOfRange.value|{}value[0]
-        final fun <get-value>(): kotlin/Long // com.ditchoom.udp/ClaimValueOutOfRange.value.<get-value>|<get-value>(){}[0]
-    final val what // com.ditchoom.udp/ClaimValueOutOfRange.what|{}what[0]
-        final fun <get-what>(): kotlin/String // com.ditchoom.udp/ClaimValueOutOfRange.what.<get-what>|<get-what>(){}[0]
-}
-
 final class com.ditchoom.udp/ClaimsOverlap : com.ditchoom.udp/ShareRejected { // com.ditchoom.udp/ClaimsOverlap|null[0]
     final val bytes // com.ditchoom.udp/ClaimsOverlap.bytes|{}bytes[0]
         final fun <get-bytes>(): com.ditchoom.udp/FirstBytes // com.ditchoom.udp/ClaimsOverlap.bytes.<get-bytes>|<get-bytes>(){}[0]
@@ -982,12 +1025,47 @@ final class com.ditchoom.udp/FirstBytes { // com.ditchoom.udp/FirstBytes|null[0]
     final fun plus(com.ditchoom.udp/FirstBytes): com.ditchoom.udp/FirstBytes // com.ditchoom.udp/FirstBytes.plus|plus(com.ditchoom.udp.FirstBytes){}[0]
     final fun toString(): kotlin/String // com.ditchoom.udp/FirstBytes.toString|toString(){}[0]
 
+    sealed interface Made { // com.ditchoom.udp/FirstBytes.Made|null[0]
+        final class FirstOutOfRange : com.ditchoom.udp/FirstBytes.Made { // com.ditchoom.udp/FirstBytes.Made.FirstOutOfRange|null[0]
+            constructor <init>(kotlin/Int) // com.ditchoom.udp/FirstBytes.Made.FirstOutOfRange.<init>|<init>(kotlin.Int){}[0]
+
+            final val given // com.ditchoom.udp/FirstBytes.Made.FirstOutOfRange.given|{}given[0]
+                final fun <get-given>(): kotlin/Int // com.ditchoom.udp/FirstBytes.Made.FirstOutOfRange.given.<get-given>|<get-given>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/FirstBytes.Made.FirstOutOfRange.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.udp/FirstBytes.Made.FirstOutOfRange.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.udp/FirstBytes.Made.FirstOutOfRange.toString|toString(){}[0]
+        }
+
+        final class LastOutOfRange : com.ditchoom.udp/FirstBytes.Made { // com.ditchoom.udp/FirstBytes.Made.LastOutOfRange|null[0]
+            constructor <init>(kotlin/Int) // com.ditchoom.udp/FirstBytes.Made.LastOutOfRange.<init>|<init>(kotlin.Int){}[0]
+
+            final val given // com.ditchoom.udp/FirstBytes.Made.LastOutOfRange.given|{}given[0]
+                final fun <get-given>(): kotlin/Int // com.ditchoom.udp/FirstBytes.Made.LastOutOfRange.given.<get-given>|<get-given>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/FirstBytes.Made.LastOutOfRange.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.udp/FirstBytes.Made.LastOutOfRange.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.udp/FirstBytes.Made.LastOutOfRange.toString|toString(){}[0]
+        }
+
+        final class Ok : com.ditchoom.udp/FirstBytes.Made { // com.ditchoom.udp/FirstBytes.Made.Ok|null[0]
+            constructor <init>(com.ditchoom.udp/FirstBytes) // com.ditchoom.udp/FirstBytes.Made.Ok.<init>|<init>(com.ditchoom.udp.FirstBytes){}[0]
+
+            final val bytes // com.ditchoom.udp/FirstBytes.Made.Ok.bytes|{}bytes[0]
+                final fun <get-bytes>(): com.ditchoom.udp/FirstBytes // com.ditchoom.udp/FirstBytes.Made.Ok.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/FirstBytes.Made.Ok.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.udp/FirstBytes.Made.Ok.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.udp/FirstBytes.Made.Ok.toString|toString(){}[0]
+        }
+    }
+
     final object Companion { // com.ditchoom.udp/FirstBytes.Companion|null[0]
         final val None // com.ditchoom.udp/FirstBytes.Companion.None|{}None[0]
             final fun <get-None>(): com.ditchoom.udp/FirstBytes // com.ditchoom.udp/FirstBytes.Companion.None.<get-None>|<get-None>(){}[0]
 
         final fun matching(kotlin/Function1<kotlin/Int, kotlin/Boolean>): com.ditchoom.udp/FirstBytes // com.ditchoom.udp/FirstBytes.Companion.matching|matching(kotlin.Function1<kotlin.Int,kotlin.Boolean>){}[0]
-        final fun range(kotlin/Int, kotlin/Int): com.ditchoom.udp/FirstBytes // com.ditchoom.udp/FirstBytes.Companion.range|range(kotlin.Int;kotlin.Int){}[0]
+        final fun of(kotlin/Int, kotlin/Int): com.ditchoom.udp/FirstBytes.Made // com.ditchoom.udp/FirstBytes.Companion.of|of(kotlin.Int;kotlin.Int){}[0]
     }
 }
 
@@ -1069,13 +1147,61 @@ final class com.ditchoom.udp/ShareLimits { // com.ditchoom.udp/ShareLimits|null[
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/ShareLimits.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.udp/ShareLimits.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.udp/ShareLimits.toString|toString(){}[0]
-    final fun withInboxSlots(kotlin/Int): com.ditchoom.udp/ShareLimits // com.ditchoom.udp/ShareLimits.withInboxSlots|withInboxSlots(kotlin.Int){}[0]
-    final fun withOutboxSlots(kotlin/Int): com.ditchoom.udp/ShareLimits // com.ditchoom.udp/ShareLimits.withOutboxSlots|withOutboxSlots(kotlin.Int){}[0]
-    final fun withSlotBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.udp/ShareLimits // com.ditchoom.udp/ShareLimits.withSlotBytes|withSlotBytes(com.ditchoom.buffer.ByteCount){}[0]
+    final fun withInboxSlots(kotlin/Int): com.ditchoom.udp/ShareLimits.Made // com.ditchoom.udp/ShareLimits.withInboxSlots|withInboxSlots(kotlin.Int){}[0]
+    final fun withOutboxSlots(kotlin/Int): com.ditchoom.udp/ShareLimits.Made // com.ditchoom.udp/ShareLimits.withOutboxSlots|withOutboxSlots(kotlin.Int){}[0]
+    final fun withSlotBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.udp/ShareLimits.Made // com.ditchoom.udp/ShareLimits.withSlotBytes|withSlotBytes(com.ditchoom.buffer.ByteCount){}[0]
+
+    sealed interface Made { // com.ditchoom.udp/ShareLimits.Made|null[0]
+        final class NoInboxSlots : com.ditchoom.udp/ShareLimits.Made { // com.ditchoom.udp/ShareLimits.Made.NoInboxSlots|null[0]
+            constructor <init>(kotlin/Int) // com.ditchoom.udp/ShareLimits.Made.NoInboxSlots.<init>|<init>(kotlin.Int){}[0]
+
+            final val given // com.ditchoom.udp/ShareLimits.Made.NoInboxSlots.given|{}given[0]
+                final fun <get-given>(): kotlin/Int // com.ditchoom.udp/ShareLimits.Made.NoInboxSlots.given.<get-given>|<get-given>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/ShareLimits.Made.NoInboxSlots.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.udp/ShareLimits.Made.NoInboxSlots.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.udp/ShareLimits.Made.NoInboxSlots.toString|toString(){}[0]
+        }
+
+        final class NoOutboxSlots : com.ditchoom.udp/ShareLimits.Made { // com.ditchoom.udp/ShareLimits.Made.NoOutboxSlots|null[0]
+            constructor <init>(kotlin/Int) // com.ditchoom.udp/ShareLimits.Made.NoOutboxSlots.<init>|<init>(kotlin.Int){}[0]
+
+            final val given // com.ditchoom.udp/ShareLimits.Made.NoOutboxSlots.given|{}given[0]
+                final fun <get-given>(): kotlin/Int // com.ditchoom.udp/ShareLimits.Made.NoOutboxSlots.given.<get-given>|<get-given>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/ShareLimits.Made.NoOutboxSlots.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.udp/ShareLimits.Made.NoOutboxSlots.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.udp/ShareLimits.Made.NoOutboxSlots.toString|toString(){}[0]
+        }
+
+        final class Ok : com.ditchoom.udp/ShareLimits.Made { // com.ditchoom.udp/ShareLimits.Made.Ok|null[0]
+            constructor <init>(com.ditchoom.udp/ShareLimits) // com.ditchoom.udp/ShareLimits.Made.Ok.<init>|<init>(com.ditchoom.udp.ShareLimits){}[0]
+
+            final val limits // com.ditchoom.udp/ShareLimits.Made.Ok.limits|{}limits[0]
+                final fun <get-limits>(): com.ditchoom.udp/ShareLimits // com.ditchoom.udp/ShareLimits.Made.Ok.limits.<get-limits>|<get-limits>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/ShareLimits.Made.Ok.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.udp/ShareLimits.Made.Ok.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.udp/ShareLimits.Made.Ok.toString|toString(){}[0]
+        }
+
+        final class SlotBytesOutOfRange : com.ditchoom.udp/ShareLimits.Made { // com.ditchoom.udp/ShareLimits.Made.SlotBytesOutOfRange|null[0]
+            constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.udp/ShareLimits.Made.SlotBytesOutOfRange.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+            final val given // com.ditchoom.udp/ShareLimits.Made.SlotBytesOutOfRange.given|{}given[0]
+                final fun <get-given>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/ShareLimits.Made.SlotBytesOutOfRange.given.<get-given>|<get-given>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/ShareLimits.Made.SlotBytesOutOfRange.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.udp/ShareLimits.Made.SlotBytesOutOfRange.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.udp/ShareLimits.Made.SlotBytesOutOfRange.toString|toString(){}[0]
+        }
+    }
 
     final object Companion { // com.ditchoom.udp/ShareLimits.Companion|null[0]
         final val Default // com.ditchoom.udp/ShareLimits.Companion.Default|{}Default[0]
             final fun <get-Default>(): com.ditchoom.udp/ShareLimits // com.ditchoom.udp/ShareLimits.Companion.Default.<get-Default>|<get-Default>(){}[0]
+
+        final fun of(kotlin/Int, kotlin/Int, com.ditchoom.buffer/ByteCount): com.ditchoom.udp/ShareLimits.Made // com.ditchoom.udp/ShareLimits.Companion.of|of(kotlin.Int;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
     }
 }
 

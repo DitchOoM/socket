@@ -6,6 +6,7 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IncomingStreams
@@ -97,7 +98,12 @@ internal fun QuicOptions.forQuiche(role: QuicRole): QuicOptions {
         is DatagramSupport.Disabled -> withIncomingStreams(incoming)
         is DatagramSupport.Enabled -> {
             val handOff = carriedRuleOf(datagrams.options).quicheHandOff()
-            withIncomingStreams(incoming).withDatagrams(DatagramSupport.Enabled(datagrams.options.withSendQueueLen(handOff)))
+            val sized =
+                when (val length = DatagramQueueLength.of(handOff)) {
+                    is DatagramQueueLength.Made.Ok -> datagrams.options.withSendQueueLen(length.length)
+                    is DatagramQueueLength.Made.NotPositive -> datagrams.options
+                }
+            withIncomingStreams(incoming).withDatagrams(DatagramSupport.Enabled(sized))
         }
     }
 }

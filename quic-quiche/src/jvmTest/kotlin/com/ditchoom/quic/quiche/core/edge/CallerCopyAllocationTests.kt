@@ -219,7 +219,9 @@ class CallerCopyAllocationTests {
         val senderOptions =
             coreTestOptions
                 .withCongestionControl(CongestionControl.Reno)
-                .withInitialCongestionWindow(InitialCongestionWindow.Packets(SENDER_WINDOW_PACKETS))
+                .withInitialCongestionWindow(
+                    (InitialCongestionWindow.Packets.of(SENDER_WINDOW_PACKETS) as InitialCongestionWindow.Packets.Made.Ok).window,
+                )
 
         /** Credit for every byte from the start: a held client owes no MAX_DATA or MAX_STREAM_DATA. */
         val creditedClientOptions =

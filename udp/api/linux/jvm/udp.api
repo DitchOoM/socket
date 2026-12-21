@@ -115,12 +115,6 @@ public final class com/ditchoom/udp/ClaimSources$Only : com/ditchoom/udp/ClaimSo
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/ClaimValueOutOfRange : java/lang/IllegalArgumentException {
-	public fun getMessage ()Ljava/lang/String;
-	public final fun getValue ()J
-	public final fun getWhat ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/udp/ClaimsOverlap : com/ditchoom/udp/ShareRejected {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytes ()Lcom/ditchoom/udp/FirstBytes;
@@ -381,9 +375,32 @@ public abstract interface class com/ditchoom/udp/Dscp {
 }
 
 public final class com/ditchoom/udp/Dscp$Code : com/ditchoom/udp/Dscp {
-	public fun <init> (I)V
+	public static final field Companion Lcom/ditchoom/udp/Dscp$Code$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/Dscp$Code$Companion {
+	public final fun of (I)Lcom/ditchoom/udp/Dscp$Code$Made;
+}
+
+public abstract interface class com/ditchoom/udp/Dscp$Code$Made {
+}
+
+public final class com/ditchoom/udp/Dscp$Code$Made$Ok : com/ditchoom/udp/Dscp$Code$Made {
+	public fun <init> (Lcom/ditchoom/udp/Dscp$Code;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDscp ()Lcom/ditchoom/udp/Dscp$Code;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/Dscp$Code$Made$OutOfRange : com/ditchoom/udp/Dscp$Code$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -429,7 +446,34 @@ public final class com/ditchoom/udp/FirstBytes {
 public final class com/ditchoom/udp/FirstBytes$Companion {
 	public final fun getNone ()Lcom/ditchoom/udp/FirstBytes;
 	public final fun matching (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/udp/FirstBytes;
-	public final fun range (II)Lcom/ditchoom/udp/FirstBytes;
+	public final fun of (II)Lcom/ditchoom/udp/FirstBytes$Made;
+}
+
+public abstract interface class com/ditchoom/udp/FirstBytes$Made {
+}
+
+public final class com/ditchoom/udp/FirstBytes$Made$FirstOutOfRange : com/ditchoom/udp/FirstBytes$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/FirstBytes$Made$LastOutOfRange : com/ditchoom/udp/FirstBytes$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/FirstBytes$Made$Ok : com/ditchoom/udp/FirstBytes$Made {
+	public fun <init> (Lcom/ditchoom/udp/FirstBytes;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()Lcom/ditchoom/udp/FirstBytes;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/Fragmentation : java/lang/Enum {
@@ -444,9 +488,32 @@ public abstract interface class com/ditchoom/udp/HopLimitPreference {
 }
 
 public final class com/ditchoom/udp/HopLimitPreference$Hops : com/ditchoom/udp/HopLimitPreference {
-	public fun <init> (I)V
+	public static final field Companion Lcom/ditchoom/udp/HopLimitPreference$Hops$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/HopLimitPreference$Hops$Companion {
+	public final fun of (I)Lcom/ditchoom/udp/HopLimitPreference$Hops$Made;
+}
+
+public abstract interface class com/ditchoom/udp/HopLimitPreference$Hops$Made {
+}
+
+public final class com/ditchoom/udp/HopLimitPreference$Hops$Made$Ok : com/ditchoom/udp/HopLimitPreference$Hops$Made {
+	public fun <init> (Lcom/ditchoom/udp/HopLimitPreference$Hops;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHops ()Lcom/ditchoom/udp/HopLimitPreference$Hops;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/HopLimitPreference$Hops$Made$OutOfRange : com/ditchoom/udp/HopLimitPreference$Hops$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -807,13 +874,49 @@ public final class com/ditchoom/udp/ShareLimits {
 	public final fun getSlotBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-	public final fun withInboxSlots (I)Lcom/ditchoom/udp/ShareLimits;
-	public final fun withOutboxSlots (I)Lcom/ditchoom/udp/ShareLimits;
-	public final fun withSlotBytes-LRkh7Os (J)Lcom/ditchoom/udp/ShareLimits;
+	public final fun withInboxSlots (I)Lcom/ditchoom/udp/ShareLimits$Made;
+	public final fun withOutboxSlots (I)Lcom/ditchoom/udp/ShareLimits$Made;
+	public final fun withSlotBytes-LRkh7Os (J)Lcom/ditchoom/udp/ShareLimits$Made;
 }
 
 public final class com/ditchoom/udp/ShareLimits$Companion {
 	public final fun getDefault ()Lcom/ditchoom/udp/ShareLimits;
+	public final fun of-7y6eFX0 (IIJ)Lcom/ditchoom/udp/ShareLimits$Made;
+}
+
+public abstract interface class com/ditchoom/udp/ShareLimits$Made {
+}
+
+public final class com/ditchoom/udp/ShareLimits$Made$NoInboxSlots : com/ditchoom/udp/ShareLimits$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/ShareLimits$Made$NoOutboxSlots : com/ditchoom/udp/ShareLimits$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/ShareLimits$Made$Ok : com/ditchoom/udp/ShareLimits$Made {
+	public fun <init> (Lcom/ditchoom/udp/ShareLimits;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimits ()Lcom/ditchoom/udp/ShareLimits;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/ShareLimits$Made$SlotBytesOutOfRange : com/ditchoom/udp/ShareLimits$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/udp/ShareRejected : com/ditchoom/outcome/Rejected {

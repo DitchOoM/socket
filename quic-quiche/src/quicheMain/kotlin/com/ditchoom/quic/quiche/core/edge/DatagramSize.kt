@@ -28,13 +28,20 @@ internal enum class DatagramSize {
  */
 internal const val PROBED_FIRST_WINDOW_DATAGRAMS = 12L
 
+/** The window of [PROBED_FIRST_WINDOW_DATAGRAMS]; the refusal arm cannot be reached for a positive constant and leaves the engine's own window. */
+private val PROBED_FIRST_WINDOW: InitialCongestionWindow =
+    when (val made = InitialCongestionWindow.Packets.of(PROBED_FIRST_WINDOW_DATAGRAMS)) {
+        is InitialCongestionWindow.Packets.Made.Ok -> made.window
+        is InitialCongestionWindow.Packets.Made.NotPositive -> InitialCongestionWindow.EngineDefault
+    }
+
 internal fun QuicOptions.sizedBy(size: DatagramSize): QuicOptions =
     when (size) {
         DatagramSize.Probed ->
             withPmtuDiscovery(PmtuDiscovery.Probing)
                 .withInitialCongestionWindow(
                     when (val window = initialCongestionWindow) {
-                        is InitialCongestionWindow.EngineDefault -> InitialCongestionWindow.Packets(PROBED_FIRST_WINDOW_DATAGRAMS)
+                        is InitialCongestionWindow.EngineDefault -> PROBED_FIRST_WINDOW
                         is InitialCongestionWindow.Packets -> window
                     },
                 )

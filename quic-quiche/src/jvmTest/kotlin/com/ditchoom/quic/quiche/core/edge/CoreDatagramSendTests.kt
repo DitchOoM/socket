@@ -17,6 +17,7 @@ import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -52,13 +53,15 @@ class CoreDatagramSendTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withDatagrams(DatagramSupport.Enabled(datagrams))
 
     @Test
     fun everySendOutcomeIsAResultAndNoneIsAnException() =
-        VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen(DEPTH))) { pair ->
+        VirtualPair.with(
+            options(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length)),
+        ) { pair ->
             pair.accept()
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
@@ -87,7 +90,9 @@ class CoreDatagramSendTests {
 
     @Test
     fun datagramsQueuedWhenAGracefulCloseBeginsAreDroppedAndCountedAndLaterSendsRefused() =
-        VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen(DEPTH))) { pair ->
+        VirtualPair.with(
+            options(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length)),
+        ) { pair ->
             val serverSide = pair.accept()
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
@@ -147,7 +152,9 @@ class CoreDatagramSendTests {
     private fun sendsAllocateNothing(
         kind: String,
         payload: ReadBuffer,
-    ) = VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen(DEPTH))) { pair ->
+    ) = VirtualPair.with(
+        options(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length)),
+    ) { pair ->
         pair.accept()
         val channel = pair.client.connection.coreDatagrams
         // Every cell is given its memory, and every path through a send is run once.
@@ -261,16 +268,29 @@ class CoreDatagramSendTests {
 
     @Test
     fun anOverrunRefusingSenderAndASlowReceiverAccountForEveryDatagram() =
-        accountsForEveryDatagram(DatagramOptions.Default.withRecvQueueLen(RECEIVE_DEPTH).withSendQueueLen(DEPTH))
+        accountsForEveryDatagram(
+            DatagramOptions.Default
+                .withRecvQueueLen(
+                    (DatagramQueueLength.of(RECEIVE_DEPTH) as DatagramQueueLength.Made.Ok).length,
+                ).withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length),
+        )
 
     @Test
     fun anOverrunEvictingSenderWithAMaximumAgeAccountsForEveryDatagram() =
         accountsForEveryDatagram(
             DatagramOptions.Default
                 .withRecvQueueLen(
-                    RECEIVE_DEPTH,
+                    (
+                        DatagramQueueLength.of(
+                            RECEIVE_DEPTH,
+                        ) as DatagramQueueLength.Made.Ok
+                    ).length,
                 ).withSendQueueLen(
-                    DEPTH,
+                    (
+                        DatagramQueueLength.of(
+                            DEPTH,
+                        ) as DatagramQueueLength.Made.Ok
+                    ).length,
                 ).withOverflow(
                     DatagramOverflow.EvictOldest,
                 ).withOutgoingMaxAge(DatagramMaxAge.Within(AGE))

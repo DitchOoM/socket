@@ -14,6 +14,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 class QuicOptionsTests {
@@ -69,15 +70,52 @@ class QuicOptionsTests {
     @Test
     fun aNonPositiveIdleTimeoutIsRefusedWithItsDuration() {
         for (duration in listOf((-1).seconds, Duration.ZERO)) {
-            val refused = assertFailsWith<InvalidQuicOptionException> { IdleTimeout.After(duration) }
-            assertEquals<InvalidQuicOption>(InvalidQuicOption.IdleTimeoutNotPositive(duration), refused.reason)
+            val refused = assertIs<IdleTimeout.After.Made.NotPositive>(IdleTimeout.After.of(duration))
+            assertEquals(duration, refused.given)
         }
+    }
+
+    @Test
+    fun theSmallestPositiveValuesAreMadeAndKeepWhatWasAsked() {
+        assertEquals(1.nanoseconds, assertIs<IdleTimeout.After.Made.Ok>(IdleTimeout.After.of(1.nanoseconds)).timeout.duration)
+        assertEquals(1.nanoseconds, assertIs<KeepAlivePolicy.Every.Made.Ok>(KeepAlivePolicy.Every.of(1.nanoseconds)).policy.interval)
+        assertEquals(1L, assertIs<InitialCongestionWindow.Packets.Made.Ok>(InitialCongestionWindow.Packets.of(1)).window.packets)
+        assertEquals(
+            1.nanoseconds,
+            assertIs<QuicCloseLinger.UntilPeerDone.Made.Ok>(QuicCloseLinger.UntilPeerDone.of(1.nanoseconds)).linger.bound,
+        )
+        assertEquals(1L, assertIs<Pacing.Limited.Made.Ok>(Pacing.Limited.of(1)).pacing.maxBytesPerSec)
+        assertEquals(1, assertIs<DatagramQueueLength.Made.Ok>(DatagramQueueLength.of(1)).length.datagrams)
+    }
+
+    @Test
+    fun aNonPositiveLingerBoundPacingRateOrQueueLengthIsRefusedWithWhatWasGiven() {
+        for (bound in listOf((-1).seconds, Duration.ZERO)) {
+            assertEquals(bound, assertIs<QuicCloseLinger.UntilPeerDone.Made.NotPositive>(QuicCloseLinger.UntilPeerDone.of(bound)).given)
+        }
+        for (rate in listOf(-1L, 0L)) {
+            assertEquals(rate, assertIs<Pacing.Limited.Made.NotPositive>(Pacing.Limited.of(rate)).given)
+        }
+        for (length in listOf(-1, 0)) {
+            assertEquals(length, assertIs<DatagramQueueLength.Made.NotPositive>(DatagramQueueLength.of(length)).given)
+        }
+    }
+
+    @Test
+    fun aDatagramQueueLengthSetsOnlyItsOwnQueue() {
+        val options =
+            DatagramOptions.Default
+                .withRecvQueueLen(assertIs<DatagramQueueLength.Made.Ok>(DatagramQueueLength.of(7)).length)
+                .withSendQueueLen(assertIs<DatagramQueueLength.Made.Ok>(DatagramQueueLength.of(9)).length)
+        assertEquals(7, options.recvQueueLen)
+        assertEquals(9, options.sendQueueLen)
+        assertEquals(DatagramOptions.Default.overflow, options.overflow)
     }
 
     @Test
     fun theIdleTimeoutDefaultsToThirtySecondsAndNeverIsItsOwnCase() {
         assertEquals<IdleTimeout>(
-            IdleTimeout.After(30.seconds),
+            (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
             QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).idleTimeout,
         )
         assertEquals<IdleTimeout>(
@@ -92,8 +130,8 @@ class QuicOptionsTests {
     @Test
     fun aNonPositiveKeepAliveIsRefusedWithItsInterval() {
         for (interval in listOf((-1).seconds, Duration.ZERO)) {
-            val refused = assertFailsWith<InvalidQuicOptionException> { KeepAlivePolicy.Every(interval) }
-            assertEquals<InvalidQuicOption>(InvalidQuicOption.KeepAliveNotPositive(interval), refused.reason)
+            val refused = assertIs<KeepAlivePolicy.Every.Made.NotPositive>(KeepAlivePolicy.Every.of(interval))
+            assertEquals(interval, refused.given)
         }
     }
 
@@ -101,10 +139,21 @@ class QuicOptionsTests {
     fun keepAliveAndIdleTimeoutBuildInEitherOrderToEqualOptionsWhateverTheirValues() {
         val base = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         for (interval in listOf(9.seconds, 10.seconds, 11.seconds)) {
-            val keepAliveFirst = base.withKeepAlive(KeepAlivePolicy.Every(interval)).withIdleTimeout(IdleTimeout.After(10.seconds))
-            val idleFirst = base.withIdleTimeout(IdleTimeout.After(10.seconds)).withKeepAlive(KeepAlivePolicy.Every(interval))
+            val keepAliveFirst =
+                base
+                    .withKeepAlive(
+                        (KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy,
+                    ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+            val idleFirst =
+                base
+                    .withIdleTimeout(
+                        (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
+                    ).withKeepAlive((KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy)
             assertEquals(keepAliveFirst, idleFirst)
-            assertEquals<KeepAlivePolicy>(KeepAlivePolicy.Every(interval), keepAliveFirst.keepAlive)
+            assertEquals<KeepAlivePolicy>(
+                (KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy,
+                keepAliveFirst.keepAlive,
+            )
         }
     }
 
@@ -114,8 +163,8 @@ class QuicOptionsTests {
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
                 .withIdleTimeout(IdleTimeout.Never)
-                .withKeepAlive(KeepAlivePolicy.Every(1.hours))
-        assertEquals<KeepAlivePolicy>(KeepAlivePolicy.Every(1.hours), options.keepAlive)
+                .withKeepAlive((KeepAlivePolicy.Every.of(1.hours) as KeepAlivePolicy.Every.Made.Ok).policy)
+        assertEquals<KeepAlivePolicy>((KeepAlivePolicy.Every.of(1.hours) as KeepAlivePolicy.Every.Made.Ok).policy, options.keepAlive)
         assertEquals<KeepAlivePolicy>(
             KeepAlivePolicy.Off,
             QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).keepAlive,
@@ -125,8 +174,8 @@ class QuicOptionsTests {
     @Test
     fun aNonPositiveInitialCongestionWindowIsRefusedWithItsPackets() {
         for (packets in listOf(-1L, 0L)) {
-            val refused = assertFailsWith<InvalidQuicOptionException> { InitialCongestionWindow.Packets(packets) }
-            assertEquals<InvalidQuicOption>(InvalidQuicOption.InitialCongestionWindowNotPositive(packets), refused.reason)
+            val refused = assertIs<InitialCongestionWindow.Packets.Made.NotPositive>(InitialCongestionWindow.Packets.of(packets))
+            assertEquals(packets, refused.given)
         }
         assertEquals<InitialCongestionWindow>(
             InitialCongestionWindow.EngineDefault,
@@ -186,13 +235,13 @@ class QuicOptionsTests {
                 .withMigration(MigrationPolicy.Forbidden)
                 .withNetworkMonitor(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable))
                 .withPeerVerification(PeerVerification.Skipped)
-        val copy = original.withIdleTimeout(IdleTimeout.After(60.seconds))
+        val copy = original.withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
         kotlin.test.assertEquals(5_000_000.bytes, copy.flowControl.initialMaxData)
         kotlin.test.assertEquals(1400.bytes, copy.maxUdpPayloadSize)
         kotlin.test.assertEquals(MigrationPolicy.Forbidden, copy.migration)
         kotlin.test.assertEquals(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable), copy.networkMonitor)
         kotlin.test.assertEquals(PeerVerification.Skipped, copy.peerVerification)
-        kotlin.test.assertEquals<IdleTimeout>(IdleTimeout.After(60.seconds), copy.idleTimeout)
+        kotlin.test.assertEquals<IdleTimeout>((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout, copy.idleTimeout)
     }
 
     @Test
@@ -228,7 +277,7 @@ class QuicOptionsTests {
             listOf(
                 Pacing.Disabled,
                 Pacing.Unlimited,
-                Pacing.Limited(1_000_000),
+                (Pacing.Limited.of(1_000_000) as Pacing.Limited.Made.Ok).pacing,
             )
         for (p in configs) {
             val desc =
@@ -238,20 +287,6 @@ class QuicOptionsTests {
                     is Pacing.Limited -> "limited(${p.maxBytesPerSec})"
                 }
             kotlin.test.assertTrue(desc.isNotEmpty())
-        }
-    }
-
-    @Test
-    fun pacingLimited_zeroBytesPerSec_throws() {
-        assertFailsWith<IllegalArgumentException> {
-            Pacing.Limited(0)
-        }
-    }
-
-    @Test
-    fun pacingLimited_negativeBytesPerSec_throws() {
-        assertFailsWith<IllegalArgumentException> {
-            Pacing.Limited(-1)
         }
     }
 

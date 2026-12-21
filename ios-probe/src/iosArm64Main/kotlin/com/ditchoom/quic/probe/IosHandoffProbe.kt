@@ -601,7 +601,7 @@ object IosHandoffProbe {
                             }, QlogDeclaration.NotBudgeted),
                     ))
 // Keepalive keeps an idle connection honest.
-.withIdleTimeout(IdleTimeout.After(IDLE_TIMEOUT)).withKeepAlive(KeepAlivePolicy.Every(5.seconds)).withMigration(lane.radio.migration)
+.withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout).withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy).withMigration(lane.radio.migration)
         val reconnect = ReconnectBackoff(signals, ::now)
         while (NSDate().timeIntervalSince1970 < deadline) {
             val attempt = probe.watch.nextAttempt()

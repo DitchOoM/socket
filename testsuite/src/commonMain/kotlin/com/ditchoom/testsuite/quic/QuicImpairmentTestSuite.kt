@@ -59,7 +59,7 @@ abstract class QuicImpairmentTestSuite {
             .withPeerVerification(PeerVerification.Skipped)
 // Generous so idle-timeout never races loss/PTO recovery — the impairment is data-phase only.
 // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner.
-            .withIdleTimeout(IdleTimeout.After(30.seconds.scaled))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
 
     // ---- tests -------------------------------------------------------------------------------------
 

@@ -47,14 +47,17 @@ class CoreClientAgainstServerTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /**
      * The server keeps each connection open after its handler returns until the client closes it. With the default
      * linger it closed once its echo was acknowledged, racing the client's close: a host slow to call close() (the
      * Windows JFR-ring lane) saw the server's close first, and ByPeer was the right answer to a test asking ByLocal.
      */
-    private val serverOptions = options.withCloseLinger(QuicCloseLinger.UntilPeerDone(10.seconds))
+    private val serverOptions =
+        options.withCloseLinger(
+            (QuicCloseLinger.UntilPeerDone.of(10.seconds) as QuicCloseLinger.UntilPeerDone.Made.Ok).linger,
+        )
 
     @Test
     fun aCoreClientEchoesOneMebibyteByteExactAndClosesItsConnection() =

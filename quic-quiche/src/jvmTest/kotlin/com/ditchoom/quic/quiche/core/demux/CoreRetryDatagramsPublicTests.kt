@@ -11,6 +11,7 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.HandshakePolicy
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.connectQuic
@@ -36,8 +37,7 @@ class CoreRetryDatagramsPublicTests {
             .withDatagrams(if (on) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled)
             .withHandshakePolicy(HandshakePolicy.Bounded(5.seconds))
             .withIdleTimeout(
-                com.ditchoom.quic.IdleTimeout
-                    .After(30.seconds),
+                (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
             )
 
     private fun retried(

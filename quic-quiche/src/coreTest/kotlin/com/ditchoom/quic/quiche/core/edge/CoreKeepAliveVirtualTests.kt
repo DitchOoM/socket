@@ -24,12 +24,14 @@ class CoreKeepAliveVirtualTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(idle))
+            .withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
     @Test
     fun anIdleConnectionWithKeepaliveOutlivesItsIdleTimeoutManyTimesOver() =
-        VirtualPair.with(options.withKeepAlive(KeepAlivePolicy.Every(500.milliseconds))) { pair ->
+        VirtualPair.with(
+            options.withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy),
+        ) { pair ->
             val serverSide = pair.accept()
             val from = pair.now()
             pair.runFor(idle * 5)
@@ -41,7 +43,9 @@ class CoreKeepAliveVirtualTests {
 
     @Test
     fun aPingGoesOutOnlyAfterTheIntervalOfSilence() =
-        VirtualPair.with(options.withKeepAlive(KeepAlivePolicy.Every(800.milliseconds))) { pair ->
+        VirtualPair.with(
+            options.withKeepAlive((KeepAlivePolicy.Every.of(800.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy),
+        ) { pair ->
             pair.accept()
             val from = pair.now()
             pair.runFor(700.milliseconds)

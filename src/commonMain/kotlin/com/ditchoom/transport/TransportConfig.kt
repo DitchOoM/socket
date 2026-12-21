@@ -418,7 +418,7 @@ class TransportConfig private constructor(
                 observing = emptyList(),
                 watch = Watch.Off,
                 disclosure = Disclosure.Default,
-                slowStep = SlowStep.Over(100.milliseconds),
+                slowStep = SlowStep.Over.fixed(100.milliseconds),
                 descriptorLimit = DescriptorLimitPolicy.RaiseToHard,
                 clocks = Clocks.System,
                 endWork = blockingWork,

@@ -100,11 +100,26 @@ internal data class Raced(
     val observed: List<String>,
 )
 
+/** The pacing a row asks for: one the type made, or one it refused. */
+internal sealed interface Asked {
+    class Made(
+        val pacing: ConnectPacing,
+    ) : Asked
+
+    data object Refused : Asked
+}
+
+private fun staggered(delay: Duration): Asked =
+    when (val made = ConnectPacing.Staggered.of(delay)) {
+        is ConnectPacing.Staggered.Made.Ok -> Asked.Made(made.pacing)
+        is ConnectPacing.Staggered.Made.TooShort, is ConnectPacing.Staggered.Made.TooLong -> Asked.Refused
+    }
+
 internal class Scenario(
     val answer: Answer,
     val dials: Map<String, Dial> = emptyMap(),
     /** Built when the row plays, so a pacing the type refuses is the row's outcome. */
-    val pacing: () -> ConnectPacing = { ConnectPacing.Staggered.RECOMMENDED },
+    val pacing: () -> Asked = { Asked.Made(ConnectPacing.Staggered.RECOMMENDED) },
     val watched: Boolean = false,
 )
 
@@ -336,21 +351,25 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             row(
                 "5",
                 "the recommended Connection Attempt Delay is 250 ms",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { ConnectPacing.Staggered.RECOMMENDED }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { Asked.Made(ConnectPacing.Staggered.RECOMMENDED) }),
                 1.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 250L)),
             ),
             row(
                 "5",
                 "a Connection Attempt Delay below 10 ms is refused",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { ConnectPacing.Staggered(9.milliseconds) }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = {
+                    staggered(9.milliseconds)
+                }),
                 1.seconds,
                 raced(emptyList(), ended = RaceEnd.PacingRefused),
             ),
             row(
                 "5",
                 "a Connection Attempt Delay above 2 s is refused",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { ConnectPacing.Staggered(2001.milliseconds) }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = {
+                    staggered(2001.milliseconds)
+                }),
                 1.seconds,
                 raced(emptyList(), ended = RaceEnd.PacingRefused),
             ),
@@ -360,7 +379,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
                     allSilent,
-                    pacing = { ConnectPacing.Staggered(ConnectPacing.Staggered.MIN) },
+                    pacing = { staggered(ConnectPacing.Staggered.MIN) },
                 ),
                 1.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 10L)),
@@ -371,7 +390,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
                     allSilent,
-                    pacing = { ConnectPacing.Staggered(ConnectPacing.Staggered.MAX) },
+                    pacing = { staggered(ConnectPacing.Staggered.MAX) },
                 ),
                 3.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 2000L)),
@@ -379,7 +398,9 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             row(
                 "5",
                 "a Connection Attempt Delay inside 10 ms to 2 s is used as given",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = { ConnectPacing.Staggered(75.milliseconds) }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent, pacing = {
+                    staggered(75.milliseconds)
+                }),
                 1.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 75L)),
             ),
@@ -430,7 +451,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             row(
                 "5",
                 "Simultaneous pacing starts every attempt at once",
-                Scenario(Answer.Records(listOf(v6(1), v4(1), v6(2))), allSilent, pacing = { ConnectPacing.Simultaneous }),
+                Scenario(Answer.Records(listOf(v6(1), v4(1), v6(2))), allSilent, pacing = { Asked.Made(ConnectPacing.Simultaneous) }),
                 1.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 0L, v6(2) to 0L)),
                 notDone =
@@ -443,7 +464,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
                     mapOf(v6(1).toString() to Dial.Refuses(400.milliseconds), v4(1).toString() to Dial.Connects(10.milliseconds)),
-                    pacing = { ConnectPacing.Sequential },
+                    pacing = { Asked.Made(ConnectPacing.Sequential) },
                 ),
                 2.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 400L), ended = RaceEnd.Connected(v4(1).toString())),
@@ -503,10 +524,9 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
         val scope = CoroutineScope(StandardTestDispatcher(scheduler) + Job())
         val context = if (scenario.watched) recorder else kotlin.coroutines.EmptyCoroutineContext
         val pacing =
-            try {
-                scenario.pacing()
-            } catch (refused: IllegalArgumentException) {
-                return Raced(emptyList(), RaceEnd.PacingRefused, emptyList(), emptyList(), emptyList())
+            when (val asked = scenario.pacing()) {
+                is Asked.Made -> asked.pacing
+                is Asked.Refused -> return Raced(emptyList(), RaceEnd.PacingRefused, emptyList(), emptyList(), emptyList())
             }
         scope.launch(context) {
             try {

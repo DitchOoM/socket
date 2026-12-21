@@ -30,7 +30,10 @@ internal object QuicFixtures {
     val alpn = Alpn("main-like")
 
     val options =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default
+            .withPeerVerification(
+                PeerVerification.Skipped,
+            ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     fun tlsConfig() = QuicTlsConfig.of(resourcePath("certs/cert.crt"), resourcePath("certs/cert.key"))
 

@@ -291,6 +291,36 @@ whole.freeIfNeeded()
 
 `MessageLimit.Unbounded` is gone, and so is `MessageLimit.Bytes`: `MessageLimit` is one value class holding a positive size. Make one with `MessageLimit.of(size)`, which answers `Made.Limit(limit)` or `Made.NotPositive` (never a throw, and zero is not "no limit"). `MessageLimit.Default` (256 KiB) is what an unconfigured channel advertises and enforces; a `when` over `Unbounded` / `Bytes` becomes the one case. A message over the limit ends the reader with `End.Overrun` (`Limit.MessageBytes`), which a WebSocket engine closes with 1009 (RFC 6455 section 7.4.1). Read a message larger than memory a piece at a time with `readEach`; the limit then caps how long one message may run.
 
+## Checked option values answer a `Made`, they never throw
+
+An option value with a rule (a positive duration, a count of one or more, a range) is built by a factory that answers a sealed `Made`: `Made.Ok` holds the value, and each refusal case is named for the rule it breaks and keeps what was given. The constructors are private. `InvalidQuicOption`, `InvalidQuicOptionException`, `PoolLimitOutOfRange`, `PoolSetting`, `BacklogOutOfRange` and `ClaimValueOutOfRange` are deleted.
+
+| Was | Now |
+|---|---|
+| `IdleTimeout.After(d)` | `IdleTimeout.After.of(d)`: `Made.Ok(timeout)` or `Made.NotPositive(given)` |
+| `KeepAlivePolicy.Every(d)` | `KeepAlivePolicy.Every.of(d)`: `Made.Ok(policy)` or `Made.NotPositive(given)` |
+| `InitialCongestionWindow.Packets(n)` | `InitialCongestionWindow.Packets.of(n)`: `Made.Ok(window)` or `Made.NotPositive(given)` |
+| `QuicCloseLinger.UntilPeerDone(d)` | `QuicCloseLinger.UntilPeerDone.of(d)`: `Made.Ok(linger)` or `Made.NotPositive(given)` |
+| `Pacing.Limited(n)` | `Pacing.Limited.of(n)`: `Made.Ok(pacing)` or `Made.NotPositive(given)` |
+| `datagramOptions.withRecvQueueLen(n)`, `withSendQueueLen(n)` | the same functions take a `DatagramQueueLength`: `DatagramQueueLength.of(n)` answers `Made.Ok(length)` or `Made.NotPositive(given)` |
+| `ConnectPacing.Staggered(d)` | `ConnectPacing.Staggered.of(d)`: `Made.Ok(pacing)`, `Made.TooShort(given)` below 10 ms or `Made.TooLong(given)` above 2 s; `Staggered.RECOMMENDED` is unchanged |
+| `SlowStep.Over(d)` | `SlowStep.Over.of(d)`: `Made.Ok(slowStep)` or `Made.NotPositive(given)` |
+| `Lifetime.Bounded(d)` | `Lifetime.Bounded.of(d)`: `Made.Ok(bounded)` or `Made.NotPositive(given)` |
+| `pool.withMaxConnections(n)`, `withIdleFor(d)` | take a `PoolConnections` (`PoolConnections.of(n)`: `Made.Ok(connections)` or `Made.BelowOne(given)`) and a `PoolIdle` (`PoolIdle.of(d)`: `Made.Ok(idle)` or `Made.Negative(given)`) |
+| `Backlog.AtMost(n)` | `Backlog.AtMost.of(n)`: `Made.Ok(backlog)` or `Made.BelowOne(given)` |
+| `Dscp.Code(n)` | `Dscp.Code.of(n)`: `Made.Ok(dscp)` or `Made.OutOfRange(given)` |
+| `HopLimitPreference.Hops(n)` | `HopLimitPreference.Hops.of(n)`: `Made.Ok(hops)` or `Made.OutOfRange(given)` |
+| `FirstBytes.range(a, b)` | `FirstBytes.of(a, b)`: `Made.Ok(bytes)`, `Made.FirstOutOfRange(given)` or `Made.LastOutOfRange(given)`; a constant range is `FirstBytes.matching { it in a..b }` |
+| `ShareLimits.Default.withInboxSlots(n)` (and the other two) | `ShareLimits.of(inbox, outbox, slotBytes)`, and the `with` functions, answer `Made.Ok(limits)`, `Made.NoInboxSlots`, `Made.NoOutboxSlots` or `Made.SlotBytesOutOfRange` |
+
+```kotlin given="base: QuicOptions, timeout: kotlin.time.Duration"
+val options =
+    when (val made = IdleTimeout.After.of(timeout)) {
+        is IdleTimeout.After.Made.Ok -> base.withIdleTimeout(made.timeout)
+        is IdleTimeout.After.Made.NotPositive -> base
+    }
+```
+
 ## Behaviour changes
 
 - A UDP send from the Android main thread now answers what the socket answered (`Dropped.Full`, `TooBig`, `Closed`, or the typed `DatagramSendException`) instead of `Sent` for a datagram queued for later. It costs the platform's 24-byte `StrictMode` policy snapshot per send.

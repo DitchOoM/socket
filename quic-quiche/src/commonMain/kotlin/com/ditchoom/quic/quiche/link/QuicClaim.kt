@@ -38,7 +38,7 @@ import com.ditchoom.udp.FirstBytes
 object QuicClaim : DatagramClaim<AnyPeerDatagramChannel> {
     override val name: String = "QUIC"
 
-    override val covers: List<Cover> = listOf(Cover(FirstBytes.range(64, 127) + FirstBytes.range(192, 255)))
+    override val covers: List<Cover> = listOf(Cover(FirstBytes.matching { it in 64..127 } + FirstBytes.matching { it in 192..255 }))
 
     override fun handle(lane: AnyPeerDatagramChannel): AnyPeerDatagramChannel = lane
 
@@ -58,8 +58,8 @@ private class QuicClaimBesideTurn(
 
     override val covers: List<Cover> =
         listOf(
-            Cover(FirstBytes.range(80, 127) + FirstBytes.range(192, 255)),
-            Cover(FirstBytes.range(64, 79), ClaimSources.AnyExcept(relays)),
+            Cover(FirstBytes.matching { it in 80..127 } + FirstBytes.matching { it in 192..255 }),
+            Cover(FirstBytes.matching { it in 64..79 }, ClaimSources.AnyExcept(relays)),
         )
 
     override fun handle(lane: AnyPeerDatagramChannel): AnyPeerDatagramChannel = lane

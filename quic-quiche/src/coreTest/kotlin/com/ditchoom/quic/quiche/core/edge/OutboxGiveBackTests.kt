@@ -82,7 +82,14 @@ class OutboxGiveBackTests {
         end: suspend Ending.() -> Unit,
     ) = recordedBlocking {
         val tracked = TrackedFactory()
-        val options = if (idle == null) coreTestOptions else coreTestOptions.withIdleTimeout(IdleTimeout.After(idle))
+        val options =
+            if (idle ==
+                null
+            ) {
+                coreTestOptions
+            } else {
+                coreTestOptions.withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)
+            }
         val serverSide = CompletableDeferred<CoreConnection>()
         // The port the counted client's socket is bound to: connections are offered to the server from lanes of their own, so
         // which of two is accepted first is not known, and the counted client's peer is the one whose remote port is this.

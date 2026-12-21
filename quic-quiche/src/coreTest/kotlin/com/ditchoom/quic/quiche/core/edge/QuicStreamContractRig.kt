@@ -87,7 +87,7 @@ internal class QuicStreamContractRig {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withSessionStore(QuicSessionStore.NotKept)
             .withIncomingStreams(
                 com.ditchoom.quic.IncomingStreams

@@ -451,7 +451,7 @@ class CoreNettyServerMoveTests {
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ALPN))
                 .withPeerVerification(PeerVerification.Skipped)
-                .withIdleTimeout(IdleTimeout.After(30.seconds))
+                .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withActiveConnectionIdLimit(CLIENT_ID_LIMIT)
     }
 }

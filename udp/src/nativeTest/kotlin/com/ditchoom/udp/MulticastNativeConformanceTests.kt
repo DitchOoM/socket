@@ -26,6 +26,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -102,7 +103,7 @@ class MulticastNativeConformanceTests {
     fun ttlAndLoopbackOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive(HopLimitPreference.Hops(1))
+            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
             ch.setLoopback(MulticastLoopback.Delivered)
             ch.setLoopback(MulticastLoopback.Suppressed)
             ch.setOutboundInterface(MulticastInterface.Default)
@@ -112,7 +113,7 @@ class MulticastNativeConformanceTests {
     fun outOfRangeTtlIsRejected() =
         mcTest {
             val ch = bindMc(0)
-            assertFailsWith<IllegalArgumentException> { ch.setTimeToLive(HopLimitPreference.Hops(999)) }
+            assertIs<HopLimitPreference.Hops.Made.OutOfRange>(HopLimitPreference.Hops.of(999))
         }
 
     @Test
@@ -211,7 +212,7 @@ class MulticastNativeConformanceTests {
             }
             runCatching { sender.setOutboundInterface(iface) }
             sender.setLoopback(MulticastLoopback.Delivered)
-            sender.setTimeToLive(HopLimitPreference.Hops(1))
+            sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops)
             val got = CompletableDeferred<String?>()
             val job =
                 launch {

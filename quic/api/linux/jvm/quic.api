@@ -313,8 +313,8 @@ public final class com/ditchoom/quic/DatagramOptions {
 	public final fun withIncomingMaxAge (Lcom/ditchoom/quic/DatagramMaxAge;)Lcom/ditchoom/quic/DatagramOptions;
 	public final fun withOutgoingMaxAge (Lcom/ditchoom/quic/DatagramMaxAge;)Lcom/ditchoom/quic/DatagramOptions;
 	public final fun withOverflow (Lcom/ditchoom/quic/DatagramOverflow;)Lcom/ditchoom/quic/DatagramOptions;
-	public final fun withRecvQueueLen (I)Lcom/ditchoom/quic/DatagramOptions;
-	public final fun withSendQueueLen (I)Lcom/ditchoom/quic/DatagramOptions;
+	public final fun withRecvQueueLen-JlZRCJ8 (I)Lcom/ditchoom/quic/DatagramOptions;
+	public final fun withSendQueueLen-JlZRCJ8 (I)Lcom/ditchoom/quic/DatagramOptions;
 }
 
 public final class com/ditchoom/quic/DatagramOptions$Companion {
@@ -334,6 +334,43 @@ public final class com/ditchoom/quic/DatagramOverflow$EvictOldest : com/ditchoom
 public final class com/ditchoom/quic/DatagramOverflow$RefuseNew : com/ditchoom/quic/DatagramOverflow {
 	public static final field INSTANCE Lcom/ditchoom/quic/DatagramOverflow$RefuseNew;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/DatagramQueueLength {
+	public static final field Companion Lcom/ditchoom/quic/DatagramQueueLength$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/quic/DatagramQueueLength;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getDatagrams ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/quic/DatagramQueueLength$Companion {
+	public final fun of (I)Lcom/ditchoom/quic/DatagramQueueLength$Made;
+}
+
+public abstract interface class com/ditchoom/quic/DatagramQueueLength$Made {
+}
+
+public final class com/ditchoom/quic/DatagramQueueLength$Made$NotPositive : com/ditchoom/quic/DatagramQueueLength$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/DatagramQueueLength$Made$Ok : com/ditchoom/quic/DatagramQueueLength$Made {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLength-EY-3OZY ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -612,9 +649,32 @@ public abstract interface class com/ditchoom/quic/IdleTimeout {
 }
 
 public final class com/ditchoom/quic/IdleTimeout$After : com/ditchoom/quic/IdleTimeout {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field Companion Lcom/ditchoom/quic/IdleTimeout$After$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDuration-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/IdleTimeout$After$Companion {
+	public final fun of-LRDsOJo (J)Lcom/ditchoom/quic/IdleTimeout$After$Made;
+}
+
+public abstract interface class com/ditchoom/quic/IdleTimeout$After$Made {
+}
+
+public final class com/ditchoom/quic/IdleTimeout$After$Made$NotPositive : com/ditchoom/quic/IdleTimeout$After$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/IdleTimeout$After$Made$Ok : com/ditchoom/quic/IdleTimeout$After$Made {
+	public fun <init> (Lcom/ditchoom/quic/IdleTimeout$After;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTimeout ()Lcom/ditchoom/quic/IdleTimeout$After;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -678,38 +738,6 @@ public final class com/ditchoom/quic/Interleaving$WholeFirst : com/ditchoom/quic
 public abstract interface annotation class com/ditchoom/quic/InternalQuicApi : java/lang/annotation/Annotation {
 }
 
-public abstract interface class com/ditchoom/quic/InvalidQuicOption {
-}
-
-public final class com/ditchoom/quic/InvalidQuicOption$IdleTimeoutNotPositive : com/ditchoom/quic/InvalidQuicOption {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDuration-UwyO8pc ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/InvalidQuicOption$InitialCongestionWindowNotPositive : com/ditchoom/quic/InvalidQuicOption {
-	public fun <init> (J)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPackets ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/InvalidQuicOption$KeepAliveNotPositive : com/ditchoom/quic/InvalidQuicOption {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getInterval-UwyO8pc ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/InvalidQuicOptionException : java/lang/IllegalArgumentException {
-	public fun <init> (Lcom/ditchoom/quic/InvalidQuicOption;)V
-	public final fun getReason ()Lcom/ditchoom/quic/InvalidQuicOption;
-}
-
 public final class com/ditchoom/quic/InvalidSessionTicketKeyException : java/lang/IllegalArgumentException {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getLength-6dmygjs ()J
@@ -719,9 +747,32 @@ public abstract interface class com/ditchoom/quic/KeepAlivePolicy {
 }
 
 public final class com/ditchoom/quic/KeepAlivePolicy$Every : com/ditchoom/quic/KeepAlivePolicy {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field Companion Lcom/ditchoom/quic/KeepAlivePolicy$Every$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getInterval-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/KeepAlivePolicy$Every$Companion {
+	public final fun of-LRDsOJo (J)Lcom/ditchoom/quic/KeepAlivePolicy$Every$Made;
+}
+
+public abstract interface class com/ditchoom/quic/KeepAlivePolicy$Every$Made {
+}
+
+public final class com/ditchoom/quic/KeepAlivePolicy$Every$Made$NotPositive : com/ditchoom/quic/KeepAlivePolicy$Every$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/KeepAlivePolicy$Every$Made$Ok : com/ditchoom/quic/KeepAlivePolicy$Every$Made {
+	public fun <init> (Lcom/ditchoom/quic/KeepAlivePolicy$Every;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPolicy ()Lcom/ditchoom/quic/KeepAlivePolicy$Every;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1547,9 +1598,32 @@ public final class com/ditchoom/quic/QuicCloseLinger$UntilAcked : com/ditchoom/q
 }
 
 public final class com/ditchoom/quic/QuicCloseLinger$UntilPeerDone : com/ditchoom/quic/QuicCloseLinger {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field Companion Lcom/ditchoom/quic/QuicCloseLinger$UntilPeerDone$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBound-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicCloseLinger$UntilPeerDone$Companion {
+	public final fun of-LRDsOJo (J)Lcom/ditchoom/quic/QuicCloseLinger$UntilPeerDone$Made;
+}
+
+public abstract interface class com/ditchoom/quic/QuicCloseLinger$UntilPeerDone$Made {
+}
+
+public final class com/ditchoom/quic/QuicCloseLinger$UntilPeerDone$Made$NotPositive : com/ditchoom/quic/QuicCloseLinger$UntilPeerDone$Made {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicCloseLinger$UntilPeerDone$Made$Ok : com/ditchoom/quic/QuicCloseLinger$UntilPeerDone$Made {
+	public fun <init> (Lcom/ditchoom/quic/QuicCloseLinger$UntilPeerDone;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLinger ()Lcom/ditchoom/quic/QuicCloseLinger$UntilPeerDone;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -5345,9 +5419,32 @@ public final class com/ditchoom/quic/tuning/InitialCongestionWindow$EngineDefaul
 }
 
 public final class com/ditchoom/quic/tuning/InitialCongestionWindow$Packets : com/ditchoom/quic/tuning/InitialCongestionWindow {
-	public fun <init> (J)V
+	public static final field Companion Lcom/ditchoom/quic/tuning/InitialCongestionWindow$Packets$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPackets ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/tuning/InitialCongestionWindow$Packets$Companion {
+	public final fun of (J)Lcom/ditchoom/quic/tuning/InitialCongestionWindow$Packets$Made;
+}
+
+public abstract interface class com/ditchoom/quic/tuning/InitialCongestionWindow$Packets$Made {
+}
+
+public final class com/ditchoom/quic/tuning/InitialCongestionWindow$Packets$Made$NotPositive : com/ditchoom/quic/tuning/InitialCongestionWindow$Packets$Made {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/tuning/InitialCongestionWindow$Packets$Made$Ok : com/ditchoom/quic/tuning/InitialCongestionWindow$Packets$Made {
+	public fun <init> (Lcom/ditchoom/quic/tuning/InitialCongestionWindow$Packets;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWindow ()Lcom/ditchoom/quic/tuning/InitialCongestionWindow$Packets;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -5363,9 +5460,32 @@ public final class com/ditchoom/quic/tuning/Pacing$Disabled : com/ditchoom/quic/
 }
 
 public final class com/ditchoom/quic/tuning/Pacing$Limited : com/ditchoom/quic/tuning/Pacing {
-	public fun <init> (J)V
+	public static final field Companion Lcom/ditchoom/quic/tuning/Pacing$Limited$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxBytesPerSec ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/tuning/Pacing$Limited$Companion {
+	public final fun of (J)Lcom/ditchoom/quic/tuning/Pacing$Limited$Made;
+}
+
+public abstract interface class com/ditchoom/quic/tuning/Pacing$Limited$Made {
+}
+
+public final class com/ditchoom/quic/tuning/Pacing$Limited$Made$NotPositive : com/ditchoom/quic/tuning/Pacing$Limited$Made {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/tuning/Pacing$Limited$Made$Ok : com/ditchoom/quic/tuning/Pacing$Limited$Made {
+	public fun <init> (Lcom/ditchoom/quic/tuning/Pacing$Limited;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPacing ()Lcom/ditchoom/quic/tuning/Pacing$Limited;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

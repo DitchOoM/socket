@@ -204,9 +204,9 @@ class UdpConformanceTests {
                     DatagramSendOptions.Default
                         .withEcn(
                             EcnPreference.Ect0,
-                        ).withDscp(Dscp.Code(46))
+                        ).withDscp((Dscp.Code.of(46) as Dscp.Code.Made.Ok).dscp)
                         .withFragmentation(Fragmentation.DontFragment)
-                        .withHopLimit(HopLimitPreference.Hops(10)),
+                        .withHopLimit((HopLimitPreference.Hops.of(10) as HopLimitPreference.Hops.Made.Ok).hops),
             )
             assertEquals("opts", a.recv().text())
         }

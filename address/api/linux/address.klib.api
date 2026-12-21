@@ -54,14 +54,40 @@ abstract interface com.ditchoom.address/SocketAddress { // com.ditchoom.address/
 
 sealed interface com.ditchoom.address/Backlog { // com.ditchoom.address/Backlog|null[0]
     final class AtMost : com.ditchoom.address/Backlog { // com.ditchoom.address/Backlog.AtMost|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.address/Backlog.AtMost.<init>|<init>(kotlin.Int){}[0]
-
         final val connections // com.ditchoom.address/Backlog.AtMost.connections|{}connections[0]
             final fun <get-connections>(): kotlin/Int // com.ditchoom.address/Backlog.AtMost.connections.<get-connections>|<get-connections>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Backlog.AtMost.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.address/Backlog.AtMost.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.address/Backlog.AtMost.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.address/Backlog.AtMost.Made|null[0]
+            final class BelowOne : com.ditchoom.address/Backlog.AtMost.Made { // com.ditchoom.address/Backlog.AtMost.Made.BelowOne|null[0]
+                constructor <init>(kotlin/Int) // com.ditchoom.address/Backlog.AtMost.Made.BelowOne.<init>|<init>(kotlin.Int){}[0]
+
+                final val given // com.ditchoom.address/Backlog.AtMost.Made.BelowOne.given|{}given[0]
+                    final fun <get-given>(): kotlin/Int // com.ditchoom.address/Backlog.AtMost.Made.BelowOne.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Backlog.AtMost.Made.BelowOne.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.address/Backlog.AtMost.Made.BelowOne.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.address/Backlog.AtMost.Made.BelowOne.toString|toString(){}[0]
+            }
+
+            final class Ok : com.ditchoom.address/Backlog.AtMost.Made { // com.ditchoom.address/Backlog.AtMost.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.address/Backlog.AtMost) // com.ditchoom.address/Backlog.AtMost.Made.Ok.<init>|<init>(com.ditchoom.address.Backlog.AtMost){}[0]
+
+                final val backlog // com.ditchoom.address/Backlog.AtMost.Made.Ok.backlog|{}backlog[0]
+                    final fun <get-backlog>(): com.ditchoom.address/Backlog.AtMost // com.ditchoom.address/Backlog.AtMost.Made.Ok.backlog.<get-backlog>|<get-backlog>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Backlog.AtMost.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.address/Backlog.AtMost.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.address/Backlog.AtMost.Made.Ok.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.address/Backlog.AtMost.Companion|null[0]
+            final fun of(kotlin/Int): com.ditchoom.address/Backlog.AtMost.Made // com.ditchoom.address/Backlog.AtMost.Companion.of|of(kotlin.Int){}[0]
+        }
     }
 
     final object OsDefault : com.ditchoom.address/Backlog { // com.ditchoom.address/Backlog.OsDefault|null[0]

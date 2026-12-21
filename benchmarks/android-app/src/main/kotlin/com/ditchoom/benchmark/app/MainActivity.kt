@@ -325,7 +325,7 @@ class MainActivity : Activity() {
             QuicOptions.Default
                 .withPeerVerification(PeerVerification.Skipped)
                 .withIdleTimeout(
-                    IdleTimeout.After(30.seconds),
+                    (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
                 ).withMigration(MigrationPolicy.Forbidden)
                 .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
     }

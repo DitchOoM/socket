@@ -431,7 +431,9 @@ class AppleDescriptorReleaseTests {
                             .leaked()
                             .withNameResolution(
                                 NameResolution.Via(both),
-                            ).withConnectPacing(ConnectPacing.Staggered(ConnectPacing.Staggered.MIN))
+                            ).withConnectPacing(
+                                (ConnectPacing.Staggered.of(ConnectPacing.Staggered.MIN) as ConnectPacing.Staggered.Made.Ok).pacing,
+                            )
                     val socket = TcpConnection.allocate(config)
                     socket.open(Dial("localhost", port))
                     socket.close()

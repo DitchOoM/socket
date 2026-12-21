@@ -98,7 +98,7 @@ class CoreNativeCrossingTests {
                         api = count.api,
                         options =
                             coreTestOptions
-                                .withIdleTimeout(IdleTimeout.After(IDLE_TIMEOUT))
+                                .withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout)
                                 .withMigration(MigrationPolicy.Automatic)
                                 .withNetworkMonitor(NetworkMonitorSource.Supplied(ChangeableNetwork())),
                     )

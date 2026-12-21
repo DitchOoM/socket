@@ -37,7 +37,10 @@ abstract class LentConnection {
             VirtualTransport(VirtualClock()),
             Authority("example.test"),
             BufferFactory.managed(),
-            HttpSettings.Default.withDispatcher(Never).withPool(PoolLimits.Default.withMaxConnections(2)),
+            HttpSettings.Default
+                .withDispatcher(
+                    Never,
+                ).withPool(PoolLimits.Default.withMaxConnections((PoolConnections.of(2) as PoolConnections.Made.Ok).connections)),
             Pool.NoPause,
         )
     internal val pool = http.core.pool

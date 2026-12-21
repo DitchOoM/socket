@@ -17,6 +17,7 @@ import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -54,11 +55,27 @@ sealed interface QuicCloseLinger {
      * finishes in about a round trip and never approaches it.
      */
     @Value
-    class UntilPeerDone(
+    class UntilPeerDone private constructor(
         val bound: Duration,
     ) : QuicCloseLinger {
-        init {
-            require(bound.isPositive()) { "close linger bound must be positive" }
+        /** What [of] made: the linger, or the refusal of a bound that is not positive. */
+        sealed interface Made {
+            /** [linger] is the linger asked for. */
+            @Value
+            class Ok(
+                val linger: UntilPeerDone,
+            ) : Made
+
+            /** The bound was zero or below; [given] is what was asked for. [Immediate] is no wait. */
+            @Value
+            class NotPositive(
+                val given: Duration,
+            ) : Made
+        }
+
+        companion object {
+            /** The linger of [bound], or [Made.NotPositive]. */
+            fun of(bound: Duration): Made = if (bound.isPositive()) Made.Ok(UntilPeerDone(bound)) else Made.NotPositive(bound)
         }
     }
 
@@ -77,6 +94,36 @@ sealed interface QuicCloseLinger {
     companion object {
         /** The default: [UntilAcked]. */
         val Default: QuicCloseLinger = UntilAcked
+    }
+}
+
+/**
+ * A datagram queue's high-water mark: a length above zero. A queue that holds nothing could never carry a datagram, so there is no
+ * such value: [of] answers [Made.NotPositive] for it.
+ */
+@JvmInline
+value class DatagramQueueLength private constructor(
+    /** The length in datagrams, above zero. */
+    val datagrams: Int,
+) {
+    /** What [of] made: the length, or the refusal of one that is none. */
+    sealed interface Made {
+        /** [length] is the length asked for. */
+        @Value
+        class Ok(
+            val length: DatagramQueueLength,
+        ) : Made
+
+        /** The length was zero or below; [given] is what was asked for. */
+        @Value
+        class NotPositive(
+            val given: Int,
+        ) : Made
+    }
+
+    companion object {
+        /** The length of [datagrams], or [Made.NotPositive]. */
+        fun of(datagrams: Int): Made = if (datagrams > 0) Made.Ok(DatagramQueueLength(datagrams)) else Made.NotPositive(datagrams)
     }
 }
 
@@ -104,16 +151,13 @@ class DatagramOptions private constructor(
     /** How long a received datagram may wait for a receiver; one older when it would be delivered is dropped and counted. */
     val incomingMaxAge: DatagramMaxAge,
 ) {
-    init {
-        require(recvQueueLen > 0) { "recvQueueLen must be positive" }
-        require(sendQueueLen > 0) { "sendQueueLen must be positive" }
-    }
-
     /** These options with a receive queue of [length] datagrams. */
-    fun withRecvQueueLen(length: Int): DatagramOptions = DatagramOptions(length, sendQueueLen, overflow, outgoingMaxAge, incomingMaxAge)
+    fun withRecvQueueLen(length: DatagramQueueLength): DatagramOptions =
+        DatagramOptions(length.datagrams, sendQueueLen, overflow, outgoingMaxAge, incomingMaxAge)
 
     /** These options with a send queue of [length] datagrams. */
-    fun withSendQueueLen(length: Int): DatagramOptions = DatagramOptions(recvQueueLen, length, overflow, outgoingMaxAge, incomingMaxAge)
+    fun withSendQueueLen(length: DatagramQueueLength): DatagramOptions =
+        DatagramOptions(recvQueueLen, length.datagrams, overflow, outgoingMaxAge, incomingMaxAge)
 
     /** These options doing [rule] when a send finds the send queue full. */
     fun withOverflow(rule: DatagramOverflow): DatagramOptions =
@@ -136,13 +180,31 @@ class DatagramOptions private constructor(
 
 /** How long a connection may go without receiving anything before it ends (RFC 9000 §10.1, `max_idle_timeout`). */
 sealed interface IdleTimeout {
-    /** The connection ends after [duration] without receiving a packet. [duration] is positive. */
+    /** The connection ends after [duration] without receiving a packet. [duration] is positive: [of] refuses any other. */
     @Value
-    class After(
+    class After private constructor(
         val duration: Duration,
     ) : IdleTimeout {
-        init {
-            if (!duration.isPositive()) throw InvalidQuicOptionException(InvalidQuicOption.IdleTimeoutNotPositive(duration))
+        /** What [of] made: the timeout, or the refusal of a duration that is not positive. */
+        sealed interface Made {
+            /** [timeout] is the timeout asked for. */
+            @Value
+            class Ok(
+                val timeout: After,
+            ) : Made
+
+            /** The duration was zero or below; [given] is what was asked for. [Never] is the unbounded timeout. */
+            @Value
+            class NotPositive(
+                val given: Duration,
+            ) : Made
+        }
+
+        companion object {
+            /** The timeout of [duration], or [Made.NotPositive]. */
+            fun of(duration: Duration): Made = if (duration.isPositive()) Made.Ok(After(duration)) else Made.NotPositive(duration)
+
+            internal fun fixed(duration: Duration): After = After(duration)
         }
     }
 
@@ -164,11 +226,27 @@ sealed interface KeepAlivePolicy {
      * refused with [QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout].
      */
     @Value
-    class Every(
+    class Every private constructor(
         val interval: Duration,
     ) : KeepAlivePolicy {
-        init {
-            if (!interval.isPositive()) throw InvalidQuicOptionException(InvalidQuicOption.KeepAliveNotPositive(interval))
+        /** What [of] made: the policy, or the refusal of an interval that is not positive. */
+        sealed interface Made {
+            /** [policy] is the policy asked for. */
+            @Value
+            class Ok(
+                val policy: Every,
+            ) : Made
+
+            /** The interval was zero or below; [given] is what was asked for. [Off] is no keepalive. */
+            @Value
+            class NotPositive(
+                val given: Duration,
+            ) : Made
+        }
+
+        companion object {
+            /** The policy of [interval], or [Made.NotPositive]. */
+            fun of(interval: Duration): Made = if (interval.isPositive()) Made.Ok(Every(interval)) else Made.NotPositive(interval)
         }
     }
 }
@@ -737,7 +815,7 @@ class QuicOptions
                     flowControl = FlowControl.Default,
                     congestionControl = CongestionControl.Bbr2,
                     pacing = Pacing.Unlimited,
-                    idleTimeout = IdleTimeout.After(30.seconds),
+                    idleTimeout = IdleTimeout.After.fixed(30.seconds),
                     keepAlive = KeepAlivePolicy.Off,
                     streamReadPolicy = Deadline.Within(DEFAULT_STREAM_DEADLINE),
                     closeLinger = QuicCloseLinger.Default,

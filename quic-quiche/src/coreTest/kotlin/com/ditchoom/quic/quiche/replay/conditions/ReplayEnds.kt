@@ -136,7 +136,7 @@ internal fun replayOptions(conditions: Conditions): QuicOptions =
     QuicOptions.Default
         .withApplicationProtocols(listOf(ALPN))
         .withPeerVerification(PeerVerification.Skipped)
-        .withIdleTimeout(IdleTimeout.After(conditions.idleTimeout))
+        .withIdleTimeout((IdleTimeout.After.of(conditions.idleTimeout) as IdleTimeout.After.Made.Ok).timeout)
         .withHandshakePacing(conditions.handshakePacing)
 
 /** A core server on 127.0.0.1 whose loop the replay drives, over [io]. */

@@ -131,7 +131,7 @@ internal class QuicLoopback : AutoCloseable {
             QuicOptions.Default
                 .withPeerVerification(PeerVerification.Skipped)
 // Longer than any pause JMH takes between iterations of one trial.
-                .withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(
                     FlowControl.Default

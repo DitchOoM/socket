@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -66,8 +67,12 @@ class DatagramValueAllocationTests {
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                 .withPeerVerification(PeerVerification.Skipped)
-                .withIdleTimeout(IdleTimeout.After(30.seconds))
+                .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
-                .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withSendQueueLen(DEPTH)))
+                .withDatagrams(
+                    DatagramSupport.Enabled(
+                        DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length),
+                    ),
+                )
     }
 }

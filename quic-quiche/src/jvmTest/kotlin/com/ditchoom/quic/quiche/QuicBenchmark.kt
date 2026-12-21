@@ -85,7 +85,7 @@ fun main(args: Array<String>) {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(60.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Forbidden)
             .withFlowControl(
                 FlowControl.Default
@@ -164,7 +164,7 @@ private fun observed(connection: QuicConnection): QuicConnection {
     if (watch is Watch.On &&
         connection is ObservableQuicLink
     ) {
-        connection.observe(watch, LinkNames.next("quic"), SlowStep.Over(100.milliseconds))
+        connection.observe(watch, LinkNames.next("quic"), (SlowStep.Over.of(100.milliseconds) as SlowStep.Over.Made.Ok).slowStep)
     }
     return connection
 }

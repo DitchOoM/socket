@@ -62,16 +62,34 @@ class OptionVerdictTests {
     fun aKeepAliveNoShorterThanABoundedIdleTimeoutIsRefusedInEitherOrder() {
         for (interval in listOf(10.seconds, 11.seconds)) {
             val keepAliveFirst =
-                base.withKeepAlive(KeepAlivePolicy.Every(interval)).withIdleTimeout(IdleTimeout.After(10.seconds))
+                base
+                    .withKeepAlive(
+                        (KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy,
+                    ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             val idleFirst =
-                base.withIdleTimeout(IdleTimeout.After(10.seconds)).withKeepAlive(KeepAlivePolicy.Every(interval))
+                base
+                    .withIdleTimeout(
+                        (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
+                    ).withKeepAlive((KeepAlivePolicy.Every.of(interval) as KeepAlivePolicy.Every.Made.Ok).policy)
             val expected = QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout(interval, 10.seconds)
             assertEquals<QuicRefusal>(expected, refusalOf(verdictOn(keepAliveFirst, StandbySource.None)))
             assertEquals<QuicRefusal>(expected, refusalOf(verdictOn(idleFirst, StandbySource.None)))
         }
-        val honoured = base.withKeepAlive(KeepAlivePolicy.Every(9.seconds)).withIdleTimeout(IdleTimeout.After(10.seconds))
+        val honoured =
+            base
+                .withKeepAlive(
+                    (KeepAlivePolicy.Every.of(9.seconds) as KeepAlivePolicy.Every.Made.Ok).policy,
+                ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         assertHonoured(verdictOn(honoured, StandbySource.None))
-        assertHonoured(verdictOn(base.withKeepAlive(KeepAlivePolicy.Every(1.hours)).withIdleTimeout(IdleTimeout.Never), StandbySource.None))
+        assertHonoured(
+            verdictOn(
+                base
+                    .withKeepAlive(
+                        (KeepAlivePolicy.Every.of(1.hours) as KeepAlivePolicy.Every.Made.Ok).policy,
+                    ).withIdleTimeout(IdleTimeout.Never),
+                StandbySource.None,
+            ),
+        )
     }
 
     @Test

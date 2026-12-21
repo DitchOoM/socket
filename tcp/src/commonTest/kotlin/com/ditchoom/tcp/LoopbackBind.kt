@@ -70,4 +70,11 @@ internal fun loopbackAt(port: Int): BindTo =
         },
     )
 
-internal fun backlogOf(backlog: Int): Backlog = if (backlog == 0) Backlog.OsDefault else Backlog.AtMost(backlog)
+internal fun backlogOf(backlog: Int): Backlog =
+    if (backlog ==
+        0
+    ) {
+        Backlog.OsDefault
+    } else {
+        (Backlog.AtMost.of(backlog) as Backlog.AtMost.Made.Ok).backlog
+    }

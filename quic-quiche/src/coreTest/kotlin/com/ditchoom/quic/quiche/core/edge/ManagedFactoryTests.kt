@@ -189,6 +189,10 @@ class ManagedFactoryTests {
         const val BUILT = 40_000
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
-        val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+        val options =
+            QuicOptions.Default
+                .withPeerVerification(
+                    PeerVerification.Skipped,
+                ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

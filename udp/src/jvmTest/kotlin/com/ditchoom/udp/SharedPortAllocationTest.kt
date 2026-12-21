@@ -55,8 +55,8 @@ class SharedPortAllocationTest {
         ChannelClaim(
             "QUIC",
             listOf(
-                Cover(FirstBytes.range(80, 127) + FirstBytes.range(192, 255)),
-                Cover(FirstBytes.range(64, 79), ClaimSources.AnyExcept(setOf(relay))),
+                Cover((FirstBytes.of(80, 127) as FirstBytes.Made.Ok).bytes + (FirstBytes.of(192, 255) as FirstBytes.Made.Ok).bytes),
+                Cover((FirstBytes.of(64, 79) as FirstBytes.Made.Ok).bytes, ClaimSources.AnyExcept(setOf(relay))),
             ),
         )
 

@@ -2,9 +2,32 @@ public abstract interface class com/ditchoom/address/Backlog {
 }
 
 public final class com/ditchoom/address/Backlog$AtMost : com/ditchoom/address/Backlog {
-	public fun <init> (I)V
+	public static final field Companion Lcom/ditchoom/address/Backlog$AtMost$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConnections ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/Backlog$AtMost$Companion {
+	public final fun of (I)Lcom/ditchoom/address/Backlog$AtMost$Made;
+}
+
+public abstract interface class com/ditchoom/address/Backlog$AtMost$Made {
+}
+
+public final class com/ditchoom/address/Backlog$AtMost$Made$BelowOne : com/ditchoom/address/Backlog$AtMost$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/address/Backlog$AtMost$Made$Ok : com/ditchoom/address/Backlog$AtMost$Made {
+	public fun <init> (Lcom/ditchoom/address/Backlog$AtMost;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBacklog ()Lcom/ditchoom/address/Backlog$AtMost;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

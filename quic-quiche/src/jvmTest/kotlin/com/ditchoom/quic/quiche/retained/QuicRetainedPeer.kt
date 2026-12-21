@@ -70,7 +70,7 @@ internal object QuicRetainedPeer {
             QuicOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                 .withPeerVerification(PeerVerification.Skipped)
-                .withIdleTimeout(IdleTimeout.After(30.minutes))
+                .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
         recordedBlocking {
             serveQuic(
                 QuicTlsConfig.of(certificate, key),
@@ -97,7 +97,7 @@ internal val retainedClientOptions =
     QuicOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
         .withPeerVerification(PeerVerification.Skipped)
-        .withIdleTimeout(IdleTimeout.After(30.minutes))
+        .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
 
 /** Connects to a server on loopback [port], sends one byte on a stream, reads it back and finishes the stream: the connection is then idle. */
 internal suspend fun connectEchoed(

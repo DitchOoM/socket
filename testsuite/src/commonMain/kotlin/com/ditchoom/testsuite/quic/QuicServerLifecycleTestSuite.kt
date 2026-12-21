@@ -34,7 +34,10 @@ abstract class QuicServerLifecycleTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     protected val testQuicOptions =
-        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default
+            .withPeerVerification(
+                PeerVerification.Skipped,
+            ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
     fun serverCloseReturnsWithinTwoSeconds() =
@@ -85,7 +88,7 @@ abstract class QuicServerLifecycleTestSuite {
                 val opts =
                     QuicOptions.Default
                         .withPeerVerification(PeerVerification.Skipped)
-                        .withIdleTimeout(IdleTimeout.After(3.seconds))
+                        .withIdleTimeout((IdleTimeout.After.of(3.seconds) as IdleTimeout.After.Made.Ok).timeout)
                         .withIncomingStreams(IncomingStreams.Accept())
                 withListener(testTlsConfig(), opts) { listener ->
                     val accepted = CompletableDeferred<Unit>()

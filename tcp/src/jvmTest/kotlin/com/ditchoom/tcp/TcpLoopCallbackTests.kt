@@ -161,7 +161,7 @@ class TcpLoopCallbackTests {
                         },
                     ).withClocks(Clocks(clock, kotlin.time.Clock.System))
                     // The bound is the config's slow step: 1 ms, so the 5 ms callback is told and the instant ones are not.
-                    .withSlowStep(SlowStep.Over(1.milliseconds))
+                    .withSlowStep((SlowStep.Over.of(1.milliseconds) as SlowStep.Over.Made.Ok).slowStep)
             val wire = Wire(config)
             wire.open()
             try {
@@ -203,7 +203,7 @@ class TcpLoopCallbackTests {
                             if (fact is StepHeld) told.complete(fact)
                         },
                     ).withClocks(Clocks(clock, kotlin.time.Clock.System))
-                    .withSlowStep(SlowStep.Over(1.milliseconds))
+                    .withSlowStep((SlowStep.Over.of(1.milliseconds) as SlowStep.Over.Made.Ok).slowStep)
             val wire = Wire(config)
             wire.open()
             try {

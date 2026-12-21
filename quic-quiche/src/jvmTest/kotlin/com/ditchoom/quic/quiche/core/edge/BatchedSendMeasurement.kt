@@ -302,7 +302,7 @@ class BatchedSendMeasurement {
 
         val options =
             coreTestOptions
-                .withIdleTimeout(IdleTimeout.After(60.seconds))
+                .withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withFlowControl(
                     FlowControl.Default
                         .withInitialMaxData((64L * MIB).bytes)

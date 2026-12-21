@@ -415,10 +415,10 @@ class DeviceHandoffProbe {
                         ),
                     )
                     // Keepalive keeps an idle connection honest.
-                    .withIdleTimeout(IdleTimeout.After(IDLE_TIMEOUT))
+                    .withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout)
                     .withMigration(lane.radio.migration)
                     .withStandbyLink(standbyLink)
-                    .withKeepAlive(KeepAlivePolicy.Every(5.seconds))
+                    .withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)
             val reconnect = ReconnectBackoff(signals, ::now)
             while (System.currentTimeMillis() < deadline) {
                 val attempt = probe.watch.nextAttempt()

@@ -8,8 +8,8 @@ import com.ditchoom.outcome.Value
  * handful of longs once, when a claim is made.
  *
  * ```
- * FirstBytes.range(20, 63)                                 // DTLS
- * FirstBytes.range(64, 127) + FirstBytes.range(192, 255)   // QUIC: short header with the fixed bit, long header
+ * FirstBytes.matching { it in 20..63 }                               // DTLS
+ * FirstBytes.matching { it in 64..127 || it in 192..255 }   // QUIC: short header with the fixed bit, long header
  * FirstBytes.matching { (it shr 6) == 2 }                  // RTP/RTCP: version 2 in the top two bits
  * ```
  */
@@ -65,21 +65,46 @@ class FirstBytes private constructor(
         return "FirstBytes($runs)"
     }
 
+    /** What [of] made: the set, or the refusal of a bound outside 0 to 255. */
+    sealed interface Made {
+        /** [bytes] is the set asked for. */
+        @Value
+        class Ok(
+            val bytes: FirstBytes,
+        ) : Made
+
+        /** The first bound was outside 0 to 255; [given] is what was asked for. */
+        @Value
+        class FirstOutOfRange(
+            val given: Int,
+        ) : Made
+
+        /** The last bound was outside 0 to 255; [given] is what was asked for. */
+        @Value
+        class LastOutOfRange(
+            val given: Int,
+        ) : Made
+    }
+
     companion object {
         private const val MAX = 255
 
         /** No first byte. */
         val None: FirstBytes = FirstBytes(0, 0, 0, 0)
 
-        /** The first bytes [first] to [last], both included. Throws [ClaimValueOutOfRange] when [first] or [last] is not within 0 to 255; [first] after [last] is the empty set, as a Kotlin range is. */
-        fun range(
+        /**
+         * The first bytes [first] to [last], both included, or the refusal of one outside 0 to 255; [first] after [last] is the
+         * empty set, as a Kotlin range is.
+         */
+        fun of(
             first: Int,
             last: Int,
-        ): FirstBytes {
-            if (first !in 0..MAX) throw ClaimValueOutOfRange("first byte", first.toLong())
-            if (last !in 0..MAX) throw ClaimValueOutOfRange("last byte", last.toLong())
-            return matching { it in first..last }
-        }
+        ): Made =
+            when {
+                first !in 0..MAX -> Made.FirstOutOfRange(first)
+                last !in 0..MAX -> Made.LastOutOfRange(last)
+                else -> Made.Ok(matching { it in first..last })
+            }
 
         /** The first bytes `b` in 0 to 255 for which [test] answers true: how a claim is derived from a codec's dispatch function. */
         fun matching(test: (Int) -> Boolean): FirstBytes {

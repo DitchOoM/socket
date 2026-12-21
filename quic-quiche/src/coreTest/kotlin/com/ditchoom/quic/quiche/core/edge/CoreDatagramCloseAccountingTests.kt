@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -32,13 +33,15 @@ class CoreDatagramCloseAccountingTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withDatagrams(DatagramSupport.Enabled(datagrams))
 
     @Test
     fun aCloseWithQuichesQueueHeldByAFullWindowCountsEveryAcceptedDatagram() =
-        VirtualPair.with(options(DatagramOptions.Default.withSendQueueLen(DEPTH))) { pair ->
+        VirtualPair.with(
+            options(DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length)),
+        ) { pair ->
             pair.accept()
             val connection = pair.client.connection
             val channel = connection.coreDatagrams

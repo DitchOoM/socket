@@ -13,6 +13,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -42,13 +43,20 @@ import kotlin.time.Duration.Companion.seconds
  * batch's datagrams stay its block's to read while the connection ends under it.
  */
 class DatagramsAfterEndVirtualTests {
-    private fun options(idle: IdleTimeout = IdleTimeout.After(30.seconds)) =
+    private fun options(idle: IdleTimeout = (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout) =
         QuicOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(idle)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withDatagrams(DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(QUEUE).withSendQueueLen(SEND_QUEUE)))
+            .withDatagrams(
+                DatagramSupport.Enabled(
+                    DatagramOptions.Default
+                        .withRecvQueueLen(
+                            (DatagramQueueLength.of(QUEUE) as DatagramQueueLength.Made.Ok).length,
+                        ).withSendQueueLen((DatagramQueueLength.of(SEND_QUEUE) as DatagramQueueLength.Made.Ok).length),
+                ),
+            )
 
     @Test
     fun datagramsHeldWhenThePeerClosesAreReadAfterTheEndThenTheEnd() =
@@ -62,7 +70,7 @@ class DatagramsAfterEndVirtualTests {
 
     @Test
     fun datagramsHeldWhenTheConnectionIdlesOutAreReadAfterTheEndThenTheEnd() =
-        VirtualPair.with(options(IdleTimeout.After(2.seconds))) { pair ->
+        VirtualPair.with(options((IdleTimeout.After.of(2.seconds) as IdleTimeout.After.Made.Ok).timeout)) { pair ->
             val receiver = pair.accept()
             send(pair, 1..COUNT)
             pair.runUntil(within = 10.seconds) { receiver.end() is EdgeEnd.Ended }

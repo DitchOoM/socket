@@ -64,7 +64,7 @@ class CoreListenerEarlyOfferTests {
         QuicOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Manual)
 
     @Test

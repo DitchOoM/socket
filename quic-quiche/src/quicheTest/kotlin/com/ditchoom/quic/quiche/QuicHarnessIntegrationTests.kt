@@ -92,7 +92,7 @@ class QuicHarnessIntegrationTests {
             // the cert matrix wasn't generated — then Apple falls back to default
             // trust and gracefully SKIPs below rather than failing the build.
             .withTrustedCaCertificatesPem(if (applePinnedTrust) listOfNotNull(QuicHarnessConfig.caCertPem) else emptyList())
-            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // Apple connects via the SAN-matching DNS name "localhost" (valid.crt has
     // DNS:localhost) so the hostname check passes; other targets use the

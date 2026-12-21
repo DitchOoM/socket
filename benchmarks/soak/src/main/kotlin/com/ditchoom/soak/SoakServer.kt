@@ -81,7 +81,7 @@ class QuicStreamEnder(
 fun quicOptions(): QuicOptions =
     QuicOptions.Default
         .withPeerVerification(PeerVerification.Skipped)
-        .withIdleTimeout(IdleTimeout.After(8.seconds))
+        .withIdleTimeout((IdleTimeout.After.of(8.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withMigration(MigrationPolicy.Forbidden)
         .withFlowControl(
             FlowControl.Default
@@ -159,7 +159,7 @@ object SoakServer {
                         tcpOwner.bindTcp(
                             BindTo.loopback(Port(port)),
                             cfg,
-                            backlog = Backlog.AtMost(4096),
+                            backlog = (Backlog.AtMost.of(4096) as Backlog.AtMost.Made.Ok).backlog,
                             tls = serverTls,
                             options = options,
                         )

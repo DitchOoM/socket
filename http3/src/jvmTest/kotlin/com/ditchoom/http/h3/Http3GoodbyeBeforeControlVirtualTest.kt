@@ -39,7 +39,7 @@ class Http3GoodbyeBeforeControlVirtualTest {
         QuicOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
             .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(IdleTimeout.After(120.seconds))
+            .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             // No peer stream credit: the server's control stream waits for it, so it is not open when the goodbye is asked.
             .withIncomingStreams(IncomingStreams.Refuse)

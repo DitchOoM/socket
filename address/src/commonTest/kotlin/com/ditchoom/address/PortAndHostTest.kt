@@ -44,8 +44,10 @@ class PortAndHostTest {
 
     @Test
     fun backlog() {
-        assertEquals(Backlog.AtMost(128), Backlog.AtMost(128))
-        assertEquals(0, assertFailsWith<BacklogOutOfRange> { Backlog.AtMost(0) }.connections)
+        assertEquals((Backlog.AtMost.of(128) as Backlog.AtMost.Made.Ok).backlog, (Backlog.AtMost.of(128) as Backlog.AtMost.Made.Ok).backlog)
+        assertEquals(0, assertIs<Backlog.AtMost.Made.BelowOne>(Backlog.AtMost.of(0)).given)
+        assertEquals(-5, assertIs<Backlog.AtMost.Made.BelowOne>(Backlog.AtMost.of(-5)).given)
+        assertEquals(1, assertIs<Backlog.AtMost.Made.Ok>(Backlog.AtMost.of(1)).backlog.connections)
     }
 
     private fun host(text: String): Host = (Host.parse(text) as HostParse.Parsed).host

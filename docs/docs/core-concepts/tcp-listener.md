@@ -27,7 +27,12 @@ connections and leaves the existing ones running; the owner's `shutdown(how)` en
 
 ```kotlin
 suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit> {
-    val server = bindTcp(BindTo.anyAddress(Port(8080)), backlog = Backlog.AtMost(128)).orReturn { return Outcome.failed(it) }
+    val backlog =
+        when (val made = Backlog.AtMost.of(128)) {
+            is Backlog.AtMost.Made.Ok -> made.backlog
+            is Backlog.AtMost.Made.BelowOne -> Backlog.OsDefault
+        }
+    val server = bindTcp(BindTo.anyAddress(Port(8080)), backlog = backlog).orReturn { return Outcome.failed(it) }
     val serving = scope.launch { server.serve { readEach { write(this) } } }
     println("listening on ${server.port}")
     // ...

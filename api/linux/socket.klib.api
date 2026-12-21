@@ -844,14 +844,47 @@ sealed interface com.ditchoom.transport/ClosedFault : com.ditchoom.transport/Tra
 
 sealed interface com.ditchoom.transport/ConnectPacing { // com.ditchoom.transport/ConnectPacing|null[0]
     final class Staggered : com.ditchoom.transport/ConnectPacing { // com.ditchoom.transport/ConnectPacing.Staggered|null[0]
-        constructor <init>(kotlin.time/Duration) // com.ditchoom.transport/ConnectPacing.Staggered.<init>|<init>(kotlin.time.Duration){}[0]
-
         final val attemptDelay // com.ditchoom.transport/ConnectPacing.Staggered.attemptDelay|{}attemptDelay[0]
             final fun <get-attemptDelay>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPacing.Staggered.attemptDelay.<get-attemptDelay>|<get-attemptDelay>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPacing.Staggered.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPacing.Staggered.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPacing.Staggered.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.transport/ConnectPacing.Staggered.Made|null[0]
+            final class Ok : com.ditchoom.transport/ConnectPacing.Staggered.Made { // com.ditchoom.transport/ConnectPacing.Staggered.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.transport/ConnectPacing.Staggered) // com.ditchoom.transport/ConnectPacing.Staggered.Made.Ok.<init>|<init>(com.ditchoom.transport.ConnectPacing.Staggered){}[0]
+
+                final val pacing // com.ditchoom.transport/ConnectPacing.Staggered.Made.Ok.pacing|{}pacing[0]
+                    final fun <get-pacing>(): com.ditchoom.transport/ConnectPacing.Staggered // com.ditchoom.transport/ConnectPacing.Staggered.Made.Ok.pacing.<get-pacing>|<get-pacing>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPacing.Staggered.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPacing.Staggered.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPacing.Staggered.Made.Ok.toString|toString(){}[0]
+            }
+
+            final class TooLong : com.ditchoom.transport/ConnectPacing.Staggered.Made { // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooLong|null[0]
+                constructor <init>(kotlin.time/Duration) // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooLong.<init>|<init>(kotlin.time.Duration){}[0]
+
+                final val given // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooLong.given|{}given[0]
+                    final fun <get-given>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooLong.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooLong.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooLong.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooLong.toString|toString(){}[0]
+            }
+
+            final class TooShort : com.ditchoom.transport/ConnectPacing.Staggered.Made { // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooShort|null[0]
+                constructor <init>(kotlin.time/Duration) // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooShort.<init>|<init>(kotlin.time.Duration){}[0]
+
+                final val given // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooShort.given|{}given[0]
+                    final fun <get-given>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooShort.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooShort.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooShort.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPacing.Staggered.Made.TooShort.toString|toString(){}[0]
+            }
+        }
 
         final object Companion { // com.ditchoom.transport/ConnectPacing.Staggered.Companion|null[0]
             final val MAX // com.ditchoom.transport/ConnectPacing.Staggered.Companion.MAX|{}MAX[0]
@@ -860,6 +893,8 @@ sealed interface com.ditchoom.transport/ConnectPacing { // com.ditchoom.transpor
                 final fun <get-MIN>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPacing.Staggered.Companion.MIN.<get-MIN>|<get-MIN>(){}[0]
             final val RECOMMENDED // com.ditchoom.transport/ConnectPacing.Staggered.Companion.RECOMMENDED|{}RECOMMENDED[0]
                 final fun <get-RECOMMENDED>(): com.ditchoom.transport/ConnectPacing.Staggered // com.ditchoom.transport/ConnectPacing.Staggered.Companion.RECOMMENDED.<get-RECOMMENDED>|<get-RECOMMENDED>(){}[0]
+
+            final fun of(kotlin.time/Duration): com.ditchoom.transport/ConnectPacing.Staggered.Made // com.ditchoom.transport/ConnectPacing.Staggered.Companion.of|of(kotlin.time.Duration){}[0]
         }
     }
 
@@ -1736,14 +1771,40 @@ sealed interface com.ditchoom.transport/ShutdownReport { // com.ditchoom.transpo
 
 sealed interface com.ditchoom.transport/SlowStep { // com.ditchoom.transport/SlowStep|null[0]
     final class Over : com.ditchoom.transport/SlowStep { // com.ditchoom.transport/SlowStep.Over|null[0]
-        constructor <init>(kotlin.time/Duration) // com.ditchoom.transport/SlowStep.Over.<init>|<init>(kotlin.time.Duration){}[0]
-
         final val bound // com.ditchoom.transport/SlowStep.Over.bound|{}bound[0]
             final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.transport/SlowStep.Over.bound.<get-bound>|<get-bound>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/SlowStep.Over.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/SlowStep.Over.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/SlowStep.Over.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.transport/SlowStep.Over.Made|null[0]
+            final class NotPositive : com.ditchoom.transport/SlowStep.Over.Made { // com.ditchoom.transport/SlowStep.Over.Made.NotPositive|null[0]
+                constructor <init>(kotlin.time/Duration) // com.ditchoom.transport/SlowStep.Over.Made.NotPositive.<init>|<init>(kotlin.time.Duration){}[0]
+
+                final val given // com.ditchoom.transport/SlowStep.Over.Made.NotPositive.given|{}given[0]
+                    final fun <get-given>(): kotlin.time/Duration // com.ditchoom.transport/SlowStep.Over.Made.NotPositive.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/SlowStep.Over.Made.NotPositive.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.transport/SlowStep.Over.Made.NotPositive.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.transport/SlowStep.Over.Made.NotPositive.toString|toString(){}[0]
+            }
+
+            final class Ok : com.ditchoom.transport/SlowStep.Over.Made { // com.ditchoom.transport/SlowStep.Over.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.transport/SlowStep.Over) // com.ditchoom.transport/SlowStep.Over.Made.Ok.<init>|<init>(com.ditchoom.transport.SlowStep.Over){}[0]
+
+                final val slowStep // com.ditchoom.transport/SlowStep.Over.Made.Ok.slowStep|{}slowStep[0]
+                    final fun <get-slowStep>(): com.ditchoom.transport/SlowStep.Over // com.ditchoom.transport/SlowStep.Over.Made.Ok.slowStep.<get-slowStep>|<get-slowStep>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/SlowStep.Over.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.transport/SlowStep.Over.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.transport/SlowStep.Over.Made.Ok.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.transport/SlowStep.Over.Companion|null[0]
+            final fun of(kotlin.time/Duration): com.ditchoom.transport/SlowStep.Over.Made // com.ditchoom.transport/SlowStep.Over.Companion.of|of(kotlin.time.Duration){}[0]
+        }
     }
 
     final object Allowed : com.ditchoom.transport/SlowStep { // com.ditchoom.transport/SlowStep.Allowed|null[0]

@@ -176,7 +176,7 @@ class NodeEarlyClientsTests {
                 } else if (backlog == 0) {
                     Backlog.OsDefault
                 } else {
-                    Backlog.AtMost(backlog)
+                    (Backlog.AtMost.of(backlog) as Backlog.AtMost.Made.Ok).backlog
                 },
             )
         val base = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)

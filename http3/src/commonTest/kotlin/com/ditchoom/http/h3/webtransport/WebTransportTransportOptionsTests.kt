@@ -3,6 +3,7 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicOptions
@@ -38,7 +39,10 @@ class WebTransportTransportOptionsTests {
 
     @Test
     fun aCallersOwnDatagramBoundsAndStreamLimitsAreKept() {
-        val bounds = DatagramSupport.Enabled(DatagramOptions.Default.withRecvQueueLen(7))
+        val bounds =
+            DatagramSupport.Enabled(
+                DatagramOptions.Default.withRecvQueueLen((DatagramQueueLength.of(7) as DatagramQueueLength.Made.Ok).length),
+            )
         val limits = IncomingStreams.Accept(bidirectional = QuicStreamLimit(3u), unidirectional = QuicStreamLimit(5u))
         val own = base.withDatagrams(bounds).withIncomingStreams(limits)
         assertEquals(bounds, own.forHttp3Client(WebTransportTransport.On).datagrams)

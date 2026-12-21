@@ -368,7 +368,7 @@ class EndingsGiveRunsBackTests {
         ): QuicOptions =
             tweak(
                 coreTestOptions
-                    .withIdleTimeout(IdleTimeout.After(idle))
+                    .withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)
                     .withDatagrams(if (datagrams) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled),
             )
 
@@ -701,7 +701,10 @@ class EndingsGiveRunsBackTests {
             },
             Ending.Alone("server stopped while connections linger", env) { _ ->
                 val released = CompletableDeferred<Unit>()
-                val lingering = env.options(idle = 1.seconds) { it.withCloseLinger(QuicCloseLinger.UntilPeerDone(60.seconds)) }
+                val lingering =
+                    env.options(idle = 1.seconds) {
+                        it.withCloseLinger((QuicCloseLinger.UntilPeerDone.of(60.seconds) as QuicCloseLinger.UntilPeerDone.Made.Ok).linger)
+                    }
                 env.serving(lingering, {
                     env.unread(this)
                     released.await()

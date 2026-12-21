@@ -68,7 +68,7 @@ internal val coreTestOptions =
     QuicOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
         .withPeerVerification(PeerVerification.Skipped)
-        .withIdleTimeout(IdleTimeout.After(CORE_TEST_IDLE))
+        .withIdleTimeout((IdleTimeout.After.of(CORE_TEST_IDLE) as IdleTimeout.After.Made.Ok).timeout)
 
 /** [coreTestOptions] for a client whose server opens streams to it: a client refuses them by default. */
 internal val acceptingClientOptions = coreTestOptions.withIncomingStreams(IncomingStreams.Accept())
