@@ -83,7 +83,7 @@ internal fun fieldsOfSection(
         at++
     }
     arena.resetForRead()
-    return H3Fields.Held(names, spans, arena)
+    return H3Fields.Held(names, spans, count, arena)
 }
 
 /** The fields of a received head or trailing section, valid until [release]; what a `Fields` of HTTP/3's public shapes is. */
@@ -112,19 +112,20 @@ internal sealed interface H3Fields : NamedFields {
     class Held(
         private val names: Array<String>,
         private val spans: IntArray,
-        private val arena: PlatformBuffer,
+        private val count: Int,
+        @PublishedApi internal val arena: PlatformBuffer,
     ) : H3Fields {
         private val released = AtomicInt(0)
 
-        override val size: Int get() = names.size
+        override val size: Int get() = count
 
         override fun name(index: Int): FieldName {
-            if (index !in names.indices) throw FieldIndexOutOfRange(index, names.size)
+            if (index !in 0 until count) throw FieldIndexOutOfRange(index, count)
             return FieldName(names[index])
         }
 
         override fun value(index: Int): ReadBuffer {
-            if (index !in names.indices) throw FieldIndexOutOfRange(index, names.size)
+            if (index !in 0 until count) throw FieldIndexOutOfRange(index, count)
             return arena.slice(spans[index * 2], spans[index * 2 + 1] - spans[index * 2])
         }
 
@@ -132,9 +133,18 @@ internal sealed interface H3Fields : NamedFields {
             index: Int,
             name: FieldName,
         ): Boolean {
-            if (index !in names.indices) throw FieldIndexOutOfRange(index, names.size)
+            if (index !in 0 until count) throw FieldIndexOutOfRange(index, count)
             return names[index].equals(name.text, ignoreCase = true)
         }
+
+        /** Where the value at [index] starts in [arena]. */
+        fun valueStart(index: Int): Int {
+            if (index !in 0 until count) throw FieldIndexOutOfRange(index, count)
+            return spans[index * 2]
+        }
+
+        /** Where the value at [index] ends in [arena]. */
+        fun valueEnd(index: Int): Int = spans[index * 2 + 1]
 
         override fun release() {
             if (released.compareAndSet(0, 1)) arena.freeIfNeeded()
@@ -143,6 +153,19 @@ internal sealed interface H3Fields : NamedFields {
         override fun toString(): String = "Fields(size=$size)"
     }
 }
+
+/**
+ * The value at [index] of [this] as `[from, to)` of a buffer, read in place: no slice is made of the arena. The buffer's position and
+ * limit must be left as they are.
+ */
+internal inline fun <R> H3Fields.valueOctets(
+    index: Int,
+    read: (buffer: ReadBuffer, from: Int, to: Int) -> R,
+): R =
+    when (this) {
+        H3Fields.None -> throw FieldIndexOutOfRange(index, 0)
+        is H3Fields.Held -> read(arena, valueStart(index), valueEnd(index))
+    }
 
 /** A wire value as the typed [make] builds it, or the message error of a value that is not one. */
 internal inline fun <T> typed(

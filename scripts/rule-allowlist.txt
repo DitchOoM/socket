@@ -9,7 +9,7 @@ file/src/commonMain/kotlin/com/ditchoom/file/FileSystem.kt|N|4|(b) FileScope.clo
 file/src/commonMain/kotlin/com/ditchoom/file/Files.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/CriticalStreamGuard.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3MessageRules.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3MessageRules.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3MessageRules.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamId.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamReader.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/Http3StreamReader.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception

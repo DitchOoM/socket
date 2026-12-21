@@ -9,6 +9,7 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.bufferOf
 import com.ditchoom.http.h3.client.validatePeerSettings
+import com.ditchoom.http.h3.sectionOf
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -384,7 +385,7 @@ private fun rows(): List<PureRow> {
     // ---- draft-17 §3.2, RFC 9220 §3: the Extended CONNECT request ------------------------------------------------------
     fun request(vararg fields: Pair<String, String>): String =
         try {
-            Http3MessageRules.request(fields.map { QpackHeaderField(it.first, it.second) })
+            Http3MessageRules.request(sectionOf(fields.map { QpackHeaderField(it.first, it.second) }))
             "accepted"
         } catch (e: Http3StreamException) {
             "stream error ${hex(e.errorCode)} ${e.violation}"
