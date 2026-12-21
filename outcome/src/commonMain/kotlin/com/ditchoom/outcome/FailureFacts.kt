@@ -101,6 +101,14 @@ public interface FailureFacts {
             override fun toString(): String = "FailureFacts.Cause.Local"
         }
 
+        /**
+         * The platform reported a code this library has no row for, so who is behind it is not known. Only an unmapped platform code
+         * has it: every mapped one names its cause.
+         */
+        public object Unknown : Cause {
+            override fun toString(): String = "FailureFacts.Cause.Unknown"
+        }
+
         /** The library broke one of its own invariants. */
         public object Defect : Cause {
             override fun toString(): String = "FailureFacts.Cause.Defect"

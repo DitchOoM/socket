@@ -23,6 +23,7 @@ import com.ditchoom.tcp.TcpException
 import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.tcp.TlsServerContexts
 import com.ditchoom.tcp.TlsTerminatingServer
+import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.handOff
 import com.ditchoom.tcp.handshakenFlow
@@ -126,14 +127,14 @@ class SelectorTcpListener(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
-                            throw wrapJvmException(e)
+                            throw wrapJvmException(e, WhileDialing.Binding(at.port))
                         }
                     try {
                         channel.configureBlocking(false)
                         channel.also(hold)
                     } catch (e: Throwable) {
                         channel.closeQuietly()
-                        throw wrapJvmException(e)
+                        throw wrapJvmException(e, WhileDialing.Binding(at.port))
                     }
                 }
             }
@@ -242,7 +243,7 @@ class SelectorTcpListener(
 
     /** [handOver], except that a failure of this one connection ends it alone (see [preparingAccepted]): null, the channel closed. */
     private suspend fun handOverOrRefuse(channel: SocketChannel): TcpConnection? =
-        config.preparingAccepted(remotePortOf(channel), { port().number }, typed = { wrapJvmException(it) }) { handOver(channel) }
+        config.preparingAccepted(remotePortOf(channel), { port().number }, typed = { wrapJvmException(it, WhileDialing.Not(SocketOperation.Accept)) }) { handOver(channel) }
 
     /** Seats the accepted channel on a shared loop; a connection that cannot reach the collector is closed. */
     private suspend fun handOver(channel: SocketChannel): TcpConnection =

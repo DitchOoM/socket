@@ -166,14 +166,14 @@ class FactPrivacyTests {
             )
         val platform =
             TransportException(
-                TransportFailure.Timeout.Platform(PlatformDetail.Text("ETIMEDOUT $marker"), LocalStall.Unsupported),
+                IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("ETIMEDOUT $marker")),
             )
         assertEquals(
             "Problem tcp#1 Defect(cause=TransportException(failure=Connect, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
             Disclosure.Default.print(Defect(connect, at)),
         )
         assertEquals(
-            "Problem tcp#1 Defect(cause=TransportException(failure=Platform, platform=<22 B>, message=<22 B>))",
+            "Problem tcp#1 Defect(cause=TransportException(failure=Unmapped, site=read, code=errno 5, platform=<22 B>, message=<MSG B>))",
             Disclosure.Default.print(Defect(platform, at)),
         )
     }

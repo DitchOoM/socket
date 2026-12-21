@@ -14,6 +14,7 @@ import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.internal.nio.jvmBytes
 import com.ditchoom.tcp.internal.nio.util.blockingClose
 import com.ditchoom.tcp.wrapJvmException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportException
 import java.io.IOException
@@ -39,7 +40,7 @@ internal class NioSeatChannel(
         try {
             channel.read(into.jvmBytes)
         } catch (e: IOException) {
-            throw wrapJvmException(e)
+            throw wrapJvmException(e, WhileDialing.Not(SocketOperation.Read))
         }
 
     override fun write(
@@ -70,7 +71,7 @@ internal class NioSeatChannel(
         if (e is ClosedChannelException && channel.isOpen && channel.socket().isOutputShutdown) {
             TransportException(ClosedFault.WriteFinished, e)
         } else {
-            wrapJvmException(e)
+            wrapJvmException(e, WhileDialing.Not(SocketOperation.Write))
         }
 
     /** The limits [writeCapped] restores, by buffer: one array for the channel, owned by the gather's one owner at a time. */
@@ -130,7 +131,7 @@ internal class NioSeatChannel(
             drop.clear()
             channel.read(drop)
         } catch (e: IOException) {
-            throw wrapJvmException(e)
+            throw wrapJvmException(e, WhileDialing.Not(SocketOperation.Read))
         }
 
     override fun closeNow() = channel.blockingClose()
@@ -151,7 +152,7 @@ internal class NioSeatChannel(
     }
 
     override fun failureOf(failure: Exception): Throwable =
-        if (failure is IOException) wrapJvmException(failure) else TransportException(ClosedFault.LoopStopped, failure)
+        if (failure is IOException) wrapJvmException(failure, WhileDialing.Not(SocketOperation.Read)) else TransportException(ClosedFault.LoopStopped, failure)
 
     private companion object {
         const val INITIAL_SOURCES = 16

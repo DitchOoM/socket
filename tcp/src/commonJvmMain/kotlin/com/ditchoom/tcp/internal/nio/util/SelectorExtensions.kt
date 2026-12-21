@@ -4,7 +4,9 @@ package com.ditchoom.tcp.internal.nio.util
 
 import com.ditchoom.tcp.WithinDeadline
 import com.ditchoom.tcp.withinDeadline
+import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.wrapJvmException
+import com.ditchoom.transport.SocketOperation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.isActive
@@ -51,6 +53,6 @@ internal suspend fun Selector.aClose() =
         try {
             it.resume(close())
         } catch (e: Throwable) {
-            it.resumeWithException(wrapJvmException(e))
+            it.resumeWithException(wrapJvmException(e, WhileDialing.Not(SocketOperation.Shutdown)))
         }
     }

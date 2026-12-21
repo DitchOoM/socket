@@ -56,6 +56,11 @@ internal sealed interface JdkErrnoTable {
         const val ECONNABORTED = 103
         const val ECONNRESET = 104
         const val ETIMEDOUT = 110
+        const val ENFILE = 23
+        const val EMFILE = 24
+        const val EADDRINUSE = 98
+        const val EADDRNOTAVAIL = 99
+        const val ENOTCONN = 107
         const val ECONNREFUSED = 111
         const val EHOSTDOWN = 112
         const val EHOSTUNREACH = 113
@@ -75,6 +80,11 @@ internal sealed interface JdkErrnoTable {
                 ECONNREFUSED,
                 EHOSTDOWN,
                 EHOSTUNREACH,
+                ENFILE,
+                EMFILE,
+                EADDRINUSE,
+                EADDRNOTAVAIL,
+                ENOTCONN,
             )
 
         /** Built once, on the first mapped exception that needs it: not on a hot path. */

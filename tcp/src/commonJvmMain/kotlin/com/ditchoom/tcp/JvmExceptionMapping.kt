@@ -3,19 +3,21 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorErrno
-import com.ditchoom.io.LocalStall
+import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.io.descriptorErrnoOf
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import java.net.ConnectException
-import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.channels.AsynchronousCloseException
 import java.nio.channels.ClosedChannelException
@@ -29,32 +31,22 @@ import javax.net.ssl.SSLHandshakeException
  * platform exceptions to callers.
  *
  * @param ex the original JVM exception
- * @param context whether the exception is the answer to a connect to [Dialed], which a refusal or an unreachable names
+ * @param context the call the exception answers: a connect to [Dialed] (which a refusal or an unreachable names), a bind of a port
+ * (which an address in use, not local or denied names), or another call on a socket (whose site names an error no row covers)
  * @param host the OS the JVM runs on, read once at the edge ([JvmHost.running]): on [JvmHost.Windows] only the JDK's own fixed English
  * texts are matched (see [windowsFixedPhrase]); an error the exception's TYPE does not name and whose text is the system's
- * (`FormatMessage`, in the user's language) is [IoFault.Platform], the message kept as detail
+ * (`FormatMessage`, in the user's language) is [IoFault.Unmapped], the JDK's message kept as detail
  * @param errnos this process's libc texts ([JdkErrnoTable.current]): the errno behind an IOException whose message is strerror's
  */
 @OptIn(InternalSocketApi::class)
 internal fun wrapJvmException(
     ex: Throwable,
-    context: WhileDialing = WhileDialing.Not,
+    context: WhileDialing,
     host: JvmHost = JvmHost.running,
     errnos: JdkErrnoTable = JdkErrnoTable.current,
 ): TransportException {
     // Already wrapped — pass through
     if (ex is TransportException) return ex
-
-    // A full descriptor table (`SocketChannel.open`, `accept`) arrives as strerror's phrase in any IOException.
-    if (ex is java.io.IOException) {
-        val read = descriptorErrnoOf(ex)
-        if (read is DescriptorErrno.Exhausted) {
-            val detail = PlatformDetail.Text("${ex.message}: ${read.exhaustion.description}")
-            return reasonFailure(context, TransportFailure.Resource.DescriptorsExhausted(read.exhaustion, detail), ex) {
-                TransportException(TransportFailure.Connect.DescriptorsExhausted(it, read.exhaustion, detail), ex)
-            }
-        }
-    }
 
     // The JDK's message is strerror(errno) plus a fixed suffix (OpenJDK jni_util_md.c getErrorString), in the process's locale; the
     // table holds the same call's text, so the errno is exact in any language. Windows words its own errors: no table there.
@@ -63,38 +55,23 @@ internal fun wrapJvmException(
         if (errno != JdkErrnoTable.NO_ERRNO) byErrno(errno, ex, context)?.let { return it }
     }
 
+    // A full descriptor table (`SocketChannel.open`, `accept`) arrives as strerror's phrase in any IOException. A Linux JVM read it by
+    // errno above; this reads the English words, which are the words of every host that has no table (Darwin, Android).
+    if (ex is java.io.IOException && errnos !is JdkErrnoTable.Built) {
+        val read = descriptorErrnoOf(ex)
+        if (read is DescriptorErrno.Exhausted) return descriptorsExhausted(context, read.exhaustion, PlatformDetail.Text("${ex.message}: ${read.exhaustion.description}"), ex)
+    }
+
     return when (ex) {
         is ConnectException -> {
             val msg = ex.message?.lowercase() ?: ""
             when {
-                msg.contains("refused") ->
-                    connectFailure(
-                        context,
-                        PlatformDetail.of(ex.message),
-                        ex,
-                    ) {
-                        TransportException(
-                            TransportFailure.Connect.Refused(it, PlatformDetail.of(ex.message)),
-                            ex,
-                        )
-                    }
-                msg.contains("timed out") || msg.contains("timeout") ->
-                    connectFailure(context, PlatformDetail.of(ex.message), ex) {
-                        TransportException(
-                            TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $it"), LocalStall.Unsupported),
-                            ex,
-                        )
-                    }
-                else ->
-                    unreachableOf(context, ex, msg) ?: TransportException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
+                msg.contains("refused") -> refused(context, JdkErrnoTable.NO_ERRNO, ex)
+                msg.contains("timed out") || msg.contains("timeout") -> timedOut(context, JdkErrnoTable.NO_ERRNO, ex)
+                else -> unreachableOf(context, ex, msg) ?: unmappedJdk(context, ex, unmatchedDetail(ex, host, errnos))
             }
         }
         is UnknownHostException -> unknownHostOf(context, ex)
-        is SocketTimeoutException ->
-            TransportException(
-                TransportFailure.Timeout.Platform(PlatformDetail.of(ex.message), LocalStall.Unsupported),
-                ex,
-            )
         is AsynchronousCloseException ->
             TransportException(ClosedFault.Closed, ex)
         is ClosedChannelException ->
@@ -125,8 +102,14 @@ internal fun wrapJvmException(
         is javax.net.ssl.SSLException ->
             TransportException(TlsFault.Platform(PlatformDetail.of(ex.message)), ex)
         is java.io.IOException -> {
-            val msg = ioPhrase(ex, host)
+            val msg = ioPhrase(ex, host, context)
             when {
+                // The three errnos the JDK types as a BindException (OpenJDK Net.c:151-155) at a bind: L19, L20, L21 (linux v6.18 af_inet.c:509-514,
+                // inet_connection_sock.c:520, af_inet.c:504-507), X9 on Darwin. Read by the English words where the errno table cannot be.
+                context is WhileDialing.Binding && ex is java.net.BindException -> bindFailure(context, ex, msg)
+                // L22 (inet_hashtables.c:1140-1147,596-603): EADDRNOTAVAIL at a connect is no free local port, as a BindException from finishConnect.
+                context is WhileDialing.To && ex is java.net.BindException && isNotAssignable(msg) ->
+                    TransportException(TransportFailure.Connect.NoLocalPort(context.dialed, PlatformDetail.of(ex.message)), ex)
                 // L18 (fib_semantics.c:121-123, socket.c:1560,2098, tcp_ipv4.c:220 @ linux v6.18): EACCES arrives as a BindException (OpenJDK Net.c:151-155) and
                 // EPERM as a SocketException; the errno cannot tell a prohibit route, a security module or a cgroup program apart.
                 context is WhileDialing.To && (msg.contains("permission denied") || msg.contains("operation not permitted")) ->
@@ -170,13 +153,77 @@ internal fun wrapJvmException(
                 // The JDK types only EHOSTUNREACH (NoRouteToHostException) and ECONNREFUSED/ETIMEDOUT (ConnectException);
                 // ENETUNREACH arrives as a plain TransportException carrying "Network is unreachable (connect failed)".
                 else ->
-                    unreachableOf(context, ex, msg) ?: TransportException(IoFault.Platform(unmatchedDetail(ex, host, errnos)), ex)
+                    unreachableOf(context, ex, msg) ?: unmappedJdk(context, ex, unmatchedDetail(ex, host, errnos))
             }
         }
-        else ->
-            TransportException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
+        else -> unmappedJdk(context, ex, PlatformDetail.of(ex.message))
     }
 }
+
+/** An error no row names: the exception's class kept as the code (the JDK gives none) and its words as detail. */
+private fun unmappedJdk(
+    context: WhileDialing,
+    ex: Throwable,
+    detail: PlatformDetail,
+): TransportException = TransportException(context.unmapped(PlatformCode.Jdk(ex::class.java.name), detail), ex)
+
+/** Whether [msg] (lowercase) is EADDRNOTAVAIL's: glibc and Windows say "Cannot assign requested address", Darwin "Can't assign requested address". */
+private fun isNotAssignable(msg: String): Boolean = msg.contains("assign requested address")
+
+/**
+ * A bind or listen that failed with a BindException (OpenJDK `Net.c:151-155`: the class is exactly {EADDRINUSE, EADDRNOTAVAIL, EACCES}), read by
+ * its English words: the words of hosts with no errno table and the JDK's own fixed Windows table (`net_util_md.c`).
+ */
+private fun bindFailure(
+    context: WhileDialing.Binding,
+    ex: java.net.BindException,
+    msg: String,
+): TransportException {
+    val detail = PlatformDetail.of(ex.message)
+    return when {
+        msg.contains("address already in use") -> TransportException(TransportFailure.Listen.AddressInUse(context.port, detail), ex)
+        isNotAssignable(msg) -> TransportException(TransportFailure.Listen.AddressNotLocal(detail), ex)
+        msg.contains("permission denied") -> TransportException(TransportFailure.Listen.PermissionDenied(context.port, detail), ex)
+        else -> unmappedJdk(context, ex, detail)
+    }
+}
+
+private fun refused(
+    context: WhileDialing,
+    errno: Int,
+    ex: java.io.IOException,
+): TransportException {
+    val detail = PlatformDetail.of(ex.message)
+    return connectFailure(context, { context.rejected(codeOf(errno, ex), detail) }, ex) {
+        TransportException(TransportFailure.Connect.Refused(it, detail), ex)
+    }
+}
+
+private fun timedOut(
+    context: WhileDialing,
+    errno: Int,
+    ex: java.io.IOException,
+): TransportException {
+    val detail = PlatformDetail.of(ex.message)
+    return connectFailure(context, { context.unmapped(codeOf(errno, ex), detail) }, ex) {
+        TransportException(TransportFailure.Connect.OsTimedOut(it, detail), ex)
+    }
+}
+
+private fun codeOf(
+    errno: Int,
+    ex: Throwable,
+): PlatformCode = if (errno == JdkErrnoTable.NO_ERRNO) PlatformCode.Jdk(ex::class.java.name) else PlatformCode.Errno(errno)
+
+private fun descriptorsExhausted(
+    context: WhileDialing,
+    exhaustion: DescriptorExhaustion,
+    detail: PlatformDetail,
+    ex: Throwable,
+): TransportException =
+    reasonFailure(context, TransportFailure.Resource.DescriptorsExhausted(exhaustion, detail), ex) {
+        TransportException(TransportFailure.Connect.DescriptorsExhausted(it, exhaustion, detail), ex)
+    }
 
 /**
  * The words of an IOException the English arms read. Windows: only the JDK's own fixed texts ([windowsFixedPhrase]), because every
@@ -185,9 +232,10 @@ internal fun wrapJvmException(
 private fun ioPhrase(
     ex: java.io.IOException,
     host: JvmHost,
+    context: WhileDialing,
 ): String =
     when (host) {
-        JvmHost.Windows -> windowsFixedPhrase(ex.message.orEmpty())
+        JvmHost.Windows -> windowsFixedPhrase(ex.message.orEmpty(), context)
         JvmHost.Other -> ex.message.orEmpty().lowercase()
     }
 
@@ -205,9 +253,14 @@ private fun ioPhrase(
  *    (`share/native/libjava/jni_util.c:108-118,183-185`, `windows/native/libjava/jni_util_md.c:38-58`).
  * Only the table entries an arm reads are listed ([WINSOCK_FIXED]).
  */
-internal fun windowsFixedPhrase(message: String): String {
+internal fun windowsFixedPhrase(
+    message: String,
+    context: WhileDialing,
+): String {
     if (message == FIXED_RESET || message == FIXED_RESET_BY_PEER) return message.lowercase()
     for (phrase in WINSOCK_FIXED) if (message.startsWith("$phrase: ")) return message.lowercase()
+    // The bind table entries are read at a bind only: a connect's "Permission denied" stays unread, as the Linux-derived access arms are not Windows'.
+    if (context is WhileDialing.Binding) for (phrase in WINSOCK_BIND_FIXED) if (message.startsWith("$phrase: ")) return message.lowercase()
     return ""
 }
 
@@ -232,6 +285,17 @@ private val WINSOCK_FIXED: List<String> =
     )
 
 /**
+ * The `winsock_errors` entries a bind reads (`net_util_md.c`, jdk-25.0.4.1-ga: WSAEACCES 57, WSAEADDRINUSE, WSAEADDRNOTAVAIL), written by
+ * `NET_ThrowNew` as "<text>: <call>" like [WINSOCK_FIXED].
+ */
+private val WINSOCK_BIND_FIXED: List<String> =
+    listOf(
+        "Permission denied", // net_util_md.c:57 (WSAEACCES)
+        "Address already in use", // net_util_md.c (WSAEADDRINUSE)
+        "Cannot assign requested address", // net_util_md.c (WSAEADDRNOTAVAIL)
+    )
+
+/**
  * An error no arm could name. A Linux JVM that could not build its errno table says so here (its translated messages cannot have
  * been read), so the loss of the exact path is visible in the failure, not silent.
  */
@@ -248,7 +312,8 @@ private fun unmatchedDetail(
 
 /**
  * The failure an IOException's [errno] names, by the same rules as the English arms below it (which stay for hosts without a table
- * and for the JDK's fixed English texts); null when the errno means nothing for this exception or context.
+ * and for the JDK's fixed English texts); null when the errno means nothing for this exception or context. The errnos are Linux's: the
+ * table is only built on a Linux JVM.
  */
 private fun byErrno(
     errno: Int,
@@ -256,38 +321,56 @@ private fun byErrno(
     context: WhileDialing,
 ): TransportException? {
     val detail = PlatformDetail.of(ex.message)
+    val code = PlatformCode.Errno(errno)
     return when (errno) {
-        JdkErrnoTable.ECONNREFUSED ->
-            connectFailure(context, detail, ex) { TransportException(TransportFailure.Connect.Refused(it, detail), ex) }
+        JdkErrnoTable.ECONNREFUSED -> refused(context, errno, ex)
         JdkErrnoTable.ETIMEDOUT ->
             when {
-                ex is ConnectException ->
-                    connectFailure(context, detail, ex) {
-                        TransportException(
-                            TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $it"), LocalStall.Unsupported),
-                            ex,
-                        )
-                    }
+                ex is ConnectException || context is WhileDialing.To -> timedOut(context, errno, ex)
                 context is WhileDialing.Not -> linkLost(LossKind.PeerUnanswered, detail, ex)
                 else -> null
             }
         JdkErrnoTable.ENETUNREACH ->
             if (ex is ConnectException || context !is WhileDialing.Not) {
-                connectFailure(context, detail, ex) { TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail), ex) }
+                connectFailure(context, { context.unmapped(code, detail) }, ex) {
+                    TransportException(TransportFailure.Connect.NetworkUnreachable(it, detail), ex)
+                }
             } else {
                 linkLost(LossKind.PeerUnanswered, detail, ex)
             }
         JdkErrnoTable.EHOSTUNREACH ->
             if (ex is ConnectException || context !is WhileDialing.Not) {
-                connectFailure(context, detail, ex) { TransportException(TransportFailure.Connect.HostUnreachable(it, detail), ex) }
+                connectFailure(context, { context.unmapped(code, detail) }, ex) {
+                    TransportException(TransportFailure.Connect.HostUnreachable(it, detail), ex)
+                }
             } else {
                 linkLost(LossKind.PeerUnanswered, detail, ex)
             }
-        JdkErrnoTable.EHOSTDOWN -> if (context is WhileDialing.Not) linkLost(LossKind.PeerUnanswered, detail, ex) else null
-        JdkErrnoTable.ECONNABORTED -> if (context is WhileDialing.Not) linkLost(LossKind.DestroyedByOs, detail, ex) else null
+        // L32 (icmp.c:151-156 @ linux v6.18): an ICMP host-unknown in SYN_SENT; on an established link L8 (the same event as ETIMEDOUT).
+        JdkErrnoTable.EHOSTDOWN ->
+            when (context) {
+                is WhileDialing.Not -> linkLost(LossKind.PeerUnanswered, detail, ex)
+                is WhileDialing.To -> TransportException(TransportFailure.Connect.HostUnreachable(context.dialed, detail), ex)
+                is WhileDialing.Binding -> null
+            }
+        // L26 and L26b (tcp_diag.c:642-653, af_inet.c:733-736 @ linux v6.18): destroyed by the system, on an open link or while connecting.
+        JdkErrnoTable.ECONNABORTED ->
+            when (context) {
+                is WhileDialing.Not -> linkLost(LossKind.DestroyedByOs, detail, ex)
+                is WhileDialing.To ->
+                    TransportException(TransportFailure.Connect.LinkLost(context.dialed, LossKind.DestroyedByOs, detail), ex)
+                is WhileDialing.Binding -> null
+            }
         JdkErrnoTable.EPIPE -> TransportException(TransportFailure.Closed.BrokenPipe(), ex)
         JdkErrnoTable.ECONNRESET -> TransportException(TransportFailure.Closed.ConnectionReset(), ex)
-        JdkErrnoTable.EACCES, JdkErrnoTable.EPERM ->
+        JdkErrnoTable.EACCES ->
+            when (context) {
+                is WhileDialing.To ->
+                    TransportException(TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.SystemPolicy, detail), ex)
+                is WhileDialing.Binding -> TransportException(TransportFailure.Listen.PermissionDenied(context.port, detail), ex)
+                is WhileDialing.Not -> null
+            }
+        JdkErrnoTable.EPERM ->
             if (context is WhileDialing.To) {
                 TransportException(TransportFailure.Connect.AccessDenied(context.dialed, NetworkAccess.SystemPolicy, detail), ex)
             } else {
@@ -299,6 +382,34 @@ private fun byErrno(
             } else {
                 null
             }
+        // L20, L21 (inet_connection_sock.c:520, af_inet.c:504-507 @ linux v6.18): at a bind. At a connect EADDRNOTAVAIL is L22, and EADDRINUSE has no path (L22 note).
+        JdkErrnoTable.EADDRINUSE ->
+            when (context) {
+                is WhileDialing.Binding -> TransportException(TransportFailure.Listen.AddressInUse(context.port, detail), ex)
+                else -> TransportException(context.unmapped(code, detail), ex)
+            }
+        JdkErrnoTable.EADDRNOTAVAIL ->
+            when (context) {
+                is WhileDialing.Binding -> TransportException(TransportFailure.Listen.AddressNotLocal(detail), ex)
+                is WhileDialing.To -> TransportException(TransportFailure.Connect.NoLocalPort(context.dialed, detail), ex)
+                is WhileDialing.Not -> TransportException(context.unmapped(code, detail), ex)
+            }
+        // L24, L24b, L24c (tcp.c:2650-2652,2753-2758, stream.c:69-71, af_inet.c:916-918 @ linux v6.18): never connected, so the call itself was wrong; at a connect (J3) no path found.
+        JdkErrnoTable.ENOTCONN ->
+            when (context) {
+                is WhileDialing.Not ->
+                    TransportException(
+                        when (context.site) {
+                            SocketOperation.Read, SocketOperation.Write, SocketOperation.Shutdown -> context.rejected(code, detail)
+                            else -> context.unmapped(code, detail)
+                        },
+                        ex,
+                    )
+                else -> TransportException(context.unmapped(code, detail), ex)
+            }
+        // L16 (fs/file.c:591-592,620-622, fs/file_table.c:257 @ linux v6.18): a full descriptor table, read by errno in any language.
+        JdkErrnoTable.EMFILE -> descriptorsExhausted(context, descriptorExhaustion(DescriptorTable.Process), detail, ex)
+        JdkErrnoTable.ENFILE -> descriptorsExhausted(context, descriptorExhaustion(DescriptorTable.System), detail, ex)
         else -> null
     }
 }
@@ -315,7 +426,7 @@ private fun linkLost(
  *
  * Windows TCP already runs on our own selector loop over `SocketChannel` (`JvmTcpTransport.OwnedLoop`), and the JDK's `SocketChannel`
  * path words its errors two ways: from a fixed English table inside the JDK (read, see [windowsFixedPhrase]), or from the system's
- * `FormatMessage` in the user's language (never read: such an error is named by the exception's type, or is [IoFault.Platform] with
+ * `FormatMessage` in the user's language (never read: such an error is named by the exception's type, or is [IoFault.Unmapped] with
  * the JDK's message as detail). Nothing here reads the Winsock error number: the JDK does not hand it over.
  */
 internal sealed interface JvmHost {
@@ -340,7 +451,8 @@ private fun unknownHostOf(
                 is Host.Literal ->
                     TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.of(ex.message)), ex)
             }
-        WhileDialing.Not -> TransportException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
+        is WhileDialing.Binding, is WhileDialing.Not ->
+            TransportException(context.unmapped(PlatformCode.Jdk(ex::class.java.name), PlatformDetail.of(ex.message)), ex)
     }
 
 /** The unreachable subtype [ex] is, by its JDK type or its errno phrase, or null when it is neither. */
@@ -351,14 +463,14 @@ private fun unreachableOf(
 ): TransportException? =
     when {
         msg.contains("network is unreachable") || msg.contains("enetunreach") ->
-            connectFailure(context, PlatformDetail.of(ex.message), ex) {
+            connectFailure(context, { context.unmapped(PlatformCode.Jdk(ex::class.java.name), PlatformDetail.of(ex.message)) }, ex) {
                 TransportException(
                     TransportFailure.Connect.NetworkUnreachable(it, PlatformDetail.of(ex.message)),
                     ex,
                 )
             }
         ex is java.net.NoRouteToHostException || msg.contains("no route to host") || msg.contains("ehostunreach") ->
-            connectFailure(context, PlatformDetail.of(ex.message), ex) {
+            connectFailure(context, { context.unmapped(PlatformCode.Jdk(ex::class.java.name), PlatformDetail.of(ex.message)) }, ex) {
                 TransportException(
                     TransportFailure.Connect.HostUnreachable(it, PlatformDetail.of(ex.message)),
                     ex,

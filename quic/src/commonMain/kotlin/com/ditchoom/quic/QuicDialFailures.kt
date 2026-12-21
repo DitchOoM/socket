@@ -12,7 +12,9 @@ import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -126,7 +128,8 @@ private fun QuicSocketFault.failure(): TransportFailure =
     }
 
 private fun Throwable.failure(): TransportFailure =
-    (this as? TransportException)?.failure ?: IoFault.Platform(PlatformDetail.Text(toString()))
+    (this as? TransportException)?.failure
+        ?: IoFault.Unmapped(SocketOperation.Connect, PlatformCode.Jdk(this::class.simpleName ?: "Throwable"), PlatformDetail.Text(toString()))
 
 private fun QuicSendRefusal.failure(dialed: Dialed): TransportFailure =
     when (this) {
