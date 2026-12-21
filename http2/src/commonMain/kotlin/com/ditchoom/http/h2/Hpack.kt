@@ -6,10 +6,18 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.FieldRules
+import com.ditchoom.http.FieldVerdict
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Huffman
+import com.ditchoom.http.MessageShape
+import com.ditchoom.http.NameCase
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.PrefixedInteger
+import com.ditchoom.http.Pseudo
+import com.ditchoom.http.PseudoRules
+import com.ditchoom.http.PseudoSeen
+import com.ditchoom.http.PseudoVerdict
 import com.ditchoom.http.Syntax
 import com.ditchoom.http.latin1Of
 import com.ditchoom.http.valueBytes
@@ -586,17 +594,20 @@ internal class HpackDecoder(
             return STEP_PSEUDO
         }
         if (ne > ns && arena[ns].toInt() == ':'.code) {
-            when {
-                kind != RESPONSE || regularSeen -> markMalformed(Rule.MALFORMED_FIELDS)
-                isStatusName(ns, ne) -> {
-                    if (status != NO_STATUS) markMalformed(Rule.MALFORMED_STATUS) else status = parseStatus(vs, ve)
-                }
+            val pseudo = PseudoRules.pseudoOf(arena, ns, ne)
+            val seen = if (status != NO_STATUS) PseudoSeen.None + Pseudo.Status else PseudoSeen.None
+            val shape = if (kind == RESPONSE) MessageShape.Response else MessageShape.Trailers
+            when (PseudoRules.admit(shape, pseudo, seen, regularSeen)) {
+                PseudoVerdict.Accepted -> status = parseStatus(vs, ve)
+                is PseudoVerdict.Duplicate -> markMalformed(Rule.MALFORMED_STATUS)
                 else -> markMalformed(Rule.MALFORMED_FIELDS)
             }
             return STEP_PSEUDO
         }
-        if (!validName(ns, ne) || !validValue(vs, ve)) markMalformed(Rule.MALFORMED_FIELDS)
-        if (id == CONNECTION || id == KEEP_ALIVE || id == PROXY_CONNECTION || id == TRANSFER_ENCODING || id == UPGRADE) {
+        if (FieldRules.checkName(arena, ns, ne, NameCase.Lower) !== FieldVerdict.Accepted ||
+            FieldRules.checkValue(arena, vs, ve) !== FieldVerdict.Accepted ||
+            FieldRules.checkConnectionSpecific(id, arena, vs, ve) !== FieldVerdict.Accepted
+        ) {
             markMalformed(Rule.MALFORMED_FIELDS)
         }
         if (!fields.hasRoom()) return STEP_OVERRUN
@@ -608,59 +619,15 @@ internal class HpackDecoder(
         if (malformed == NO_RULE) malformed = rule
     }
 
-    private fun isStatusName(
-        ns: Int,
-        ne: Int,
-    ): Boolean {
-        if (ne - ns != STATUS.length) return false
-        for (i in STATUS.indices) if (arena[ns + i].toInt() != STATUS[i].code) return false
-        return true
-    }
-
     // Three digits, 100..599 and not 101 (RFC 9113 §8.3.2, §8.6); otherwise INVALID_STATUS.
     private fun parseStatus(
         vs: Int,
         ve: Int,
-    ): Int {
-        if (ve - vs != 3) return INVALID_STATUS
-        var code = 0
-        for (i in vs until ve) {
-            val d = arena[i].toInt() - '0'.code
-            if (d !in 0..9) return INVALID_STATUS
-            code = code * 10 + d
-        }
-        return if (code in 100..599 && code != 101) code else INVALID_STATUS
-    }
-
-    // Lower-case token characters (RFC 9113 §8.2.1: an upper-case name is malformed).
-    private fun validName(
-        ns: Int,
-        ne: Int,
-    ): Boolean {
-        if (ne == ns) return false
-        for (i in ns until ne) {
-            val c = arena[i].toInt() and 0xFF
-            if (c in 'A'.code..'Z'.code || !Syntax.isTchar(c)) return false
-        }
-        return true
-    }
-
-    // No NUL, CR or LF, and no SP or HTAB at either end (RFC 9113 §8.2.1).
-    private fun validValue(
-        vs: Int,
-        ve: Int,
-    ): Boolean {
-        for (i in vs until ve) {
-            val c = arena[i].toInt() and 0xFF
-            if (c == 0 || c == '\r'.code || c == '\n'.code) return false
-        }
-        if (ve > vs) {
-            val first = arena[vs].toInt()
-            val last = arena[ve - 1].toInt()
-            if (first == SP || first == HTAB || last == SP || last == HTAB) return false
-        }
-        return true
-    }
+    ): Int =
+        PseudoRules.statusCode(arena, vs, ve).fold(
+            parsed = { if (it.code != 101) it.code else INVALID_STATUS },
+            malformed = { INVALID_STATUS },
+        )
 
     companion object {
         const val OK = -1
@@ -677,14 +644,6 @@ internal class HpackDecoder(
         private const val STEP_PSEUDO = 0
         private const val STEP_REGULAR = 1
         private const val STEP_OVERRUN = 2
-        private const val STATUS = ":status"
-        private const val SP = 0x20
-        private const val HTAB = 0x09
-        private val CONNECTION = FieldNames.idOf(FieldNames.Connection)
-        private val KEEP_ALIVE = FieldNames.idOf(FieldNames.KeepAlive)
-        private val PROXY_CONNECTION = FieldNames.idOf(FieldNames.ProxyConnection)
-        private val TRANSFER_ENCODING = FieldNames.idOf(FieldNames.TransferEncoding)
-        private val UPGRADE = FieldNames.idOf(FieldNames.Upgrade)
     }
 }
 
