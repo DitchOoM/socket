@@ -14,7 +14,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
 
-/** The server's stream table: one [ServerSlot] per stream the connection may run, and what a slot holds. */
+// The server's stream table: one [ServerSlot] per stream the connection may run, and what a slot holds.
 
 /** One stream of the server connection: free while [id] is 0. Its [send] half is the response, its [receive] half the request. */
 internal class ServerSlot : SendSide() {
