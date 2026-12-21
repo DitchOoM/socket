@@ -143,7 +143,7 @@ runs:
     # `cache-warm`, the one job that compiles Kotlin/Native for Linux in a scope that can write.
     - name: Restore Konan cache
       if: inputs.konan == 'true'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.konan
         key: konan-linux-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -151,7 +151,7 @@ runs:
 
     - name: Restore Gradle build outputs
       id: restore_gradle_caches
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/caches
         key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -163,7 +163,7 @@ runs:
     - name: Retry the Gradle build outputs restore
       id: restore_gradle_caches_retry
       if: steps.restore_gradle_caches.outputs.cache-matched-key == ''
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/caches
         key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -176,7 +176,7 @@ runs:
       run: echo "::warning::~/.gradle/caches restored nothing (twice); this job resolves its whole dependency graph from the repositories."
 
     - name: Restore Gradle wrapper distribution
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.gradle/wrapper
         key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -191,7 +191,7 @@ runs:
     # Restore-only: build-linux.yaml's `natives` is the single writer of this key. Key copied
     # byte-for-byte from there, so the prefix lineage is shared rather than private.
     - name: Restore Cargo registry
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |
           ~/.cargo/registry
@@ -207,13 +207,13 @@ runs:
     # need it warm or they rebuild it.
 
     - name: Restore liburing x64
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: libs/liburing/linux-x64
         key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
     - name: Restore liburing ARM64
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: libs/liburing/linux-arm64
         key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -253,7 +253,9 @@ runs:
           libclang-dev
 
     - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@stable
+      uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      with:
+        toolchain: stable
 
     # arm64 Rust target so a marker-missing arm64 quiche build can still cross-compile rather than
     # failing on a bare `error: target may not be installed`.
@@ -277,7 +279,7 @@ runs:
       id: natives-download
       if: inputs.natives-run-id == ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: quiche-linux-natives-full
         path: quic-quiche/libs/quiche
@@ -286,7 +288,7 @@ runs:
       id: natives-download-run
       if: inputs.natives-run-id != ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: quiche-linux-natives-full
         path: quic-quiche/libs/quiche
@@ -299,7 +301,7 @@ runs:
       id: qnet-download
       if: inputs.natives-run-id == ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: qnet-linux-natives
         path: udp-natives/libs/qnet
@@ -308,7 +310,7 @@ runs:
       id: qnet-download-run
       if: inputs.natives-run-id != ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: qnet-linux-natives
         path: udp-natives/libs/qnet
@@ -331,7 +333,7 @@ runs:
       id: tcpnat-download
       if: inputs.natives-run-id == ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: tcpnat-linux-natives
         path: tcp-natives/libs/tcpnat
@@ -340,7 +342,7 @@ runs:
       id: tcpnat-download-run
       if: inputs.natives-run-id != ''
       continue-on-error: true
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: tcpnat-linux-natives
         path: tcp-natives/libs/tcpnat
@@ -463,7 +465,7 @@ runs:
     # compares its sources' mtimes with its marker's.
     - name: Download prebuilt quiche simulation natives
       if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: quiche-sim-linux-natives
         path: quic-quiche-sim/libs/quiche-sim/linux-x64/lib
@@ -492,7 +494,7 @@ runs:
     # compares its sources' mtimes with its marker's.
     - name: Download prebuilt quiche diagnostic natives
       if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: quiche-diag-linux-natives
         path: quic-quiche-diag/libs/quiche-diag/linux-x64/lib

@@ -12,6 +12,7 @@ import com.ditchoom.quic.ServeWatch
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.Demux
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -74,6 +75,8 @@ internal class CoreServer(
     val handlers: HandlerPool,
     /** Whose socket the server reads: its close waits until a lent one is free again. */
     private val hold: ChannelHold = ChannelHold.Owned,
+    /** What the server tallies: its socket and its connections. */
+    val ledgers: Ledgers,
 ) {
     private val closing = CloseCell(ShutServer(parts, stopped))
     private val refusing = AtomicReference(false)
@@ -259,6 +262,8 @@ private suspend fun coreServe(
 ): CoreServer {
     // Before the setup lane, a socket or a file: a serve whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = RadioSource.None).orRefuse()
+    // The listener's own tallies: the caller's when it made them, else new ones with this serve.
+    val ledgers = endpointLedgers()
     return heldUntilReturned<CoreServer, CoreServer>({ it.close() }) { hold ->
         withContext(setupLane) {
             // The address served on bounds every connection's datagrams: its interface's ceiling, or the largest
@@ -287,6 +292,7 @@ private suspend fun coreServe(
                 sends,
                 starter,
                 currentCoroutineContext()[ServeWatch]?.watch ?: config.observe,
+                ledgers,
             ).start().also(hold)
         }
     }

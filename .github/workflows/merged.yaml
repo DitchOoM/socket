@@ -28,22 +28,17 @@ on:
           - dry-run
         default: release
 
-# `actions: write` is the documented requirement for the Actions cache write endpoint, and this
-# block is exhaustive — every scope not listed here is `none`, so before this line the token
-# reaching build-linux.yaml/build-apple.yaml carried only `Contents: write, Metadata: read` and
-# every `actions/cache/save` on the release path was refused with
-#     cache write denied: token has no writable scopes
-# Granting it is necessary but may well not be sufficient: native-deps-freshness.yaml writes those
-# same cache keys successfully with a strictly narrower token (`contents: read, issues: write`, no
-# actions scope at all), so the refusal was at least partly about the `pull_request_target` context (this workflow now runs on `push` to main, whose ref is writable; the behaviour under `push` is unmeasured)
-# rather than the scope list. That is why the real fix is elsewhere — the cache-warm job in
-# native-deps-freshness.yaml now owns writing the Linux Gradle keys, on a schedule/dispatch run
-# that the cache service demonstrably accepts. This line just removes the one variable we can
-# control; if the release path starts writing again too, that is a bonus (it keeps
-# `gradle-linux-*` fresh after build-script edits, which the daily warm cannot).
+# Least privilege. The workflow default is read-only (`actions: read` lets the called workflows list this run's
+# artifacts and jobs); every write scope is granted on the one job that needs it, each with a comment naming the step:
+#   build-linux, build-apple  actions: write    the Actions cache write endpoint (actions/cache/save) and
+#                                               pr-build-cache's cache delete, in the called workflows
+#   publish-harness-images    packages: write   docker push to GHCR (login-action / build-push)
+#   finalize                  contents: write   `gh release create --target` creates the release and its tag
+# Cache writes were refused with `cache write denied: token has no writable scopes` when this ran on
+# pull_request_target; on `push` to main the ref is writable, and `actions: write` stays on the two build calls.
 permissions:
-  contents: write
-  actions: write
+  contents: read
+  actions: read
 
 concurrency:
   group: deploy
@@ -53,13 +48,17 @@ jobs:
   check-release:
     name: Check if release is needed
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read  # looks up the merged PR and lists its files (gh api commits/<sha>/pulls, pulls/<n>/files)
     outputs:
       flow: ${{ steps.check.outputs.flow }}
       gradle-args: ${{ steps.check.outputs.gradle-args }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Determine release flow
         id: check
         env:
@@ -164,6 +163,10 @@ jobs:
   build-linux:
     needs: [check-release, version]
     if: needs.check-release.outputs.flow != 'skip'
+    # actions: write for the cache save and cache delete steps inside build-linux.yaml; the rest of it needs read.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/build-linux.yaml
     with:
       release-measure: true
@@ -173,6 +176,10 @@ jobs:
   build-apple:
     needs: [check-release, version]
     if: needs.check-release.outputs.flow != 'skip'
+    # actions: write for the cache save and cache delete steps inside build-apple.yaml; the rest of it needs read.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/build-apple.yaml
     with:
       gradle-args: ${{ needs.check-release.outputs.gradle-args }}
@@ -195,13 +202,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # The scripts that explain a platform whose job failed before its tests ran.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
 
       - name: Download all QUIC audit artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: quic-audit-*
           path: /tmp/quic-audit
@@ -328,11 +335,10 @@ jobs:
     with:
       publishing-type: ${{ needs.check-release.outputs.flow == 'draft' && 'USER_MANAGED' || 'AUTOMATIC' }}
       version: ${{ needs.version.outputs.version }}
-    secrets:
-      GPG_KEY_CONTENTS: ${{ secrets.GPG_KEY_CONTENTS }}
-      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-      MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-      MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+    # `inherit`, not by-name expressions: an expression here is read in this (environment-less) job, so it could only
+    # ever hold a repository or organization secret. The called job sets `environment: release`, which is where
+    # GitHub resolves the same names, with the environment's value winning (and its approval rule applying).
+    secrets: inherit
 
   # ── W7 (RFC_DETERMINISTIC_SIMULATION §8): publish the test-harness images ──
   # Multi-arch (linux/amd64 + linux/arm64) images for every harness service that has
@@ -360,8 +366,7 @@ jobs:
     if: needs.check-release.outputs.flow == 'release' && needs.publish.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Job-level override of the workflow's `contents: write`: this job only reads the
-    # repo but must push packages (GHCR).
+    # This job only reads the repo but must push packages (GHCR).
     permissions:
       contents: read
       packages: write
@@ -370,10 +375,12 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Download quic-echo Docker context
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quic-echo-docker-context
           path: test-harness/quic-echo/
@@ -413,7 +420,7 @@ jobs:
       # nightly `cache-warm` and build-linux.yaml's `natives` (main only) write it on main. Keyed on
       # gradle-wrapper.properties, so a Gradle version bump misses and downloads, as before.
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -473,6 +480,8 @@ jobs:
     needs: [check-release, version, build-linux, publish]
     if: always() && needs.check-release.outputs.flow != 'skip' && needs.check-release.outputs.flow != 'dry-run'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # `gh release create --target` creates the GitHub release and its tag through the REST API
     # No RELEASE_PAT, and the only checkout is a sparse one of .github/scripts at github.sha (main's
     # commit, never a PR head) to run the notes script; nothing is ever pushed from it. Every step
     # below drives `gh` entirely through `--repo="$GITHUB_REPOSITORY"` (or an explicit
@@ -491,7 +500,7 @@ jobs:
     # is introduced. No PAT is needed, by anyone, ever again — which also retires the
     # silent-degradation mode where an unconfigured RELEASE_PAT looked fine until release day.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: needs.publish.result == 'success'
         with:
           ref: ${{ github.sha }}

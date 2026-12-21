@@ -29,7 +29,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.bindQuic
 import com.ditchoom.quic.quiche.connectQuic
-import com.ditchoom.quic.quiche.core.conn.LiveConns
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.Placement
@@ -98,12 +98,12 @@ class ListenerGivesBuffersBackTests {
     }
 
     /**
-     * Suspends until every connection made since [connectionsBefore] was counted has been released: the library says when, in
-     * [LiveConns], and a connection's runs go back to the pool in its release, on its loop, after the call that closed it returned.
+     * Suspends until every connection [ledgers] counted has been released: the library says when, in the ledger of the endpoints
+     * this scenario ran under, and a connection's runs go back to the pool in its release, on its loop, after the call that closed it returned.
      * The guard bounds a release that never comes (only a failure reaches it), and the runs still out are then told by the scenario.
      */
-    private suspend fun awaitReleased(connectionsBefore: Int) {
-        withTimeoutOrNull(HANG_GUARD) { LiveConns.unreleased.first { it <= connectionsBefore } }
+    private suspend fun awaitReleased(ledgers: Ledgers) {
+        withTimeoutOrNull(HANG_GUARD) { ledgers.conns.unreleased.first { it == 0 } }
     }
 
     /**
@@ -121,12 +121,13 @@ class ListenerGivesBuffersBackTests {
         name: String,
         body: suspend CoroutineScope.(step: (String) -> Unit) -> Unit,
     ) = recordedBlocking(Dispatchers.IO) {
-        val connectionsBefore = LiveConns.count
+        // The scenario's own tallies: everything it connects or serves runs under them, so nothing of another test is in them.
+        val ledgers = Ledgers()
         val before = out()
         val setsBefore = startedLoops()
         val steps = ArrayList<String>()
-        coroutineScope { body { steps += "$it=${out() - before}" } }
-        awaitReleased(connectionsBefore)
+        withContext(ledgers) { body { steps += "$it=${out() - before}" } }
+        awaitReleased(ledgers)
         val after = out() - before
         val setsAfter = startedLoops()
         println("KEEPS $name: after=$after steps=$steps shared loops started before=$setsBefore after=$setsAfter")
@@ -434,7 +435,7 @@ class ListenerGivesBuffersBackTests {
 
     /**
      * The order the scenarios above rely on, forced: a connect over a lent channel fails and its connection is released
-     * ([LiveConns]) while the pump's receiver, on its own coroutine, is still held. The call is the pump's owner, so it
+     * (its endpoint's ledger) while the pump's receiver, on its own coroutine, is still held. The call is the pump's owner, so it
      * has not returned and the claim and the io's slots are still out; both are back when it returns.
      */
     @Test
@@ -444,11 +445,11 @@ class ListenerGivesBuffersBackTests {
             val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val gate = CompletableDeferred<Unit>()
             val held = HeldReceive(socket, gate)
-            val connectionsBefore = LiveConns.count
+            val ledgers = endpointLedgers()
             try {
                 val dialling = async { dialOver(held, "127.0.0.1", silent.localAddress.port.number, 1.seconds) }
                 held.cancelled.await()
-                val released = withTimeoutOrNull(HANG_GUARD) { LiveConns.unreleased.first { it <= connectionsBefore } }
+                val released = withTimeoutOrNull(HANG_GUARD) { ledgers.conns.unreleased.first { it == 0 } }
                 step("connectionReleased")
                 assertTrue(released != null, "the connection was never released")
                 assertTrue(!dialling.isCompleted, "the connect returned before the pump's receiver ended")
@@ -516,7 +517,7 @@ class ListenerGivesBuffersBackTests {
                 }
             try {
                 val dialling = launch { dialOver(held, "127.0.0.1", silent.localAddress.port.number, 30.seconds) }
-                LiveConns.unreleased.first { it > 0 }
+                endpointLedgers().conns.unreleased.first { it > 0 }
                 dialling.cancel()
                 dialling.join()
                 assertTrue(LentChannels.claimed.value.none { it === held }, "the cancelled connect ended with its claim held")

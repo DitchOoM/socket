@@ -4,6 +4,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.RingCompletion
+import com.ditchoom.io.loop.uring.SocketSeat
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_sqe
 import com.ditchoom.transport.ClosedFault
@@ -56,6 +57,9 @@ internal class SocketDescriptor(
 ) {
     private val descriptor = AtomicInt(NO_DESCRIPTOR)
 
+    /** This socket's place in the ring's open-socket count: taken when the descriptor arrives, left once when it is closed. */
+    private val seat = AtomicReference<SocketSeat>(SocketSeat.Unopened)
+
     /** Bit 0: closing began. The remaining bits: parties admitted and not yet left. */
     private val state = AtomicInt(OPEN_EMPTY)
 
@@ -99,7 +103,7 @@ internal class SocketDescriptor(
             throw TransportException(ClosedFault.ClosedDuring(SocketOperation.Connect))
         }
         check(descriptor.compareAndSet(NO_DESCRIPTOR, fd)) { "the socket already holds descriptor ${descriptor.value}" }
-        IoUringManager.onSocketOpened()
+        seat.value = IoUringManager.onSocketOpened()
         if (exit()) release()
     }
 
@@ -114,7 +118,7 @@ internal class SocketDescriptor(
     }
 
     /**
-     * [release] on another thread: it ends in [IoUringManager.onSocketClosed], which may block on the poller, and
+     * [release] on another thread: it ends in [SocketSeat.close], which may block on the poller, and
      * a caller the poller resumed would wait on itself. NonCancellable: cancellation is the usual reason control
      * is here, and a skipped release would leak the descriptor. The release runs to completion either way, so the
      * only [CancellationException] the way back can raise is the caller's own, which its next suspension raises
@@ -353,7 +357,7 @@ internal class SocketDescriptor(
     ) {
         if (reset) setLingerReset(fd)
         closeSocket(fd)
-        IoUringManager.onSocketClosed()
+        seat.value.close()
         IoUringManager.onCloseEnded()
     }
 
