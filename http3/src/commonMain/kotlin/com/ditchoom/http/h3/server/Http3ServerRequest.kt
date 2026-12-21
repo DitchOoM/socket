@@ -3,6 +3,11 @@ package com.ditchoom.http.h3.server
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
+import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.H3Body
 import com.ditchoom.http.h3.Http3Frame
@@ -11,6 +16,7 @@ import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.wireType
@@ -18,6 +24,7 @@ import com.ditchoom.io.ByteIn
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Fields
 import kotlin.time.Duration
 
 /**
@@ -32,11 +39,11 @@ import kotlin.time.Duration
  */
 @OptIn(InternalIoApi::class)
 class Http3ServerRequest internal constructor(
-    val method: String,
-    val scheme: String,
-    val authority: String,
-    val path: String,
-    val headers: List<QpackHeaderField>,
+    val method: Method,
+    val scheme: Scheme,
+    val authority: Authority,
+    val path: RequestTarget,
+    val headers: Fields,
     private val reader: Http3StreamReader,
     private val readTimeout: Duration,
     // Decodes a trailing field section through the server's QPACK decoder (dynamic-table refs resolve).
@@ -44,11 +51,15 @@ class Http3ServerRequest internal constructor(
     // What the request's content-length holds its content to (RFC 9114 §4.1.2).
     private val bound: BodyBound,
     // The connection's injected factory: where a body read that keeps pieces copies them (the stream's own bytes are not handed over).
-    memory: BufferFactory,
+    private val memory: BufferFactory,
 ) {
-    /** Trailing header fields, populated once a trailing HEADERS frame is reached (else null). */
-    var trailers: List<QpackHeaderField>? = null
-        private set
+    private var trailers: Trailers = Trailers.NotReached
+
+    /**
+     * The trailing field section (RFC 9114 §4.1): [Trailers.NotReached] until the body has been read to its end, then
+     * [Trailers.Received] when a trailing HEADERS frame ended it and [Trailers.None] when the stream's last DATA did. Valid for the exchange.
+     */
+    fun trailers(): Trailers = trailers
 
     private var bodyDone = false
 
@@ -91,6 +102,7 @@ class Http3ServerRequest internal constructor(
             when (val frame = reader.nextFrame(readTimeout)) {
                 null -> {
                     bound.end()
+                    trailers = Trailers.None
                     bodyDone = true
                     return null
                 }
@@ -102,7 +114,7 @@ class Http3ServerRequest internal constructor(
                     val section = decodeFields(frame.encodedFieldSection)
                     Http3MessageRules.trailers(section)
                     bound.end()
-                    trailers = section
+                    trailers = Trailers.Received(fieldsOfSection(memory, section))
                     bodyDone = true
                     return null
                 }

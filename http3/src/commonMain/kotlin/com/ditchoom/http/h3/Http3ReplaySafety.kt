@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.Method
 import com.ditchoom.http.h3.server.Http3ServerRequest
 
 /**
@@ -13,12 +14,11 @@ import com.ditchoom.http.h3.server.Http3ServerRequest
  *
  * The default, [SafeMethods], is the safe methods of RFC 9110 §9.2.1 that can carry no side effect a
  * replay would repeat. Narrow it for a route whose GET is not safe, or widen it for a request a replay
- * cannot harm, such as one carrying an idempotency key:
+ * cannot harm:
  *
  * ```kotlin
  * val replaySafety = Http3ReplaySafety { request ->
- *     request.path != "/logout" &&
- *         (Http3ReplaySafety.SafeMethods.isReplaySafe(request) || request.headers.any { it.name == "idempotency-key" })
+ *     request.path.text != "/logout" && Http3ReplaySafety.SafeMethods.isReplaySafe(request)
  * }
  * ```
  */
@@ -30,6 +30,6 @@ fun interface Http3ReplaySafety {
         /** GET, HEAD and OPTIONS. */
         val SafeMethods: Http3ReplaySafety = Http3ReplaySafety { it.method in SAFE_METHODS }
 
-        private val SAFE_METHODS = setOf("GET", "HEAD", "OPTIONS")
+        private val SAFE_METHODS = setOf(Method.Get, Method.Head, Method.Options)
     }
 }

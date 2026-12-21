@@ -46,7 +46,18 @@ import com.ditchoom.http.h3.QpackDecoderStream
 import com.ditchoom.http.h3.QpackEncoderDriver
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
+import com.ditchoom.http.Authority
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.fieldsOfSection
+import com.ditchoom.http.h3.toQpack
+import com.ditchoom.http.h3.typed
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
@@ -384,7 +395,7 @@ class Http3Connection private constructor(
             )
         return inFlight(stream) {
             if (body != null) cancelOnThrow(stream) { Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish) }
-            readResponse(stream, request.method)
+            readResponse(stream, request.method.token)
         }
     }
 
@@ -399,12 +410,7 @@ class Http3Connection private constructor(
     ): Http3Response {
         val field = PriorityField.serialize(priority)
         if (field.isEmpty()) return request(request)
-        return request(
-            request.copy(
-                headers =
-                    request.headers.filterNot { it.name == PriorityField.NAME } + QpackHeaderField(PriorityField.NAME, field),
-            ),
-        )
+        return request(request.copy(headers = withPriority(request.headers, field)))
     }
 
     /**
@@ -436,11 +442,11 @@ class Http3Connection private constructor(
      * the buffered overload.
      */
     suspend fun request(
-        method: String,
-        authority: String,
-        path: String,
-        scheme: String = "https",
-        headers: List<QpackHeaderField> = emptyList(),
+        method: Method,
+        authority: Authority,
+        path: RequestTarget,
+        scheme: Scheme = Scheme.Https,
+        headers: Fields = Fields.Empty,
         body: suspend Http3RequestBody.() -> Unit,
     ): Http3Response {
         val chain = config.interceptorChain
@@ -453,18 +459,18 @@ class Http3Connection private constructor(
     }
 
     private suspend fun send(
-        method: String,
-        authority: String,
-        path: String,
-        scheme: String,
-        headers: List<QpackHeaderField>,
+        method: Method,
+        authority: Authority,
+        path: RequestTarget,
+        scheme: Scheme,
+        headers: Fields,
         body: suspend Http3RequestBody.() -> Unit,
     ): Http3Response {
         val stream = openRequestStream(method, scheme, authority, path, headers, SendEnd.More)
         return inFlight(stream) {
             cancelOnThrow(stream) { Http3RequestBody(stream).body() }
             stream.finish()
-            readResponse(stream, method)
+            readResponse(stream, method.token)
         }
     }
 
@@ -659,21 +665,21 @@ class Http3Connection private constructor(
 
     /** Open a client bidi stream and write the request HEADERS frame (pseudo-headers first). */
     private suspend fun openRequestStream(
-        method: String,
-        scheme: String,
-        authority: String,
-        path: String,
-        headers: List<QpackHeaderField>,
+        method: Method,
+        scheme: Scheme,
+        authority: Authority,
+        path: RequestTarget,
+        headers: Fields,
         end: SendEnd,
     ): H3Stream {
         refuseIfAborted()
         val fields =
             buildList {
-                add(QpackHeaderField(":method", method))
-                add(QpackHeaderField(":scheme", scheme))
-                add(QpackHeaderField(":authority", authority))
-                add(QpackHeaderField(":path", path))
-                addAll(headers)
+                add(QpackHeaderField(":method", method.token))
+                add(QpackHeaderField(":scheme", scheme.text))
+                add(QpackHeaderField(":authority", authority.text))
+                add(QpackHeaderField(":path", path.text))
+                addAll(headers.toQpack())
             }
         // No stream is opened for a request the peer would refuse.
         checkSendable(fields)
@@ -758,12 +764,11 @@ class Http3Connection private constructor(
                     // An interim response (1xx, §4.1) precedes the final one on the stream: the final one is the response.
                     val bound = boundOf(decoded, status)
                     if (status in 100..199) continue
-                    val headers = decoded.filterNot { it.name.startsWith(":") }
                     link.watch.requestAnswered(H3Role.Client, stream, status)
                     // Trailers (a later field section on this stream) decode through the same decoder.
                     return Http3Response(
-                        status,
-                        headers,
+                        Status(status),
+                        fieldsOfSection(link.bufferFactory, decoded),
                         stream,
                         reader,
                         config.readPolicy.toDuration(),
@@ -868,6 +873,20 @@ class Http3Connection private constructor(
             // here made the swallow indistinguishable from a successful write.
             DecoderStreamWrite.NotSent(DecoderStreamWrite.NotSentReason.ConnectionClosed(e))
         }
+
+    /** [headers] without a Priority field of their own, then [field] as the request's Priority header. */
+    private fun withPriority(
+        headers: Fields,
+        field: String,
+    ): Fields {
+        val out = FieldList(link.bufferFactory)
+        for (i in 0 until headers.size) {
+            if (headers.name(i).text == PriorityField.NAME) continue
+            out.addBinary(headers.name(i), headers.value(i))
+        }
+        out.add(FieldName(PriorityField.NAME), field)
+        return out
+    }
 
     private fun parseStatus(fields: List<QpackHeaderField>): Int {
         val raw =
@@ -1416,7 +1435,7 @@ class Http3Connection private constructor(
             val entry = pushEntries.getOrPut(frame.pushId) { PushEntry() }
             if (entry.promised) return // already emitted for this id
             entry.promised = true
-            entry.promisedMethod = promised.method
+            entry.promisedMethod = promised.method.token
             val push = Http3ServerPush(frame.pushId, promised, { takePush(entry) }, ::cancelPush)
             pushChannel.trySend(push) // UNLIMITED — only fails once the channel is closed at teardown
         }
@@ -1435,11 +1454,11 @@ class Http3Connection private constructor(
             fields.firstOrNull { it.name == name }?.value
                 ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name, inPushPromise = true))
         return Http3PromisedRequest(
-            method = pseudo(":method"),
-            scheme = pseudo(":scheme"),
-            authority = pseudo(":authority"),
-            path = pseudo(":path"),
-            headers = fields.filterNot { it.name.startsWith(":") },
+            method = typed(":method") { Method(pseudo(":method")) },
+            scheme = typed(":scheme") { Scheme(pseudo(":scheme")) },
+            authority = typed(":authority") { Authority(pseudo(":authority")) },
+            path = typed(":path") { RequestTarget(pseudo(":path")) },
+            headers = fieldsOfSection(link.bufferFactory, fields),
         )
     }
 
