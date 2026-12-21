@@ -3,7 +3,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.read
