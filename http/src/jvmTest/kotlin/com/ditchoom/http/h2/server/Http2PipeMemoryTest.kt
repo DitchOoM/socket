@@ -152,6 +152,39 @@ class Http2PipeMemoryTest {
         assertEquals(0, memory.keptBuffers(), "no stream is open: nothing is kept")
     }
 
+    // A tunnel (`acceptTunnel`) is a stream answered with `answerStreaming` that stays open as long as its handler: it counts as an open stream.
+    @OptIn(com.ditchoom.http.InternalHttpApi::class, com.ditchoom.http.ExperimentalHttpApi::class, com.ditchoom.io.ExperimentalIoApi::class)
+    @Test
+    fun aStreamAnsweredAsATunnelKeepsThePoolFilledUntilItEnds() =
+        runBlocking {
+            val rig = rig()
+            rig.peer.request(1, "POST")
+            val tunnel = rig.exchanges.receive()
+            val begun =
+                tunnel.answerStreaming(
+                    com.ditchoom.http.ResponseHead(
+                        com.ditchoom.http.Status.Ok,
+                        com.ditchoom.http.HttpVersion.Http2,
+                        com.ditchoom.sansio.Fields.Empty,
+                    ),
+                )
+            assertTrue(begun is StreamedAnswer.Begun, "the tunnel's answer began: $begun")
+            val pipes = tunnel.lane.core.pipes
+            // Another stream joins two pieces (a pooled buffer, given back) and ends while the tunnel is open: the pool keeps the buffer.
+            rig.peer.request(3, "POST")
+            val other = rig.exchanges.receive()
+            rig.peer.data(3, "aaa")
+            rig.peer.data(3, "bbb")
+            assertEquals("aaabbb", other.take(6))
+            other.lane.release()
+            assertTrue(
+                pipes.keptBuffers() > 0,
+                "the tunnel is open: the last other stream's end does not empty the pool (${pipes.keptBuffers()})",
+            )
+            tunnel.lane.release()
+            assertEquals(0, pipes.keptBuffers(), "the tunnel ended, nothing is open: the pool is empty")
+        }
+
     @Test
     fun aFactoryThatIsAPoolIsUsedAsItIsAndNothingIsMade() {
         val pool = BufferPool.io
