@@ -20,7 +20,7 @@ class HostErrnoTableTests {
         val table = hostErrnoTable()
         assertIs<JdkErrnoTable.Built>(table, "FFM strerror_r must build the table on Linux JDK 21+: $table")
         // The JDK's own text for these errnos, in this process's locale (English where no catalog is installed).
-        val refused = java.net.ConnectException::class.java.let { _ -> libcText(JdkErrnoTable.ECONNREFUSED) }
+        val refused = libcText(JdkErrnoTable.ECONNREFUSED)
         assertEquals(JdkErrnoTable.ECONNREFUSED, table.errnoOf(refused))
         assertEquals(JdkErrnoTable.ECONNREFUSED, table.errnoOf("$refused (Connection refused)"))
         assertEquals(JdkErrnoTable.NO_ERRNO, table.errnoOf("not an errno text"))
