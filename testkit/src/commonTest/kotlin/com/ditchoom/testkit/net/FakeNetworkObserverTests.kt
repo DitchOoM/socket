@@ -61,6 +61,30 @@ class FakeNetworkObserverTests {
             assertEquals(CONNECTIONS, seen.count { it is Ended }, "every end was told before the scheduler ran out of work")
         }
 
+    @Test
+    fun noFactIsDeliveredUntilTheTestsSchedulerRunsSoNothingElseCanLetAnObserverGo() =
+        runTest {
+            val net = FakeNetwork(this)
+            val seen = ArrayList<Observed>()
+            val config = net.config().observe(Tcp.Info, Observer { seen += it })
+            val bound = CompletableDeferred<Unit>()
+            net.host("chat.test") {
+                launch {
+                    net.bindTcp(BindTo.anyAddress(Port(7001)), config) {
+                        bound.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+            }
+            runCurrent()
+            bound.await()
+            net.connectTcp(Dial("chat.test", 7001), config) { }
+            // Delivery rides the test's dispatcher: the observer is only ever called inside a step of the scheduler the test runs, on its
+            // thread, so an observer that waited for the test to do something later could never be let go (the spin this pins).
+            runCurrent()
+            assertEquals(true, seen.any { it is Ended }, "told inside the scheduler's own steps")
+        }
+
     private companion object {
         const val CONNECTIONS = 10
         val SLOW = 30.milliseconds
