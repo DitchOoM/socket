@@ -148,10 +148,11 @@ class ReadFrameAllocationTests {
         const val ROUNDS = 20
         const val SETTLE_MILLIS = 2L
 
-        // The measured numbers, C2 (`-Xbatch`), smallest of the settled rounds; the seam's frame spills only what it needs after the park.
-        // A window holds the read and what it resumes through (held) or the read up to its park less an empty coroutine's start (waiting).
-        val SEAM_MAX = Cost(held = 256, waiting = 232)
-        val PUBLIC_MAX = Cost(held = 264, waiting = 240)
-        val CORE_MAX = Cost(held = 360, waiting = 304)
+        // The measured numbers, C2 (`-Xbatch`), smallest of the settled rounds. A held read is the same in every JVM (256, 264, 360). A
+        // waiting read's window ends at the park, and what the coroutine builder allocates there follows the JIT's profile of the JVM:
+        // run alone it is 232, 240, 304; after the rest of `coreAllocationTest` it is 272, 280, 344. The gate is the larger.
+        val SEAM_MAX = Cost(held = 256, waiting = 272)
+        val PUBLIC_MAX = Cost(held = 264, waiting = 280)
+        val CORE_MAX = Cost(held = 360, waiting = 344)
     }
 }
