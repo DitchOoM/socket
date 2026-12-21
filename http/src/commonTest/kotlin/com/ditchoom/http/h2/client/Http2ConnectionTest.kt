@@ -34,6 +34,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -86,7 +87,7 @@ class Http2ConnectionTest {
         vararg hello: Pair<Int, Long>,
         memory: BufferFactory = BufferFactory.managed(),
     ): Rig {
-        val net = VirtualTransport(VirtualClock(), memory)
+        val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, HOLD_BOUND, memory)
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         val connecting = async { owner.connectHttp2(net, example, options.withDispatcher(Dispatchers.Unconfined)) }
         runCurrent()
@@ -551,5 +552,8 @@ class Http2ConnectionTest {
 
     private companion object {
         const val FRAME = 16 * 1024
+
+        // What the layer below may hold for the machine (the transport's default is 64 MiB): more than a kept body is.
+        const val HOLD_BOUND = 8 * 1024 * 1024
     }
 }
