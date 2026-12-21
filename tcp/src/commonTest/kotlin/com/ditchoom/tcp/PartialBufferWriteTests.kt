@@ -6,11 +6,12 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
@@ -33,16 +34,17 @@ import kotlin.time.Duration.Companion.seconds
 class PartialBufferWriteTests {
     @Test
     fun write_usesPositionAndLimit_advancesPosition() =
-        runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
+            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTest
 
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
             val dataReady = Mutex(locked = true)
             var collected = ByteArray(0)
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.serveEach { serverClient ->
                         while (collected.size < 14) {
                             val buf = serverClient.readBuffer(5.seconds)
@@ -56,8 +58,8 @@ class PartialBufferWriteTests {
                     }
                 }
 
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client.open(Dial(FAKE_SERVER, server.port()))
 
             // Allocate a 256-byte buffer and write 14 bytes into offsets [8, 22), matching the
             // websocket frame encoder's reserved-prefix layout.
@@ -88,16 +90,17 @@ class PartialBufferWriteTests {
 
     @Test
     fun write_pooledStyleOffsetBuffer_sendsOnlyWindow() =
-        runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
+            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTest
 
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
             val dataReady = Mutex(locked = true)
             var collected = ByteArray(0)
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.serveEach { serverClient ->
                         while (collected.size < 7) {
                             val buf = serverClient.readBuffer(5.seconds)
@@ -111,8 +114,8 @@ class PartialBufferWriteTests {
                     }
                 }
 
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client.open(Dial(FAKE_SERVER, server.port()))
 
             // Two sequential sub-window writes from the same backing buffer — catches the case
             // where send ignores position on every call (would duplicate the first window).

@@ -36,18 +36,19 @@ import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.view
 import com.ditchoom.tcp.AcceptedOnce
-import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.FAKE_SERVER
 import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
-import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.tcp.client
+import com.ditchoom.tcp.server
 import com.ditchoom.tcp.transport
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
@@ -113,12 +114,13 @@ class H1ServerOverTcpTests {
 
     @Test
     fun pipelinedRequestsOnOneConnectionAreAnsweredInOrderAndTheConnectionEndsInOrder() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             val sessions = CompletableDeferred<SessionClosed>()
-            val server = PlatformTcpListener.allocate()
-            val accepted = server.bindLoopback()
+            val server = net.server()
+            val accepted = net.bindLoopback(server)
             val serving =
-                launch(Dispatchers.Default) {
+                launch {
                     accepted.collect { socket ->
                         launch {
                             val session = Session(Echo(), Limits.Default, Reconnect.Never)
@@ -126,8 +128,8 @@ class H1ServerOverTcpTests {
                         }
                     }
                 }
-            val client = TcpConnection.allocate()
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client()
+            client.open(Dial(FAKE_SERVER, server.port()))
             client.writeFully(
                 ascii(
                     "GET /a HTTP/1.1\r\nHost: h\r\n\r\n" +
@@ -151,12 +153,13 @@ class H1ServerOverTcpTests {
 
     @Test
     fun anAcceptedConnectionRunsOnceAndASecondRunEndsTyped() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             val second = CompletableDeferred<Failure>()
-            val server = PlatformTcpListener.allocate()
-            val accepted = server.bindLoopback()
+            val server = net.server()
+            val accepted = net.bindLoopback(server)
             val serving =
-                launch(Dispatchers.Default) {
+                launch {
                     accepted.collect { socket ->
                         launch {
                             val transport = socket.transport(TransportConfig.Default.leaked())
@@ -166,8 +169,8 @@ class H1ServerOverTcpTests {
                         }
                     }
                 }
-            val client = TcpConnection.allocate()
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client()
+            client.open(Dial(FAKE_SERVER, server.port()))
             client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
             withTimeout(20.seconds) { readAtLeast(client, ONE_EMPTY_CLOSE.length) }
             client.close()
@@ -179,12 +182,13 @@ class H1ServerOverTcpTests {
 
     @Test
     fun aServerThatEndsTheConnectionIsSeenToEndItWithoutTheClientClosingFirst() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             // The server finishes after the response `connection: close` asked for; the client reads to that end.
-            val server = PlatformTcpListener.allocate()
-            val accepted = server.bindLoopback()
+            val server = net.server()
+            val accepted = net.bindLoopback(server)
             val serving =
-                launch(Dispatchers.Default) {
+                launch {
                     accepted.collect { socket ->
                         launch {
                             Session(
@@ -195,8 +199,8 @@ class H1ServerOverTcpTests {
                         }
                     }
                 }
-            val client = TcpConnection.allocate()
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client()
+            client.open(Dial(FAKE_SERVER, server.port()))
             client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
             assertEquals(ONE_EMPTY_CLOSE, withTimeout(10.seconds) { readToEnd(client) })
             client.close()
@@ -206,14 +210,15 @@ class H1ServerOverTcpTests {
 
     @Test
     fun aCloseDelimitedResponseEndsWhereTheServerEndsTheConnection() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
+        runTest {
+            val net = FakeNetwork(this)
             // An HTTP/1.0 request answered with no length: the content ends only where the connection does, so the
             // client knows it is whole only when it reads the server's end, before it closes anything itself.
             val sessions = CompletableDeferred<SessionClosed>()
-            val server = PlatformTcpListener.allocate()
-            val accepted = server.bindLoopback()
+            val server = net.server()
+            val accepted = net.bindLoopback(server)
             val serving =
-                launch(Dispatchers.Default) {
+                launch {
                     accepted.collect { socket ->
                         launch {
                             val session = Session(UntilClose(), Limits.Default, Reconnect.Never)
@@ -221,8 +226,8 @@ class H1ServerOverTcpTests {
                         }
                     }
                 }
-            val client = TcpConnection.allocate()
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client()
+            client.open(Dial(FAKE_SERVER, server.port()))
             client.writeFully(ascii("GET / HTTP/1.0\r\nHost: h\r\n\r\n"))
             assertEquals(
                 "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n$UNTIL_CLOSE_CONTENT",

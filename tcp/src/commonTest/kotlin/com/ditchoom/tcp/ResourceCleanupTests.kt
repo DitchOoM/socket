@@ -5,6 +5,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.connectTcp
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
@@ -13,10 +15,10 @@ import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,12 +43,13 @@ import kotlin.time.Duration.Companion.seconds
 class ResourceCleanupTests {
     @Test
     fun socketClosedAfterUseBlock() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.serveEach { client ->
                         client.write { writeText("hello") }.orThrow()
                     }
@@ -54,12 +57,13 @@ class ResourceCleanupTests {
 
             var socketRef: TcpConnection? = null
 
-            connectTcp(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                val socket = this
-                socketRef = socket
-                assertTrue(socket.isOpen, "Socket should be open inside use block")
-                socket.readString(deadline = 1.seconds)
-            }.orReturn { error("no connection: $it") }
+            net
+                .connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    socketRef = socket
+                    assertTrue(socket.isOpen, "Socket should be open inside use block")
+                    socket.readString(deadline = 1.seconds)
+                }.orReturn { error("no connection: $it") }
 
             // After the block, socket should be closed
             assertFalse(socketRef?.isOpen ?: true, "Socket should be closed after use block")
@@ -70,12 +74,13 @@ class ResourceCleanupTests {
 
     @Test
     fun socketClosedOnException() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.serveEach { client ->
                         // Just echo back data if received
                         try {
@@ -90,11 +95,12 @@ class ResourceCleanupTests {
             var socketWasOpen = false
 
             try {
-                connectTcp(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                    val socket = this
-                    socketWasOpen = socket.isOpen
-                    throw RuntimeException("Test exception")
-                }.orReturn { error("no connection: $it") }
+                net
+                    .connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                        val socket = this
+                        socketWasOpen = socket.isOpen
+                        throw RuntimeException("Test exception")
+                    }.orReturn { error("no connection: $it") }
                 fail("Should have thrown")
             } catch (e: RuntimeException) {
                 // Expected
@@ -112,11 +118,12 @@ class ResourceCleanupTests {
 
     @Test
     fun serverCleanupOnException() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
 
             try {
-                val flow = server.bindLoopback()
+                val flow = net.bindLoopback(server)
                 assertTrue(server.isListening(), "Server should be listening")
 
                 // Simulate an error scenario
@@ -132,12 +139,13 @@ class ResourceCleanupTests {
 
     @Test
     fun repeatedOpenClose() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.serveEach { client ->
                         client.write { writeText("pong") }.orThrow()
                     }
@@ -145,8 +153,8 @@ class ResourceCleanupTests {
 
             // Repeatedly open and close connections
             repeat(10) { i ->
-                val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(Dial("127.0.0.1", server.port()))
+                val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                client.open(Dial(FAKE_SERVER, server.port()))
                 assertTrue(client.isOpen, "Client $i should be open")
 
                 client.write { writeText("ping") }.orThrow()
@@ -163,13 +171,14 @@ class ResourceCleanupTests {
 
     @Test
     fun coroutineCancellationCleansUpSocket() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
             val serverAccepted = CompletableDeferred<TcpConnection>()
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.collect { client ->
                         serverAccepted.complete(client)
                         // Don't send anything - wait for cancel. Kept well under the
@@ -184,9 +193,9 @@ class ResourceCleanupTests {
             // the read that the cancellation below is meant to interrupt.
             val clientReading = CompletableDeferred<TcpConnection>()
             val clientJob =
-                launch(Dispatchers.Default) {
-                    val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                    client.open(Dial("127.0.0.1", server.port()))
+                launch {
+                    val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                    client.open(Dial(FAKE_SERVER, server.port()))
                     serverAccepted.await()
                     clientReading.complete(client)
 
@@ -214,13 +223,14 @@ class ResourceCleanupTests {
 
     @Test
     fun serverFlowCancellation() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
             val firstClientHandled = CompletableDeferred<Unit>()
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     try {
                         serverFlow.collect { client ->
                             client.closeAfter {
@@ -238,10 +248,11 @@ class ResourceCleanupTests {
 
             // Connect once
             // Not a timing test: a 1 s read deadline failed once locally on a loaded host.
-            connectTcp(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                val socket = this
-                socket.readString(deadline = 10.seconds)
-            }.orReturn { error("no connection: $it") }
+            net
+                .connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    socket.readString(deadline = 10.seconds)
+                }.orReturn { error("no connection: $it") }
 
             firstClientHandled.awaitOrFail("the server to finish with its one client, after which it cancels its own collect")
 
@@ -251,12 +262,13 @@ class ResourceCleanupTests {
 
     @Test
     fun timeoutDoesNotLeakResources() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.collect { client ->
                         try {
                             // Don't respond - let client timeout
@@ -268,8 +280,8 @@ class ResourceCleanupTests {
                 }
 
             repeat(3) {
-                val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(Dial("127.0.0.1", server.port()))
+                val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                client.open(Dial(FAKE_SERVER, server.port()))
 
                 try {
                     withTimeout(100.milliseconds) {
@@ -289,12 +301,13 @@ class ResourceCleanupTests {
 
     @Test
     fun writeAfterCloseThrows() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.collect { client ->
                         try {
                             delay(60000)
@@ -304,8 +317,8 @@ class ResourceCleanupTests {
                     }
                 }
 
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client.open(Dial(FAKE_SERVER, server.port()))
             assertTrue(client.isOpen, "Socket should be open")
 
             client.close()
@@ -325,16 +338,17 @@ class ResourceCleanupTests {
 
     @Test
     fun serverAcceptsContinuesAfterClientError() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
             // One signal per accepted client, in accept order. Client N+1 is opened only after client
             // N's signal, so index N is client N — and "the second client was handled *after* the
             // first one errored" holds by construction rather than by a delay being long enough.
             val handled = List(3) { CompletableDeferred<HandledClient>() }
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     val signals = handled.iterator()
                     serverFlow.collect { client ->
                         val outcome =
@@ -357,8 +371,8 @@ class ResourceCleanupTests {
                 }
 
             // First client - connect and immediately close (server will get error)
-            val client1 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client1.open(Dial("127.0.0.1", server.port()))
+            val client1 = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client1.open(Dial(FAKE_SERVER, server.port()))
             client1.close()
 
             val first = handled[0].awaitOrFail("the server to finish with the first client, which sent nothing")
@@ -369,8 +383,8 @@ class ResourceCleanupTests {
 
             // Second client - send proper data. Opened only now, so the server reaching it at all
             // proves it kept accepting after the first client's error.
-            val client2 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client2.open(Dial("127.0.0.1", server.port()))
+            val client2 = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client2.open(Dial(FAKE_SERVER, server.port()))
             client2.write { writeText("hello") }.orThrow()
             client2.close()
 
@@ -381,8 +395,8 @@ class ResourceCleanupTests {
             )
 
             // Third client - should also work
-            val client3 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client3.open(Dial("127.0.0.1", server.port()))
+            val client3 = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client3.open(Dial(FAKE_SERVER, server.port()))
             client3.write { writeText("world") }.orThrow()
             client3.close()
 

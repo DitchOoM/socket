@@ -9,6 +9,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -17,10 +18,10 @@ import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -37,9 +38,10 @@ import kotlin.time.TimeSource
 class DataIntegrityTests {
     @Test
     fun binaryDataTransfer() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
             val dataReceived = Mutex(locked = true)
 
             // Generate binary data with all byte values
@@ -48,7 +50,7 @@ class DataIntegrityTests {
 
             val accepts = AcceptLog()
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.serveEach(accepts) { client ->
                         val buffer = client.readBuffer(5.seconds)
                         receivedData = buffer.readByteArray(buffer.remaining())
@@ -56,8 +58,8 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client.open(Dial(FAKE_SERVER, server.port()))
             accepts.client(client)
 
             val sendBuffer = BufferFactory.Default.allocate(binaryData.size.bytes)
@@ -77,25 +79,31 @@ class DataIntegrityTests {
 
     @Test
     fun largeDataTransfer_64KB() =
-        runTestNoTimeSkipping {
-            testLargeDataTransfer(64 * 1024) // 64 KB
+        runTest {
+            val net = FakeNetwork(this)
+            testLargeDataTransfer(net, 64 * 1024) // 64 KB
         }
 
     @Test
     fun largeDataTransfer_256KB() =
-        runTestNoTimeSkipping {
-            testLargeDataTransfer(256 * 1024) // 256 KB
+        runTest {
+            val net = FakeNetwork(this)
+            testLargeDataTransfer(net, 256 * 1024) // 256 KB
         }
 
     @Test
     fun largeDataTransfer_1MB() =
-        runTestNoTimeSkipping {
-            testLargeDataTransfer(1024 * 1024) // 1 MB
+        runTest {
+            val net = FakeNetwork(this)
+            testLargeDataTransfer(net, 1024 * 1024) // 1 MB
         }
 
-    private suspend fun testLargeDataTransfer(size: Int) {
-        val server = PlatformTcpListener.allocate()
-        val serverFlow = server.bindLoopback()
+    private suspend fun CoroutineScope.testLargeDataTransfer(
+        net: FakeNetwork,
+        size: Int,
+    ) {
+        val server = net.server()
+        val serverFlow = net.bindLoopback(server)
         val transferComplete = Mutex(locked = true)
 
         // Generate random data for this test
@@ -106,7 +114,7 @@ class DataIntegrityTests {
         val accepts = AcceptLog()
 
         val serverJob =
-            kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
+            launch {
                 serverFlow.serveEach(accepts) { client ->
                     val receivedBytes = mutableListOf<Byte>()
 
@@ -133,8 +141,8 @@ class DataIntegrityTests {
                 }
             }
 
-        val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
-        client.open(Dial("127.0.0.1", server.port()))
+        val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
+        client.open(Dial(FAKE_SERVER, server.port()))
         accepts.client(client)
 
         // Send data in chunks
@@ -168,9 +176,10 @@ class DataIntegrityTests {
 
     @Test
     fun bidirectionalDataTransfer() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
             val testComplete = Mutex(locked = true)
 
             val clientToServerData = "Hello from client! " + "X".repeat(1000)
@@ -179,7 +188,7 @@ class DataIntegrityTests {
             var clientReceivedCorrect = false
 
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.collect { client ->
                         client.closeAfter {
                             // Read from client
@@ -193,8 +202,8 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client.open(Dial(FAKE_SERVER, server.port()))
 
             // Send to server
             client.write { writeText(clientToServerData) }.orThrow()
@@ -215,9 +224,10 @@ class DataIntegrityTests {
 
     @Test
     fun multipleSmallWrites() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
             val dataReceived = Mutex(locked = true)
 
             val messageCount = 100
@@ -232,7 +242,7 @@ class DataIntegrityTests {
 
             val accepts = AcceptLog()
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.serveEach(accepts) { client ->
                         val sb = StringBuilder()
                         // Read until we have all the data or connection closes
@@ -253,8 +263,8 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client.open(Dial(FAKE_SERVER, server.port()))
             accepts.client(client)
 
             // Send many small messages
@@ -275,8 +285,9 @@ class DataIntegrityTests {
 
     @Test
     fun partialReadHandling() =
-        runTestNoTimeSkipping {
-            readPacedParts(pause = 50.milliseconds, readDeadline = 1.seconds)
+        runTest {
+            val net = FakeNetwork(this)
+            readPacedParts(net, pause = 50.milliseconds, readDeadline = 1.seconds)
         }
 
     /**
@@ -286,21 +297,23 @@ class DataIntegrityTests {
      */
     @Test
     fun partsArrivingAfterAReadDeadlineAreStillRead() =
-        runTestNoTimeSkipping {
-            readPacedParts(pause = 400.milliseconds, readDeadline = 150.milliseconds)
+        runTest {
+            val net = FakeNetwork(this)
+            readPacedParts(net, pause = 400.milliseconds, readDeadline = 150.milliseconds)
         }
 
     /** A server writes [PACED_PARTS] one at a time, [pause] apart, then closes; the client reads them all. */
     private suspend fun CoroutineScope.readPacedParts(
+        net: FakeNetwork,
         pause: Duration,
         readDeadline: Duration,
     ) {
-        val server = PlatformTcpListener.allocate()
-        val serverFlow = server.bindLoopback()
+        val server = net.server()
+        val serverFlow = net.bindLoopback(server)
         val clientConnected = Mutex(locked = true)
 
         val serverJob =
-            launch(Dispatchers.Default) {
+            launch {
                 serverFlow.collect { client ->
                     // The reader can hold all the parts before the last write returns here, and the
                     // test then cancels this job inside it: the close must not depend on that write.
@@ -316,8 +329,8 @@ class DataIntegrityTests {
                 }
             }
 
-        val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-        client.open(Dial("127.0.0.1", server.port()))
+        val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+        client.open(Dial(FAKE_SERVER, server.port()))
         clientConnected.lockWithTimeout()
 
         val expected = PACED_PARTS.joinToString("")
@@ -371,9 +384,10 @@ class DataIntegrityTests {
 
     @Test
     fun nullBytesInData() =
-        runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bindLoopback()
+        runTest {
+            val net = FakeNetwork(this)
+            val server = net.server()
+            val serverFlow = net.bindLoopback(server)
             val dataReceived = Mutex(locked = true)
 
             // Data with embedded null bytes
@@ -382,7 +396,7 @@ class DataIntegrityTests {
 
             val accepts = AcceptLog()
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     serverFlow.serveEach(accepts) { client ->
                         val buffer = client.readBuffer(5.seconds)
                         receivedData = buffer.readByteArray(buffer.remaining())
@@ -390,8 +404,8 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client.open(Dial(FAKE_SERVER, server.port()))
             accepts.client(client)
 
             val sendBuffer = BufferFactory.Default.allocate(dataWithNulls.size.bytes)
