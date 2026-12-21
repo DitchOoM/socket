@@ -216,7 +216,7 @@ class PieceSource(
      * it, as before.
      */
     override fun handOver(bytes: ReadBuffer): ByteSegments? {
-        val run = bytes as? CreditedRun ?: return null
+        if (bytes !is CreditedRun) return null
         val at = lentAt(bytes)
         if (at < 0) return null
         val unread = bytes.remaining()
@@ -225,7 +225,7 @@ class PieceSource(
         val index = lentRuns[at]
         val consumed = segmentsRunBytes(handle, index) - unread
         val kept = byteSegmentsOfChunk(segmentsRunSlice(handle, index, consumed, unread))
-        run.payCreditNow()
+        bytes.payCreditNow()
         giveBack(bytes)
         return kept
     }
