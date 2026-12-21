@@ -118,12 +118,12 @@ class ChatShapeAllocationTest {
     ): Long {
         var best = Long.MAX_VALUE
         repeat(WARMUPS + ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+            val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
             for (i in 0 until MESSAGES) {
                 if (sends) completeSend()
                 if (receives) completeReceive()
             }
-            best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before) / MESSAGES)
+            best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / MESSAGES)
         }
         return best
     }

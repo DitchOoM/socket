@@ -88,13 +88,13 @@ class CallAllocationTest {
         var sink = 0L
         suspend {
             repeat(ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
                 for (i in 0 until CALLS) {
                     exchange.id = CallId(i.toLong())
                     for (s in steps) s.apply(exchange.head, exchange)
                     sink += bound.run().fold({ it.length }, { -1 })
                 }
-                val after = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                val after = threads.getThreadAllocatedBytes(Thread.currentThread().id)
                 best = minOf(best, (after - before) / CALLS)
             }
         }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
@@ -131,12 +131,12 @@ class CallAllocationTest {
         var sink = 0L
         suspend {
             repeat(WARMUPS + ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
                 for (i in 0 until CALLS) {
                     exchange.id = CallId(i.toLong())
                     sink += exchange.run().fold({ 1 }, { -1 })
                 }
-                best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before) / CALLS)
+                best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / CALLS)
             }
         }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
         check(sink != 0L)
@@ -165,18 +165,18 @@ class CallAllocationTest {
         var best = Long.MAX_VALUE
         var sink = 0
         repeat(WARMUPS + ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+            val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
             for (i in 0 until CALLS) {
                 sink += sent().fold({ 1 }, { 0 })
             }
-            best = minOf(best, threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before)
+            best = minOf(best, threads.getThreadAllocatedBytes(Thread.currentThread().id) - before)
         }
         assertEquals(0, best / CALLS, "a send taken allocates nothing")
         var received = Long.MAX_VALUE
         repeat(WARMUPS + ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+            val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
             for (i in 0 until CALLS) sink += received(i).fold({ it }, { 0 })
-            received = minOf(received, (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before) / CALLS)
+            received = minOf(received, (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / CALLS)
         }
         println("D19: B/receive: $received")
         assertTrue(received <= VALUE_BOUND, "no holder per receive: $received B")
@@ -210,9 +210,9 @@ class CallAllocationTest {
         var sink = 0L
         suspend {
             repeat(WARMUPS + ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
                 stream.readEach { sink += it.length }
-                best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before) / CALLS)
+                best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / CALLS)
             }
         }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
         check(sink != 0L)

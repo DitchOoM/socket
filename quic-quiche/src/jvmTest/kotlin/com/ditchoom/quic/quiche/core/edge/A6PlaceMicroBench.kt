@@ -47,7 +47,7 @@ class A6PlaceMicroBench {
     private fun round(case: Case): DoubleArray {
         val outbox = StreamOutbox(TestOutboxHost(), QuicStreamId(0), SenderGate())
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val self = Thread.currentThread().threadId()
+        val self = Thread.currentThread().id
         var placed = 0
         var ns = 0L
         var bytes = 0L

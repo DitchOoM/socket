@@ -31,7 +31,7 @@ class TcpLoopCallbackAllocationTest {
                 val codec = TickCodec(WireSize.exact(32.bytes), DecodeCost.Parse)
                 val loopThread = AtomicLong(-1L)
                 wire.served.receiveFrames(codec) { t: Tick, reply ->
-                    loopThread.set(Thread.currentThread().threadId())
+                    loopThread.set(Thread.currentThread().id)
                     reply.trySend(t, codec)
                 }
                 // The client takes the echo with a callback too. A client parked in a suspending read is resumed by the loop's thread
