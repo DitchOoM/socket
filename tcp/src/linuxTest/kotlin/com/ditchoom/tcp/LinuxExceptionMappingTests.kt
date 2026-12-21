@@ -10,10 +10,10 @@ import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.posix.EACCES
 import platform.posix.EAGAIN
 import platform.posix.EBADF
 import platform.posix.ECANCELED
-import platform.posix.EACCES
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNREFUSED
 import platform.posix.ECONNRESET
@@ -27,8 +27,8 @@ import platform.posix.ENOPROTOOPT
 import platform.posix.ENOTCONN
 import platform.posix.EOPNOTSUPP
 import platform.posix.EPERM
-import platform.posix.EPROTO
 import platform.posix.EPIPE
+import platform.posix.EPROTO
 import platform.posix.ESHUTDOWN
 import platform.posix.ETIME
 import platform.posix.ETIMEDOUT
