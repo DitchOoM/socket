@@ -122,7 +122,7 @@ internal class ServerLane(
 ) : RequestEvents,
     MessageContent,
     StreamEnder {
-    val pipe = TunnelPipe(core.memory, core.clock, H2_FRAME_BYTES)
+    val pipe = TunnelPipe(core.pipes.factory, core.clock, H2_FRAME_BYTES)
     val respond = AtomicReference<RespondAsk>(RespondAsk.None)
     val reset = AtomicReference<ServerResetAsk>(ServerResetAsk.None)
     val interim = AtomicReference<InterimAsk>(InterimAsk.None)
@@ -144,6 +144,7 @@ internal class ServerLane(
     private var finished = false
 
     init {
+        core.pipes.streamOpened()
         pipe.wakeWith(core.session.laneWake)
         pipe.endWith(this)
     }
@@ -174,6 +175,7 @@ internal class ServerLane(
         handler.store(HandlerState.Returned)
         pipe.wake()
         pipe.leave()
+        core.pipes.streamClosed()
         if (over.load() === Done.Not) askReset(H2Code.Cancel)
         val kept = trailers.load()
         if (kept is Trailers.Received) kept.fields.let { if (it is FieldList) it.release() }

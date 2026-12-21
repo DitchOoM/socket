@@ -1,0 +1,228 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
+package com.ditchoom.http.h2.server
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.h2.PipeMemory
+import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.io.chunk.Staging
+import com.ditchoom.io.read
+import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * The staging memory the stream pipes of one connection share ([PipeMemory]): one pool for the connection, whatever stream joins bytes
+ * in it, and no stream ever reads bytes another one wrote, however the reads were cut, thrown out of or cancelled.
+ */
+class Http2PipeMemoryTest {
+    private class Rig(
+        val peer: Http2ClientPeer,
+        val owner: ConnectionScope,
+        val exchanges: Channel<ServerExchangeHandle>,
+    )
+
+    private suspend fun rig(): Rig {
+        val net = VirtualTransport(VirtualClock())
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val exchanges = Channel<ServerExchangeHandle>(Channel.UNLIMITED)
+        val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            owner.serveHttp2(net, options) {
+                exchanges.send(this as ServerExchangeHandle)
+                awaitCancellation()
+            }
+        }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to (1L shl 20))
+        peer.windowUpdate(0, 1 shl 20)
+        return Rig(peer, owner, exchanges)
+    }
+
+    private suspend fun ServerExchangeHandle.take(count: Int): String =
+        request.body.read(atLeast = count) { readString(remaining) }.fold({ it }, { fail("no bytes: $it") })
+
+    @Test
+    fun twoStreamsJoiningAtOnceEachReadOnlyTheirOwnBytes() =
+        runBlocking {
+            val rig = rig()
+            rig.peer.request(1, "POST")
+            rig.peer.request(3, "POST")
+            val first = rig.exchanges.receive()
+            val second = rig.exchanges.receive()
+            // Cut so that each read joins two pieces, and the two streams' pieces alternate on the connection.
+            rig.peer.data(1, "aaa")
+            rig.peer.data(3, "bbb")
+            rig.peer.data(1, "ccc")
+            rig.peer.data(3, "ddd")
+            assertEquals("bbbddd", second.take(6))
+            assertEquals("aaaccc", first.take(6))
+            first.lane.askReset(H2Code.Cancel)
+            second.lane.askReset(H2Code.Cancel)
+        }
+
+    @Test
+    fun aReaderCancelledMidJoinLeavesNothingForTheNextStream() =
+        runBlocking {
+            val rig = rig()
+            rig.peer.request(1, "POST")
+            val doomed = rig.exchanges.receive()
+            rig.peer.data(1, "old")
+            // Waits for six bytes with three there: parked in the join, then cancelled.
+            val reading = CoroutineScope(Dispatchers.Unconfined).launch(start = CoroutineStart.UNDISPATCHED) { doomed.take(6) }
+            assertTrue(reading.isActive)
+            reading.cancelAndJoin()
+            rig.peer.rst(1, 8)
+            rig.peer.request(3, "POST")
+            val next = rig.exchanges.receive()
+            rig.peer.data(3, "new")
+            rig.peer.data(3, "est")
+            assertEquals("newest", next.take(6))
+            next.lane.askReset(H2Code.Cancel)
+        }
+
+    @Test
+    fun aBlockThatThrowsLeavesNothingForTheNextStream() =
+        runBlocking {
+            val rig = rig()
+            rig.peer.request(1, "POST")
+            val first = rig.exchanges.receive()
+            rig.peer.data(1, "aaa")
+            rig.peer.data(1, "bbb")
+            assertFailsWith<IllegalStateException> {
+                first.request.body.read(atLeast = 6) {
+                    readString(3)
+                    error("the handler's block threw")
+                }
+            }
+            first.lane.release()
+            rig.peer.request(3, "POST")
+            val next = rig.exchanges.receive()
+            rig.peer.data(3, "xxx")
+            rig.peer.data(3, "yyy")
+            assertEquals("xxxyyy", next.take(6))
+            next.lane.askReset(H2Code.Cancel)
+        }
+
+    @Test
+    fun aConnectionOverAPlainFactoryKeepsOnePoolAndNoMoreThanTheCapIdle() {
+        val memory = PipeMemory(BufferFactory.managed())
+        val a = Staging(memory.factory)
+        val b = Staging(memory.factory)
+        assertEquals(0, memory.keptBuffers(), "nothing is made until a stream asks")
+        val held = List(PipeMemory.MAX_KEPT * 3) { (if (it % 2 == 0) a else b).take(1024) }
+        assertEquals(0, memory.keptBuffers(), "buffers in use are not kept")
+        held.forEachIndexed { i, buffer -> (if (i % 2 == 0) a else b).giveBack(buffer) }
+        assertTrue(memory.keptBuffers() in 1..PipeMemory.MAX_KEPT, "kept ${memory.keptBuffers()}, the cap is ${PipeMemory.MAX_KEPT}")
+        memory.ended()
+        assertEquals(0, memory.keptBuffers(), "the connection ended: nothing is kept")
+    }
+
+    @Test
+    fun theLastStreamToCloseEmptiesThePoolAndAnEarlierOneDoesNot() {
+        val memory = PipeMemory(BufferFactory.managed())
+        val staging = Staging(memory.factory)
+        memory.streamOpened()
+        memory.streamOpened()
+        staging.giveBack(staging.take(1024))
+        assertEquals(1, memory.keptBuffers())
+        memory.streamClosed()
+        assertEquals(1, memory.keptBuffers(), "a stream is still open: its pool keeps the buffer")
+        memory.streamClosed()
+        assertEquals(0, memory.keptBuffers(), "no stream is open: nothing is kept")
+    }
+
+    @Test
+    fun aFactoryThatIsAPoolIsUsedAsItIsAndNothingIsMade() {
+        val pool = BufferPool.io
+        val memory = PipeMemory(pool)
+        assertSame(pool, memory.factory)
+        assertEquals(0, memory.keptBuffers())
+        memory.ended()
+    }
+
+    @Test
+    fun aBufferGivenBackTwiceIsRefusedAndHandedToOneStreamOnly() {
+        val staging = Staging(PipeMemory(BufferFactory.managed()).factory)
+        val buffer = staging.take(1024)
+        staging.giveBack(buffer)
+        // The pool refuses the second give-back, so a late reader that returns what was returned cannot put one buffer in two streams' hands.
+        assertFails { staging.giveBack(buffer) }
+        val first = staging.take(1024)
+        val second = staging.take(1024)
+        assertTrue(first !== second, "one buffer given back twice was handed to two streams")
+    }
+
+    /** What the live heap holds after a collection, settled: the same bytes on any machine, as a slope between two counts. */
+    private fun settledHeap(): Long {
+        repeat(4) {
+            System.gc()
+            Thread.sleep(20)
+        }
+        val runtime = Runtime.getRuntime()
+        return runtime.totalMemory() - runtime.freeMemory()
+    }
+
+    private fun heldPerIdleConnection(served: (PipeMemory) -> Unit): Long {
+        fun connections(count: Int): List<PipeMemory> = List(count) { PipeMemory(BufferFactory.managed()).also(served) }
+        val few = connections(FEW_IDLE)
+        val heapFew = settledHeap()
+        val many = connections(MANY_IDLE)
+        val heapMany = settledHeap()
+        assertTrue(few.size + many.size > 0)
+        return (heapMany - heapFew) / (MANY_IDLE - FEW_IDLE)
+    }
+
+    @Test
+    fun anIdleConnectionWhoseStreamsNeverJoinedHoldsNoPool() {
+        val held =
+            heldPerIdleConnection {
+                // Streams came and went, each with its staging, and no read had to join pieces.
+                repeat(3) { _ -> Staging(it.factory) }
+            }
+        println("[h2 idle connection] $held B held by an idle connection whose streams never joined (was 0 B)")
+        assertTrue(held <= NO_POOL_MAX_BYTES, "an idle connection holds $held B, over the pinned $NO_POOL_MAX_BYTES B")
+    }
+
+    @Test
+    fun anIdleConnectionThatJoinedOnceHoldsItsPoolAndNoBuffer() {
+        val held =
+            heldPerIdleConnection {
+                // One stream joined a frame and closed: the buffer went back to the pool and the last close emptied it.
+                it.streamOpened()
+                val staging = Staging(it.factory)
+                staging.giveBack(staging.take(IDLE_JOIN_BYTES))
+                it.streamClosed()
+            }
+        println("[h2 idle connection] $held B held by an idle connection that joined once (was 0 B: each stream's own pool died with it)")
+        assertTrue(held <= JOINED_MAX_BYTES, "an idle connection holds $held B, over the pinned $JOINED_MAX_BYTES B")
+    }
+
+    private companion object {
+        const val IDLE_JOIN_BYTES = 8192
+        const val FEW_IDLE = 500
+        const val MANY_IDLE = 2500
+        const val NO_POOL_MAX_BYTES = 160L
+        const val JOINED_MAX_BYTES = 3_700L
+    }
+}

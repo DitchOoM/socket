@@ -150,7 +150,7 @@ internal class StreamLane(
 ) : ResponseEvents<ReceivedHead>,
     MessageContent,
     StreamEnder {
-    val pipe = TunnelPipe(core.memory, core.clock, H2_FRAME_BYTES)
+    val pipe = TunnelPipe(core.pipes.factory, core.clock, H2_FRAME_BYTES)
     private val built: Built get() = start.built
 
     /** What the lane gave the request: a stream, or why not. Completed once. */
@@ -177,6 +177,7 @@ internal class StreamLane(
     private var finished = false
 
     init {
+        core.pipes.streamOpened()
         pipe.wakeWith(core.session.laneWake)
         pipe.endWith(this)
     }
@@ -254,6 +255,7 @@ internal class StreamLane(
     fun release() {
         if (!released.compareAndSet(Released.Live, Released.Done)) return
         pipe.leave()
+        core.pipes.streamClosed()
         if (!isOver()) askReset(H2Code.Cancel)
         if (head.isCompleted) {
             val got = head.getCompleted()
