@@ -30,11 +30,15 @@ import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Shutdown
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.BufferedWriter
 import java.io.File
@@ -334,17 +338,26 @@ private val WARMUP_BUDGET = 4.seconds
 /** Inside the runner's ten-second stop timeout. */
 private val SHUTDOWN_BUDGET = 5.seconds
 
-/** Every stream of [connection] the peer opens is a request, served by [serveRequest]; until the connection ends. */
+/**
+ * Every stream of [connection] the peer opens is a request, served by [serveRequest]; until the connection ends. When the
+ * runner stops the server (SIGTERM cancels this), the connection ends with NO_ERROR: no handler failed, and the block's own
+ * end for a cancellation is an application error the gate reads as our fault whatever the peer had already done.
+ */
 internal suspend fun serveInteropConnection(
     connection: QuicConnection,
     www: File,
 ) {
     // hq-interop GETs are replay-safe: serving a file twice changes nothing, so a request that arrived as 0-RTT is answered
     // at once rather than after the handshake is confirmed.
-    coroutineScope {
-        // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
-        launch { connection.acceptUniEach { arrival -> replaySafe(arrival).seam.readEach { } } }
-        connection.acceptEach { arrival -> serveRequest(connection, replaySafe(arrival), www) }
+    try {
+        coroutineScope {
+            // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
+            launch { connection.acceptUniEach { arrival -> replaySafe(arrival).seam.readEach { } } }
+            connection.acceptEach { arrival -> serveRequest(connection, replaySafe(arrival), www) }
+        }
+    } catch (stopped: CancellationException) {
+        withContext(NonCancellable) { connection.close(Shutdown.Immediate) }
+        throw stopped
     }
 }
 

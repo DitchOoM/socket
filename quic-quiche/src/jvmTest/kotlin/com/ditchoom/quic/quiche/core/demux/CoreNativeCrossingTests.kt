@@ -16,16 +16,12 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QuicByteStream
-import com.ditchoom.quic.quiche.core.conn.DatagramRule
-import com.ditchoom.quic.quiche.core.conn.quicheHandOff
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
 import com.ditchoom.quic.quiche.core.edge.DatagramAnswer
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
-import com.ditchoom.quic.quiche.core.edge.datagramRuleOf
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.quiche.core.edge.withCoreServer
@@ -151,6 +147,8 @@ class CoreNativeCrossingTests {
 
                     suspend fun packetsSent() = both.sumOf { assertIs<QuicStatsRead.Read>(it.stats()).stats.packetsSent }
 
+                    fun refills() = both.sumOf { it.conn.counts.datagramRefillsAfterDry }
+
                     suspend fun bursts(datagrams: Int) {
                         val from = delivered.get()
                         var sent = 0
@@ -172,15 +170,18 @@ class CoreNativeCrossingTests {
                     bursts(DATAGRAM_WARM_UP)
                     val from = delivered.get()
                     val sentFrom = packetsSent()
+                    val refilledFrom = refills()
                     count.start()
                     bursts(DATAGRAMS)
                     count.stop()
                     val written = packetsSent() - sentFrom
+                    val refilled = refills() - refilledFrom
                     val read = delivered.get() - from
                     val report =
-                        "%s\n    %d packets written, %d datagrams delivered of %d sent".format(
+                        "%s\n    %d packets written, %d refills after a dry call, %d datagrams delivered of %d sent".format(
                             count.report(read.toInt()),
                             written,
+                            refilled,
                             read,
                             DATAGRAMS,
                         )
@@ -193,18 +194,11 @@ class CoreNativeCrossingTests {
                             echoes = 0,
                             slack = read / SLACK_ECHOES_DIVISOR + SLACK_PER_CONNECTION * 2,
                             datagramsDelivered = read,
-                            written = PacketsWritten.Fed(written, handOffOf(options)),
+                            written = PacketsWritten.Fed(written, refilled),
                         )
                     assertTrue(broken.isEmpty(), "crossings out of line with the work done: %s\n%s".format(broken, report))
                 }
             }
-        }
-
-    /** The datagrams quiche's send queue is handed at once under [options]. */
-    private fun handOffOf(options: QuicOptions): Int =
-        when (val rule = datagramRuleOf(options)) {
-            is DatagramRule.On -> rule.quicheHandOff()
-            is DatagramRule.Off -> fail("datagrams are off under $options")
         }
 
     /** A monitor whose network can change, so a client under [MigrationPolicy.Automatic] judges its path's silence. */
@@ -302,7 +296,7 @@ class CoreNativeCrossingTests {
 
         class Fed(
             val packets: Long,
-            val handOff: Int,
+            val refills: Long,
         ) : PacketsWritten
     }
 
@@ -365,15 +359,17 @@ class CoreNativeCrossingTests {
                     CountLaws.atMost("connIsDraining", n("connIsDraining"), minOf(turns, datagrams), slack),
                     // Whether the peer retired an id of ours: asked once in a turn after datagrams arrived (nothing retired here).
                     CountLaws.atMost("connRetiredScids", n("connRetiredScids"), minOf(turns, datagrams), slack),
-                    // One per packet written, and one that finds quiche dry per turn and per full hand-off refilled into
-                    // its emptied queue; a quiche held back by the path with datagrams queued is not called again.
+                    // One per packet written, and one that finds quiche dry per turn and per refill that moved queued datagrams
+                    // into its emptied queue (counted: a refill moves what a sender queued while the write ran, a full
+                    // hand-off or one datagram, so no count of datagrams says how many); a quiche held back by the path
+                    // with datagrams queued is not called again.
                     CountLaws.atMost(
                         "connSend",
                         n("connSend"),
                         turns +
                             when (written) {
                                 is PacketsWritten.AsReceived -> datagrams
-                                is PacketsWritten.Fed -> written.packets + n("connDgramSend") / written.handOff
+                                is PacketsWritten.Fed -> written.packets + written.refills
                             },
                         slack,
                     ),
