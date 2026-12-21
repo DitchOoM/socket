@@ -30,6 +30,7 @@ import com.ditchoom.tcp.SocketNetwork
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.testkit.fault.FaultSchedule
+import com.ditchoom.testkit.flight.FailureReplays
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
@@ -242,7 +243,25 @@ class FakeNetwork(
         return datagrams.bind(host, port)
     }
 
-    override fun allocateClient(config: TcpConfig): TcpClientConnection = NetSocket(config.transport, this)
+    /** The sockets of this network as they are, before any recording of a failed test's replay. */
+    private val core: SocketNetwork =
+        object : SocketNetwork {
+            override fun allocateClient(config: TcpConfig): TcpClientConnection = NetSocket(config.transport, this@FakeNetwork)
+
+            override fun allocateServer(config: TcpConfig): PlatformTcpListener = NetServer(config.transport, this@FakeNetwork)
+
+            override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
+
+            override fun time(): NetworkTime = time
+        }
+
+    /**
+     * What every socket of this network is made through: [core] itself, or, while a test is kept by a runner, a recording of both ends
+     * of every connection that is written as the test's replay file if it fails (`FailureReplays`); nothing for a test nobody keeps.
+     */
+    private val sockets: SocketNetwork = FailureReplays.wrap(core)
+
+    override fun allocateClient(config: TcpConfig): TcpClientConnection = sockets.allocateClient(config)
 
     override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
 
@@ -256,7 +275,7 @@ class FakeNetwork(
     /** The test's virtual clocks and the dispatcher its scheduler steps: everything made through this network runs on them. */
     override fun time(): NetworkTime = time
 
-    override fun allocateServer(config: TcpConfig): PlatformTcpListener = NetServer(config.transport, this)
+    override fun allocateServer(config: TcpConfig): PlatformTcpListener = sockets.allocateServer(config)
 
     /** One connect from the host named [from] to [host]:[port] with the timeout of [config]. */
     internal suspend fun dial(
