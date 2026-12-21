@@ -193,17 +193,20 @@ class Http2ServerHandlerTest {
     fun aReadAfterTheFinalHeadSendsNo100Continue() {
         val net = VirtualTransport(VirtualClock())
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
+        val flushed = kotlinx.coroutines.CompletableDeferred<Unit>()
         owner.serving(net, Http2ServerOptions.Default) {
-            val answered = respond(ok)
-            // The final head is flushed by now; the request's content is still owed.
-            request.body.readEach { }
-            answered
+            respond(ok) {
+                // The final head is flushed when [flushed] completes; the request's content is still owed.
+                flushed.await()
+                request.body.readEach { }
+            }
         }
         val peer = Http2ClientPeer(net.open())
         peer.hello()
         peer.request(1, "POST", "/", "expect" to "100-continue", end = false)
         val first = peer.headsOn(1, peer.frames())
         assertEquals(1, first.count { it.says("200") }, "the final head went out: $first")
+        flushed.complete(Unit)
         val later = peer.headsOn(1, peer.frames())
         assertTrue((first + later).none { it.says("100") }, "no 100 after a final head: $first $later")
         peer.data(1, "body", end = true)
