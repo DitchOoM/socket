@@ -14,6 +14,7 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.client.RequestBody
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.client.forHttp3Server
@@ -250,7 +251,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                                 method = Method.Post,
                                                 authority = Authority("localhost"),
                                                 path = RequestTarget("/echo"),
-                                                body = bodyBuf,
+                                                body = RequestBody.Bytes(bodyBuf),
                                             ),
                                         )
                                     try {
@@ -1010,7 +1011,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             method = Method.Post,
                                             authority = Authority("localhost"),
                                             path = RequestTarget("/echo"),
-                                            body = reqBuf,
+                                            body = RequestBody.Bytes(reqBuf),
                                         ),
                                     )
                                 } finally {

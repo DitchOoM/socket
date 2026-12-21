@@ -1539,7 +1539,7 @@ class Http3ConnectionTests {
                             method = Method.Post,
                             authority = Authority("h.test"),
                             path = RequestTarget("/upload"),
-                            body = asciiBuffer("body!"),
+                            body = RequestBody.Bytes(asciiBuffer("body!")),
                         ),
                     )
 
