@@ -21,11 +21,11 @@ import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ConnectProtocol
 import com.ditchoom.http.h2.H2Settings
+import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2TunnelOpen
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.StreamCode
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.outcome.End
@@ -54,20 +54,6 @@ import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.seconds
-
-/**
- * The code space of an HTTP/2 tunnel's reset: an error code of RFC 9113 section 7, which the server's read of the tunnel ends with
- * as `End.PeerReset(code)`.
- */
-@ExperimentalHttpApi
-@ExperimentalIoApi
-public class H2StreamCode(
-    public val code: H2Code,
-) : StreamCode {
-    override val end: EndCode get() = code
-
-    override fun toString(): String = "H2StreamCode($code)"
-}
 
 /**
  * HTTP/2 tunnels over one connection to [transport]: extended CONNECT streams (RFC 8441). The connection is dialled by the first

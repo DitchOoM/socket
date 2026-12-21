@@ -137,6 +137,12 @@ class PieceInbox {
 class PieceSource(
     private val inbox: PieceInbox,
 ) : ChunkReads {
+    // What a read has seen of the peer's end: the end itself once a read returned it, every piece before it having been taken.
+    private val endRead = AtomicReference<PieceInbox.Peer>(PieceInbox.Peer.Open)
+
+    /** [PieceInbox.Peer.Over] once a read returned the peer's end (so the reader has read to the end of its direction), else [PieceInbox.Peer.Open]. */
+    fun endRead(): PieceInbox.Peer = endRead.load()
+
     // The piece being served, run by run.
     private var handle = 0L
     private var run = 0
@@ -157,7 +163,10 @@ class PieceSource(
             val peer = inbox.peer()
             val got = take()
             if (got !== NotNow) return got
-            if (peer is PieceInbox.Peer.Over) return peer.end
+            if (peer is PieceInbox.Peer.Over) {
+                endRead.store(peer)
+                return peer.end
+            }
             if (inbox.gone()) return Closed
             if (deadline.isInfinite()) {
                 inbox.arrived.await()
