@@ -9,8 +9,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
+import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeSend
@@ -789,6 +791,34 @@ class Http3ServerConnectionTests {
         ) { scope ->
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
         }
+
+    @Test
+    fun request_trailersAfterData_areSurfacedOnceTheBodyWasRead(): TestResult {
+        // HEADERS, DATA("hi"), then a trailing HEADERS section: the body ends where the trailers begin (RFC 9114 §4.1).
+        val seen = CompletableDeferred<Pair<String, List<Pair<String, String>>>>()
+        return runServer(
+            listOf(
+                clientRequest(
+                    frameBytes(requestHeadersFrame()) +
+                        frameBytes(Http3Frame.Data(asciiBuffer("hi"))) +
+                        frameBytes(Http3Frame.Headers(encodedFieldSection(listOf(QpackHeaderField("x-trailer", "done"))))),
+                ),
+            ),
+            onRequest = {
+                assertIs<Trailers.NotReached>(request.trailers())
+                val text =
+                    request.body
+                        .retainAll(64.MiB)
+                        .orReturn { throw AssertionError("body: $it") }
+                        .use { all -> all.contiguous().let { it.readText(it.remaining()) } }
+                seen.complete(text to assertIs<Trailers.Received>(request.trailers()).fields.pairs())
+                response.send(Status.Ok)
+            },
+        ) { scope ->
+            assertEquals("hi" to listOf("x-trailer" to "done"), withTimeout(5.seconds) { seen.await() })
+            assertFalse(scope.closeErrorCode.isCompleted, "trailers after data are no violation")
+        }
+    }
 
     @Test
     fun request_reservedHttp2FrameInBody_unreadByHandler_isFrameUnexpected(): TestResult =
