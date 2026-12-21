@@ -8,6 +8,9 @@ import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * The buffers a test's fixtures have taken and not given back, remembered so the test gives them back. wasm's linear memory is
@@ -19,27 +22,48 @@ import com.ditchoom.buffer.PlatformBuffer
  *
  * Call [releaseAll] when the test is over, from an `@AfterTest`: nothing the test started may still be touching its buffers.
  * A buffer resting in a pool made over this factory is out too, and goes back with the rest.
+ *
+ * Buffers are allocated and freed from whatever thread the code under test runs on (connection loops, dispatcher workers), while
+ * the test thread calls [releaseAll], so the record is lock-free: a push-only stack drained by one atomic exchange. A buffer
+ * freed early stays on the stack as a freed entry (its memory is already given back) and is dropped at the next [releaseAll];
+ * one allocated while a [releaseAll] is draining lands on the stack for the next one, never lost.
  */
-@OptIn(InternalBufferApi::class)
-internal object FixtureBuffers : BufferFactory {
-    private val out = HashSet<Tracked>()
+@OptIn(InternalBufferApi::class, ExperimentalAtomicApi::class)
+internal open class TrackedBufferFactory(
+    private val source: BufferFactory,
+) : BufferFactory {
+    private class Node(
+        val buffer: Tracked,
+        val next: Node?,
+    )
 
-    override val allocatesNativeMemory: Boolean get() = BufferFactory.Default.allocatesNativeMemory
+    private val out = AtomicReference<Node?>(null)
+
+    override val allocatesNativeMemory: Boolean get() = source.allocatesNativeMemory
 
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,
-    ): PlatformBuffer = Tracked(BufferFactory.Default.allocate(size, byteOrder)).also { out.add(it) }
+    ): PlatformBuffer {
+        val buffer = Tracked(source.allocate(size, byteOrder))
+        while (true) {
+            val head = out.load()
+            if (out.compareAndSet(head, Node(buffer, head))) return buffer
+        }
+    }
 
     override fun wrap(
         array: ByteArray,
         byteOrder: ByteOrder,
-    ): PlatformBuffer = BufferFactory.Default.wrap(array, byteOrder)
+    ): PlatformBuffer = source.wrap(array, byteOrder)
 
     /** Every buffer still out, given back. */
     fun releaseAll() {
-        for (buffer in out.toList()) buffer.freeNativeMemory()
-        out.clear()
+        var node = out.exchange(null)
+        while (node != null) {
+            node.buffer.freeNativeMemory()
+            node = node.next
+        }
     }
 
     private class Tracked(
@@ -47,17 +71,18 @@ internal object FixtureBuffers : BufferFactory {
     ) : PlatformBuffer by inner,
         CloseableBuffer,
         BufferWrapper {
-        private var freed = false
+        private val freed = AtomicBoolean(false)
 
         override fun wrapped(): PlatformBuffer = inner
 
-        override val isFreed: Boolean get() = freed
+        override val isFreed: Boolean get() = freed.load()
 
         override fun freeNativeMemory() {
-            if (freed) return
-            freed = true
-            out.remove(this)
+            if (!freed.compareAndSet(expectedValue = false, newValue = true)) return
             inner.freeNativeMemory()
         }
     }
 }
+
+/** The process-wide record the fixtures share. */
+internal object FixtureBuffers : TrackedBufferFactory(BufferFactory.Default)
