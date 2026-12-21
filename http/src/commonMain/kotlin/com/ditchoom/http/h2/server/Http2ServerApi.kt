@@ -77,14 +77,17 @@ public class Http2ServerOptions private constructor(
     public fun withSettings(settings: H2ServerSettings): Http2ServerOptions =
         Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
 
-    public fun withReadPolicy(policy: Deadline): Http2ServerOptions = Http2ServerOptions(settings, policy, writePolicy, dispatcher, workers, idleWait)
+    public fun withReadPolicy(policy: Deadline): Http2ServerOptions =
+        Http2ServerOptions(settings, policy, writePolicy, dispatcher, workers, idleWait)
 
-    public fun withWritePolicy(policy: Deadline): Http2ServerOptions = Http2ServerOptions(settings, readPolicy, policy, dispatcher, workers, idleWait)
+    public fun withWritePolicy(policy: Deadline): Http2ServerOptions =
+        Http2ServerOptions(settings, readPolicy, policy, dispatcher, workers, idleWait)
 
     public fun withDispatcher(dispatcher: CoroutineDispatcher): Http2ServerOptions =
         Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
 
-    public fun withIdleWait(wait: Deadline): Http2ServerOptions = Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, wait)
+    public fun withIdleWait(wait: Deadline): Http2ServerOptions =
+        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, wait)
 
     public fun withWorkers(workers: CoroutineDispatcher): Http2ServerOptions =
         Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
@@ -94,7 +97,14 @@ public class Http2ServerOptions private constructor(
     public companion object {
         /** [H2ServerSettings.Default], no bound on a read or a write wait, the library's pump, handlers on `Dispatchers.Default`, two minutes of idleness. */
         public val Default: Http2ServerOptions =
-            Http2ServerOptions(H2ServerSettings.Default, Deadline.UntilClosed, Deadline.UntilClosed, defaultPump(), Dispatchers.Default, Deadline.Within(2.minutes))
+            Http2ServerOptions(
+                H2ServerSettings.Default,
+                Deadline.UntilClosed,
+                Deadline.UntilClosed,
+                defaultPump(),
+                Dispatchers.Default,
+                Deadline.Within(2.minutes),
+            )
     }
 }
 

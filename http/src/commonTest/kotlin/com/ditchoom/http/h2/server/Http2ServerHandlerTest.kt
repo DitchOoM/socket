@@ -42,10 +42,16 @@ class Http2ServerHandlerTest {
         options: Http2ServerOptions,
         onRequest: suspend Http2ServerExchange.() -> com.ditchoom.http.Responded,
     ) {
-        CoroutineScope(Dispatchers.Unconfined).launch { serveHttp2(net, options.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined), onRequest) }
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            serveHttp2(net, options.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined), onRequest)
+        }
     }
 
-    private fun refusals(peer: Http2ClientPeer): Int = peer.frames().count { it.type == Http2Peer.RST_STREAM && it.code == Http2Peer.REFUSED_STREAM.toLong() }
+    private fun refusals(peer: Http2ClientPeer): Int =
+        peer.frames().count {
+            it.type == Http2Peer.RST_STREAM &&
+                it.code == Http2Peer.REFUSED_STREAM.toLong()
+        }
 
     @Test
     fun aHandlerThatThrewFreesItsPlace() {
