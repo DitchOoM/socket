@@ -178,7 +178,10 @@ internal class NWTcpConnection internal constructor(
                         TrustAnchors.System -> null
                         is TrustAnchors.Only -> anchors.certificates
                     },
-                timeout_seconds = config.connectTimeout.inWholeSeconds.toInt(),
+                // 0: Network.framework gets no limit of its own. Ours bounds the whole establishment below; a second limit handed to
+                // NW races it, and when NW's wins the dial ends as an OS ETIMEDOUT, not as the Timeout.Connect the caller set (and a
+                // limit under a second would round to 0 anyway).
+                timeout_seconds = 0,
                 // TcpOption.NoDelay and KeepAlive, as the JVM/Node/Linux paths apply them; a listener's accepted connections take the same.
                 no_delay = NSNumber(bool = config.options.noDelay),
                 keep_alive = NSNumber(bool = config.options.keepAlive),
@@ -198,11 +201,9 @@ internal class NWTcpConnection internal constructor(
         }
 
         try {
-            // Network.framework's own connection timeout (set in create_tcp_parameters) covers the TCP
-            // handshake only. A TLS handshake has no bound there: a peer that accepts TCP and then says
-            // nothing holds the connection in `preparing` for as long as the peer stays silent. So the
-            // whole establishment, TCP and TLS together, is bounded here — the same bound the JVM and
-            // Linux connects put on their TLS handshake.
+            // Network.framework is given no connection timeout (timeout_seconds = 0 in create_tcp_parameters), so the whole
+            // establishment, TCP and TLS together, is bounded here, by one limit: the same bound the JVM and Linux connects put
+            // on their TLS handshake. NW's own would cover the TCP handshake only, and race this one.
             withTimeoutOrNull(config.connectTimeout) {
                 states.awaitReady(
                     refusal = { errorDomain, errorCode, errorDesc ->
