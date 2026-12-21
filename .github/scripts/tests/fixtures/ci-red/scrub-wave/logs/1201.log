@@ -1,0 +1,19 @@
+2026-12-21T01:33:36.5052498Z DatagramsAtEndLincheckTest > everyDatagramOfTheEndIsFreedOnceAndNeverReadAfterItsFree FAILED
+2026-12-21T01:33:36.5053181Z     org.jetbrains.lincheck.LincheckAssertionError: 
+2026-12-21T01:33:36.5053523Z     = Invalid execution results =
+2026-12-21T01:33:36.5053822Z     | --------------------------------------------- |
+2026-12-21T01:33:36.5054140Z     |       Thread 1       |        Thread 2        |
+2026-12-21T01:33:36.5054451Z     | --------------------------------------------- |
+2026-12-21T01:33:36.5054765Z     | blockReturns(): void | connectionEnds(): void |
+2026-12-21T01:33:36.5055079Z     | --------------------------------------------- |
+2026-12-21T01:33:36.5055399Z     | auditSlots(): false  |                        |
+2026-12-21T01:33:36.5055715Z     | --------------------------------------------- |
+2026-12-21T01:33:36.5055907Z 
+2026-12-21T01:44:11.4261114Z > Task :quic-quiche:lincheckTest FAILED
+2026-12-21T01:44:11.4261392Z 
+2026-12-21T01:44:11.4261748Z [Incubating] Problems report is available at: file:///home/runner/work/socket/socket/build/reports/problems/problems-report.html
+2026-12-21T01:44:11.4262115Z 
+2026-12-21T01:44:11.4262184Z FAILURE: Build failed with an exception.
+2026-12-21T01:44:11.4262300Z 
+2026-12-21T01:44:11.4262356Z * What went wrong:
+2026-12-21T01:44:11.4262531Z Execution failed for task ':quic-quiche:lincheckTest'.

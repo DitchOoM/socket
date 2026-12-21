@@ -1,0 +1,24 @@
+2026-12-21T03:26:53.9388450Z 
+2026-12-21T03:26:53.9388454Z 
+2026-12-21T03:26:53.9388797Z CoreNativeCrossingTests[jvm] > datagramsReadInBatchesCrossIntoQuicheOncePerDatagram[jvm] FAILED
+2026-12-21T03:26:53.9390133Z     com.ditchoom.testkit.flight.RecordedFailure: java.lang.AssertionError: crossings out of line with the work done: [connSend: counted 23837, at most 23505 allowed (bound 23089 + slack 416)]
+2026-12-21T03:26:53.9390972Z         6.18 total
+2026-12-21T03:26:53.9391213Z         1.19 connSend
+2026-12-21T03:26:53.9391463Z         1.02 connDgramSend
+2026-12-21T03:33:05.4294748Z 2399 tests completed, 1 failed, 3 skipped
+2026-12-21T03:33:06.0293204Z 
+2026-12-21T03:33:06.0294203Z > Task :quic-quiche:jvmTest FAILED
+2026-12-21T03:33:06.3328777Z harness:  Container socket-test-harness-rst-1  Stopping
+2026-12-21T03:40:30.2380284Z FAILURE: Build failed with an exception.
+2026-12-21T03:40:30.2419725Z 
+2026-12-21T03:40:30.2459991Z * What went wrong:
+2026-12-21T03:40:30.2480329Z Execution failed for task ':quic-quiche:jvmTest'.
+2026-12-21T03:40:30.2481987Z > There were failing tests. See the report at: file:///home/runner/work/socket/socket/quic-quiche/build/reports/tests/jvmTest/index.html
+2026-12-21T03:40:30.2483214Z 
+2026-12-21T03:40:30.2484194Z Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+2026-12-21T03:40:30.2485148Z 
+2026-12-21T03:40:30.2486192Z You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+2026-12-21T03:40:30.2487414Z 
+2026-12-21T03:40:30.2488579Z For more on this, please refer to https://docs.gradle.org/9.9.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+2026-12-21T03:40:30.2490095Z 
+2026-12-21T03:40:30.2490469Z BUILD FAILED in 15m 32s

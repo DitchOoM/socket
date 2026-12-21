@@ -1,0 +1,5 @@
+{"name": "Build and Test", "workflowName": "Build and Test", "conclusion": "failure", "jobs": [
+ {"databaseId": 1301, "name": "build-linux / Integration Tests (Linux x64)", "conclusion": "failure", "url": "https://github.com/DitchOoM/socket/actions/runs/2/job/1301", "steps": [{"name": "Install packages", "conclusion": "failure"}]},
+ {"databaseId": 1302, "name": "build-linux / QUIC malloc-check (Linux x64)", "conclusion": "failure", "url": "https://github.com/DitchOoM/socket/actions/runs/2/job/1302", "steps": [{"name": "Build", "conclusion": "failure"}]},
+ {"databaseId": 1303, "name": "build-linux / Linux / JVM / JS / Android", "conclusion": "success", "steps": []}
+]}

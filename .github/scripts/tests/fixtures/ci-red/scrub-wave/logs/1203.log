@@ -1,0 +1,37 @@
+2026-12-21T01:57:31.4095550Z ==================== ./http-testkit/build/bin/macosArm64/debugTest/test.kexe ====================
+2026-12-21T01:57:31.4496300Z [==========] Running 28 tests from 4 test cases.
+2026-12-21T01:57:31.4496810Z [----------] Global test environment set-up.
+2026-12-21T01:57:31.4497420Z [----------] 7 tests from com.ditchoom.http.testkit.AnswerEndsTests
+2026-12-21T01:57:31.4499340Z [ RUN      ] com.ditchoom.http.testkit.AnswerEndsTests.anAnswerTheRecordingFinishedIsServedInItsPiecesAtTheirTimes
+2026-12-21T01:57:31.5369430Z [       OK ] com.ditchoom.http.testkit.AnswerEndsTests.anAnswerTheRecordingFinishedIsServedInItsPiecesAtTheirTimes (79 ms)
+2026-12-21T01:57:31.5425990Z [ RUN      ] com.ditchoom.http.testkit.AnswerEndsTests.anAnswerCutByTheRecordedLossIsCutThereAndTheAppSeesTheSameFailure
+2026-12-21T01:57:31.5479730Z [       OK ] com.ditchoom.http.testkit.AnswerEndsTests.anAnswerCutByTheRecordedLossIsCutThereAndTheAppSeesTheSameFailure (17 ms)
+2026-12-21T01:57:31.5506460Z [ RUN      ] com.ditchoom.http.testkit.AnswerEndsTests.anAnswerCutAtEveryBodyPieceFailsTheCallAtThatPiece
+2026-12-21T01:57:31.5942400Z [       OK ] com.ditchoom.http.testkit.AnswerEndsTests.anAnswerCutAtEveryBodyPieceFailsTheCallAtThatPiece (47 ms)
+2026-12-21T01:57:31.6042820Z [ RUN      ] com.ditchoom.http.testkit.AnswerEndsTests.theBodyPiecesSurviveTheScrubSoAScrubbedFileIsCutAtEveryPieceToo
+2026-12-21T01:57:31.6650820Z kotlin.AssertionError: Expected value to be of type <com.ditchoom.testkit.app.AppRecorded.Saved>, actual <class com.ditchoom.testkit.app.AppRecorded.RefusedOnCi>.
+2026-12-21T01:57:32.0979580Z     at 0   test.kexe                           0x102f7a007        kfun:kotlin.Error#<init>(kotlin.String?;kotlin.Throwable?){} + 231 
+2026-12-21T01:57:32.3007230Z     at 49  test.kexe                           0x1031011ab        kfun:kotlin.native.internal.test.TestRunner#run(){}kotlin.Int + 1047 
+2026-12-21T01:57:32.3008010Z     at 50  test.kexe                           0x103048a47        kfun:kotlin.native.internal.test#testLauncherEntryPoint(kotlin.Array<kotlin.String>){}kotlin.Int + 223 
+2026-12-21T01:57:32.3008840Z     at 51  test.kexe                           0x103048abb        kfun:kotlin.native.internal.test#main(kotlin.Array<kotlin.String>){} + 67 
+2026-12-21T01:57:32.3009690Z     at 52  test.kexe                           0x102edcbbb        Konan_start + 127 
+2026-12-21T01:57:32.3010320Z     at 53  test.kexe                           0x102efa25f        Init_and_run_start + 99 
+2026-12-21T01:57:32.3010870Z     at 54  dyld                                0x1873994e3        start + 6991 
+2026-12-21T01:57:32.3011740Z [  FAILED  ] com.ditchoom.http.testkit.AnswerEndsTests.theBodyPiecesSurviveTheScrubSoAScrubbedFileIsCutAtEveryPieceToo (68 ms)
+2026-12-21T01:57:32.3012660Z [ RUN      ] com.ditchoom.http.testkit.AnswerEndsTests.slowNetworkConditionsApplyToTheSameFile
+2026-12-21T01:57:33.9327810Z [==========] 28 tests from 4 test cases ran. (2230 ms total)
+2026-12-21T01:57:33.9328220Z [  PASSED  ] 18 tests.
+2026-12-21T01:57:33.9328430Z [  FAILED  ] 10 tests, listed below:
+2026-12-21T01:57:33.9328920Z [  FAILED  ] com.ditchoom.http.testkit.AnswerEndsTests.theBodyPiecesSurviveTheScrubSoAScrubbedFileIsCutAtEveryPieceToo
+2026-12-21T01:57:33.9329730Z [  FAILED  ] com.ditchoom.http.testkit.ScrubTests.plantedSecretsInAHeaderAQueryABodyAndBase64AreGoneFromTheFileTheProjectGets
+2026-12-21T01:57:33.9330550Z [  FAILED  ] com.ditchoom.http.testkit.ScrubTests.theScrubbedFileIsAnAppReplayFileAndTheAppRunsOnItWithTheScrubbedValues
+2026-12-21T01:57:33.9331390Z [  FAILED  ] com.ditchoom.http.testkit.ScrubTests.theSameAppRecordedTwiceWritesByteIdenticalFiles
+2026-12-21T01:57:33.9332020Z [  FAILED  ] com.ditchoom.http.testkit.ScrubTests.beganIsTheWallClockOfTheRecording
+2026-12-21T01:57:33.9332630Z [  FAILED  ] com.ditchoom.http.testkit.ScrubTests.gzipAnswersCouldNotCheckAndTheProjectGetsNothing
+2026-12-21T01:57:33.9333640Z [  FAILED  ] com.ditchoom.http.testkit.ScrubTests.anImageBodyCouldNotBeCheckedEither
+2026-12-21T01:57:33.9334110Z [  FAILED  ] com.ditchoom.http.testkit.ScrubTests.describeReadsAFileAsText
+2026-12-21T01:57:33.9334740Z [  FAILED  ] com.ditchoom.http.testkit.ScrubTests.aRecordingNoPeerClaimsIsHeldBackByNameAndTheProjectGetsNothing
+2026-12-21T01:57:33.9336590Z [  FAILED  ] com.ditchoom.http.testkit.ScrubTests.nothingRecordedHoldsTheRecordingBack
+2026-12-21T01:57:33.9337420Z 
+2026-12-21T01:57:33.9337590Z 10 FAILED TESTS
+2026-12-21T01:57:33.9367300Z ##[error]Process completed with exit code 1.

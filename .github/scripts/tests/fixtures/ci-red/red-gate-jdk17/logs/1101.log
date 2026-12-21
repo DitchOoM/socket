@@ -1,0 +1,24 @@
+2026-12-21T03:48:57.1409260Z > Task :tcp:jsNodeTest
+2026-12-21T03:49:01.0360290Z 
+2026-12-21T03:49:01.0400655Z > Task :io-loop:jvmTest FAILED
+2026-12-21T03:49:01.0428213Z jfr-ring: worker 66883: dumped 2501958 bytes to worker-66883-034857-1.jfr (failed: com.ditchoom.io.loop.ReadinessSeatTests.aCloseEndsTheWaitAndTheLoopLetsGoOfTheChannel)
+2026-12-21T03:49:01.0436019Z jfr-ring: worker 67178: JFR.dump produced nothing (failed: com.ditchoom.io.loop.ReadinessSeatTests.aCloseEndsTheWaitAndTheLoopLetsGoOfTheChannel): 67178: java.io.IOException: non existent JVM pid: 67178 	at jdk.attach/sun.tools.attach.VirtualMachineImpl.checkCatchesAndSendQuitTo(VirtualMachineImpl.java:332) 	at jdk.attach/sun.tools.attach.Virtua
+2026-12-21T03:49:01.0445911Z jfr-ring: worker 48063: dumped 6777997 bytes to worker-48063-034858-1.jfr (failed: com.ditchoom.io.loop.ReadinessSeatTests.aCloseEndsTheWaitAndTheLoopLetsGoOfTheChannel)
+2026-12-21T03:49:01.0477925Z 
+2026-12-21T03:49:01.0510795Z ReadinessSeatTests[jvm] > aCloseEndsTheWaitAndTheLoopLetsGoOfTheChannel[jvm] FAILED
+2026-12-21T03:49:01.0533113Z     java.lang.AssertionError: the loop still holds the closed channel's key
+2026-12-21T03:49:01.0555260Z         at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+2026-12-21T03:49:01.0568278Z         at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+2026-12-21T03:49:01.0600575Z         at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+2026-12-21T03:49:01.0626468Z         at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+2026-12-21T03:57:32.3380913Z * What went wrong:
+2026-12-21T03:57:32.3381401Z Execution failed for task ':io-loop:jvmTest'.
+2026-12-21T03:57:32.3382473Z > There were failing tests. See the report at: file:///home/runner/work/socket/socket/io-loop/build/reports/tests/jvmTest/index.html
+2026-12-21T03:57:32.3383142Z 
+2026-12-21T03:57:32.3383672Z Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+2026-12-21T03:57:32.3384190Z 
+2026-12-21T03:57:32.3384999Z You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+2026-12-21T03:57:32.3385700Z 
+2026-12-21T03:57:32.3386613Z For more on this, please refer to https://docs.gradle.org/9.9.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+2026-12-21T03:57:32.3387425Z 
+2026-12-21T03:57:32.3387619Z BUILD FAILED in 19m 16s

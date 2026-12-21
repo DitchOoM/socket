@@ -1,0 +1,74 @@
+2026-12-21T01:55:46.2719679Z WASMMEM TcpReplayTests kept=536576 grown=0 runsOut=0 tests=9
+2026-12-21T01:55:46.2778413Z 
+2026-12-21T01:55:46.2809484Z com.ditchoom.testkit.app.TcpReplayTests.wasmLinearMemoryGuard[wasmJs, node] FAILED
+2026-12-21T01:55:46.2834533Z     TcpReplayTests kept 536576 bytes of wasm linear memory (bound 131072): unreleased buffers. Tests that kept the most: theSameStreamCutAtEveryByteBoundaryReachesTheSamePoint (233472 B), aPlantedParserBugIsInvisibleAsRecordedAndTurnsTheReplayRedAtACut (225280 B), anAppThatConnectsMoreOftenThanRecordedFailsEvenWhenItCatchesTheError (16384 B), theAppGetsTheRecordedStreamAtTheRecordedTimes (12288 B), aReplayTakesNoRealTimeAndTheAnswersWaitForTheQuestion (12288 B). A fixture that allocates must release what it took (BufferPool.clear(), PlatformBuffer.freeNativeMemory(), TrackingBuffers.releaseAll()); linear memory is not garbage collected.
+2026-12-21T01:55:46.2909896Z WASMMEM EchoWriteFullyTests kept=48 grown=0 runsOut=0 tests=4
+2026-12-21T01:55:46.2939443Z WASMMEM FakeNetworkRealTimeTests kept=16 grown=0 runsOut=0 tests=1
+2026-12-21T01:55:46.2958174Z WASMMEM FakeNetworkTests kept=80 grown=0 runsOut=0 tests=6
+2026-12-21T01:55:46.2969727Z WASMMEM ReadDeadlineFollowsVirtualTimeTests kept=24 grown=0 runsOut=0 tests=2
+2026-12-21T01:55:46.2973582Z WASMMEM ViolatingPeerTests kept=65632 grown=0 runsOut=0 tests=2
+2026-12-21T01:55:46.3656391Z WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+2026-12-21T01:55:46.3684212Z WARNING: sun.misc.Unsafe::objectFieldOffset has been called by reactor.blockhound.shaded.net.bytebuddy.dynamic.loading.ClassInjector$UsingUnsafe$Dispatcher$CreationAction (file:/home/runner/.gradle/caches/modules-2/files-2.1/io.projectreactor.tools/blockhound/1.0.17.RELEASE/147aaf8382e24a9078daac15bee25e993fddd4ad/blockhound-1.0.17.RELEASE.jar)
+2026-12-21T01:55:46.3719861Z WARNING: Please consider reporting this to the maintainers of class reactor.blockhound.shaded.net.bytebuddy.dynamic.loading.ClassInjector$UsingUnsafe$Dispatcher$CreationAction
+2026-12-21T01:55:46.3749510Z WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+2026-12-21T01:55:46.6678858Z 
+2026-12-21T01:55:46.6700212Z > Task :testkit:wasmJsNodeTest
+2026-12-21T01:55:46.6745128Z 
+2026-12-21T01:55:46.6799350Z 211 tests completed, 1 failed
+2026-12-21T01:55:46.7668590Z 
+2026-12-21T01:55:46.7769514Z > Task :testkit:wasmJsNodeTest FAILED
+2026-12-21T01:55:48.4688418Z 
+2026-12-21T01:55:48.4695968Z > Task :testsuite:mainThreadSafetyTest
+2026-12-21T01:57:50.8713666Z jfr-ring: worker 58367: JFR.dump produced nothing (failed: com.ditchoom.http.testkit.AnswerEndsTests.theBodyPiecesSurviveTheScrubSoAScrubbedFileIsCutAtEveryPieceToo): 58367: java.io.IOException: non existent JVM pid: 58367 	at jdk.attach/sun.tools.attach.VirtualMachineImpl.checkCatchesAndSendQuitTo(VirtualMachineImpl.java:332) 	at jdk.attach/sun.tools.attach.Virtua
+2026-12-21T01:57:50.8714949Z 
+2026-12-21T01:57:50.8715340Z AnswerEndsTests[jvm] > theBodyPiecesSurviveTheScrubSoAScrubbedFileIsCutAtEveryPieceToo[jvm] FAILED
+2026-12-21T01:57:50.8716526Z     java.lang.AssertionError: Expected value to be of type <com.ditchoom.testkit.app.AppRecorded$Saved (Kotlin reflection is not available)>, actual <class com.ditchoom.testkit.app.AppRecorded$RefusedOnCi (Kotlin reflection is not available)>.
+2026-12-21T01:57:50.8717341Z         at org.junit.Assert.fail(Assert.java:89)
+2026-12-21T01:57:50.8717748Z         at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+2026-12-21T01:57:50.8718535Z         at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+2026-12-21T01:57:50.9203812Z ScrubTests[jvm] > nothingRecordedHoldsTheRecordingBack[jvm] FAILED
+2026-12-21T01:57:50.9205591Z     java.lang.AssertionError: Expected value to be of type <com.ditchoom.testkit.app.AppRecorded$Held (Kotlin reflection is not available)>, actual <class com.ditchoom.testkit.app.AppRecorded$RefusedOnCi (Kotlin reflection is not available)>.
+2026-12-21T01:57:50.9207067Z         at org.junit.Assert.fail(Assert.java:89)
+2026-12-21T01:57:50.9208088Z         at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+2026-12-21T01:57:50.9208793Z         at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+2026-12-21T01:57:50.9209582Z         at kotlin.test.AssertionsKt__AssertionsKt.assertIsOfType(Assertions.kt:242)
+2026-12-21T01:58:13.4098691Z com.ditchoom.http.testkit.ScrubTests.nothingRecordedHoldsTheRecordingBack[linuxX64] FAILED
+2026-12-21T01:58:13.4100153Z     kotlin.AssertionError: Expected value to be of type <com.ditchoom.testkit.app.AppRecorded.Held>, actual <class com.ditchoom.testkit.app.AppRecorded.RefusedOnCi>.
+2026-12-21T01:58:13.4101193Z         at kotlin.Error#<init>(Unknown Source)
+2026-12-21T01:58:13.4101998Z         at kotlin.AssertionError#<init>(Unknown Source)
+2026-12-21T01:58:13.4102620Z         at kotlin.test.DefaultAsserter#fail(Unknown Source)
+2026-12-21T01:58:20.3871798Z com.ditchoom.http.testkit.ScrubTests.nothingRecordedHoldsTheRecordingBack[js, node] FAILED
+2026-12-21T01:58:20.3872400Z     AssertionError: Expected value to be of type <Held>, actual <class RefusedOnCi>.
+2026-12-21T01:58:20.3873057Z         at DefaultJsAsserter.protoOf.assertTrue_rpw5fg(kotlin/NATIVE_IMPLEMENTATIONS.kt:1)
+2026-12-21T01:58:20.3873572Z         at <global>.assertIsOfType(kotlin/NATIVE_IMPLEMENTATIONS.kt:1)
+2026-12-21T01:58:20.3874372Z         at slambda.protoOf.doResume_5yljmg(/home/runner/work/socket/socket/http-testkit/src/commonTest/kotlin/com/ditchoom/http/testkit/ScrubTests.kt:202)
+2026-12-21T01:58:20.3875187Z         at slambda.protoOf.invoke_blawzt(kotlin/NATIVE_IMPLEMENTATIONS.kt:1)
+2026-12-21T01:58:12.2797442Z com.ditchoom.tcp.WrapNodeErrorMappingTests.n22_econnabortedOnReadOrWrite_isDestroyedByOsExceptOnWindows[js, browser, ChromeHeadless158.0.0.0, Linuxx86_64] FAILED
+2026-12-21T01:58:12.2798897Z     ReferenceError: process is not defined
+2026-12-21T01:58:12.2799735Z         at <global>.runsOnWindows(/tmp/_karma_webpack_515234/commons.js:344814)
+2026-12-21T01:58:12.2800689Z         at <global>.wrapNodeError(/tmp/_karma_webpack_515234/commons.js:344653)
+2026-12-21T01:58:12.2802005Z         at protoOf.n22_econnabortedOnReadOrWrite_isDestroyedByOsExceptOnWindows_qpukuw(/tmp/_karma_webpack_515234/commons.js:321313)
+2026-12-21T01:58:12.2803217Z         at <global>.<unknown>(/tmp/_karma_webpack_515234/commons.js:321494)
+2026-12-21T01:58:12.2804105Z         at Context.<anonymous>(/tmp/_karma_webpack_515234/commons.js:10)
+2026-12-21T01:58:12.2804617Z 
+2026-12-21T01:58:12.2804946Z > Task :tcp:jsBrowserTest
+2026-12-21T01:59:43.8689302Z > Task :tcp:jsTest FAILED
+2026-12-21T02:07:13.6653138Z Execution failed for task ':testkit:wasmJsNodeTest'.
+2026-12-21T02:07:13.6653813Z > There were failing tests. See the report at: file:///home/runner/work/socket/socket/testkit/build/reports/tests/wasmJsNodeTest/index.html
+2026-12-21T02:07:13.6655534Z Execution failed for task ':http-testkit:jvmTest'.
+2026-12-21T02:07:13.6656165Z > There were failing tests. See the report at: file:///home/runner/work/socket/socket/http-testkit/build/reports/tests/jvmTest/index.html
+2026-12-21T02:07:13.6658266Z Execution failed for task ':http-testkit:linuxX64Test'.
+2026-12-21T02:07:13.6659030Z > There were failing tests. See the report at: file:///home/runner/work/socket/socket/http-testkit/build/reports/tests/linuxX64Test/index.html
+2026-12-21T02:07:13.6660741Z Execution failed for task ':http-testkit:jsNodeTest'.
+2026-12-21T02:07:13.6661369Z > There were failing tests. See the report at: file:///home/runner/work/socket/socket/http-testkit/build/reports/tests/jsNodeTest/index.html
+2026-12-21T02:07:13.6670393Z Execution failed for task ':tcp:jsTest' (registered in build file 'tcp/build.gradle.kts').
+2026-12-21T02:07:13.6671102Z > There were failing tests. See the report at: file:///home/runner/work/socket/socket/tcp/build/reports/tests/jsTest/index.html
+2026-12-21T02:07:21.8803113Z ##[error]com.ditchoom.http.testkit.ScrubTests.nothingRecordedHoldsTheRecordingBack[jvm] (http-testkit) failed with no evidence: no bundle under build/core-flight
+2026-12-21T02:07:21.8805012Z ##[error]com.ditchoom.http.testkit.ScrubTests.plantedSecretsInAHeaderAQueryABodyAndBase64AreGoneFromTheFileTheProjectGets[jvm] (http-testkit) failed with no evidence: no bundle under build/core-flight
+2026-12-21T02:07:21.8810635Z evidence gap check: 10 of 10 failed test(s) left no bundle. A failed test must write its failure, its threads and its layers' facts under <module>/build/core-flight (TESTING_STRATEGY.md section 12); a module without the listener (META-INF/services/org.junit.platform.launcher.TestExecutionListener) leaves none.
+2026-12-21T02:07:21.8849196Z ##[error]Process completed with exit code 1.
+2026-12-21T02:07:21.8853809Z ##[end-action id=__self_5.__run;outcome=failure;conclusion=failure;duration_ms=626]
+2026-12-21T02:07:21.8942585Z Prepare all required actions
+2026-12-21T02:07:21.8943166Z Getting action download info
+2026-12-21T02:07:22.3150754Z ##[group]Run ./.github/actions/jvm-flight-recorder
+2026-12-21T02:07:22.3151062Z with:

@@ -485,6 +485,9 @@ def choose_task(f, parsed):
         cands += [(abs(i - f["line"]) - (0 if task in parsed["failed_tasks"] else 0.5), task) for i in at]
     if cands:
         return min(cands)[1]
+    named = [t for t in parsed["failed_tasks"] if want and t.rsplit(":", 1)[-1] == want]
+    if len(named) == 1:
+        return named[0]
     if want and len(parsed["failed_tasks"]) == 1:
         return parsed["failed_tasks"][0]
     return None
