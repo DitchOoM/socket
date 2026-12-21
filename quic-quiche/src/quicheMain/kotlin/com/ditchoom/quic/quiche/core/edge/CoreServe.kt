@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.conn.endpointLedgers
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.LoopPort
