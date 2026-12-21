@@ -5,7 +5,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * The dispatcher the allocation tests resume their callers on is called by the loop's thread, and a loop only waits in
@@ -37,11 +37,7 @@ class ArrayQueueDispatcherTests {
             // A parked thread is WAITING and one that was refused is TERMINATED: the thread's state says which, with no wait to size.
             while (handing.state != Thread.State.WAITING && handing.state != Thread.State.TERMINATED) Thread.onSpinWait()
             assertEquals(Thread.State.TERMINATED, handing.state, "the thread that handed a full dispatcher a task was parked")
-            assertSame(
-                IllegalStateException::class.java,
-                outcome.get()?.javaClass,
-                "a full dispatcher refuses the task it cannot take",
-            )
+            assertTrue(outcome.get() is IllegalStateException, "a full dispatcher refuses the task it cannot take: ${outcome.get()}")
         } finally {
             handing.interrupt()
             busy.countDown()
