@@ -81,6 +81,6 @@ class Http2ServerJoinAllocationTest {
         const val PIECE_BYTES = 64
         const val ROUNDS = 8
         const val WARM_UP = 400
-        const val JOINED_EXCHANGE_MAX_BYTES = 1_000_000L
+        const val JOINED_EXCHANGE_MAX_BYTES = 8_448L
     }
 }
