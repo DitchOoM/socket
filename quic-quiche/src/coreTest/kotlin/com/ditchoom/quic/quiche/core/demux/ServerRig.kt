@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.FlightSize
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.loop.Endpoint
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Readiness
@@ -198,6 +199,7 @@ internal class ServerRig(
             local,
             LOCAL,
             Clocks.System,
+            ledgers = Ledgers(),
         )
     private val hooks =
         ServerHooks(

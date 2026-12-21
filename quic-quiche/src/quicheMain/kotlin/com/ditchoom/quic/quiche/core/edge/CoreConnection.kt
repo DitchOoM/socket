@@ -35,6 +35,7 @@ import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.Inside
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.conn.OpLog
@@ -91,6 +92,8 @@ internal class CoreConnection(
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** The clocks its streams measure what is left of a read's bound on: its connect's or its server's. */
     override val clocks: Clocks,
+    /** The tallies of the endpoint that made it: its client connect's, or its listener's. */
+    internal val ledgers: Ledgers,
 ) : CoroutineScope by scope,
     OutboxHost,
     InboxHost {

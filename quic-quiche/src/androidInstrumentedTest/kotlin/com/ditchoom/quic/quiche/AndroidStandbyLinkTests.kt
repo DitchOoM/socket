@@ -40,6 +40,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.handleOf
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -280,7 +281,7 @@ class AndroidStandbyLinkTests {
         val spec = specOf(bind, path, SocketBuffers.Default, links.clients, NetworkBinding.DefaultRoute, UdpBatching.OneDatagramPerCall)
         val opened = assertIs<Opened.Link>(links.engine.open(spec))
         return LinkedSocket(opened, links, path, SocketBuffers.Default, UdpBatching.OneDatagramPerCall, links.clients)
-            .io(ReceiveSlab(native(DATAGRAM), 1, DATAGRAM)) {}
+            .io(ReceiveSlab(native(DATAGRAM), 1, DATAGRAM), LinkLedger()) {}
             .also { io -> closing += AutoCloseable { io.close() } }
     }
 

@@ -288,6 +288,13 @@ abstract interface com.ditchoom.transport/Pumped { // com.ditchoom.transport/Pum
 
 abstract interface com.ditchoom.transport/SocketLayerFact : com.ditchoom.transport/SocketObserved // com.ditchoom.transport/SocketLayerFact|null[0]
 
+abstract interface com.ditchoom.transport/Tallied { // com.ditchoom.transport/Tallied|null[0]
+    abstract val liveConns // com.ditchoom.transport/Tallied.liveConns|{}liveConns[0]
+        abstract fun <get-liveConns>(): kotlinx.coroutines.flow/StateFlow<kotlin/Int> // com.ditchoom.transport/Tallied.liveConns.<get-liveConns>|<get-liveConns>(){}[0]
+    abstract val openLinks // com.ditchoom.transport/Tallied.openLinks|{}openLinks[0]
+        abstract fun <get-openLinks>(): kotlinx.coroutines.flow/StateFlow<kotlin/Int> // com.ditchoom.transport/Tallied.openLinks.<get-openLinks>|<get-openLinks>(){}[0]
+}
+
 sealed interface com.ditchoom.transport.tls/CertificateCheck { // com.ditchoom.transport.tls/CertificateCheck|null[0]
     final class Required : com.ditchoom.transport.tls/CertificateCheck { // com.ditchoom.transport.tls/CertificateCheck.Required|null[0]
         constructor <init>(com.ditchoom.transport.tls/HostnameCheck = ...) // com.ditchoom.transport.tls/CertificateCheck.Required.<init>|<init>(com.ditchoom.transport.tls.HostnameCheck){}[0]
@@ -3420,6 +3427,8 @@ final class com.ditchoom.transport/ConnectionScope { // com.ditchoom.transport/C
 
     final val config // com.ditchoom.transport/ConnectionScope.config|{}config[0]
         final fun <get-config>(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/ConnectionScope.config.<get-config>|<get-config>(){}[0]
+    final val facts // com.ditchoom.transport/ConnectionScope.facts|{}facts[0]
+        final fun <get-facts>(): com.ditchoom.transport/ScopeCounts // com.ditchoom.transport/ConnectionScope.facts.<get-facts>|<get-facts>(){}[0]
     final val onThrow // com.ditchoom.transport/ConnectionScope.onThrow|{}onThrow[0]
         final fun <get-onThrow>(): com.ditchoom.transport/OnThrow // com.ditchoom.transport/ConnectionScope.onThrow.<get-onThrow>|<get-onThrow>(){}[0]
     final val state // com.ditchoom.transport/ConnectionScope.state|{}state[0]
@@ -3700,6 +3709,15 @@ final class com.ditchoom.transport/PresentedCertificate { // com.ditchoom.transp
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PresentedCertificate.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/PresentedCertificate.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/PresentedCertificate.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport/ScopeCounts { // com.ditchoom.transport/ScopeCounts|null[0]
+    final val liveConns // com.ditchoom.transport/ScopeCounts.liveConns|{}liveConns[0]
+        final fun <get-liveConns>(): kotlinx.coroutines.flow/Flow<kotlin/Int> // com.ditchoom.transport/ScopeCounts.liveConns.<get-liveConns>|<get-liveConns>(){}[0]
+    final val openLinks // com.ditchoom.transport/ScopeCounts.openLinks|{}openLinks[0]
+        final fun <get-openLinks>(): kotlinx.coroutines.flow/Flow<kotlin/Int> // com.ditchoom.transport/ScopeCounts.openLinks.<get-openLinks>|<get-openLinks>(){}[0]
+
+    final fun attach(com.ditchoom.transport/Tallied): kotlinx.coroutines/DisposableHandle // com.ditchoom.transport/ScopeCounts.attach|attach(com.ditchoom.transport.Tallied){}[0]
 }
 
 final class com.ditchoom.transport/ScopeDrainThrew : com.ditchoom.sansio/Fact, com.ditchoom.transport/ScopeObserved { // com.ditchoom.transport/ScopeDrainThrew|null[0]

@@ -26,6 +26,7 @@ import com.ditchoom.quic.quiche.connectionId
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.ClientTokens
 import com.ditchoom.quic.quiche.core.conn.FlightSize
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.sendsAccess
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -87,6 +88,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     /** Who the connection tells its facts to, and the name they carry: the observed connect's, read where its context is. */
     observe: Watch,
     link: Where.Link,
+    ledgers: Ledgers,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
@@ -198,6 +200,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         maxFrameBytes = maxFrameBytes,
                         observe = observe,
                         link = link,
+                        ledgers = ledgers,
                     ),
                     peerSockAddr,
                     localSockAddr,
