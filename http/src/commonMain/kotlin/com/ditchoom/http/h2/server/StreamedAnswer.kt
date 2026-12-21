@@ -48,13 +48,13 @@ public class ServedStream internal constructor(
     public suspend fun closeWrite(): Outcome<Unit> = lane.pipe.closeWrite()
 
     /** RST_STREAM([code]): both directions end. Never suspends; the first end wins. */
-    public fun reset(code: H2StreamCode) = lane.askReset(code.code)
+    public fun reset(code: H2StreamCode): Unit = lane.askReset(code.code)
 
     /** Waits until the peer's direction is over, or [bound] has passed: whether it is. */
     public suspend fun awaitPeerEnd(bound: Duration): Boolean = lane.pipe.awaitReadsOver(bound)
 
     /** The reader leaves: what is unread is closed. */
-    public fun leave() = lane.pipe.leave()
+    public fun leave(): Unit = lane.pipe.leave()
 
     /** How the stream ended, once it did. */
     public suspend fun ended(): Responded = lane.responded.await()

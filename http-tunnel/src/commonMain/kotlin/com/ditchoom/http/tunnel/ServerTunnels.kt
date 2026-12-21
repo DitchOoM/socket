@@ -105,10 +105,10 @@ public class H2ServedTunnelStream internal constructor(
         stream.leave()
     }
 
-    override fun abort() = stream.reset(H2StreamCode(H2Code.Cancel))
+    override fun abort(): Unit = stream.reset(H2StreamCode(H2Code.Cancel))
 
     /** RST_STREAM([code]): both directions end at once. Never suspends; the first end wins. */
-    public fun reset(code: H2StreamCode) = stream.reset(code)
+    public fun reset(code: H2StreamCode): Unit = stream.reset(code)
 
     /** How the stream ended (the answer the handler returns), once it did. */
     public suspend fun ended(): Responded = stream.ended()

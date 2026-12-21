@@ -146,7 +146,7 @@ internal class ServedTunnelPeer : TunnelPeer {
         arrived.await().decision.complete(Decision.Refuse(status))
     }
 
-    override fun reset() = stream.getCompleted().reset(H2StreamCode(H2Code.InternalError))
+    override fun reset(): Unit = stream.getCompleted().reset(H2StreamCode(H2Code.InternalError))
 
     override fun lose() {
         scope.launch { owner.shutdown(Shutdown.Immediate).let { } }
