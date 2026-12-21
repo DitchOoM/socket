@@ -228,6 +228,28 @@ afterEvaluate {
     }
 }
 
+// Third-party notice: the HPACK static table (RFC 7541 Appendix A) is copied from an IETF RFC (code components, Revised BSD), and its licence travels with the artifact:
+// META-INF/third-party/ietf-rfc.md in the jar and the aar, and `ThirdPartyNotices.TEXTS` in the klibs (see GenerateThirdPartyNoticeHolder).
+val thirdPartyNoticesDir = layout.buildDirectory.dir("generated/third-party-notices")
+val syncThirdPartyNotices by tasks.registering(Sync::class) {
+    from(rootProject.file("THIRD_PARTY_NOTICES/ietf-rfc.md")) { into("META-INF/third-party") }
+    into(thirdPartyNoticesDir)
+}
+val thirdPartyNoticeFiles = files(thirdPartyNoticesDir).builtBy(syncThirdPartyNotices)
+// AGP's source set does not carry a file collection's task dependency: the tasks that read Java resources wait for it.
+tasks.configureEach { if (name.contains("JavaRes")) dependsOn(syncThirdPartyNotices) }
+val thirdPartyNoticeHolderDir = layout.buildDirectory.dir("generated/third-party-notice-holder/nativeMain")
+val generateThirdPartyNoticeHolder by tasks.registering(com.ditchoom.conventions.GenerateThirdPartyNoticeHolder::class) {
+    notices.from(rootProject.file("THIRD_PARTY_NOTICES/ietf-rfc.md"))
+    packageName.set("com.ditchoom.http.h2")
+    about.set("The licence of the HPACK static table (RFC 7541 Appendix A).")
+    outputDir.set(thirdPartyNoticeHolderDir)
+}
+kotlin.sourceSets.named("commonMain") { resources.srcDir(thirdPartyNoticeFiles) }
+kotlin.sourceSets.matching { it.name == "nativeMain" }.configureEach {
+    kotlin.srcDir(generateThirdPartyNoticeHolder.map { thirdPartyNoticeHolderDir })
+}
+
 android {
     compileSdk = 37
     (this as com.android.build.api.dsl.LibraryExtension)
@@ -235,6 +257,7 @@ android {
         .getByName("main")
         .manifest
         .srcFile("src/androidMain/AndroidManifest.xml")
+    (this as com.android.build.api.dsl.LibraryExtension).sourceSets.getByName("main").resources.srcDir(thirdPartyNoticeFiles)
     defaultConfig {
         minSdk = 28
     }
