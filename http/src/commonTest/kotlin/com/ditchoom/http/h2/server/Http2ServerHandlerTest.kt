@@ -215,7 +215,12 @@ class Http2ServerHandlerTest {
 
     // A tunnel (`acceptTunnel`) answers with `answerStreaming` and then reads the request's content through the stream, not through the
     // request body view: it must never be invited with a 100, whatever the request's `expect` says (a POST here: the peer has no CONNECT).
-    @OptIn(com.ditchoom.http.InternalHttpApi::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.http.ExperimentalHttpApi::class)
+    @OptIn(
+        com.ditchoom.http.InternalHttpApi::class,
+        com.ditchoom.io.InternalIoApi::class,
+        com.ditchoom.io.ExperimentalIoApi::class,
+        com.ditchoom.http.ExperimentalHttpApi::class,
+    )
     @Test
     fun aStreamedAnswerOfAnExpectingRequestSendsNo100ContinueWhenItsContentIsRead() {
         val net = VirtualTransport(VirtualClock())
