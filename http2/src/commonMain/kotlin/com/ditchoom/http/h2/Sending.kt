@@ -53,6 +53,9 @@ internal open class SendSide {
     // When it began to wait for a send window (a time of the connection's clock), and which one; [NOT_STALLED] when it does not.
     var stalledAt = NOT_STALLED
     var stalledOn = H2Window.Stream
+
+    // Content is waiting for a window of a useful size (the offer was turned away): what the server resets after [H2AbuseLimits.windowStallWait].
+    var starved = Owed.No
 }
 
 // Tells when [slot] begins to wait for a window to open, and when it may send again: told only for a watched connection.
@@ -71,11 +74,18 @@ internal fun H2Link.noteStall(slot: SendSide) {
     }
 }
 
-// What the stream may send now: both windows and the peer's frame size.
-internal fun H2Link.allowed(slot: SendSide): Int {
+// What the stream may send now: both windows and the peer's frame size. A server sends no frame below [H2AbuseLimits.minDataFrame] while
+// more waits (CVE-2019-9511: a window opened one octet at a time is waited out, not fed): [wanted] is what waits.
+internal fun H2Link.allowed(
+    slot: SendSide,
+    wanted: Int = 1,
+): Int {
     val window = minOf(slot.sendWindow, connSend)
     if (window <= 0) return 0
-    return minOf(window, peerMaxFrame.toLong()).toInt()
+    val frame = minOf(window, peerMaxFrame.toLong()).toInt()
+    if (frame >= minOf(wanted, minSend)) return frame
+    // Below the smallest useful frame: a few are what a small window earns; once the bucket is empty the write waits.
+    return if (smallMeter.has(nowRaw)) frame else 0
 }
 
 internal fun H2Link.spend(
@@ -114,9 +124,9 @@ internal fun H2Link.drainPending(
     val piece = byteSegmentsOf(slot.pending)
     val n = piece.size.inWholeBytes.toInt()
     while (slot.pendingSent < n) {
-        val allowed = allowed(slot)
-        if (allowed == 0) return false
         val left = n - slot.pendingSent
+        val allowed = allowed(slot, left)
+        if (allowed == 0) return false
         if (slot.pendingSent == 0 && left <= allowed) {
             // Whole, by reference: the link owns the piece from here.
             if (!linkData(out, slot, piece, 0)) return false
@@ -126,6 +136,7 @@ internal fun H2Link.drainPending(
         val w = out.buffer()
         val take = minOf(allowed, left, w.remaining() - FRAME_HEADER)
         if (take <= 0) return false
+        if (take < minOf(left, minSend)) smallMeter.spend(nowRaw)
         frameHeader(w, take, DATA, 0, slot.id)
         copyRange(piece, slot.pendingSent, take, w)
         slot.pendingSent += take
@@ -155,8 +166,12 @@ internal fun H2Link.offerPiece(
         piece.close()
         return Put.Taken
     }
-    val allowed = allowed(slot)
-    if (allowed == 0) return Put.Full
+    val allowed = allowed(slot, n)
+    if (allowed == 0) {
+        slot.starved = Owed.Yes
+        return Put.Full
+    }
+    slot.starved = Owed.No
     if (n <= allowed) {
         if (!linkData(out, slot, piece, 0)) return Put.Full
         slot.offered += n

@@ -32,9 +32,10 @@ internal fun H2Server.writeStreams(out: Outlet) {
     val n = slots.size
     val first = turn
     turn = (turn + 1) % n
+    link.stallDue = Long.MAX_VALUE
     for (k in 0 until n) {
         val slot = slots[(first + k) % n]
-        if (slot.id == 0 || slot.reset == Owed.Yes) continue
+        if (slot.id == 0 || slot.reset == Owed.Yes || slot.retired == Owed.Yes) continue
         if (slot.interimOwed == Owed.Yes && !writeInterim(out, slot)) continue
         if (slot.answered == Owed.Yes) {
             if (slot.send == Send.Head && !writeResponseHead(out, slot)) continue
@@ -45,9 +46,31 @@ internal fun H2Server.writeStreams(out: Outlet) {
             }
         }
         if (watch !== HttpWatch.Off) link.noteStall(slot)
-        if (slot.send == Send.Done && slot.answered == Owed.Yes) finishResponse(slot)
+        if (slot.send == Send.Done && slot.answered == Owed.Yes) {
+            finishResponse(slot)
+        } else if (slot.send == Send.Content) {
+            watchWindow(slot)
+        }
     }
     this.out = NoOutlet
+}
+
+// A response with content waiting for a window of a useful size (§2.6, CVE-2019-9511) is reset after [H2AbuseLimits.windowStallWait]:
+// the wait is the peer's to end with a WINDOW_UPDATE.
+internal fun H2Server.watchWindow(slot: ServerSlot) {
+    if (slot.hasPending == Owed.No && slot.starved == Owed.No) {
+        slot.heldAt = NOT_STALLED
+        return
+    }
+    if (slot.heldAt == NOT_STALLED) slot.heldAt = link.nowRaw
+    val due = slot.heldAt + settings.abuse.windowStallWait.inWholeNanoseconds
+    if (link.nowRaw < due) {
+        if (due < link.stallDue) link.stallDue = due
+        return
+    }
+    link.tripped(H2Flood.WindowStall, (link.nowRaw - slot.heldAt) / 1_000_000L, settings.abuse.windowStallWait.inWholeMilliseconds)
+    resetStream(slot, H2Violation.Abuse.WindowStall.code, H2Violation.Abuse.WindowStall)
+    writeReset(out, slot) // else the next flush sends it
 }
 
 // The response is whole on the wire. A request still being sent is stopped with RST_STREAM(NO_ERROR) (§8.1); one that ended is done.
@@ -86,8 +109,12 @@ internal fun H2Server.writeStreamControl(out: Outlet): Boolean {
         frameHeader(w, 4, RST_STREAM, 0, owedIds[owedCount])
         w.writeInt(owedCodes[owedCount].wire.toInt())
     }
+    while (owedLargeCount > 0) {
+        if (!writeTooLarge(out, owedLarge[owedLargeCount - 1])) return false
+        owedLargeCount--
+    }
     for (slot in slots) {
-        if (slot.id == 0) continue
+        if (slot.id == 0 || slot.retired == Owed.Yes) continue
         if (slot.reset == Owed.Yes) {
             if (!writeReset(out, slot)) return false
             continue
@@ -101,6 +128,29 @@ internal fun H2Server.writeStreamControl(out: Outlet): Boolean {
             slot.consumed = 0
         }
     }
+    return true
+}
+
+// The 431 for a request whose head was too large, and the RST_STREAM(NO_ERROR) that tells a client still sending to stop (§8.1);
+// false, nothing written, when [out] has no room yet.
+internal fun H2Server.writeTooLarge(
+    out: Outlet,
+    owed: Int,
+): Boolean {
+    val ended = owed > 0
+    val stream = if (ended) owed else -owed
+    val head = TooLarge.head
+    if (!link.fitsBlock(out, responseBound(head) + FRAME_HEADER + 4)) return false
+    link.encoder.begin()
+    heads.encodeResponse(head)
+    link.encoder.end()
+    link.writeBlock(out, stream, END_STREAM)
+    if (!ended) {
+        val w = out.buffer()
+        frameHeader(w, 4, RST_STREAM, 0, stream)
+        w.writeInt(H2Code.NoError.wire.toInt())
+    }
+    watch.tell(Http2, Level.Info) { link -> H2StreamAnswered(Where.Stream(link, stream.toLong()), head.status.code) }
     return true
 }
 

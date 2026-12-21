@@ -161,20 +161,25 @@ public class H2ServerSettings private constructor(
     public val protocol: H2Settings,
     public val extendedConnect: ExtendedConnectUse,
     public val goodbyeGap: GoodbyeGap,
+    /** What the connection bounds against peers that cost it more than they pay: floods, resets, CONTINUATION, dribbled windows. */
+    public val abuse: H2AbuseLimits,
 ) {
-    public fun withProtocol(protocol: H2Settings): H2ServerSettings = H2ServerSettings(protocol, extendedConnect, goodbyeGap)
+    public fun withProtocol(protocol: H2Settings): H2ServerSettings = H2ServerSettings(protocol, extendedConnect, goodbyeGap, abuse)
 
-    public fun withExtendedConnect(use: ExtendedConnectUse): H2ServerSettings = H2ServerSettings(protocol, use, goodbyeGap)
+    public fun withExtendedConnect(use: ExtendedConnectUse): H2ServerSettings = H2ServerSettings(protocol, use, goodbyeGap, abuse)
 
-    public fun withGoodbyeGap(gap: GoodbyeGap): H2ServerSettings = H2ServerSettings(protocol, extendedConnect, gap)
+    public fun withGoodbyeGap(gap: GoodbyeGap): H2ServerSettings = H2ServerSettings(protocol, extendedConnect, gap, abuse)
+
+    public fun withAbuse(limits: H2AbuseLimits): H2ServerSettings = H2ServerSettings(protocol, extendedConnect, goodbyeGap, limits)
 
     /** @throws LimitOutOfRange when [streams] is less than one. */
     public fun withMaxConcurrentStreams(streams: Int): H2ServerSettings = withProtocol(protocol.withMaxConcurrentStreams(streams))
 
-    override fun toString(): String = "H2ServerSettings($protocol, extendedConnect=$extendedConnect, goodbyeGap=$goodbyeGap)"
+    override fun toString(): String = "H2ServerSettings($protocol, extendedConnect=$extendedConnect, goodbyeGap=$goodbyeGap, $abuse)"
 
     public companion object {
-        /** [H2Settings.Default]; no extended CONNECT; the second GOAWAY one round trip after the first. */
-        public val Default: H2ServerSettings = H2ServerSettings(H2Settings.Default, ExtendedConnectUse.Off, GoodbyeGap.OneRoundTrip)
+        /** [H2Settings.Default]; no extended CONNECT; the second GOAWAY one round trip after the first; [H2AbuseLimits.Default]. */
+        public val Default: H2ServerSettings =
+            H2ServerSettings(H2Settings.Default, ExtendedConnectUse.Off, GoodbyeGap.OneRoundTrip, H2AbuseLimits.Default)
     }
 }

@@ -546,6 +546,7 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
             is H2Violation.Settings -> "settings"
             is H2Violation.Hpack -> "hpack"
             is H2Violation.Message -> "message"
+            is H2Violation.Abuse -> "abuse"
             is H2Violation.Flow ->
                 when (v) {
                     H2Violation.Flow.WindowOverflow -> "overflow"

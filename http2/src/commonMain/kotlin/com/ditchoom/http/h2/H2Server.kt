@@ -126,7 +126,8 @@ public class H2Server(
             override fun lastStreamId(): Int = lastHandled
         }
 
-    internal val link = H2Link(H2Role.Server, settings.protocol, factory, watch, rules, settings.extendedConnect, settings.goodbyeGap)
+    internal val link =
+        H2Link(H2Role.Server, settings.protocol, factory, watch, rules, settings.extendedConnect, settings.goodbyeGap, settings.abuse)
     internal val view = ServerRequestView(link.decoder)
     internal val heads = ServerHeads(link.encoder)
 
@@ -152,6 +153,11 @@ public class H2Server(
     internal val owedIds = IntArray(OWED_RESETS)
     internal val owedCodes = Array<H2Code>(OWED_RESETS) { H2Code.NoError }
     internal var owedCount = 0
+
+    // 431 responses owed for requests whose head passed the list size, decoded and dropped (RFC 9113 §10.5.1): the stream id, negated
+    // when the request is still being sent (the response is then followed by RST_STREAM(NO_ERROR), §8.1); bounded as the resets.
+    internal val owedLarge = IntArray(OWED_RESETS)
+    internal var owedLargeCount = 0
 
     // ── writing content ──────────────────────────────────────────────────────────────────────────────────────────
     internal var out: Outlet = NoOutlet
@@ -223,6 +229,21 @@ public class H2Server(
     }
 
     /**
+     * The call layer's handler of [stream] has returned (or the exchange needs it no more). With [ResetAccounting.UntilHandlerReturns],
+     * the place a stream holds in the table is free once the stream is over and this was told: a peer that resets streams as fast as it
+     * opens them (CVE-2023-44487) never has more handlers running than the table has places. Tell it once for every request the
+     * [H2Requests] was given, however the stream ended; telling it for a stream that is gone is a no-op.
+     */
+    public fun handlerReturned(stream: H2Stream) {
+        for (slot in slots) {
+            if (slot.id != stream.id) continue
+            slot.handler = Handler.Returned
+            if (slot.retired == Owed.Yes) vacate(slot)
+            return
+        }
+    }
+
+    /**
      * Closes the connection in order, in two GOAWAY frames (§6.8): the first now, with no limit, so requests already on their way are
      * taken; the second one round trip later (or after [GoodbyeGap.Fixed]), with the id of the last stream taken. The streams in flight
      * run to their end, then the link is finished.
@@ -281,12 +302,18 @@ public class H2Server(
                 if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
                 if (rules.isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
                 val slot = find(stream)
-                if (slot !== NoServerSlot) onReset(slot, H2Code.decode(b.getInt(start).toLong() and 0xFFFF_FFFFL))
-                STEP_ON
+                if (slot === NoServerSlot) return STEP_ON
+                onReset(slot, H2Code.decode(b.getInt(start).toLong() and 0xFFFF_FFFFL))
+                // A reset of a stream whose handler started is cheap for the peer and dear for the server (CVE-2023-44487).
+                link.chargeReset(H2Flood.RapidReset, H2Violation.Abuse.RapidReset)
             }
             // RFC 9113 §5.3.2 retired the priority tree: PRIORITY is read and ignored, on any stream but 0, an idle one included.
             PRIORITY -> {
                 if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
+                if (!link.priorityMeter.spend(link.nowRaw)) {
+                    link.tripped(H2Flood.Priority, link.priorityMeter.events, link.priorityMeter.limit)
+                    return fail(H2Violation.Abuse.PriorityFlood)
+                }
                 if (length != 5) {
                     val slot = find(stream)
                     if (slot === NoServerSlot) return fail(H2Violation.Frame.FrameSizeForType)
@@ -301,7 +328,7 @@ public class H2Server(
     // §6.9.2: a change of the peer's INITIAL_WINDOW_SIZE moves every open stream's send window by the difference.
     internal fun shiftWindows(delta: Long): Int {
         for (slot in slots) {
-            if (slot.id == 0) continue
+            if (slot.id == 0 || slot.retired == Owed.Yes) continue
             slot.sendWindow += delta
             if (slot.sendWindow > MAX_WINDOW) return STEP_FAILED
         }
