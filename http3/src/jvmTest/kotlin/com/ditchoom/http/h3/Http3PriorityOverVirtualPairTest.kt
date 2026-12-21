@@ -83,6 +83,7 @@ class Http3PriorityOverVirtualPairTest {
                         repeat(BODY_BYTES / 8) { body.writeLong(0x0123456789ABCDEFL) }
                         body.resetForRead()
                         response.writeBody(body)
+                        response.finish()
                     }
                 }
             val responses = mutableMapOf<String, Http3Response>()

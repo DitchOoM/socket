@@ -101,7 +101,7 @@ class Http3OverVirtualPairTest {
                             .orReturn { throw AssertionError("body: $it") }
                             .use { it.contiguous() }
                     text = full.readText(full.remaining())
-                    status = response.status
+                    status = response.status.code
                 } finally {
                     response.close()
                 }

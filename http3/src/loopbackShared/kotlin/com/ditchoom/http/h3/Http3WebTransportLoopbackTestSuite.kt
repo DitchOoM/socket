@@ -766,7 +766,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                                 .use { it.contiguous() }
                                         val text = body.readText(body.remaining())
                                         body.freeIfNeeded()
-                                        response.status to text
+                                        response.status.code to text
                                     } finally {
                                         response.close()
                                     }

@@ -175,7 +175,7 @@ class Http3PushAndConnectTests {
                         val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked(), maxPushId = 8)
                         connection.request(get).close()
                         val promised = connection.pushes.first()
-                        assertEquals(row.method, promised.promisedRequest.method, row.rule)
+                        assertEquals(row.method, promised.promisedRequest.method.token, row.rule)
                         got =
                             try {
                                 val pushed = promised.response()

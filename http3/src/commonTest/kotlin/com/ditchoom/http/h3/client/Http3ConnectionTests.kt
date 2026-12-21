@@ -2,6 +2,8 @@
 
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.http.h3.pairs
+import com.ditchoom.http.Trailers
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -1492,7 +1494,7 @@ class Http3ConnectionTests {
                     )
 
                 assertEquals(200, response.status.code)
-                assertEquals(listOf(QpackHeaderField("content-type", "text/plain")), response.headers)
+                assertEquals(listOf("content-type" to "text/plain"), response.headers.pairs())
                 val body =
                     response.body
                         .retainAll(64.MiB)
@@ -1609,7 +1611,7 @@ class Http3ConnectionTests {
                         .orReturn { throw AssertionError("body: $it") }
                         .use { it.contiguous() }
                 assertEquals("hi", body.readText(body.remaining()))
-                assertEquals(listOf(QpackHeaderField("x-trailer", "done")), response.trailers)
+                assertEquals(listOf("x-trailer" to "done"), assertIs<Trailers.Received>(response.trailers()).fields.pairs())
                 response.close()
             }
         }

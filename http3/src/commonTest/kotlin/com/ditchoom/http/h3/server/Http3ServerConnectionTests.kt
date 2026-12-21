@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
@@ -820,6 +821,7 @@ class Http3ServerConnectionTests {
                     .retainAll(64.MiB)
                     .orReturn { throw AssertionError("body: $it") }
                     .use { it.contiguous() }
+                response.send(Status.Ok)
             },
         ) { scope ->
             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
@@ -1756,7 +1758,10 @@ class Http3ServerConnectionTests {
             lateinit var scope: FakeQuicConnection
             coroutineScope {
                 scope = FakeQuicConnection(serverOutgoing(), incoming)
-                serverOver(this, scope, TransportConfig.Default.leaked(), 0L) { gate.await() }.serve()
+                serverOver(this, scope, TransportConfig.Default.leaked(), 0L) {
+                    gate.await()
+                    response.send(Status.Ok)
+                }.serve()
             }
             assertEquals(listOf(priorityOf(5, Interleaving.WholeFirst), priorityOf(2, Interleaving.WholeFirst)), request.scheduled())
         }

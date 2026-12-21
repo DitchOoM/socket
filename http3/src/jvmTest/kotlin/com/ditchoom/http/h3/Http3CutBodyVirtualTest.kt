@@ -87,9 +87,9 @@ class Http3CutBodyVirtualTest {
                 launch {
                     server.serveHttp3 {
                         if (request.path.text == "/ok") {
-                            response.send(Status(200), Fields.Empty, chunk("fine"))
+                            val answered = response.send(Status(200), Fields.Empty, chunk("fine"))
                             okServed = true
-                            return@serveHttp3
+                            return@serveHttp3 answered
                         }
                         response.sendHeaders(Status(200))
                         val part = chunk("half of a bo")
@@ -182,8 +182,7 @@ class Http3CutBodyVirtualTest {
                 launch {
                     server.serveHttp3 {
                         if (request.path.text == "/ok") {
-                            response.send(Status(200), Fields.Empty, chunk("fine"))
-                            return@serveHttp3
+                            return@serveHttp3 response.send(Status(200), Fields.Empty, chunk("fine"))
                         }
                         handlerStarted.complete(Unit)
                         val result =

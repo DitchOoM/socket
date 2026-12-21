@@ -150,7 +150,7 @@ class Http3OwnerVirtualTest {
                                 .retainAll(64.MiB)
                                 .orReturn { throw AssertionError("body: $it") }
                                 .use { it.contiguous() }
-                        drain.slowStatus = response.status
+                        drain.slowStatus = response.status.code
                         drain.slowBody = full.readText(full.remaining())
                         full.freeIfNeeded()
                         response.close()
@@ -344,6 +344,7 @@ class Http3OwnerVirtualTest {
                                     .freeIfNeeded()
                             }.exceptionOrNull(),
                         )
+                        response.send(Status.Ok)
                     }
                 }
             val partWritten = CompletableDeferred<Unit>()

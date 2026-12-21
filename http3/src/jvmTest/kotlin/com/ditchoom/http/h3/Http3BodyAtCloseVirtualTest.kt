@@ -92,7 +92,7 @@ class Http3BodyAtCloseVirtualTest {
                                 .use { it.contiguous() }
                         got = body.readText(body.remaining())
                         body.freeIfNeeded()
-                        runCatching { response.send(Status(200)) }
+                        response.send(Status(200))
                     }
                 }
             val watching =
@@ -165,6 +165,7 @@ class Http3BodyAtCloseVirtualTest {
                         response.writeBody(bytes)
                         bytes.freeIfNeeded()
                         finished = true
+                        response.finish()
                     }
                 }
             val watching =

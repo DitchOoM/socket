@@ -131,7 +131,7 @@ class JvmHttp3EarlyDataTest {
         earlyDataTest(
             Http3ReplaySafety { request ->
                 request.path.text != "/logout" &&
-                    (Http3ReplaySafety.SafeMethods.isReplaySafe(request) || request.headers.any { it.name == "idempotency-key" })
+                    (Http3ReplaySafety.SafeMethods.isReplaySafe(request) || request.headers.text("idempotency-key") != null)
             },
         ) { port, ticket, channel, handled ->
             val logout =
@@ -290,10 +290,10 @@ class JvmHttp3EarlyDataTest {
     private fun requestBytes(request: Request): ReadBuffer {
         val fields =
             listOf(
-                QpackHeaderField(":method", request.method.token),
+                QpackHeaderField(":method", request.method),
                 QpackHeaderField(":scheme", "https"),
                 QpackHeaderField(":authority", "localhost"),
-                QpackHeaderField(":path", request.path.text),
+                QpackHeaderField(":path", request.path),
             ) + request.headers
         val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
         check(size < 64.bytes) { "a one-byte frame length is all this writes" }
