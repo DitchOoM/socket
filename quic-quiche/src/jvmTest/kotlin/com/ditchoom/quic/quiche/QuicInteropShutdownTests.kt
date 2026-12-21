@@ -66,5 +66,6 @@ class QuicInteropShutdownTests {
                 }
             assertIs<QuicServe.Serving<Unit>>(served)
             www.deleteRecursively()
+            Unit
         }
 }

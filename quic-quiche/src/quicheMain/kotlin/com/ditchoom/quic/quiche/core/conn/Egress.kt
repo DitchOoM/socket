@@ -108,7 +108,7 @@ internal class Egress(
             one(out, paths, flight, at).fold(
                 done = {
                     when (feed.ranDry(datagrams, at)) {
-                        Dry.No -> Unit
+                        Dry.No -> counts.datagramsRefilledAfterDry()
                         Dry.Yes -> return flight.passed(Wrote.All)
                         Dry.Refused -> return flight.passed(Wrote.DatagramRefused)
                     }
@@ -146,7 +146,7 @@ internal class Egress(
             one(out, paths, flight, at).fold(
                 done = {
                     when (feed.ranDry(datagrams, at)) {
-                        Dry.No -> Unit
+                        Dry.No -> counts.datagramsRefilledAfterDry()
                         Dry.Yes -> return flight.passed(Wrote.All)
                         Dry.Refused -> return flight.passed(Wrote.DatagramRefused)
                     }
