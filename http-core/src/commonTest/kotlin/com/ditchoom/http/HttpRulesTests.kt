@@ -5,7 +5,7 @@ package com.ditchoom.http
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.wrap
+import com.ditchoom.buffer.bytes
 import com.ditchoom.sansio.FieldName
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,7 +14,13 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-private fun octets(text: String): ReadBuffer = BufferFactory.Default.wrap(ByteArray(text.length) { text[it].code.toByte() })
+// One octet per char (ISO-8859-1), so a char past U+007F is an obs-text octet.
+private fun octets(text: String): ReadBuffer {
+    val buffer = BufferFactory.Default.allocate(maxOf(1, text.length).bytes)
+    for (c in text) buffer.writeByte(c.code.toByte())
+    buffer.resetForRead()
+    return buffer
+}
 
 private fun fieldsOf(vararg pairs: Pair<String, String>): FieldList {
     val list = FieldList(BufferFactory.Default)
