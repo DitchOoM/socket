@@ -1,8 +1,5 @@
 package com.ditchoom.tcp
 
-import kotlinx.coroutines.test.runTest
-import com.ditchoom.testkit.net.connectTcp
-import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.address.Dial
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
@@ -13,18 +10,20 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.connectTcp
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,24 +36,24 @@ import kotlin.time.Duration.Companion.seconds
 class ScopedSocketTests {
     private suspend fun withPair(
         net: FakeNetwork,
-        test: suspend CoroutineScope.(client: TcpConnection, served: TcpConnection) -> Unit) =
-        coroutineScope {
-            val server = net.server()
-            val accepted = CompletableDeferred<TcpConnection>()
-            val flow = net.bindLoopback(server)
-            val serving = launch { flow.collect { accepted.complete(it) } }
-            val client = net.client()
-            client.open(Dial(FAKE_SERVER, server.port()))
-            val served = withTimeout(10.seconds) { accepted.await() }
-            try {
-                test(client, served)
-            } finally {
-                client.close()
-                served.close()
-                server.close()
-                serving.cancel()
-            }
+        test: suspend CoroutineScope.(client: TcpConnection, served: TcpConnection) -> Unit,
+    ) = coroutineScope {
+        val server = net.server()
+        val accepted = CompletableDeferred<TcpConnection>()
+        val flow = net.bindLoopback(server)
+        val serving = launch { flow.collect { accepted.complete(it) } }
+        val client = net.client()
+        client.open(Dial(FAKE_SERVER, server.port()))
+        val served = withTimeout(10.seconds) { accepted.await() }
+        try {
+            test(client, served)
+        } finally {
+            client.close()
+            served.close()
+            server.close()
+            serving.cancel()
         }
+    }
 
     private suspend fun echo(socket: TcpConnection): Failure {
         while (true) {

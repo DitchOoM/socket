@@ -2,9 +2,6 @@
 
 package com.ditchoom.tcp.sansio
 
-import com.ditchoom.testkit.net.FakeNetwork
-import com.ditchoom.testkit.net.transport
-import kotlinx.coroutines.test.runTest
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.ReofferSpin
@@ -31,23 +28,24 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.Want
-import com.ditchoom.tcp.PlatformTcpListener
-import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.FAKE_SERVER
 import com.ditchoom.tcp.TransportKind
-import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
+import com.ditchoom.tcp.client
 import com.ditchoom.tcp.networkCapabilities
-import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.tcp.server
 import com.ditchoom.tcp.transport
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test

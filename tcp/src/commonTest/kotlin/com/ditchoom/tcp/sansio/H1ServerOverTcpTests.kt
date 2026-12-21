@@ -2,9 +2,6 @@
 
 package com.ditchoom.tcp.sansio
 
-import kotlinx.coroutines.test.runTest
-import com.ditchoom.testkit.net.connectTcp
-import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -39,18 +36,19 @@ import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.view
 import com.ditchoom.tcp.AcceptedOnce
-import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.FAKE_SERVER
 import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
-import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.tcp.client
+import com.ditchoom.tcp.server
 import com.ditchoom.tcp.transport
+import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
