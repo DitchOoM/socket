@@ -209,6 +209,8 @@ class MemoryLink(
         peerGone.compareAndSet(null, closed)
         while (true) (holds.tryReceive().getOrNull() ?: break).gate.complete(Unit)
         resumeSends()
+        // Writes were built in the link's staging memory: it ends with the link, as every socket's does (linear memory is never collected).
+        scopedSends.close()
     }
 
     private fun ends(
