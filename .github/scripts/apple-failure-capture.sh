@@ -201,7 +201,7 @@ watch() { # <dir> <budget-minutes> <kill>
   deadline=$((start + budget * ${CAPTURE_MINUTE_SECONDS:-60}))
   while [ "$(date +%s)" -lt "$deadline" ]; do
     sleep 10
-    [ -e "$dir/stop" ] && exit 0
+    { [ -e "$dir/stop" ] || [ ! -d "$dir" ]; } && exit 0
   done
   # Nothing running means the test step already ended; there is nothing to look at.
   if ! pgrep -x "$NATIVE_NAME" >/dev/null 2>&1 && ! pgrep -f "$JVM_PATTERN" >/dev/null 2>&1; then
@@ -276,7 +276,9 @@ ring_pid_loop() { # <ringdir> <pid> <mode>
   local d="$1/pid-$2" pid="$2" mode="$3" seq=0 f began began_s stacks=on note
   mkdir -p "$d"
   while kill -0 "$pid" 2>/dev/null; do
-    [ -e "$1/stop" ] && return 0
+    # `stop` ends the recorder at collect; a ring directory that is gone (the job's workspace was cleaned, or the run that
+    # started it was killed before collect) ends it too, or it would loop until the machine reboots.
+    { [ -e "$1/stop" ] || [ ! -d "$1" ]; } && return 0
     seq=$((seq + 1))
     f=$(printf '%s/%s-%06d' "$d" "$mode" "$seq")
     case "$mode" in
@@ -336,7 +338,7 @@ machine_probe() {
 # state during that stretch is what says why.
 machine_loop() { # <ringdir>
   local rd="$1" log="$1/machine.log" began line
-  while [ ! -e "$rd/stop" ]; do
+  while [ ! -e "$rd/stop" ] && [ -d "$rd" ]; do
     began=$(date +%s)
     line="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     local tmp="$rd/machine.probe"
@@ -354,7 +356,7 @@ ring() { # <dir> <mode>
   machine_loop "$rd" </dev/null >>"$rd/ring.log" 2>&1 &
   echo $! >"$rd/loop-machine.pid"
   while sleep 2; do
-    [ -e "$rd/stop" ] && exit 0
+    { [ -e "$rd/stop" ] || [ ! -d "$rd" ]; } && exit 0
     for pid in $(pgrep -x "$NATIVE_NAME" 2>/dev/null | head -"$MAX_PIDS"); do
       [ -d "$rd/pid-$pid" ] && continue
       ring_pid_loop "$rd" "$pid" "$mode" </dev/null >>"$rd/ring.log" 2>&1 &
