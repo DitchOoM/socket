@@ -53,7 +53,9 @@ class JvmExceptionMessageMappingTests {
     @Test
     fun aWordIsNotACloseWithoutAType() {
         // J15: no Unix JDK path writes "closed" for a local close (those are AsynchronousCloseException / ClosedChannelException).
-        assertIs<IoFault.Platform>(assertIs<TransportException>(wrapJvmException(IOException("Socket closed"), host = JvmHost.Other)).failure)
+        assertIs<IoFault.Platform>(
+            assertIs<TransportException>(wrapJvmException(IOException("Socket closed"), host = JvmHost.Other)).failure,
+        )
     }
 
     @Test
@@ -143,17 +145,23 @@ class JvmExceptionMessageMappingTests {
 
     @Test
     fun aTranslatedRefusalIsRefused() {
-        assertIs<TransportFailure.Connect.Refused>(mapped(java.net.ConnectException("Verbindungsaufbau abgelehnt (connect failed)"), dialing))
+        assertIs<TransportFailure.Connect.Refused>(
+            mapped(java.net.ConnectException("Verbindungsaufbau abgelehnt (connect failed)"), dialing),
+        )
     }
 
     @Test
     fun aTranslatedConnectTimeoutIsATimeout() {
-        assertIs<TransportFailure.Timeout.Platform>(mapped(java.net.ConnectException("Zeitüberschreitung der Verbindung (connect failed)"), dialing))
+        assertIs<TransportFailure.Timeout.Platform>(
+            mapped(java.net.ConnectException("Zeitüberschreitung der Verbindung (connect failed)"), dialing),
+        )
     }
 
     @Test
     fun aTranslatedUnreachableIsUnreachable() {
-        assertIs<TransportFailure.Connect.NetworkUnreachable>(mapped(java.net.SocketException("Das Netzwerk ist nicht erreichbar (connect failed)"), dialing))
+        assertIs<TransportFailure.Connect.NetworkUnreachable>(
+            mapped(java.net.SocketException("Das Netzwerk ist nicht erreichbar (connect failed)"), dialing),
+        )
         assertIs<TransportFailure.Connect.HostUnreachable>(mapped(java.net.ConnectException("Zu dem Host gibt es keine Route"), dialing))
     }
 
@@ -174,7 +182,8 @@ class JvmExceptionMessageMappingTests {
 
     @Test
     fun aMissingTableIsNamedInTheFailureDetail() {
-        val failure = mapped(IOException("Verbindungsaufbau abgelehnt"), table = JdkErrnoTable.Unavailable("tcpnat is not on the classpath"))
+        val failure =
+            mapped(IOException("Verbindungsaufbau abgelehnt"), table = JdkErrnoTable.Unavailable("tcpnat is not on the classpath"))
         assertIs<IoFault.Platform>(failure)
         val text = failure.description
         assertTrue(text.contains("errno table unavailable: tcpnat is not on the classpath"), text)
