@@ -84,6 +84,9 @@ fun commandOutput(
 
 // The daemon's own settings the wrapper adds to every command line: not what a run was started with.
 val noiseProperties = listOf("user.", "file.", "org.gradle.", "java.", "os.", "sun.", "kotlin.daemon", "idea.")
+// Read once, on the Gradle thread, when the first test task starts: the watchdog's thread asks again later and must not run git.
+val checkoutCommit: String by lazy { commandOutput("git", "rev-parse", "HEAD") }
+val checkoutChanges: Int by lazy { commandOutput("git", "status", "--porcelain").lines().count { it.isNotBlank() } }
 val secretish = Regex("(?i)(key|secret|token|passw|credential|signing|auth)")
 
 fun reproduceText(
@@ -91,8 +94,8 @@ fun reproduceText(
     facts: RunFacts,
     flight: File,
 ): String {
-    val commit = commandOutput("git", "rev-parse", "HEAD").ifEmpty { "(not a git checkout)" }
-    val changed = commandOutput("git", "status", "--porcelain").lines().count { it.isNotBlank() }
+    val commit = checkoutCommit.ifEmpty { "(not a git checkout)" }
+    val changed = checkoutChanges
     val start = task.project.gradle.startParameter
     val properties =
         start.projectProperties.filter { (k, _) -> !secretish.containsMatchIn(k) }.map { (k, v) -> "-P$k=$v" } +
@@ -128,7 +131,7 @@ fun reproduceText(
         appendLine("REPRODUCE: ${task.path}")
         appendLine("commit: $commit" + if (changed > 0) " (plus $changed uncommitted changes in the checkout this ran from: commit them to be sure of the same code)" else "")
         appendLine("command: ./gradlew ${task.path} $filters ${properties.joinToString(" ")}".trimEnd())
-        appendLine("jdk: ${launcher ?: System.getProperty("java.runtime.version")}  os: ${System.getProperty("os.name")} ${System.getProperty("os.arch")}  gradle: ${task.project.gradle.gradleVersion}")
+        appendLine("jdk: ${launcher ?: ("the Gradle JVM " + System.getProperty("java.runtime.version") + "; the test binary has none")}  os: ${System.getProperty("os.name")} ${System.getProperty("os.arch")}  gradle: ${task.project.gradle.gradleVersion}")
         appendLine("failed tests: ${if (failed.isEmpty()) "none reported (the task ended without a result: a crash, a kill or a build failure)" else failed.joinToString(", ")}")
         if (ran.isNotEmpty()) appendLine("began and never ended: ${ran.joinToString(", ")}")
         if (seedLines.isNotEmpty()) {
@@ -243,6 +246,8 @@ allprojects {
         val self = this
         doFirst {
             rotatePreviousRun(flight)
+            checkoutCommit
+            checkoutChanges
             facts.failed.clear()
             facts.running.clear()
             facts.lastProgress.set(System.nanoTime())
