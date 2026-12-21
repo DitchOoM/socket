@@ -18,13 +18,23 @@ import kotlin.test.assertTrue
 /** The libc texts behind a JDK socket exception, built in this module without `:tcp-natives`. */
 class HostErrnoTableTests {
     private val linux = System.getProperty("os.name") == "Linux"
-    private val ffm = Runtime.version().feature() >= 21
+
+    /**
+     * Whether this run has the JDK 21 classes. The JDK's version does not say it: the JNI lane on JDK 21 runs the base classes, as a
+     * JDK 17 consumer gets them. The build states which ones it put on the classpath.
+     */
+    private val ffm =
+        when (val backend = System.getProperty("quiche.expectedJvmBackend")) {
+            "ffm" -> true
+            "jni" -> false
+            else -> error("the build must name the backend under test in quiche.expectedJvmBackend, was $backend")
+        }
 
     @Test
-    fun linuxOnJdk21BuildsTheTableFromLibc() {
+    fun theJdk21ClassesBuildTheTableFromLibcOnLinux() {
         if (!linux || !ffm) return
         val table = hostErrnoTable()
-        assertIs<JdkErrnoTable.Built>(table, "FFM strerror_r must build the table on Linux JDK 21+: $table")
+        assertIs<JdkErrnoTable.Built>(table, "FFM strerror_r must build the table on Linux with the JDK 21 classes: $table")
         // The JDK's own text for these errnos, in this process's locale (English where no catalog is installed).
         val refused = libcText(JdkErrnoTable.ECONNREFUSED)
         assertEquals(JdkErrnoTable.ECONNREFUSED, table.errnoOf(refused))
@@ -44,7 +54,7 @@ class HostErrnoTableTests {
     }
 
     @Test
-    fun linuxOnJdk17IsUnavailableAndNamesWhy() {
+    fun theBaseClassesHaveNoTableOnLinuxAndNameWhy() {
         if (!linux || ffm) return
         val table = hostErrnoTable()
         assertIs<JdkErrnoTable.Unavailable>(table)
