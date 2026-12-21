@@ -251,6 +251,10 @@ public final class com/ditchoom/sansio/Credit {
 	public final fun take-6dmygjs ()J
 }
 
+public abstract interface class com/ditchoom/sansio/CreditedRun {
+	public abstract fun payCreditNow ()V
+}
+
 public abstract interface class com/ditchoom/sansio/CutWhy {
 }
 
