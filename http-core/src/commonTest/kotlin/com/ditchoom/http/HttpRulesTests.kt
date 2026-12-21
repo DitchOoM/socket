@@ -50,7 +50,7 @@ class FieldRulesTests {
     fun anUpperCaseNameIsRefusedOnlyWhereTheVersionSendsLowerCase() {
         assertSame(FieldVerdict.Accepted, name("Content-Type", NameCase.Any))
         assertEquals(3, assertIs<FieldVerdict.NotLowerCase>(name("abcDef", NameCase.Lower)).at)
-        assertEquals(0, assertIs<FieldVerdict.NotLowerCase>(name("abcDef", NameCase.Lower, viaOctets = true).let { name("Abc", NameCase.Lower) }).at)
+        assertEquals(0, assertIs<FieldVerdict.NotLowerCase>(name("Abc", NameCase.Lower)).at)
         assertIs<FieldVerdict.NotLowerCase>(name("Abc", NameCase.Lower, viaOctets = true))
     }
 
