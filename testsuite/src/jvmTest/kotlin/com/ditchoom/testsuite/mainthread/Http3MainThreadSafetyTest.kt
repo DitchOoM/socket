@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.testsuite.mainthread
 
 import com.ditchoom.address.BindTo
@@ -59,7 +61,7 @@ class Http3MainThreadSafetyTest {
                                 .orReturn { throw AssertionError("body: $it") }
                                 .use { it.contiguous() }
                                 .freeIfNeeded()
-                            response.status
+                            response.status.code
                         } finally {
                             response.close()
                         }

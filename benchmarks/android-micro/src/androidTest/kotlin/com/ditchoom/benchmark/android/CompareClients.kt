@@ -7,6 +7,7 @@
 
 package com.ditchoom.benchmark.android
 
+import com.ditchoom.http.Status
 import android.content.Context
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -189,7 +190,7 @@ internal class OursH3Client(
 
     override suspend fun get(path: String): Long {
         val response = connection.request(Http3Request(method = Method.Get, authority = Authority(authority), path = RequestTarget(path)))
-        check(response.status == 200) { "status ${response.status}" }
+        check(response.status == Status.Ok) { "status ${response.status}" }
         var total = 0L
         try {
             response.body.readEach {
