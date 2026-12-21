@@ -48,7 +48,7 @@ jobs:
       deployment-id: ${{ steps.upload.outputs.deployment-id }}
     steps:
       - name: Checkout the release scripts
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: |
             .github/scripts/release-entropy-guard.py
@@ -59,7 +59,7 @@ jobs:
 
       - name: Download merged artifacts
         if: ${{ inputs.promote-run-id == '' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: /tmp/maven-repo

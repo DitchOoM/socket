@@ -57,7 +57,7 @@ jobs:
       flow: ${{ steps.check.outputs.flow }}
       gradle-args: ${{ steps.check.outputs.gradle-args }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -196,13 +196,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # The scripts that explain a platform whose job failed before its tests ran.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
 
       - name: Download all QUIC audit artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: quic-audit-*
           path: /tmp/quic-audit
@@ -371,12 +371,12 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Download quic-echo Docker context
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quic-echo-docker-context
           path: test-harness/quic-echo/
@@ -416,7 +416,7 @@ jobs:
       # nightly `cache-warm` and build-linux.yaml's `natives` (main only) write it on main. Keyed on
       # gradle-wrapper.properties, so a Gradle version bump misses and downloads, as before.
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -494,7 +494,7 @@ jobs:
     # is introduced. No PAT is needed, by anyone, ever again — which also retires the
     # silent-degradation mode where an unconfigured RELEASE_PAT looked fine until release day.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: needs.publish.result == 'success'
         with:
           ref: ${{ github.sha }}

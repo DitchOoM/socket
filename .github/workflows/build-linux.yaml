@@ -121,7 +121,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -147,7 +147,7 @@ jobs:
       # so the only thing deferred is the standalone all-licenses pass — which we
       # re-run with retry in the next step.
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           accept-android-sdk-licenses: false
 
@@ -205,7 +205,7 @@ jobs:
       # gradle/actions/setup-gradle uses by default.
       - name: Restore Gradle build outputs
         id: restore_gradle_caches
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -221,7 +221,7 @@ jobs:
       # wrapper properties ask for, which gradlew would then re-download anyway.
       - name: Restore Gradle wrapper distribution
         id: restore_gradle_wrapper
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -231,14 +231,14 @@ jobs:
       # entry in a ref scope nothing else reads (.github/scripts/tests/quiche-native-caches.test.sh).
       - name: Restore liburing x64
         id: restore_liburing_x64
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-x64
           key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Restore liburing ARM64
         id: restore_liburing_arm64
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-arm64
           key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -265,7 +265,9 @@ jobs:
             libclang-dev
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       # Desktop cross targets + all four Android NDK targets. The Android targets
       # are needed by :quic-quiche:buildAndroidJni* (cargo-ndk), which Gradle
@@ -296,14 +298,14 @@ jobs:
       # libquiche, and no cached libquiche is ever paired with another commit's shim.
       - name: Restore quiche Linux x64
         id: restore_quiche_linux_x64
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Restore quiche Linux ARM64
         id: restore_quiche_linux_arm64
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/libs/quiche/linux-arm64
           key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
@@ -330,7 +332,7 @@ jobs:
       # Restore only: native-deps-freshness.yaml's cache-warm writes it on main. A pull request's own
       # copy (about 1 GB per ref) pushed the small natives entries out of the 10 GB cache.
       - name: Restore quiche cargo target/ (all triples)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/build/quiche
           key: quiche-cargo-target-v5-${{ steps.qkey.outputs.lib-digest }}
@@ -338,7 +340,7 @@ jobs:
 
       - name: Restore Cargo registry
         id: restore_cargo_registry
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -655,35 +657,35 @@ jobs:
       # before this point saves nothing.
       - name: Save quiche Linux x64
         if: ${{ steps.restore_quiche_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Save quiche Linux ARM64
         if: ${{ steps.restore_quiche_linux_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/libs/quiche/linux-arm64
           key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Save liburing x64
         if: ${{ steps.restore_liburing_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-x64
           key: liburing-linux-x64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Save liburing ARM64
         if: ${{ steps.restore_liburing_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: libs/liburing/linux-arm64
           key: liburing-linux-arm64-v1-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Save Cargo registry
         if: ${{ steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -697,7 +699,7 @@ jobs:
       - name: Upload qnet natives for the fanned-out jobs
         id: upload_qnet
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qnet-linux-natives
           # Least common ancestor is udp-natives/libs/qnet: the artifact holds <platform>/lib/...
@@ -708,7 +710,7 @@ jobs:
 
       - name: Upload qnet natives for the fanned-out jobs (retry after transient finalize failure)
         if: steps.upload_qnet.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qnet-linux-natives
           path: udp-natives/libs/qnet/*/lib/
@@ -724,7 +726,7 @@ jobs:
       - name: Upload tcpnat natives for the fanned-out jobs
         id: upload_tcpnat
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tcpnat-linux-natives
           # Least common ancestor is tcp-natives/libs/tcpnat: the artifact holds <platform>/lib/...
@@ -735,7 +737,7 @@ jobs:
 
       - name: Upload tcpnat natives for the fanned-out jobs (retry after transient finalize failure)
         if: steps.upload_tcpnat.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tcpnat-linux-natives
           path: tcp-natives/libs/tcpnat/*/lib/
@@ -756,7 +758,7 @@ jobs:
       - name: Upload quiche natives for the fanned-out jobs
         id: upload_natives
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-linux-natives-full
           # Least common ancestor of the matched files is quic-quiche/libs/quiche, so the
@@ -772,7 +774,7 @@ jobs:
       # did when this was one job. Observed 2026-08-10 on run 31422985484 (Apple side).
       - name: Upload quiche natives for the fanned-out jobs (retry after transient finalize failure)
         if: steps.upload_natives.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-linux-natives-full
           path: quic-quiche/libs/quiche/*/lib/
@@ -788,7 +790,7 @@ jobs:
       # so this is a quiche compile, not a BoringSSL one). The shim and pin are linked from this checkout.
       - name: Restore quiche simulation natives (Linux x64)
         id: restore_sim_linux_x64
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-sim/libs/quiche-sim/linux-x64
           key: quiche-sim-linux-x64-v2-${{ steps.qkey.outputs.lib-digest }}
@@ -806,13 +808,13 @@ jobs:
 
       - name: Save quiche simulation natives (Linux x64)
         if: ${{ steps.restore_sim_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-sim/libs/quiche-sim/linux-x64
           key: quiche-sim-linux-x64-v2-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Upload quiche simulation natives
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-sim-linux-natives
           path: quic-quiche-sim/libs/quiche-sim/linux-x64/lib/
@@ -826,7 +828,7 @@ jobs:
       # digest and handed to the fanned-out jobs as an artifact of its own, like the simulation library.
       - name: Restore quiche diagnostic natives (Linux x64)
         id: restore_diag_linux_x64
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-diag/libs/quiche-diag/linux-x64
           key: quiche-diag-linux-x64-v2-${{ steps.qkey.outputs.lib-digest }}
@@ -844,13 +846,13 @@ jobs:
 
       - name: Save quiche diagnostic natives (Linux x64)
         if: ${{ steps.restore_diag_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-diag/libs/quiche-diag/linux-x64
           key: quiche-diag-linux-x64-v2-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Upload quiche diagnostic natives
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-diag-linux-natives
           path: quic-quiche-diag/libs/quiche-diag/linux-x64/lib/
@@ -860,7 +862,7 @@ jobs:
 
       - name: Upload Android native libs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-native-libs
           path: |
@@ -872,7 +874,7 @@ jobs:
       # Uploaded before the test DLL below, so a lane that awaited that artifact finds this one too.
       - name: Upload the Windows rwlock red test
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: win-rwlock-selftest
           path: quic-quiche/build/win-rwlock-selftest/*.exe
@@ -884,7 +886,7 @@ jobs:
       # `ignore` for the same reason as the step above.
       - name: Upload quiche Windows native lib (test variant, with the abort reporter)
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-windows-test-natives
           path: quic-quiche/build/windows-test-natives/quiche_jni.dll
@@ -897,7 +899,7 @@ jobs:
       - name: Upload quiche build logs on failure
         if: ${{ failure() || cancelled() }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-build-logs-linux
           path: '**/build/quiche-build-logs/'
@@ -948,7 +950,7 @@ jobs:
         id: save_gradle_caches
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_caches.outputs.cache-hit != 'true' }}
         continue-on-error: true
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -957,7 +959,7 @@ jobs:
         id: save_gradle_wrapper
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore_gradle_wrapper.outputs.cache-hit != 'true' }}
         continue-on-error: true
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -999,7 +1001,7 @@ jobs:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       RUST_BACKTRACE: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
@@ -1039,7 +1041,7 @@ jobs:
           mode: start
 
       - name: Setup Chrome
-        uses: browser-actions/setup-chrome@v2
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
 
       # accept-android-sdk-licenses is DISABLED here on purpose. The action's
       # built-in license pass (`sdkmanager --licenses`, run when this input is
@@ -1055,7 +1057,7 @@ jobs:
       # so the only thing deferred is the standalone all-licenses pass — which we
       # re-run with retry in the next step.
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           accept-android-sdk-licenses: false
 
@@ -1383,7 +1385,7 @@ jobs:
         run: bash .github/scripts/runner-facts.sh end build/jvm-logs/runner-facts.txt
       - name: Upload hang thread-dump (if any)
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: hang-threaddump-linux
           path: /tmp/hang-threaddump.txt
@@ -1493,7 +1495,7 @@ jobs:
       - name: Upload the h3spec server's connection traces
         if: ${{ failure() && inputs.run-h3spec }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: h3spec-server-traces
           path: ${{ runner.temp }}/h3spec-traces/
@@ -1522,7 +1524,7 @@ jobs:
 
       - name: Upload the fresh h2spec capture (fixture stale)
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: h2spec-fixtures-fresh
           path: ${{ runner.temp }}/h2spec-fresh
@@ -1602,7 +1604,7 @@ jobs:
 
       - name: Upload Node (JS) QUIC audit artifact
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-audit-js
           path: /tmp/quic-audit/js.txt
@@ -1623,7 +1625,7 @@ jobs:
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-reports-linux
           # Report globs are module-agnostic on purpose: a hand-kept module list silently drops
@@ -1650,7 +1652,7 @@ jobs:
       - name: Upload leak kit report
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: leakkit-linux-checks-tests
           path: |
@@ -1696,14 +1698,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
 
       # Same reason as checks-tests: the action's built-in all-licenses pass is the flaky part.
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           accept-android-sdk-licenses: false
 
@@ -1734,7 +1736,7 @@ jobs:
 
       - name: Upload the regenerated Linux ABI dumps (on failure)
         if: failure() && steps.check.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: abi-dumps-linux
           path: |
@@ -1849,7 +1851,7 @@ jobs:
             ring: "0"
             jfr: "true"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # Samples the runner's I/O and CPU stalls and records the job's start, so a job that spends half its
@@ -2177,7 +2179,7 @@ jobs:
 
       - name: Upload Linux x64 JVM QUIC audit artifact
         if: ${{ always() && matrix.leg.audit == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-audit-linux-jvm
           path: /tmp/quic-audit/linux-jvm.txt
@@ -2238,7 +2240,7 @@ jobs:
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-reports-linux-quiche-jvm-${{ strategy.job-index }}
           path: |
@@ -2261,7 +2263,7 @@ jobs:
       - name: Upload leak kit report
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: leakkit-linux-quiche-jvm-${{ strategy.job-index }}
           path: |
@@ -2274,7 +2276,7 @@ jobs:
       - name: Upload perf gates
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: perf-gates-linux-${{ strategy.job-index }}
           path: quic-quiche/build/perf-gates/
@@ -2347,7 +2349,7 @@ jobs:
           - name: "rest"
             args: "-PlincheckExclude=*SendChunksWrapAroundLincheckTest,*LoopLaneStopLincheckTest,*LaneRingLincheckTest,*SenderGateOwedLincheckTest,*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest,*FinishWaitLincheckTest,*ReadWaitCancelLincheckTest,*SendChunksLincheckTest,*DatagramQueueLincheckTest,*ReadHoldCellLincheckTest,*CopySlotsLincheckTest"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
@@ -2388,7 +2390,7 @@ jobs:
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-reports-linux-lincheck-quiche-${{ strategy.job-index }}
           path: |
@@ -2439,7 +2441,7 @@ jobs:
           - name: "modules-http"
             tasks: ":http:lincheckTest :http3:lincheckTest"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
@@ -2479,7 +2481,7 @@ jobs:
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-reports-linux-lincheck-${{ strategy.job-index }}
           path: |
@@ -2513,7 +2515,7 @@ jobs:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       RUST_BACKTRACE: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
@@ -2635,7 +2637,7 @@ jobs:
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-reports-linux-jvm-jdk21
           path: |
@@ -2678,7 +2680,7 @@ jobs:
       # JVM + JS/Wasm only: no module declares the Linux K/N targets (see quiche-jvm's test step).
       ORG_GRADLE_PROJECT_linuxTargets: "false"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
@@ -2686,7 +2688,7 @@ jobs:
           konan: "false"
       - name: Setup Chrome
         id: chrome
-        uses: browser-actions/setup-chrome@v2
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
       # Ubuntu 24.04's AppArmor forbids unprivileged user namespaces, which Chrome's sandbox needs, so
       # headless Chrome aborts with "No usable sandbox!". Lifting the restriction keeps the sandbox on.
       - name: Allow Chrome's sandbox (unprivileged user namespaces)
@@ -2699,7 +2701,7 @@ jobs:
       - name: Upload interop logs (on failure)
         if: ${{ failure() || cancelled() }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: browser-interop-linux
           path: |
@@ -2727,7 +2729,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
@@ -2759,7 +2761,7 @@ jobs:
       # same artifact runs under the arm64 manifest of the base image
       # without further fiddling. Phase 3 of the QUIC CI coverage plan.
       - name: Upload quic-echo Docker context
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-echo-docker-context
           path: |
@@ -2790,7 +2792,7 @@ jobs:
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Upload ARM64 test binaries
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: linux-arm64-test-binary
           # testcerts/ rides along: the pinned*/localhost* fixtures are GENERATED by Gradle
@@ -2813,7 +2815,7 @@ jobs:
       # build/bin/linuxX64/debugTest/test.kexe and testcerts/, and a consumer downloads it into quic-quiche/
       # (quic-interop-native.yaml's artifactRoot) or at the repo root for cwd-relative paths.
       - name: Upload x64 test binary
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: linux-x64-test-binary
           path: |
@@ -2842,7 +2844,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # ⚠️ The composite's artifact download is what makes the quic-quiche-natives-{linux-*,windows-x64}
@@ -2865,7 +2867,7 @@ jobs:
       # so the only thing deferred is the standalone all-licenses pass — which we
       # re-run with retry in the next step.
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           accept-android-sdk-licenses: false
 
@@ -2907,7 +2909,7 @@ jobs:
       # cargo-ndk compiles quiche for three ABIs here; the registry cache is what keeps that from
       # re-downloading every crate. Restore-only: `natives` is the single writer for this key.
       - name: Restore Cargo registry
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -2921,7 +2923,7 @@ jobs:
         run: .github/scripts/gradle-retry.sh publishToMavenLocal --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Upload Maven local artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: maven-local-linux
           path: ~/.m2/repository/com/ditchoom
@@ -3021,17 +3023,17 @@ jobs:
       # It now mirrors integration-linux-arm64: checkout for the harness scripts, download
       # the binary linked in `link`, bring the Docker harness up at the YAML level
       # (Gradle's harnessUp never fires for a raw .kexe), run, audit.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Download x64 test binary
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: linux-x64-test-binary
 
       - name: Download quic-echo Docker context
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quic-echo-docker-context
           path: test-harness/quic-echo/
@@ -3151,7 +3153,7 @@ jobs:
       - name: Upload core flight recordings (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-flight-linux-x64-native
           path: build/core-flight/
@@ -3180,12 +3182,12 @@ jobs:
       # This job runs raw K/Native .kexe binaries and bypasses Gradle, so the
       # harnessUp/harnessDown Gradle tasks never fire. We bring the harness
       # up/down at the YAML level instead.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Download ARM64 test binary
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: linux-arm64-test-binary
 
@@ -3207,7 +3209,7 @@ jobs:
       # image is multi-arch on Docker Hub so the same artifact runs
       # under the arm64 manifest here without further fiddling.
       - name: Download quic-echo Docker context
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quic-echo-docker-context
           path: test-harness/quic-echo/
@@ -3346,7 +3348,7 @@ jobs:
 
       - name: Upload Linux ARM64 QUIC audit artifact
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-audit-linux-arm64
           path: /tmp/quic-audit/linux-arm64.txt
@@ -3367,7 +3369,7 @@ jobs:
       - name: Upload core flight recordings (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-flight-linux-arm64-native
           path: build/core-flight/
@@ -3437,7 +3439,7 @@ jobs:
     timeout-minutes: 40
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
@@ -3467,7 +3469,7 @@ jobs:
       - name: Upload the printed tables
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: measure-tables-linux-x64
           path: |
@@ -3494,7 +3496,7 @@ jobs:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       RUST_BACKTRACE: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # linux-quiche-env, NOT setup-linux-fuzz: this lane is a heap-corruption guard, so it has to
@@ -3616,7 +3618,7 @@ jobs:
       - name: Upload malloc-check reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-reports-malloc-check
           path: |
@@ -3692,7 +3694,7 @@ jobs:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       RUST_BACKTRACE: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # linux-quiche-env, NOT setup-linux-fuzz: the quiche-header leg drives quiche over JNI and
@@ -3708,7 +3710,7 @@ jobs:
       # fuzz run always stores a fresh snapshot; restore-keys prefix-matches the most recent prior
       # snapshot to warm-start this run. Each lane keys independently so parallel legs don't clash.
       - name: Restore fuzz corpus (${{ matrix.lane }})
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.crash-dir }}/corpus
           key: fuzz-corpus-jvm-${{ matrix.lane }}-${{ github.run_id }}
@@ -3743,7 +3745,7 @@ jobs:
       # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run on a ci/** branch saves none.
       - name: Save fuzz corpus (${{ matrix.lane }})
         if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.crash-dir }}/corpus
           key: fuzz-corpus-jvm-${{ matrix.lane }}-${{ github.run_id }}
@@ -3796,7 +3798,7 @@ jobs:
       - name: Upload fuzz crash + native-crash context
         if: ${{ failure() || cancelled() }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fuzz-crashes-jvm-${{ matrix.lane }}
           path: |
@@ -3839,7 +3841,7 @@ jobs:
             task: ":quic-quiche:quicConnRecvFuzzNative"
             corpus-dir: "quic-quiche/build/fuzz-native/conn-recv-corpus"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-linux-fuzz
@@ -3852,7 +3854,7 @@ jobs:
       # run always stores a fresh snapshot; restore-keys warm-starts from the latest prior one. Per-lane keys, so the two
       # native legs don't clash.
       - name: Restore fuzz corpus (${{ matrix.lane }})
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.corpus-dir }}
           key: fuzz-corpus-native-${{ matrix.lane }}-${{ github.run_id }}
@@ -3876,7 +3878,7 @@ jobs:
       # The run_id key never pre-exists, so a passing run always saves a fresh snapshot; a run on a ci/** branch saves none.
       - name: Save fuzz corpus (${{ matrix.lane }})
         if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.corpus-dir }}
           key: fuzz-corpus-native-${{ matrix.lane }}-${{ github.run_id }}
@@ -3887,7 +3889,7 @@ jobs:
       - name: Upload fuzz crash repros + ASAN report
         if: ${{ failure() || cancelled() }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fuzz-crashes-native-${{ matrix.lane }}
           path: |
@@ -3909,7 +3911,7 @@ jobs:
     # 5 for the setup, the step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-linux-fuzz
@@ -3959,13 +3961,15 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
       - name: Install the native toolchain
         run: |
           set -euo pipefail

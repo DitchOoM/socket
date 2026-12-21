@@ -84,7 +84,7 @@ jobs:
     outputs:
       cells: ${{ steps.cells.outputs.cells }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - id: cells
@@ -115,7 +115,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-quiche-env
@@ -129,7 +129,7 @@ jobs:
           ./gradlew :quic-quiche:quicInteropJar -PlinuxTargets=false --no-configuration-cache
           docker build -t "$IMAGE" test-harness/quic-interop
           docker save "$IMAGE" | zstd -T0 -3 -o /tmp/quic-interop-image.tar.zst
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-interop-image
           path: /tmp/quic-interop-image.tar.zst
@@ -143,10 +143,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/tshark-last-good
           key: ppa-tshark-noble-none
@@ -160,12 +160,12 @@ jobs:
           rm -rf "$LAST_GOOD"
           cp -R /tmp/tshark-debs "$LAST_GOOD"
           echo "version=$(tr -c 'A-Za-z0-9.\n' '-' </tmp/tshark-debs/VERSION)" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache/save@v6
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
         with:
           path: /tmp/tshark-last-good
           key: ppa-tshark-noble-${{ steps.tshark.outputs.version }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quic-interop-tshark-debs
           path: /tmp/tshark-debs
@@ -190,24 +190,24 @@ jobs:
       TESTS: ${{ inputs.tests }}
       REPEAT: ${{ inputs.repeat }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       # The runner's docker-compose.yml names each sim interface, which Docker Engine rejects before v28.1.
-      - uses: docker/setup-docker-action@v5
+      - uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5
         with:
           version: version=v28.3.0
 
       # Two attempts: the artifact service can reset the connection (ECONNRESET on ListArtifacts).
       - id: image
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quic-interop-image
           path: /tmp
       - if: steps.image.outcome == 'failure'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quic-interop-image
           path: /tmp
@@ -225,12 +225,12 @@ jobs:
       # Two attempts, as for the image above.
       - id: tshark_debs
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quic-interop-tshark-debs
           path: /tmp/tshark-debs
       - if: steps.tshark_debs.outcome == 'failure'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: quic-interop-tshark-debs
           path: /tmp/tshark-debs
@@ -449,14 +449,14 @@ jobs:
           ls -la "$results"
           [ "${#not_run[@]}" -eq 0 ] || { echo "::error::no test ran in: ${not_run[*]}"; exit 1; }
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ always() }}
         with:
           name: interop-results-${{ matrix.direction }}-${{ matrix.peer }}-${{ matrix.shard }}
           path: interop-results
           retention-days: 14
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ always() }}
         with:
           name: interop-logs-${{ matrix.direction }}-${{ matrix.peer }}-${{ matrix.shard }}
@@ -471,19 +471,19 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # Two attempts, as for the image above. Each artifact keeps its own directory: a cell's shards write
       # the same file names, which `merge` puts together.
       - id: results
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: interop-results-*
           path: interop-shards
       - if: steps.results.outcome == 'failure'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: interop-results-*
           path: interop-shards
@@ -501,7 +501,7 @@ jobs:
           fi
           python3 .github/scripts/quic-interop-gate.py judge "$exp" interop-results --stale=${{ inputs.stale }} | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ inputs.record == 'record' }}
         with:
           name: quic-interop-expectations

@@ -53,7 +53,7 @@ jobs:
     # A guard against a hang, not a budget: the script tests take 4 to 5 minutes (they wait out real watchdogs).
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # First: native-abort-agent.test.sh builds the agent with a JDK 22+.
@@ -154,13 +154,13 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Download merged maven-local
         id: maven-local-download
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: /tmp/maven-local-merged
@@ -196,11 +196,11 @@ jobs:
       # for no added warmth. Disabling it also makes the dependency one-directional: this job's
       # warm tree comes from exactly one place, the entry build-linux's `natives` job wrote.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: true
       - name: Restore Gradle build outputs (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -212,7 +212,7 @@ jobs:
       # and .github/actions/linux-quiche-env restores it the same way. Keyed on
       # gradle-wrapper.properties, so a Gradle version bump misses and downloads, as before.
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -280,7 +280,7 @@ jobs:
       # A red smoke keeps its reports, flight recordings and any JVM crash file, as every test lane does.
       - name: Keep the smoke's evidence
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: consumer-smoke-linux-evidence
           path: |
@@ -360,13 +360,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Download merged maven-local
         id: maven-local-download
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: /tmp/maven-local-merged
@@ -396,7 +396,7 @@ jobs:
       # Licenses deferred and accepted with retry, for the reason build-linux.yaml's
       # "Setup Android SDK" step documents (a truncated emulator-package download fails the action).
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           accept-android-sdk-licenses: false
       - name: Accept Android SDK licenses (retry transient package prep)
@@ -416,18 +416,18 @@ jobs:
           exit 1
       # cache-disabled for the same reason as consumer-smoke: the warm tree comes from one place.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: true
       - name: Restore Gradle build outputs (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-linux-
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -454,13 +454,13 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Download merged maven-local
         id: maven-local-download
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: /tmp/maven-local-merged
@@ -485,7 +485,7 @@ jobs:
       # RESTORE-ONLY, and `konan-macos-` — see the identical note on the `docs` job below. The entry
       # is written on main by native-deps-freshness.yaml's `cache-warm-apple`.
       - name: Restore Konan cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.konan
           key: konan-macos-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -495,11 +495,11 @@ jobs:
       # same directory the explicit `gradle-macos-kn-*` restore below unpacks; running both unpacks
       # that tree twice, the second over the first, and buys nothing.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: true
       - name: Restore Gradle build outputs (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-macos-kn-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -539,13 +539,13 @@ jobs:
       actions: read
     steps:
       # The scripts that explain a platform whose job failed before its tests ran.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
 
       - name: Download all QUIC audit artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: quic-audit-*
           path: /tmp/quic-audit
@@ -763,7 +763,7 @@ jobs:
     # :quic-quiche:jvmTest is green here ≥2 runs (#541).
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # No `cache: gradle`, and deliberately NO replacement restore either. setup-java's gradle
@@ -837,7 +837,7 @@ jobs:
       # quiche_jni.dll's rwlock wrap (quic-quiche/src/jni/qj_win_rwlock.c) against a forced race, on Windows,
       # with the winpthreads the DLL links; its control must still fail. Uploaded by the natives job before the DLL.
       - name: Download the Windows rwlock red test
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: win-rwlock-selftest
           path: win-rwlock-selftest
@@ -904,7 +904,7 @@ jobs:
       # diagnostics live in the XML's system-out, which is otherwise lost with the runner.
       - name: Upload Windows test results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
           # Module-agnostic, as on Linux and macOS: the root module's own flight recordings and a JVM's crash file
@@ -923,7 +923,7 @@ jobs:
       - name: Upload perf gates
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: perf-gates-windows${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
           path: quic-quiche/build/perf-gates/
@@ -966,11 +966,11 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Download this run's perf gates
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: perf-gates-*
           path: /tmp/perf-gates
@@ -979,7 +979,7 @@ jobs:
       - name: Merge
         run: python3 -I .github/scripts/perf-trend.py merge --out /tmp/perf-gates.json /tmp/perf-gates
       - name: Upload merged perf gates
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: perf-gates
           path: /tmp/perf-gates.json
@@ -1000,7 +1000,7 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # No `cache: gradle` — setup-java's gradle cache stored the whole ~/.gradle/caches tree under
@@ -1014,7 +1014,7 @@ jobs:
         with:
           java-version: '25'
       - name: Restore Gradle build outputs (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-macos-kn-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -1028,7 +1028,7 @@ jobs:
       # 434MB duplicate of a Konan distribution under the other name, once per ref. Read-only
       # because that shard is the single writer for this key.
       - name: Restore Konan cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.konan
           key: konan-macos-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -1039,18 +1039,18 @@ jobs:
       # `natives` (main only) write it, and .github/actions/apple-quiche-env restores it the same
       # way. Keyed on gradle-wrapper.properties, so a Gradle version bump misses and downloads.
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-macos-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
       - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '20'
       # Restore only: native-deps-freshness.yaml's warm jobs write this key on main. setup-node's own
       # `cache: npm` saved a 63 MB copy per pull-request ref.
       - name: Restore the npm download cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.npm
           key: npm-docs-${{ runner.os }}-${{ hashFiles('docs/package-lock.json') }}
@@ -1076,12 +1076,12 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Download every job's test summary
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: junit-summary-*
           path: run-summary

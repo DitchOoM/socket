@@ -105,7 +105,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Download merged artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: merged
@@ -156,7 +156,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: |
             .github/scripts/release-promote.sh
@@ -173,7 +173,7 @@ jobs:
           [ -f "docs/release-notes/${VERSION}.md" ] || { echo "::error::no release notes at docs/release-notes/${VERSION}.md"; exit 1; }
 
       - name: Download merged artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: staged/repo
@@ -197,7 +197,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the manifest
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: alpha-manifest-alpha${{ needs.plan.outputs.alpha }}-${{ github.sha }}
           path: staged/manifest/manifest.json
@@ -207,7 +207,7 @@ jobs:
       # The bundle goes up last: the manifest is what a publish run looks for, so a manifest never names a
       # bundle that is not there.
       - name: Upload the bundle
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: alpha-bundle-alpha${{ needs.plan.outputs.alpha }}-${{ github.sha }}
           path: staged/repo
@@ -225,7 +225,7 @@ jobs:
     outputs:
       run-id: ${{ steps.find.outputs.run-id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: .github/scripts/release-promote.sh
           sparse-checkout-cone-mode: false
@@ -296,7 +296,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: docs/release-notes
           sparse-checkout-cone-mode: false

@@ -69,7 +69,7 @@ jobs:
       ORG_GRADLE_PROJECT_quicheAndroidAbis: x86_64
     steps:
       - name: checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Set up JDK 25
@@ -78,7 +78,7 @@ jobs:
           java-version: '25'
 
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -86,7 +86,7 @@ jobs:
       # The Gradle dependency cache; restore-only, written by native-deps-freshness.yaml's `cache-warm`
       # and build-linux.yaml's `natives` (see the same step in the lane jobs' history).
       - name: Restore Gradle dependency cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -101,7 +101,7 @@ jobs:
       # below 2.4 GB of the 10 GB cap). The entries are content-addressed, so an older snapshot only
       # misses what changed since; the lanes take this run's entries from the artifact either way.
       - name: Cache Gradle build cache (JVM test classes)
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches/build-cache-1
           key: android-bc-jvm-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -112,7 +112,9 @@ jobs:
       # version, so a floating toolchain changed the key (and rebuilt every native) whenever a Rust
       # release landed. Bump it here deliberately.
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@fb72c7dba8678c49f2203198a77b99871dcab9f6 # 1.100.0
+        with:
+          toolchain: 1.100.0
 
       # One digest of the inputs of a quiche native binary, shared by every writer and reader of these
       # caches (see .github/scripts/quiche-native-inputs.sh). It used to hash all of
@@ -132,7 +134,7 @@ jobs:
       # not once per lane), every later run of the PR hits.
       - name: Cache quiche Linux x64 natives (quic-echo)
         id: linux_natives
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
@@ -149,7 +151,7 @@ jobs:
 
       - name: Cache quiche Android x86_64 natives
         id: android_natives
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche/src/androidMain/jniLibs/x86_64
           key: quiche-android-x86_64-v1-${{ steps.qkey_android.outputs.digest }}
@@ -158,7 +160,7 @@ jobs:
       # lane (25-55 s) and floated with crates.io.
       - name: Cache cargo-ndk
         id: cargo_ndk
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cargo/bin/cargo-ndk
           key: cargo-ndk-4.1.2-rustc-1.100.0-${{ runner.os }}
@@ -237,7 +239,7 @@ jobs:
       - name: Upload quiche build logs on failure
         if: ${{ failure() || cancelled() }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-build-logs-android-natives
           path: '**/build/quiche-build-logs/'
@@ -245,7 +247,7 @@ jobs:
           retention-days: 7
 
       - name: Upload the lane inputs
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-lane-inputs
           path: |
@@ -261,7 +263,7 @@ jobs:
       # Its own artifact, so a lane takes the natives without waiting for the cache upload. The entries
       # are gzip files already: no further compression.
       - name: Upload the JVM build-cache entries
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-jvm-build-cache
           path: lane-build-cache/
@@ -285,7 +287,7 @@ jobs:
       ORG_GRADLE_PROJECT_quicheAndroidAbis: x86_64
     steps:
       - name: checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Set up JDK 25
@@ -294,13 +296,13 @@ jobs:
           java-version: '25'
 
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Restore Gradle dependency cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -310,7 +312,7 @@ jobs:
       # This job writes the entry (the post step saves it) when its build-script key is new; keyed on the
       # build scripts, not the commit, for the reason the JVM entry above gives.
       - name: Cache Gradle build cache (Android Kotlin)
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches/build-cache-1
           key: android-bc-kotlin-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle.properties', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -336,7 +338,7 @@ jobs:
           echo "build cache entries: $(find lane-build-cache -type f | wc -l), $(du -sh lane-build-cache | cut -f1)"
 
       - name: Upload the build-cache entries
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-kotlin-build-cache
           path: lane-build-cache/
@@ -407,7 +409,7 @@ jobs:
     name: android-emulator (${{ matrix.api-level }}, ${{ matrix.shard }})
     steps:
       - name: checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Set up JDK 25
@@ -421,7 +423,7 @@ jobs:
       # .github/actions/linux-quiche-env restores it the same way. The key is the hash of
       # gradle-wrapper.properties, so a Gradle version bump misses and downloads, as before.
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -433,7 +435,7 @@ jobs:
       # job writes the same key, and a PR ref reads main's entry. The key and prefix are
       # build-linux.yaml's, so a build-script edit still lands on the previous entry.
       - name: Restore Gradle dependency cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -519,7 +521,7 @@ jobs:
         # Gradle's stop and the emulator shutdown take. Green API 29 runs took 8.5-10.8 min of
         # script time; RUN_TESTS_MINUTES leaves a runner 1.5x slower room to finish.
         timeout-minutes: ${{ fromJSON(env.RUN_TESTS_MINUTES) }}
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         # Safe to force-kill HERE and nowhere else: this step runs with `-no-snapshot-save`, so the
         # emulator has nothing to flush on shutdown and waiting 20s for a graceful exit is pure
         # dead time. The create-AVD step above must NOT inherit this — see the job-level note.
@@ -617,7 +619,7 @@ jobs:
       - name: Upload instrumented test reports + logcat on failure
         if: ${{ failure() || cancelled() }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-test-reports-${{ matrix.api-level }}-${{ matrix.shard }}
           path: |
@@ -632,7 +634,7 @@ jobs:
       - name: Upload Perfetto ring on failure
         if: ${{ (failure() || cancelled()) && hashFiles('perfetto-ring/perfetto-ring-api*.gz') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: perfetto-ring-api${{ matrix.api-level }}-${{ matrix.shard }}
           path: perfetto-ring/
@@ -647,7 +649,7 @@ jobs:
       - name: Upload core flight recordings on failure
         if: ${{ always() && hashFiles('core-flight/**') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-flight-android-api${{ matrix.api-level }}-${{ matrix.shard }}
           path: core-flight/
@@ -662,7 +664,7 @@ jobs:
       - name: Upload stalled-install capture
         if: ${{ always() && hashFiles('emulator-diagnostics/install-stall-*.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the capture's ::warning::
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: install-stall-${{ matrix.api-level }}-${{ matrix.shard }}
           path: |
@@ -674,7 +676,7 @@ jobs:
       - name: Upload emulator shutdown-wedge capture
         if: ${{ always() && hashFiles('emulator-diagnostics/emulator-shutdown-wedge-*.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the capture's ::warning::
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: emulator-shutdown-wedge-${{ matrix.api-level }}-${{ matrix.shard }}
           path: emulator-diagnostics/emulator-shutdown-wedge-*.txt
@@ -687,7 +689,7 @@ jobs:
       - name: Upload quiche build logs on failure
         if: ${{ failure() || cancelled() }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-build-logs-android-${{ matrix.api-level }}-${{ matrix.shard }}
           path: '**/build/quiche-build-logs/'
@@ -737,7 +739,7 @@ jobs:
       ORG_GRADLE_PROJECT_quicheAndroidAbis: x86_64
     steps:
       - name: checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Set up JDK 25
@@ -746,7 +748,7 @@ jobs:
           java-version: '25'
 
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -758,7 +760,7 @@ jobs:
       # job writes the same key, and a PR ref reads main's entry. The key and prefix are
       # build-linux.yaml's, so a build-script edit still lands on the previous entry.
       - name: Restore Gradle dependency cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -781,7 +783,7 @@ jobs:
       # One emulator step, no snapshot: unlike android-emulator this job boots once.
       - name: Run the benchmarks
         timeout-minutes: 25
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: 1
           GH_TOKEN: ${{ github.token }}
@@ -800,7 +802,7 @@ jobs:
       - name: Upload benchmark results
         if: ${{ always() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-benchmark
           path: |
@@ -813,7 +815,7 @@ jobs:
       - name: Upload emulator shutdown-wedge capture
         if: ${{ always() && hashFiles('emulator-diagnostics/emulator-shutdown-wedge-*.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the capture's ::warning::
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: emulator-shutdown-wedge-benchmark-34
           path: emulator-diagnostics/emulator-shutdown-wedge-*.txt
