@@ -479,6 +479,12 @@ abstract interface com.ditchoom.io.message/MessageReads { // com.ditchoom.io.mes
     abstract fun piece(kotlin/Int, com.ditchoom.io.message/Boundary) // com.ditchoom.io.message/MessageReads.piece|piece(kotlin.Int;com.ditchoom.io.message.Boundary){}[0]
 }
 
+abstract interface com.ditchoom.io.pipe/StreamEnder { // com.ditchoom.io.pipe/StreamEnder|null[0]
+    abstract fun aborted() // com.ditchoom.io.pipe/StreamEnder.aborted|aborted(){}[0]
+    abstract fun closed() // com.ditchoom.io.pipe/StreamEnder.closed|closed(){}[0]
+    open fun unanswered() // com.ditchoom.io.pipe/StreamEnder.unanswered|unanswered(){}[0]
+}
+
 abstract interface com.ditchoom.io/BidiStream : com.ditchoom.io/ReceiveStream, com.ditchoom.io/SendStream // com.ditchoom.io/BidiStream|null[0]
 
 abstract interface com.ditchoom.io/ByteIn { // com.ditchoom.io/ByteIn|null[0]
@@ -2287,6 +2293,118 @@ final class com.ditchoom.io.message/ReceivedLossy { // com.ditchoom.io.message/R
     final fun lend(kotlin/Long) // com.ditchoom.io.message/ReceivedLossy.lend|lend(kotlin.Long){}[0]
     final fun retain(): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.io.message/ReceivedLossy.retain|retain(){}[0]
     final fun unguarded(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.message/ReceivedLossy.unguarded|unguarded(){}[0]
+}
+
+final class com.ditchoom.io.pipe/PieceInbox { // com.ditchoom.io.pipe/PieceInbox|null[0]
+    constructor <init>() // com.ditchoom.io.pipe/PieceInbox.<init>|<init>(){}[0]
+
+    final val arrived // com.ditchoom.io.pipe/PieceInbox.arrived|{}arrived[0]
+        final fun <get-arrived>(): com.ditchoom.io.pipe/Signal // com.ditchoom.io.pipe/PieceInbox.arrived.<get-arrived>|<get-arrived>(){}[0]
+
+    final fun deliver(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.io.pipe/PieceInbox.deliver|deliver(com.ditchoom.buffer.pool.ByteSegments){}[0]
+    final fun ended(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/PieceInbox.ended|ended(com.ditchoom.outcome.End){}[0]
+    final fun gone(): kotlin/Boolean // com.ditchoom.io.pipe/PieceInbox.gone|gone(){}[0]
+    final fun leave() // com.ditchoom.io.pipe/PieceInbox.leave|leave(){}[0]
+    final fun peer(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/PieceInbox.peer|peer(){}[0]
+    final fun pop(): kotlin/Long // com.ditchoom.io.pipe/PieceInbox.pop|pop(){}[0]
+    final suspend fun awaitOver(kotlin.time/Duration): kotlin/Boolean // com.ditchoom.io.pipe/PieceInbox.awaitOver|awaitOver(kotlin.time.Duration){}[0]
+
+    sealed interface Peer { // com.ditchoom.io.pipe/PieceInbox.Peer|null[0]
+        final class Over : com.ditchoom.io.pipe/PieceInbox.Peer { // com.ditchoom.io.pipe/PieceInbox.Peer.Over|null[0]
+            constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/PieceInbox.Peer.Over.<init>|<init>(com.ditchoom.outcome.End){}[0]
+
+            final val end // com.ditchoom.io.pipe/PieceInbox.Peer.Over.end|{}end[0]
+                final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.io.pipe/PieceInbox.Peer.Over.end.<get-end>|<get-end>(){}[0]
+        }
+
+        final object Open : com.ditchoom.io.pipe/PieceInbox.Peer { // com.ditchoom.io.pipe/PieceInbox.Peer.Open|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.pipe/PieceInbox.Peer.Open.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.pipe/PieceInbox.Peer.Open.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.pipe/PieceInbox.Peer.Open.toString|toString(){}[0]
+        }
+    }
+}
+
+final class com.ditchoom.io.pipe/PieceQueue { // com.ditchoom.io.pipe/PieceQueue|null[0]
+    constructor <init>() // com.ditchoom.io.pipe/PieceQueue.<init>|<init>(){}[0]
+
+    final fun isEmptyNow(): kotlin/Boolean // com.ditchoom.io.pipe/PieceQueue.isEmptyNow|isEmptyNow(){}[0]
+    final fun pop(): kotlin/Long // com.ditchoom.io.pipe/PieceQueue.pop|pop(){}[0]
+    final fun push(kotlin/Long) // com.ditchoom.io.pipe/PieceQueue.push|push(kotlin.Long){}[0]
+
+    final object Companion { // com.ditchoom.io.pipe/PieceQueue.Companion|null[0]
+        final const val NONE // com.ditchoom.io.pipe/PieceQueue.Companion.NONE|{}NONE[0]
+            final fun <get-NONE>(): kotlin/Long // com.ditchoom.io.pipe/PieceQueue.Companion.NONE.<get-NONE>|<get-NONE>(){}[0]
+    }
+}
+
+final class com.ditchoom.io.pipe/PieceSource : com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.pipe/PieceSource|null[0]
+    constructor <init>(com.ditchoom.io.pipe/PieceInbox) // com.ditchoom.io.pipe/PieceSource.<init>|<init>(com.ditchoom.io.pipe.PieceInbox){}[0]
+
+    final fun giveBack(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.pipe/PieceSource.giveBack|giveBack(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun handOver(com.ditchoom.buffer/ReadBuffer): com.ditchoom.buffer.pool/ByteSegments? // com.ditchoom.io.pipe/PieceSource.handOver|handOver(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun now(): kotlin/Any // com.ditchoom.io.pipe/PieceSource.now|now(){}[0]
+    final suspend fun next(kotlin.time/Duration): kotlin/Any // com.ditchoom.io.pipe/PieceSource.next|next(kotlin.time.Duration){}[0]
+}
+
+final class com.ditchoom.io.pipe/Signal { // com.ditchoom.io.pipe/Signal|null[0]
+    constructor <init>() // com.ditchoom.io.pipe/Signal.<init>|<init>(){}[0]
+
+    final fun park(kotlinx.coroutines/CancellableContinuation<kotlin/Unit>) // com.ditchoom.io.pipe/Signal.park|park(kotlinx.coroutines.CancellableContinuation<kotlin.Unit>){}[0]
+    final fun raise() // com.ditchoom.io.pipe/Signal.raise|raise(){}[0]
+    final fun take(): kotlin/Boolean // com.ditchoom.io.pipe/Signal.take|take(){}[0]
+    final suspend inline fun await() // com.ditchoom.io.pipe/Signal.await|await(){}[0]
+}
+
+final class com.ditchoom.io.pipe/TunnelPipe { // com.ditchoom.io.pipe/TunnelPipe|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Clock, kotlin/Int) // com.ditchoom.io.pipe/TunnelPipe.<init>|<init>(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Clock;kotlin.Int){}[0]
+
+    final val reads // com.ditchoom.io.pipe/TunnelPipe.reads|{}reads[0]
+        final fun <get-reads>(): com.ditchoom.io/ScopedReads // com.ditchoom.io.pipe/TunnelPipe.reads.<get-reads>|<get-reads>(){}[0]
+    final val sends // com.ditchoom.io.pipe/TunnelPipe.sends|{}sends[0]
+        final fun <get-sends>(): com.ditchoom.io/ScopedSends // com.ditchoom.io.pipe/TunnelPipe.sends.<get-sends>|<get-sends>(){}[0]
+
+    final fun deliver(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.io.pipe/TunnelPipe.deliver|deliver(com.ditchoom.buffer.pool.ByteSegments){}[0]
+    final fun endWith(com.ditchoom.io.pipe/StreamEnder) // com.ditchoom.io.pipe/TunnelPipe.endWith|endWith(com.ditchoom.io.pipe.StreamEnder){}[0]
+    final fun endWrites(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/TunnelPipe.endWrites|endWrites(com.ditchoom.outcome.End){}[0]
+    final fun leave() // com.ditchoom.io.pipe/TunnelPipe.leave|leave(){}[0]
+    final fun readsEnded(com.ditchoom.outcome/End) // com.ditchoom.io.pipe/TunnelPipe.readsEnded|readsEnded(com.ditchoom.outcome.End){}[0]
+    final fun release() // com.ditchoom.io.pipe/TunnelPipe.release|release(){}[0]
+    final fun takeOutbound(): kotlin/Long // com.ditchoom.io.pipe/TunnelPipe.takeOutbound|takeOutbound(){}[0]
+    final fun wake() // com.ditchoom.io.pipe/TunnelPipe.wake|wake(){}[0]
+    final fun wakeWith(com.ditchoom.sansio/LaneWake) // com.ditchoom.io.pipe/TunnelPipe.wakeWith|wakeWith(com.ditchoom.sansio.LaneWake){}[0]
+    final fun writeNow(com.ditchoom.buffer/ReadBuffer): kotlin/Any // com.ditchoom.io.pipe/TunnelPipe.writeNow|writeNow(com.ditchoom.buffer.ReadBuffer){}[0]
+    final suspend fun awaitReadsOver(kotlin.time/Duration): kotlin/Boolean // com.ditchoom.io.pipe/TunnelPipe.awaitReadsOver|awaitReadsOver(kotlin.time.Duration){}[0]
+    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.pipe/TunnelPipe.closeWrite|closeWrite(){}[0]
+    final suspend fun lentWrite(com.ditchoom.buffer/ReadBuffer): kotlin/Any // com.ditchoom.io.pipe/TunnelPipe.lentWrite|lentWrite(com.ditchoom.buffer.ReadBuffer){}[0]
+
+    final object Companion { // com.ditchoom.io.pipe/TunnelPipe.Companion|null[0]
+        final const val FINISH // com.ditchoom.io.pipe/TunnelPipe.Companion.FINISH|{}FINISH[0]
+            final fun <get-FINISH>(): kotlin/Long // com.ditchoom.io.pipe/TunnelPipe.Companion.FINISH.<get-FINISH>|<get-FINISH>(){}[0]
+        final const val NONE // com.ditchoom.io.pipe/TunnelPipe.Companion.NONE|{}NONE[0]
+            final fun <get-NONE>(): kotlin/Long // com.ditchoom.io.pipe/TunnelPipe.Companion.NONE.<get-NONE>|<get-NONE>(){}[0]
+    }
+}
+
+final class com.ditchoom.io.pipe/TunnelSends : com.ditchoom.io/ScopedSends { // com.ditchoom.io.pipe/TunnelSends|null[0]
+    constructor <init>(com.ditchoom.io.pipe/TunnelPipe, com.ditchoom.io/ChunkedSends) // com.ditchoom.io.pipe/TunnelSends.<init>|<init>(com.ditchoom.io.pipe.TunnelPipe;com.ditchoom.io.ChunkedSends){}[0]
+
+    final val memory // com.ditchoom.io.pipe/TunnelSends.memory|{}memory[0]
+        final fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.pipe/TunnelSends.memory.<get-memory>|<get-memory>(){}[0]
+
+    final fun <#A1: kotlin/Any?> appendNow(com.ditchoom.buffer.codec/Codec<#A1>, #A1, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io.pipe/TunnelSends.appendNow|appendNow(com.ditchoom.buffer.codec.Codec<0:0>;0:0;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
+    final fun <#A1: kotlin/Any?> valueNow(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): kotlin/Any // com.ditchoom.io.pipe/TunnelSends.valueNow|valueNow(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
+    final fun chain(): com.ditchoom.buffer.pool/ChainedWriteBuffer // com.ditchoom.io.pipe/TunnelSends.chain|chain(){}[0]
+    final fun chainDone() // com.ditchoom.io.pipe/TunnelSends.chainDone|chainDone(){}[0]
+    final fun close() // com.ditchoom.io.pipe/TunnelSends.close|close(){}[0]
+    final fun closeAfterFlush(com.ditchoom.io/Deadline, kotlin/Function0<kotlin/Unit>, kotlin.coroutines/SuspendFunction0<kotlin/Unit>): kotlin/Boolean // com.ditchoom.io.pipe/TunnelSends.closeAfterFlush|closeAfterFlush(com.ditchoom.io.Deadline;kotlin.Function0<kotlin.Unit>;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+    final fun owedBytes(): kotlin/Long // com.ditchoom.io.pipe/TunnelSends.owedBytes|owedBytes(){}[0]
+    final fun sendDone(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.io.pipe/TunnelSends.sendDone|sendDone(com.ditchoom.buffer.PlatformBuffer){}[0]
+    final fun sendNow(com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io.pipe/TunnelSends.sendNow|sendNow(com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
+    final suspend fun <#A1: kotlin/Any?> appendWaiting(com.ditchoom.buffer.codec/Codec<#A1>, #A1, com.ditchoom.io/Deadline, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io.pipe/TunnelSends.appendWaiting|appendWaiting(com.ditchoom.buffer.codec.Codec<0:0>;0:0;com.ditchoom.io.Deadline;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
+    final suspend fun <#A1: kotlin/Any?> valueWaiting(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io.pipe/TunnelSends.valueWaiting|valueWaiting(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+    final suspend fun flushed(com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io.pipe/TunnelSends.flushed|flushed(com.ditchoom.io.Deadline){}[0]
+    final suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io.pipe/TunnelSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
 }
 
 final class com.ditchoom.io/Clocks { // com.ditchoom.io/Clocks|null[0]

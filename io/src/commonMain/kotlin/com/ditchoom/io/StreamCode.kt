@@ -4,7 +4,7 @@ import com.ditchoom.outcome.EndCode
 
 /**
  * A carrier's code space for resetting and stopping one stream: QUIC's application error code, WebTransport's, HTTP/2's. The
- * type parameter of [ResettableSendStream] and [StoppableReceiveStream], so a code of one carrier never reaches another's stream.
+ * type parameter of [ResettableSendStream] and [StoppableReceiveStream] (HTTP/2's code resets a whole stream, so its reset is not through them), so a code of one carrier never reaches another's stream.
  */
 @ExperimentalIoApi
 interface StreamCode {

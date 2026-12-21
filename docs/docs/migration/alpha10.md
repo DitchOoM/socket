@@ -342,3 +342,12 @@ QUIC streams take an RFC 9218 priority when opened and can change it later. Noth
 | a checked urgency (0..7) | `when (val u = Urgency.of(level)) { is Urgency.Made.Ok -> u.urgency; Urgency.Made.OutOfRange -> … }` |
 | share the link with streams of the same urgency | `.withInterleaving(Interleaving.Incremental)` |
 | change it later | `stream.reprioritize(priority)` (HTTP/3 also sends PRIORITY_UPDATE) |
+
+## HTTP/2 tunnel streams reset the whole stream
+
+RST_STREAM ends both directions of an HTTP/2 stream (RFC 9113 sections 5.1 and 6.4), but `ResettableSendStream.reset` promises to leave the other direction alone. So an HTTP/2 tunnel stream is no longer a `ResettableSendStream`; `reset` is on the stream itself. QUIC, WebTransport and data channels keep `ResettableSendStream`.
+
+| Was | Now |
+|---|---|
+| `(stream as ResettableSendStream<H2StreamCode>).reset(code)` | `(stream as H2PipeStream).reset(code)` |
+| after a reset, our reads went on until the peer answered | our reads end `End.WeReset(code)` and our writes fail `End.WeReset(code)` at once; the peer reads `End.PeerReset(code)` |

@@ -27,6 +27,8 @@ import com.ditchoom.http.nameIs
 import com.ditchoom.http.valueText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.pipe.StreamEnder
+import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure

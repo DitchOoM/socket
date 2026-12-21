@@ -2655,3 +2655,114 @@ public final class com/ditchoom/io/message/ResettableBidiStream$DefaultImpls {
 	public static fun getMemory (Lcom/ditchoom/io/message/ResettableBidiStream;)Lcom/ditchoom/buffer/BufferFactory;
 }
 
+public final class com/ditchoom/io/pipe/PieceInbox {
+	public fun <init> ()V
+	public final fun awaitOver-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun deliver-XKxGLLw (J)V
+	public final fun ended (Lcom/ditchoom/outcome/End;)V
+	public final fun getArrived ()Lcom/ditchoom/io/pipe/Signal;
+	public final fun gone ()Z
+	public final fun leave ()V
+	public final fun peer ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
+	public final fun pop ()J
+}
+
+public abstract interface class com/ditchoom/io/pipe/PieceInbox$Peer {
+}
+
+public final class com/ditchoom/io/pipe/PieceInbox$Peer$Open : com/ditchoom/io/pipe/PieceInbox$Peer {
+	public static final field INSTANCE Lcom/ditchoom/io/pipe/PieceInbox$Peer$Open;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/pipe/PieceInbox$Peer$Over : com/ditchoom/io/pipe/PieceInbox$Peer {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+}
+
+public final class com/ditchoom/io/pipe/PieceQueue {
+	public static final field Companion Lcom/ditchoom/io/pipe/PieceQueue$Companion;
+	public static final field NONE J
+	public fun <init> ()V
+	public final fun isEmptyNow ()Z
+	public final fun pop ()J
+	public final fun push (J)V
+}
+
+public final class com/ditchoom/io/pipe/PieceQueue$Companion {
+}
+
+public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/ChunkReads {
+	public fun <init> (Lcom/ditchoom/io/pipe/PieceInbox;)V
+	public fun getPlacesFrames ()Z
+	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun handOver-xlL5s7w (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/pool/ByteSegments;
+	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun now ()Ljava/lang/Object;
+	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
+}
+
+public final class com/ditchoom/io/pipe/Signal {
+	public fun <init> ()V
+	public final fun await (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun park (Lkotlinx/coroutines/CancellableContinuation;)V
+	public final fun raise ()V
+	public final fun take ()Z
+}
+
+public abstract interface class com/ditchoom/io/pipe/StreamEnder {
+	public abstract fun aborted ()V
+	public abstract fun closed ()V
+	public fun unanswered ()V
+}
+
+public final class com/ditchoom/io/pipe/StreamEnder$DefaultImpls {
+	public static fun unanswered (Lcom/ditchoom/io/pipe/StreamEnder;)V
+}
+
+public final class com/ditchoom/io/pipe/TunnelPipe {
+	public static final field Companion Lcom/ditchoom/io/pipe/TunnelPipe$Companion;
+	public static final field FINISH J
+	public static final field NONE J
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;I)V
+	public final fun awaitReadsOver-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun deliver-XKxGLLw (J)V
+	public final fun endWith (Lcom/ditchoom/io/pipe/StreamEnder;)V
+	public final fun endWrites (Lcom/ditchoom/outcome/End;)V
+	public final fun getReads ()Lcom/ditchoom/io/ScopedReads;
+	public final fun getSends ()Lcom/ditchoom/io/ScopedSends;
+	public final fun leave ()V
+	public final fun lentWrite (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun readsEnded (Lcom/ditchoom/outcome/End;)V
+	public final fun release ()V
+	public final fun takeOutbound ()J
+	public final fun wake ()V
+	public final fun wakeWith (Lcom/ditchoom/sansio/LaneWake;)V
+	public final fun writeNow (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/pipe/TunnelPipe$Companion {
+}
+
+public final class com/ditchoom/io/pipe/TunnelSends : com/ditchoom/io/ScopedSends {
+	public fun <init> (Lcom/ditchoom/io/pipe/TunnelPipe;Lcom/ditchoom/io/ChunkedSends;)V
+	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
+	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
+	public fun chainDone ()V
+	public fun close ()V
+	public fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Z
+	public fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun owedBytes ()J
+	public fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
+	public fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
+	public fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+

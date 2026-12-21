@@ -1,7 +1,8 @@
 @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
-package com.ditchoom.http.tunnel
+package com.ditchoom.io.pipe
 
+import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 
@@ -11,7 +12,8 @@ import kotlin.concurrent.atomics.AtomicReference
  * [CHUNK] entries, and the chunk the consumer finishes goes back to the producer for the next growth, so a tunnel that carries piece
  * after piece allocates nothing once its first two chunks exist.
  */
-internal class PieceQueue {
+@InternalIoApi
+class PieceQueue {
     private open class Chunk(
         size: Int,
     ) {

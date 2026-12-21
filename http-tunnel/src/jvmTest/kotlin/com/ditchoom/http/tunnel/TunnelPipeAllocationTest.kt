@@ -17,6 +17,8 @@ import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.pipe.StreamEnder
+import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.sansio.LaneWake
