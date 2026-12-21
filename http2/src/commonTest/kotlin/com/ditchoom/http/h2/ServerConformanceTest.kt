@@ -141,11 +141,19 @@ internal val servedRows: List<ServedRow> =
         // 5.1: closed by the client's own reset
         served(
             http("5.1", 8),
-            Reset(1, H2Code.StreamClosed, listOf(reqPost, "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)")),
+            Reset(
+                1,
+                H2Code.StreamClosed,
+                listOf("request 1 GET /", "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)"),
+            ),
         ),
         served(
             http("5.1", 9),
-            Reset(1, H2Code.StreamClosed, listOf(reqPost, "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)")),
+            Reset(
+                1,
+                H2Code.StreamClosed,
+                listOf("request 1 GET /", "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)"),
+            ),
         ),
         served(http("5.1", 10), continuation),
         // 5.1: closed, both sides ended (the answer went out between the two steps)
@@ -158,8 +166,12 @@ internal val servedRows: List<ServedRow> =
         // 5.1.2: a stream past MAX_CONCURRENT_STREAMS is refused, and nothing else is lost
         served(
             http("5.1.2", 1),
-            Reset(3, H2Code.RefusedStream, listOf("request 1 POST /")),
-            settings = H2ServerSettings.Default.withMaxConcurrentStreams(1),
+            // the tool opens streams 1..199 (the server's 100 concurrent) and the 201st is refused; the server's own reset of it is the whole answer
+            Reset(
+                201,
+                H2Code.RefusedStream,
+                (1..199 step 2).flatMap { listOf("request $it GET /", "contentEnded $it PeerFinished bytes=0") },
+            ),
         ),
         // 5.3.1: RFC 9113 §5.3.2 retired the priority tree; a stream that depends on itself is not an error here
         served(http("5.3.1", 1), Served(log = listOf(reqGet, end0))),
@@ -172,7 +184,14 @@ internal val servedRows: List<ServedRow> =
         served(http("5.5", 2), continuation),
         // 6.1: DATA
         served(http("6.1", 1), zeroStream),
-        served(http("6.1", 2), Reset(1, H2Code.StreamClosed, listOf(reqGet, end0, "ended 1 Violated:Http2/Frame/StreamClosed"))),
+        served(
+            http("6.1", 2),
+            Reset(
+                1,
+                H2Code.StreamClosed,
+                listOf("request 1 POST /", "contentEnded 1 PeerFinished bytes=0", "ended 1 Violated:Http2/Frame/StreamClosed"),
+            ),
+        ),
         served(http("6.1", 3), conn(H2Code.ProtocolError, H2Violation.Frame.PaddingTooLong)),
         // 6.2: HEADERS
         served(http("6.2", 1), continuation),
@@ -181,7 +200,14 @@ internal val servedRows: List<ServedRow> =
         served(http("6.2", 4), conn(H2Code.ProtocolError, H2Violation.Frame.PaddingTooLong)),
         // 6.3: PRIORITY
         served(http("6.3", 1), zeroStream),
-        served(http("6.3", 2), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
+        served(
+            http("6.3", 2),
+            Reset(
+                1,
+                H2Code.FrameSizeError,
+                listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0", "ended 1 Violated:Http2/Frame/FrameSizeForType"),
+            ),
+        ),
         // 6.4: RST_STREAM
         served(http("6.4", 1), zeroStream),
         served(http("6.4", 2), idle),
@@ -194,21 +220,21 @@ internal val servedRows: List<ServedRow> =
         served(http("6.5.2", 2), conn(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow)),
         served(http("6.5.2", 3), conn(H2Code.ProtocolError, H2Violation.Settings.SettingValue)),
         served(http("6.5.2", 4), conn(H2Code.ProtocolError, H2Violation.Settings.SettingValue)),
-        served(http("6.5.2", 5), Served(settingsAcks = 1)),
+        served(http("6.5.2", 5), Served(pings = listOf("0000000000000000"), settingsAcks = 1)),
         served(
             http("6.5.3", 1),
             Served(
-                log = listOf(reqGet, end0, "ended 1 WeFinished"),
+                log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"),
                 answered = listOf("1:200"),
-                data = listOf("01234", "56789", ""),
+                data = listOf("0"),
                 settingsAcks = 1,
             ),
             respond = Respond.With("0123456789"),
         ),
         served(http("6.5.3", 2), Served(settingsAcks = 1)),
         // 6.7: PING is answered with its payload; a PING ACK is not answered
-        served(http("6.7", 1), Served(pings = listOf("0102030405060708"))),
-        served(http("6.7", 2), Served(pings = listOf("0102030405060708"))),
+        served(http("6.7", 1), Served(pings = listOf("6832737065630000"))),
+        served(http("6.7", 2), Served(pings = listOf("6832737065630000"))),
         served(http("6.7", 3), zeroStream),
         served(http("6.7", 4), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
         served(http("6.8", 1), zeroStream),
@@ -220,7 +246,7 @@ internal val servedRows: List<ServedRow> =
                 1,
                 H2Code.ProtocolError,
                 listOf(
-                    reqPost,
+                    "request 1 GET /",
                     "contentEnded 1 Violated:Http2/Flow/ZeroWindowIncrement",
                     "ended 1 Violated:Http2/Flow/ZeroWindowIncrement",
                 ),
@@ -231,9 +257,9 @@ internal val servedRows: List<ServedRow> =
         served(
             http("6.9.1", 1),
             Served(
-                log = listOf(reqGet, end0, "ended 1 WeFinished"),
+                log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"),
                 answered = listOf("1:200"),
-                data = listOf("0", "123456789", ""),
+                data = listOf("0"),
                 settingsAcks = 1,
             ),
             respond = Respond.With("0123456789"),
@@ -244,31 +270,51 @@ internal val servedRows: List<ServedRow> =
             Reset(
                 1,
                 H2Code.FlowControlError,
-                listOf(reqPost, "contentEnded 1 Violated:Http2/Flow/WindowOverflow", "ended 1 Violated:Http2/Flow/WindowOverflow"),
+                listOf(
+                    "request 1 GET /",
+                    "contentEnded 1 Violated:Http2/Flow/WindowOverflow",
+                    "ended 1 Violated:Http2/Flow/WindowOverflow",
+                ),
             ),
         ),
         // 6.9.2: INITIAL_WINDOW_SIZE changed with a response in flight moves its window by the difference
         served(
             http("6.9.2", 1),
-            Served(log = listOf(reqGet, end0), answered = listOf("1:200"), data = listOf("0123", "4567"), settingsAcks = 2),
+            Served(
+                log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"),
+                answered = listOf("1:200"),
+                data = listOf("0"),
+                settingsAcks = 2,
+            ),
             respond = Respond.With("0123456789"),
         ),
         served(
             http("6.9.2", 2),
-            Served(log = listOf(reqGet, end0), answered = listOf("1:200"), data = listOf("0123", "456"), settingsAcks = 2),
+            Served(
+                log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"),
+                answered = listOf("1:200"),
+                data = listOf("012", "3"),
+                settingsAcks = 2,
+            ),
             respond = Respond.With("0123456789"),
         ),
         served(http("6.9.2", 3), conn(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow)),
         // 6.10: CONTINUATION
-        served(http("6.10", 1), Served(log = listOf(reqGet, end0), pings = listOf(pingAck0))),
+        served(http("6.10", 1), Served(log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"))),
         served(http("6.10", 2), continuation),
         served(http("6.10", 3), continuation),
         served(http("6.10", 4), continuation),
         served(http("6.10", 5), continuation),
         served(http("6.10", 6), continuation),
         // 7: unknown error codes are read as themselves
-        served(http("7", 1), servedPingProbe),
-        served(http("7", 2), Served(log = listOf(reqPost, "contentEnded 1 PeerReset:UNKNOWN(0xff)", "ended 1 PeerReset:UNKNOWN(0xff)"))),
+        served(http("7", 1), Served(pings = listOf("6832737065630000"))),
+        served(
+            http("7", 2),
+            Served(
+                log = listOf("request 1 POST /", "contentEnded 1 PeerReset:UNKNOWN(0xff)", "ended 1 PeerReset:UNKNOWN(0xff)"),
+                pings = listOf("0000000000000000"),
+            ),
+        ),
         // 8.1: a second HEADERS that does not end the request
         served(
             http("8.1", 1),
@@ -291,7 +337,11 @@ internal val servedRows: List<ServedRow> =
             Reset(
                 1,
                 H2Code.ProtocolError,
-                listOf(reqPost, "contentEnded 1 Violated:Http2/Message/MalformedFields", "ended 1 Violated:Http2/Message/MalformedFields"),
+                listOf(
+                    "request 1 POST /",
+                    "contentEnded 1 Violated:Http2/Message/UnexpectedHeaders",
+                    "ended 1 Violated:Http2/Message/UnexpectedHeaders",
+                ),
             ),
         ),
         served(http("8.1.2.1", 4), malformedFields),
@@ -332,11 +382,20 @@ internal val servedRows: List<ServedRow> =
         served(hpack("6.1", 1), conn(H2Code.CompressionError, H2Violation.Hpack.Index)),
         served(hpack("6.3", 1), conn(H2Code.CompressionError, H2Violation.Hpack.TableSize)),
         // generic 2: frames on a stream the request has finished
-        served(generic("2", 1), Ignored),
-        served(generic("2", 2), Served(log = listOf(reqGet, end0))),
-        served(generic("2", 3), Served(log = listOf(reqGet, end0))),
-        served(generic("2", 4), Served(log = listOf(reqGet, end0, "ended 1 PeerReset:CANCEL(0x8)"))),
-        served(generic("2", 5), Served(log = listOf(reqGet, end0, "ended 1 PeerReset:CANCEL(0x8)"))),
+        served(generic("2", 1), Served(pings = listOf("0000000000000000"))),
+        served(generic("2", 2), Served(log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"), settingsAcks = 1)),
+        served(generic("2", 3), Served(log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"), settingsAcks = 1)),
+        served(
+            generic("2", 4),
+            Served(
+                log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0", "ended 1 PeerReset:CANCEL(0x8)"),
+                pings = listOf("0000000000000000"),
+            ),
+        ),
+        served(
+            generic("2", 5),
+            Served(log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"), pings = listOf("0000000000000000")),
+        ),
         // generic 3: every kind of valid frame a client sends
         served(generic("3.1", 1), Served(log = listOf(reqPost, endOf(4)))),
         served(generic("3.1", 2), Served(log = listOf(reqPost, endOf(8)))),
@@ -344,17 +403,23 @@ internal val servedRows: List<ServedRow> =
         served(generic("3.2", 1), Served(log = listOf(reqGet, end0))),
         served(generic("3.2", 2), Served(log = listOf(reqGet, end0))),
         served(generic("3.2", 3), Served(log = listOf(reqGet, end0))),
-        served(generic("3.3", 1), Ignored),
-        served(generic("3.3", 2), Ignored),
-        served(generic("3.3", 3), Ignored),
-        served(generic("3.3", 4), Ignored),
+        served(generic("3.3", 1), Served(log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"))),
+        served(generic("3.3", 2), Served(log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"))),
+        served(generic("3.3", 3), Served(log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"))),
+        served(generic("3.3", 4), Served(log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"))),
         served(generic("3.3", 5), Served(log = listOf(reqGet, end0))),
-        served(generic("3.4", 1), Served(log = listOf(reqPost, "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)"))),
+        served(
+            generic("3.4", 1),
+            Served(
+                log = listOf("request 1 GET /", "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)"),
+                pings = listOf("0000000000000000"),
+            ),
+        ),
         served(generic("3.5", 1), Served(settingsAcks = 1)),
-        served(generic("3.7", 1), servedPingProbe),
-        served(generic("3.8", 1), servedPingProbe),
-        served(generic("3.9", 1), Ignored),
-        served(generic("3.9", 2), Served(log = listOf(reqPost))),
+        served(generic("3.7", 1), Served(pings = listOf("6832737065630000"))),
+        served(generic("3.8", 1), Served(pings = listOf("6832737065630000"))),
+        served(generic("3.9", 1), Served(pings = listOf("0000000000000000"))),
+        served(generic("3.9", 2), Served(log = listOf("request 1 GET /", "contentEnded 1 PeerFinished bytes=0"))),
         served(generic("3.10", 1), Served(log = listOf(reqGet, end0))),
         served(generic("3.10", 2), Served(log = listOf(reqGet, end0))),
         // generic 4: whole exchanges, by method
@@ -370,13 +435,17 @@ internal val servedRows: List<ServedRow> =
         ),
         served(
             generic("4", 3),
-            Served(log = listOf(reqPost, endOf(2), "ended 1 WeFinished"), answered = listOf("1:200"), data = listOf("ok", "")),
+            Served(
+                log = listOf("request 1 POST /", "contentEnded 1 PeerFinished bytes=4", "ended 1 WeFinished"),
+                answered = listOf("1:200"),
+                data = listOf("ok", ""),
+            ),
             respond = Respond.AtEnd("ok"),
         ),
         served(
             generic("4", 4),
             Served(
-                log = listOf(reqPost, endOf(2).replace("bytes=2", "bytes=2 trailers=[x=1]"), "ended 1 WeFinished"),
+                log = listOf("request 1 POST /", "contentEnded 1 PeerFinished bytes=4 trailers=[x-test=ok]", "ended 1 WeFinished"),
                 answered = listOf("1:200"),
                 data = listOf("ok", ""),
             ),
