@@ -49,6 +49,7 @@ internal object H2SpecDrift {
         var decoder = HpackDecoder(4096, com.ditchoom.http.HeadLimits.Default, BufferFactory.managed())
         var block: java.io.ByteArrayOutputStream? = null
         var blockHead = ""
+
         fun finish(flags: Int) {
             val fragment = block?.toByteArray() ?: return
             block = null
@@ -182,7 +183,15 @@ internal object H2SpecDrift {
         }
         throw AssertionError(
             "fixture stale: ${stale.size} case(s) of h2spec no longer match http2-testkit/fixtures/h2spec" +
-                (if (freshDir != null) " (the fresh capture of all ${fresh.size} is in ${freshDir.path}, uploaded as an artifact)" else "") +
+                (
+                    if (freshDir !=
+                        null
+                    ) {
+                        " (the fresh capture of all ${fresh.size} is in ${freshDir.path}, uploaded as an artifact)"
+                    } else {
+                        ""
+                    }
+                ) +
                 ":\n" + stale.joinToString("\n") +
                 "\nrun `fixtures update h2spec` (H2SPEC_FIXTURES_UPDATE=http2-testkit/fixtures/h2spec, then scripts/conformance/h2spec_fixtures_holder.py) and review the diff",
         )

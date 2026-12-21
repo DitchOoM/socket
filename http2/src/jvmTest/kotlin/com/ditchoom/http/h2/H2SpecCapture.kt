@@ -237,21 +237,20 @@ internal class H2SpecCapture(
             return b
         }
 
-    private fun copyOf(
-        size: Int,
-        fill: (com.ditchoom.buffer.WriteBuffer) -> Unit,
-    ): PlatformBuffer {
-        val b = BufferFactory.managed().allocate(maxOf(size, 1).bytes)
-        fill(b)
-        b.resetForRead()
-        return b
+        private fun copyOf(
+            size: Int,
+            fill: (com.ditchoom.buffer.WriteBuffer) -> Unit,
+        ): PlatformBuffer {
+            val b = BufferFactory.managed().allocate(maxOf(size, 1).bytes)
+            fill(b)
+            b.resetForRead()
+            return b
+        }
+
+        private object ZeroClock : Clock {
+            override fun now(): Nanos = Nanos(0)
+
+            override suspend fun sleepUntil(time: Nanos) = Unit
+        }
     }
-
-    private object ZeroClock : Clock {
-        override fun now(): Nanos = Nanos(0)
-
-        override suspend fun sleepUntil(time: Nanos) = Unit
-    }
-
-}
 }

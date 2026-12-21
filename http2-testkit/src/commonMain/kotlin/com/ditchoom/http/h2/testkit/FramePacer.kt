@@ -51,6 +51,11 @@ public class FramePacer(
         }
     }
 
+    /** Takes in a frame the server wrote, for an engine that reports its frames and not its bytes. */
+    public fun offer(frame: FrameSeen) {
+        frame(frame.type, frame.stream)
+    }
+
     private fun frame(
         type: Int,
         stream: Int,
@@ -63,6 +68,9 @@ public class FramePacer(
     /** Whether the next phase may be sent now. */
     public val ready: Boolean
         get() = next < connection.phases.size && waitingFor == null && seen >= helloFrames
+
+    /** Whether every phase has been released and the server has written what the last one waited for. */
+    public val satisfied: Boolean get() = next >= connection.phases.size && waitingFor == null && seen >= helloFrames
 
     /** Whether every phase has been released. */
     public val done: Boolean get() = next >= connection.phases.size
