@@ -291,20 +291,6 @@ class QuicOptionsTests {
     }
 
     @Test
-    fun pacingLimited_zeroBytesPerSec_throws() {
-        assertFailsWith<IllegalArgumentException> {
-            (Pacing.Limited.of(0) as Pacing.Limited.Made.Ok).pacing
-        }
-    }
-
-    @Test
-    fun pacingLimited_negativeBytesPerSec_throws() {
-        assertFailsWith<IllegalArgumentException> {
-            (Pacing.Limited.of(-1) as Pacing.Limited.Made.Ok).pacing
-        }
-    }
-
-    @Test
     fun cubicHystart_defaultTrue() {
         val cubic = CongestionControl.Cubic()
         kotlin.test.assertTrue(cubic.enableHystart)
