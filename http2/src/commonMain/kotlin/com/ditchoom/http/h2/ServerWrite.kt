@@ -73,8 +73,10 @@ internal fun H2Server.watchWindow(slot: ServerSlot) {
     writeReset(out, slot) // else the next flush sends it
 }
 
-// The response is whole on the wire. A request still being sent is stopped with RST_STREAM(NO_ERROR) (§8.1); one that ended is done.
+// The response is whole on the wire. A request still being sent is stopped with RST_STREAM(NO_ERROR) (§8.1), unless it is a tunnel's; one that ended is done.
 internal fun H2Server.finishResponse(slot: ServerSlot) {
+    // A tunnel's request goes on after its response ended (RFC 9113 section 8.5): the exchange is over when the request is too.
+    if (slot.receive == Receive.Body && slot.tunnel == Owed.Yes) return
     if (slot.receive == Receive.Body) {
         resetStream(slot, H2Code.NoError, End.WeFinished)
         writeReset(out, slot) // else the next flush sends it

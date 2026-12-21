@@ -219,6 +219,13 @@ final class com.ditchoom.http.tunnel.testkit/ScriptedTransport : com.ditchoom.sa
     final suspend fun run(com.ditchoom.sansio/Driven): com.ditchoom.outcome/Failure // com.ditchoom.http.tunnel.testkit/ScriptedTransport.run|run(com.ditchoom.sansio.Driven){}[0]
 }
 
+final class com.ditchoom.http.tunnel.testkit/ServedTunnelRigs : com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.http.tunnel.testkit/TunnelRig> { // com.ditchoom.http.tunnel.testkit/ServedTunnelRigs|null[0]
+    constructor <init>(com.ditchoom.http.h2/H2ServerSettings = ..., com.ditchoom.io/Deadline = ...) // com.ditchoom.http.tunnel.testkit/ServedTunnelRigs.<init>|<init>(com.ditchoom.http.h2.H2ServerSettings;com.ditchoom.io.Deadline){}[0]
+
+    final suspend fun create(): com.ditchoom.http.tunnel.testkit/TunnelRig // com.ditchoom.http.tunnel.testkit/ServedTunnelRigs.create|create(){}[0]
+    final suspend fun dispose() // com.ditchoom.http.tunnel.testkit/ServedTunnelRigs.dispose|dispose(){}[0]
+}
+
 final class com.ditchoom.http.tunnel.testkit/TunnelRig { // com.ditchoom.http.tunnel.testkit/TunnelRig|null[0]
     constructor <init>(com.ditchoom.http.tunnel/TunnelOpener, com.ditchoom.http.tunnel.testkit/TunnelPeer, com.ditchoom.http.tunnel/TunnelRequest) // com.ditchoom.http.tunnel.testkit/TunnelRig.<init>|<init>(com.ditchoom.http.tunnel.TunnelOpener;com.ditchoom.http.tunnel.testkit.TunnelPeer;com.ditchoom.http.tunnel.TunnelRequest){}[0]
 

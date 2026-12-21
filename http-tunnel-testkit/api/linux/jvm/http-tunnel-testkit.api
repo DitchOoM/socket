@@ -159,6 +159,14 @@ public final class com/ditchoom/http/tunnel/testkit/ScriptedTransport : com/ditc
 	public fun watch ()Lcom/ditchoom/sansio/Watch;
 }
 
+public final class com/ditchoom/http/tunnel/testkit/ServedTunnelRigs : com/ditchoom/io/testkit/contract/ContractFactory {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/http/h2/H2ServerSettings;Lcom/ditchoom/io/Deadline;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2ServerSettings;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract class com/ditchoom/http/tunnel/testkit/TunnelContract : com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
 	public final fun aConnectionLostBeforeTheAnswerIsUnavailableNotAnException ()V
