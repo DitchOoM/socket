@@ -148,7 +148,7 @@ class Http2ServerAllocationTest {
                 rig.peer.feed(requests[next++])
                 val exchange = rig.exchanges.tryReceive().getOrNull() ?: fail("no exchange was handed out")
                 val lane = exchange.lane
-                if (!lane.answer(ok, com.ditchoom.http.ResponseContent.None)) fail("already answered")
+                if (!lane.answer(ok, com.ditchoom.http.MessageContent.None)) fail("already answered")
                 rig.peer.discard()
                 rig.peer.discard()
                 if (!lane.responded.isCompleted) fail("the response was not written")

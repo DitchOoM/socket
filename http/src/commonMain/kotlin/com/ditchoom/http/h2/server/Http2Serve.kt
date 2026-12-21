@@ -138,7 +138,7 @@ internal class ServerExchangeHandle(
         }
 
     override suspend fun respond(head: ResponseHead): Responded {
-        if (!lane.answer(head, com.ditchoom.http.ResponseContent.None)) return Responded.AlreadyAnswered(lane.responded.await())
+        if (!lane.answer(head, com.ditchoom.http.MessageContent.None)) return Responded.AlreadyAnswered(lane.responded.await())
         return lane.responded.await()
     }
 

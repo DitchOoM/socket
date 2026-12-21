@@ -21,7 +21,7 @@ import com.ditchoom.http.FieldRules
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.RequestHead
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Responded
 import com.ditchoom.http.StatusNotAllowedHere
@@ -55,7 +55,7 @@ internal sealed interface RespondAsk {
 
     class Head(
         val head: ResponseHead,
-        val content: ResponseContent,
+        val content: MessageContent,
     ) : RespondAsk
 
     object Applied : RespondAsk
@@ -102,7 +102,7 @@ internal class ServerLane(
     val head: RequestHead,
     val kind: RequestKind,
 ) : RequestEvents,
-    ResponseContent,
+    MessageContent,
     StreamEnder {
     val pipe = TunnelPipe(core.memory, core.clock, H2_FRAME_BYTES)
     val respond = AtomicReference<RespondAsk>(RespondAsk.None)
@@ -132,7 +132,7 @@ internal class ServerLane(
     /** The handler's answer: false when it already answered (its first one stands). */
     fun answer(
         with: ResponseHead,
-        content: ResponseContent,
+        content: MessageContent,
     ): Boolean {
         if (!respond.compareAndSet(RespondAsk.None, RespondAsk.Head(with, content))) return false
         pipe.wake()
@@ -199,7 +199,7 @@ internal class ServerLane(
     private fun applyHead(
         server: com.ditchoom.http.h2.H2Server,
         with: ResponseHead,
-        content: ResponseContent,
+        content: MessageContent,
     ) {
         val answer =
             try {
