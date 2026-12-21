@@ -17,6 +17,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.tls.Tls
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -50,9 +51,31 @@ object ObserverDrains : DrainStart, RecorderWorker {
         scope.launch { lane.drain() }
     }
 
+    /**
+     * The drains of a config whose ending work runs on [work]: these, unless a simulation gave it a dispatcher of its own, which then
+     * delivers the facts too, so that a test's virtual time sees them when it runs that dispatcher and not whenever a real thread
+     * gets to them.
+     */
+    fun on(work: CoroutineDispatcher): DrainStart = if (work === blockingWork) this else DispatcherDrains(work)
+
     /** A [com.ditchoom.sansio.Recorder]'s hand-over: its [job] runs here, never on the thread that recorded. */
     override fun run(job: () -> Unit) {
         scope.launch { job() }
+    }
+}
+
+/** Each observer lane's drain on [work], a simulation's dispatcher; what an observer throws goes to the uncaught route of the thread that runs it, as on [ObserverDrains]. */
+private class DispatcherDrains(
+    work: CoroutineDispatcher,
+) : DrainStart {
+    private val scope =
+        CoroutineScope(
+            SupervisorJob() + work + CoroutineName("observer") +
+                CoroutineExceptionHandler { _, thrown -> uncaughtOnThisThread(thrown) },
+        )
+
+    override fun start(lane: ObserverLane) {
+        scope.launch { lane.drain() }
     }
 }
 
