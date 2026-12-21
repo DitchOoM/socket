@@ -126,6 +126,15 @@ public class FieldNotAllowed(
     override fun toString(): String = "Failure/Rejected/Http/FieldNotAllowed(name=${name.text})"
 }
 
+/**
+ * The HTTP/2 server did not enable the extended CONNECT method: its SETTINGS carried no SETTINGS_ENABLE_CONNECT_PROTOCOL of 1 (RFC 8441
+ * section 3), so a client must not use it. Nothing was sent for the tunnel; another version or connection may do it.
+ */
+@ExperimentalHttpApi
+public data object ExtendedConnectNotEnabled : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/ExtendedConnectNotEnabled"
+}
+
 /** The request declared [declared] bytes of content and its content is [sent] bytes. */
 @ExperimentalHttpApi
 public class LengthMismatch(
