@@ -1,7 +1,8 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.Method
-import com.ditchoom.http.h3.server.Http3ServerRequest
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.RequestHead
 
 /**
  * Which requests an HTTP/3 server may process before the QUIC handshake is confirmed (RFC 8470 §3,
@@ -18,13 +19,14 @@ import com.ditchoom.http.h3.server.Http3ServerRequest
  *
  * ```kotlin
  * val replaySafety = Http3ReplaySafety { request ->
- *     request.path.text != "/logout" && Http3ReplaySafety.SafeMethods.isReplaySafe(request)
+ *     request.target.toString() != "/logout" && Http3ReplaySafety.SafeMethods.isReplaySafe(request)
  * }
  * ```
  */
+@ExperimentalHttpApi
 fun interface Http3ReplaySafety {
     /** Whether processing [request] twice is harmless. */
-    fun isReplaySafe(request: Http3ServerRequest): Boolean
+    fun isReplaySafe(request: RequestHead): Boolean
 
     companion object {
         /** GET, HEAD and OPTIONS. */

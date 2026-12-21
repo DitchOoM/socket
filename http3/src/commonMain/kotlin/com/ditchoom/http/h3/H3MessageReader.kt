@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Trailers
-import com.ditchoom.io.ByteIn
+import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.End
@@ -40,7 +40,7 @@ internal class H3MessageReader(
     /** [Trailers.NotReached] until [body] was read to its end, then [Trailers.Received] when a trailing HEADERS frame ended it and [Trailers.None] when the stream's last DATA did. */
     fun trailers(): Trailers = trailers
 
-    val body: ByteIn = H3Body(BodyChunks(), memory)
+    val body: ReceiveStream = H3Body(BodyChunks(), memory)
 
     private inner class BodyChunks : ChunkReads {
         override suspend fun next(deadline: Duration): Any = pullChunk() ?: End.PeerFinished

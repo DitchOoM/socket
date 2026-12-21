@@ -1,7 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.ByteIn
+import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
@@ -13,11 +13,11 @@ import com.ditchoom.io.chunk.ChunkReads
  * the body is [com.ditchoom.outcome.End.PeerFinished]. The bytes a read lends are the stream reader's own; a read that keeps
  * them copies each piece once, into [memory], the connection's injected factory.
  */
-@OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
 internal class H3Body(
     chunks: ChunkReads,
     memory: BufferFactory,
-) : ByteIn {
+) : ReceiveStream {
     override val readPolicy: Deadline = Deadline.UntilClosed
 
     @InternalIoApi
