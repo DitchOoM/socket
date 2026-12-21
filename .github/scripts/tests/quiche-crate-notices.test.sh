@@ -155,13 +155,21 @@ open(p, "w").write(s2)
 PY
 red "the Unicode section is gone"
 
-# green against the installed toolchain's own lock, when it has rust-src (CI's `stable` moves; a drift there is a finding to act on)
+# green against the pinned toolchain's own lock (rust-toolchain.toml: the one version the published binaries are built with). On CI
+# (CI is set) the toolchain and its rust-src are required, so a version bump without a notice update, or a job that lost rust-src, is red;
+# elsewhere a machine whose rustc is another version, or has no rust-src, skips with a message.
+pin="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$root/rust-toolchain.toml")"
+[ -n "$pin" ] || { echo "FAIL: rust-toolchain.toml has no channel"; fail=1; }
+have="$(rustc --version 2>/dev/null | cut -d' ' -f2)"
 sysroot="$(rustc --print sysroot 2>/dev/null || true)"
-if [ -n "$sysroot" ] && [ -f "$sysroot/lib/rustlib/src/rust/library/Cargo.lock" ]; then
+stdcargo="$sysroot/lib/rustlib/src/rust/library/Cargo.lock"
+if [ "$have" = "$pin" ] && [ -f "$stdcargo" ]; then
   fresh
-  python3 -I "$check" "$work/t" --std-lock "$sysroot/lib/rustlib/src/rust/library/Cargo.lock" || { echo "FAIL: the installed toolchain's std lock disagrees with the notice"; fail=1; }
+  python3 -I "$check" "$work/t" --std-lock "$stdcargo" || { echo "FAIL: rust $pin's library/Cargo.lock disagrees with the notice (update THIRD_PARTY_NOTICES/quiche-rust-crates.md: docs/docs/quic/cargo-lock.md)"; fail=1; }
+elif [ -n "${CI:-}" ]; then
+  echo "FAIL: CI needs rustc $pin with rust-src to compare the standard library notice (rustc is '${have:-missing}', rust-src $([ -f "$stdcargo" ] && echo present || echo missing))"; fail=1
 else
-  echo "quiche-crate-notices: no rust-src on this machine; the toolchain-lock comparison was skipped"
+  echo "quiche-crate-notices: rustc '${have:-missing}' with rust-src is not the pinned $pin here; the toolchain-lock comparison was skipped"
 fi
 
 [ "$fail" -eq 0 ] && echo "quiche-crate-notices: ok"

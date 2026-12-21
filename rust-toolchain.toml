@@ -1,0 +1,7 @@
+# The one Rust version every build of a published native binary uses (libquiche, with the standard library linked into it).
+# rustup reads this file; CI installs from it (.github/actions/rust-toolchain); quic-quiche/build.gradle.kts refuses any other rustc;
+# .github/scripts/quiche-native-inputs.sh keys the native caches on it. To change it: docs/docs/quic/cargo-lock.md.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rust-src"]

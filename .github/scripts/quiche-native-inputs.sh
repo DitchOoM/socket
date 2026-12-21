@@ -28,8 +28,9 @@
 #     source file moves the key without anyone listing it here. Add a directory to NATIVE_DIRS when a
 #     native build starts reading from a new one.
 #   * the boringssl provision plugin version in settings.gradle.kts
-#   * with --rust, the rustc version: the repository does not pin a Rust toolchain (the workflows take
-#     `stable`), so a compiler update produces new bytes from the same sources.
+#   * the Rust version pinned in rust-toolchain.toml (both scopes): a compiler update produces new bytes from the same sources, so a
+#     version bump moves every key. The builds refuse any other rustc, so the pin is what the binary was built with.
+#   * with --rust, additionally the installed `rustc --version` (kept for callers that want the full string, e.g. the commit hash).
 # A stale hit is the failure this guards against, so the script fails rather than hash less than it should:
 # a missing input, or build.gradle.kts without exactly two balanced regions, exits non-zero.
 #
@@ -55,7 +56,7 @@ case "$scope" in
   all) NATIVE_DIRS=(quic-quiche/cargo quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni) ;;
   lib) NATIVE_DIRS=(quic-quiche/cargo quic-quiche/libs/quiche/include) ;;
 esac
-for f in gradle/libs.versions.toml "$build" settings.gradle.kts; do
+for f in gradle/libs.versions.toml "$build" settings.gradle.kts rust-toolchain.toml; do
   [ -f "$f" ] || { echo "quiche-native-inputs: missing input $f" >&2; exit 1; }
 done
 for d in "${NATIVE_DIRS[@]}"; do
@@ -76,6 +77,8 @@ pins="$(grep -E '^(quiche|quicheSha256|quicheBoringCrate)[[:space:]]*=' gradle/l
 [ "$(printf '%s\n' "$pins" | wc -l | tr -d ' ')" = 3 ] || { echo "quiche-native-inputs: expected 3 quiche pins in gradle/libs.versions.toml" >&2; exit 1; }
 plugin="$(grep -F 'boringsslPluginVersion' settings.gradle.kts)"
 [ -n "$plugin" ] || { echo "quiche-native-inputs: no boringsslPluginVersion in settings.gradle.kts" >&2; exit 1; }
+pinned_rust="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' rust-toolchain.toml)"
+[ -n "$pinned_rust" ] || { echo "quiche-native-inputs: rust-toolchain.toml has no channel" >&2; exit 1; }
 rust=""
 if [ "$with_rust" = true ]; then
   rust="$(rustc --version)"
@@ -87,6 +90,7 @@ digest="$(
     printf 'pins\n%s\n' "$pins"
     printf 'plugin\n%s\n' "$plugin"
     printf 'regions\n%s\n' "$regions"
+    printf 'rust-pin\n%s\n' "$pinned_rust"
     printf 'rust\n%s\n' "$rust"
     # Only the lib scope is named, so the full digest (and the Android key built on it) is unchanged.
     if [ "$scope" = lib ]; then printf 'scope\nlib\n'; fi

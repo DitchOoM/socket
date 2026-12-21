@@ -224,10 +224,14 @@ val RustToolchain.cargo: String get() = binDir.resolve("cargo").absolutePath
 
 fun RustToolchain.childPath(): String = binDir.absolutePath + File.pathSeparator + System.getenv("PATH").orEmpty()
 
-/** Trimmed stdout of [command], or why it did not exit 0 with output. */
+/** Trimmed stdout of [command], run in the repository root (so rustup reads `rust-toolchain.toml`), or why it did not exit 0 with output. */
 fun commandOutput(vararg command: String): Result<String> =
     runCatching {
-        val process = ProcessBuilder(*command).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val process =
+            ProcessBuilder(*command)
+                .directory(rootDir)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
         val out =
             process.inputStream
                 .bufferedReader()
@@ -238,6 +242,17 @@ fun commandOutput(vararg command: String): Result<String> =
         out
     }
 
+/**
+ * The one Rust version every build of a published binary uses: the `channel` of `rust-toolchain.toml` at the repository root. CI installs it
+ * from the same file (`.github/actions/rust-toolchain`) and `quiche-native-inputs.sh` keys the native caches on it. Updating it:
+ * docs/docs/quic/cargo-lock.md.
+ */
+val pinnedRust: String by lazy {
+    val file = rootDir.resolve("rust-toolchain.toml")
+    Regex("""(?m)^\s*channel\s*=\s*"([^"]+)"""").find(file.readText())?.groupValues?.get(1)
+        ?: throw GradleException("$file has no `channel = \"<version>\"`: it names the one Rust version every native build uses")
+}
+
 val rustToolchain: RustToolchain by lazy {
     val home = System.getProperty("user.home")
     val toolchain: RustToolchain =
@@ -246,9 +261,23 @@ val rustToolchain: RustToolchain by lazy {
             .map<RustToolchain, String> { RustToolchain.Rustup(File(it).parentFile) }
             .recoverCatching { RustToolchain.Unmanaged(File(commandOutput("which", "cargo").getOrThrow()).parentFile) }
             .getOrElse {
-                throw GradleException("cargo not found. Install Rust: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh")
+                throw GradleException("cargo not found. Install Rust $pinnedRust: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- --default-toolchain $pinnedRust")
             }
-    logger.lifecycle("quiche cargo builds use $toolchain")
+    // rustup honours rust-toolchain.toml, but a cargo that rustup does not manage (Homebrew's, a distro's) ignores it, and so does a
+    // rustup whose override was changed by hand: whatever cargo this is, its rustc must be the pinned version, or the published bytes would depend on the machine.
+    val rustc = commandOutput(toolchain.binDir.resolve("rustc").absolutePath, "--version").getOrElse { "unknown (${it.message})" }
+    if (rustc.split(" ").getOrNull(1) != pinnedRust) {
+        throw GradleException(
+            "The Rust toolchain at ${toolchain.binDir} is `$rustc`, but rust-toolchain.toml pins $pinnedRust, and published native binaries are built with exactly that version. " +
+                when (toolchain) {
+                    is RustToolchain.Rustup -> "Run: rustup toolchain install $pinnedRust (run in this repository, rustup then selects it)."
+                    is RustToolchain.Unmanaged ->
+                        "This cargo is not managed by rustup, which is the only thing that reads rust-toolchain.toml: install rustup " +
+                            "(https://rustup.rs), then `rustup toolchain install $pinnedRust`, or install Rust $pinnedRust by other means and put it first on PATH."
+                },
+        )
+    }
+    logger.lifecycle("quiche cargo builds use $toolchain (rustc $pinnedRust)")
     toolchain
 }
 
