@@ -181,7 +181,7 @@ private fun ioPhrase(
     host: JvmHost,
 ): String =
     when (host) {
-        JvmHost.Windows -> windowsFixedPhrase(ex.message)
+        JvmHost.Windows -> windowsFixedPhrase(ex.message.orEmpty())
         JvmHost.Other -> ex.message.orEmpty().lowercase()
     }
 
@@ -199,8 +199,7 @@ private fun ioPhrase(
  *    (`share/native/libjava/jni_util.c:108-118,183-185`, `windows/native/libjava/jni_util_md.c:38-58`).
  * Only the table entries an arm reads are listed ([WINSOCK_FIXED]).
  */
-internal fun windowsFixedPhrase(message: String?): String {
-    if (message == null) return ""
+internal fun windowsFixedPhrase(message: String): String {
     if (message == FIXED_RESET || message == FIXED_RESET_BY_PEER) return message.lowercase()
     for (phrase in WINSOCK_FIXED) if (message.startsWith("$phrase: ")) return message.lowercase()
     return ""
