@@ -11,7 +11,7 @@ import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.ResponseContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.h2.H2Link.Companion.STEP_FAILED
 import com.ditchoom.http.h2.H2Link.Companion.STEP_ON
@@ -175,12 +175,12 @@ public class H2Server(
      * offers. [H2Answer.StreamGone] when the stream is over or already answered.
      *
      * @throws ConnectionSpecificField when [head] has a field HTTP/2 does not carry.
-     * @throws ContentLengthMismatch when [head] declares content and [content] is [ResponseContent.None].
+     * @throws ContentLengthMismatch when [head] declares content and [content] is [MessageContent.None].
      */
     public fun respond(
         stream: H2Stream,
         head: ResponseHead,
-        content: ResponseContent,
+        content: MessageContent,
     ): H2Answer {
         if (head.status.code < 200) return H2Answer.WrongStatus
         if (!taking()) return H2Answer.Closed
@@ -188,9 +188,9 @@ public class H2Server(
         if (slot === NoServerSlot || slot.reset == Owed.Yes || slot.answered == Owed.Yes) return H2Answer.StreamGone
         val declared = checkRequest(head.fields)
         val none = slot.noContent == Owed.Yes || head.status.forbidsContent
-        if (!none && content === ResponseContent.None && declared.count > 0) throw ContentLengthMismatch(declared.count, 0)
+        if (!none && content === MessageContent.None && declared.declaresContent) throw declared.mismatch(0)
         slot.head = head
-        slot.content = if (none) ResponseContent.None else content
+        slot.content = if (none) MessageContent.None else content
         slot.declared = if (none) BodyBound.None else declared
         slot.offered = 0
         slot.answered = Owed.Yes

@@ -2,6 +2,7 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.BodySent
 import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.outcome.End
@@ -89,7 +90,7 @@ class HttpOwnerTest {
             assertEquals(UnfinishedWhy.Immediate, unfinished.why)
             val sent = assertIs<RequestUnfinished.SentNoAck>(unfinished.requests.single())
             assertEquals(1L, sent.id, "the first call of this client")
-            assertEquals(5L, sent.bodySent.inWholeBytes, "the whole of its content went to the link")
+            assertEquals(5L, assertIs<BodySent.Counted>(sent.bodySent).bytes.inWholeBytes, "the whole of its content went to the link")
             assertTrue(link.isEnded)
             assertTrue(call.await().fold({ false }, { true }), "the caller answers with a failure, not a hang")
         }
@@ -120,7 +121,7 @@ class HttpOwnerTest {
             o.net.open(150)
             val unfinished = unfinishedOf(o.http.shutdown(Shutdown.Immediate))
             val sent = assertIs<RequestUnfinished.SentNoAck>(unfinished.requests.single())
-            assertEquals(0L, sent.bodySent.inWholeBytes)
+            assertEquals(0L, assertIs<BodySent.Counted>(sent.bodySent).bytes.inWholeBytes)
             assertTrue(call.await().fold({ false }, { true }))
         }
 

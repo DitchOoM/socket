@@ -3,7 +3,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.HttpCalls
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.UploadTap
@@ -31,7 +31,7 @@ internal class Line(
     private val pool: Pool,
 ) : Op(),
     ResponseEvents<ReceivedResponse>,
-    RequestContent {
+    MessageContent {
     // The attempt that has the connection's place: written by the lease's holder, before it reserves and submits.
     private var placed: Receiver = Receiver.Nobody
     private var placedTurn = Turn(0)
@@ -85,7 +85,7 @@ internal class Line(
         servingTurn = placedTurn
         servingLease = placedLease
         servingSeq = placedSeq
-        val begun = conn.machine.send(r.head, if (r.hasContent != 0) this else RequestContent.None, this)
+        val begun = conn.machine.send(r.head, if (r.hasContent != 0) this else MessageContent.None, this)
         if (begun == Begun.Started) return
         // The connection is closing: nothing of this request was written.
         serving = Receiver.Nobody

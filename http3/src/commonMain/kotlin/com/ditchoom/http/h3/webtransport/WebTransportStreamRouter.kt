@@ -11,7 +11,7 @@ import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.abandonIfStalled
 import com.ditchoom.http.h3.resetQuietly
-import com.ditchoom.http.h3.tell
+import com.ditchoom.http.tell
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.sansio.Where

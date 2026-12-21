@@ -17,8 +17,11 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Authority
+import com.ditchoom.http.BodySent
+import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
@@ -33,7 +36,6 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
@@ -59,6 +61,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -228,13 +231,14 @@ class Http3OwnerVirtualTest {
                 clock.advance(60.seconds)
                 pair.runUntil(within = 30.seconds) { draining.isCompleted }
                 val report = assertIs<ShutdownReport.Incomplete>(draining.await())
-                val http3 = report.unfinished.filterIsInstance<Http3Unfinished>().single()
+                val http3 = report.unfinished.filterIsInstance<HttpUnfinished>().single()
                 assertEquals(UnfinishedWhy.LimitReached, http3.why)
-                assertEquals(
-                    listOf<Http3RequestUnfinished>(Http3RequestUnfinished.NotSent(QuicStreamId(4))),
-                    http3.requests,
-                    "only the stuck request is left, and no byte of its response left",
-                )
+                val left =
+                    assertIs<RequestUnfinished.NotSent>(
+                        http3.requests.single(),
+                        "only the stuck request is left, and no byte of its response left",
+                    )
+                assertEquals(4L, left.id)
                 stuck.cancel()
             }
         }
@@ -282,13 +286,11 @@ class Http3OwnerVirtualTest {
                 clock.advance(10.seconds)
                 pair.runUntil(within = 30.seconds) { ending.isCompleted }
                 val report = assertIs<ShutdownReport.Incomplete>(ending.await())
-                val http3 = report.unfinished.filterIsInstance<Http3Unfinished>().single()
+                val http3 = report.unfinished.filterIsInstance<HttpUnfinished>().single()
                 assertEquals(UnfinishedWhy.LimitReached, http3.why)
-                assertEquals(
-                    listOf<Http3RequestUnfinished>(Http3RequestUnfinished.NotSent(QuicStreamId(0))),
-                    http3.requests,
-                    "no byte of the response left for the request in flight",
-                )
+                val left =
+                    assertIs<RequestUnfinished.NotSent>(http3.requests.single(), "no byte of the response left for the request in flight")
+                assertEquals(0L, left.id)
             }
         }
 
@@ -300,13 +302,14 @@ class Http3OwnerVirtualTest {
                 val closing = async { h3.close(Shutdown.Immediate) }
                 pair.runUntil(within = 30.seconds) { closing.isCompleted }
                 val report = assertIs<ShutdownReport.Incomplete>(closing.await())
-                val http3 = report.unfinished.filterIsInstance<Http3Unfinished>().single()
-                assertEquals(
-                    listOf<Http3RequestUnfinished>(Http3RequestUnfinished.SentNoAck(QuicStreamId(0))),
-                    http3.requests,
-                    "the request went out and had no end: the peer may have acted on it",
-                )
-                assertEquals(Http3RequestDelivery.SentNoAck, http3.requests.single().delivery)
+                val http3 = report.unfinished.filterIsInstance<HttpUnfinished>().single()
+                val left =
+                    assertIs<RequestUnfinished.SentNoAck>(
+                        http3.requests.single(),
+                        "the request went out and had no end: the peer may have acted on it",
+                    )
+                assertEquals(0L, left.id)
+                assertSame(BodySent.Uncounted, left.bodySent)
             }
         }
 

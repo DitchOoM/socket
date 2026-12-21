@@ -787,49 +787,6 @@ public final class com/ditchoom/http/h3/Http3ReplaySafety$Companion {
 	public final fun getSafeMethods ()Lcom/ditchoom/http/h3/Http3ReplaySafety;
 }
 
-public abstract interface class com/ditchoom/http/h3/Http3RequestDelivery {
-}
-
-public final class com/ditchoom/http/h3/Http3RequestDelivery$NotSent : com/ditchoom/http/h3/Http3RequestDelivery$Undelivered {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3RequestDelivery$NotSent;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/h3/Http3RequestDelivery$SentNoAck : com/ditchoom/http/h3/Http3RequestDelivery$Undelivered {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3RequestDelivery$SentNoAck;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/http/h3/Http3RequestDelivery$Undelivered : com/ditchoom/http/h3/Http3RequestDelivery {
-}
-
-public abstract interface class com/ditchoom/http/h3/Http3RequestUnfinished {
-	public abstract fun getDelivery ()Lcom/ditchoom/http/h3/Http3RequestDelivery$Undelivered;
-	public abstract fun getStreamId-_eCsS1Y ()J
-}
-
-public final class com/ditchoom/http/h3/Http3RequestUnfinished$NotSent : com/ditchoom/http/h3/Http3RequestUnfinished {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getDelivery ()Lcom/ditchoom/http/h3/Http3RequestDelivery$Undelivered;
-	public fun getStreamId-_eCsS1Y ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/h3/Http3RequestUnfinished$SentNoAck : com/ditchoom/http/h3/Http3RequestUnfinished {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getDelivery ()Lcom/ditchoom/http/h3/Http3RequestDelivery$Undelivered;
-	public fun getStreamId-_eCsS1Y ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/http/h3/Http3Setting {
 	public fun <init> (JJ)V
 	public final fun component1 ()J
@@ -995,14 +952,6 @@ public final class com/ditchoom/http/h3/Http3TransportFailure$ReadRefused : com/
 	public final fun getError ()Lcom/ditchoom/quic/QuicStreamReadError;
 	public final fun getStreamId-BQN5DmQ ()J
 	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/h3/Http3Unfinished : com/ditchoom/sansio/Unfinished {
-	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun getRequests ()Ljava/util/List;
-	public fun getWhy ()Lcom/ditchoom/sansio/UnfinishedWhy;
 	public fun toString ()Ljava/lang/String;
 }
 

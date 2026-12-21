@@ -2,6 +2,8 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.tell
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.sansio.Where
 import com.ditchoom.testshared.AllocationWindows
@@ -17,8 +19,8 @@ import kotlin.test.assertSame
 class Http3ObservedOffAllocationTest {
     @Test
     fun tellingWithNoObserverAllocatesNothing() {
-        val watch = H3Watch.of(TransportConfig.Default)
-        assertSame(H3Watch.Off, watch)
+        val watch = h3Watch(TransportConfig.Default)
+        assertSame(HttpWatch.Off, watch)
         val fields = listOf(QpackHeaderField(":method", "GET"), QpackHeaderField(":path", "/a?q=1"), QpackHeaderField("x", "y"))
         var sink = 0L
 

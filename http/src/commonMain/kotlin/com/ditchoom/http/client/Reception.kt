@@ -10,6 +10,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.runCountOf
+import com.ditchoom.http.BodySent
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -92,7 +93,7 @@ internal class Reception(
 
     /** What [owes] says is owed, in [RequestUnfinished]'s words. Only when [owes]. */
     fun owedRequest(): RequestUnfinished =
-        if (owedHead) RequestUnfinished.SentNoAck(call, owedContent.bytes) else RequestUnfinished.NotSent(call)
+        if (owedHead) RequestUnfinished.SentNoAck(call, BodySent.Counted(owedContent.bytes)) else RequestUnfinished.NotSent(call)
 
     /** How far the attempt came: [O_NONE], [O_NOT_PROCESSED], [O_ENDED] or [O_ANSWERED]. */
     var outcome = O_NONE

@@ -9,8 +9,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.h1.testkit.LoggedResponse
 import com.ditchoom.http.h1.testkit.RecordingMachine
@@ -82,7 +82,7 @@ class ReplayClientTest {
             private val upgrade: Boolean,
         ) : Op() {
             override fun run(now: Nanos) {
-                val content = if (pieces.isEmpty()) RequestContent.None else ScriptedContent(pieces)
+                val content = if (pieces.isEmpty()) MessageContent.None else ScriptedContent(pieces)
                 val _ =
                     if (upgrade) client.upgrade(head, content, events, RecordingMachine(log)) else client.send(head, content, events)
             }

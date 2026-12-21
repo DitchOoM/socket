@@ -30,19 +30,3 @@ public interface RequestEvents {
      */
     public fun ended(end: End)
 }
-
-/**
- * The response content, pulled when the connection can write it, framed as its version does (HTTP/1.1: by the head's
- * Content-Length, chunked, or for an HTTP/1.0 client with neither by closing the connection; HTTP/2: DATA frames, then
- * END_STREAM). As [RequestContent], on the lane, in `onFlush`.
- */
-@ExperimentalHttpApi
-public fun interface ResponseContent {
-    /** Offer what is ready to [out]: pieces in order, then `finish` once. Offer nothing when nothing is ready. */
-    public fun writeTo(out: ContentOutlet)
-
-    public companion object {
-        /** No content: the head's own fields say so, or the response has none (HEAD, 204, 304). */
-        public val None: ResponseContent = ResponseContent { }
-    }
-}

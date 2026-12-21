@@ -2,7 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
-import com.ditchoom.http.RequestContent
+import com.ditchoom.http.MessageContent
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -76,7 +76,7 @@ public class TrailersNeedChunked : IllegalArgumentException() {
 }
 
 /**
- * A request's framing and its content disagree: [RequestContent.None] for a head that declares content, content for an
+ * A request's framing and its content disagree: [MessageContent.None] for a head that declares content, content for an
  * HTTP/1.0 head without Content-Length (1.0 has no chunked coding), a Transfer-Encoding other than `chunked`, or any content or
  * Content-Length / Transfer-Encoding on a CONNECT request (RFC 9110 §9.3.6).
  */

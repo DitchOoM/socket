@@ -7,9 +7,9 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.outcome.End
@@ -55,7 +55,7 @@ internal class Slot : SendSide() {
 
     // RFC 8441: set when the stream is an extended CONNECT tunnel; [NoExtended] for a request.
     var extended: ExtendedConnect = NoExtended
-    var content: RequestContent = RequestContent.None
+    var content: MessageContent = MessageContent.None
     var events: ResponseEvents<ReceivedHead> = NoEvents
     var receive = Receive.Done
     var resetCode: H2Code = H2Code.NoError

@@ -2,6 +2,8 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.BodySent
+import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.quic.StreamPriority
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicInt
@@ -166,16 +168,18 @@ internal class RequestsInFlight {
         parked.await()
     }
 
-    /** What the requests still in flight left, by stream id: [Http3RequestUnfinished.NotSent] while nothing of one went out. */
-    fun owed(): List<Http3RequestUnfinished> {
+    /** What the requests still in flight left, by stream id: [RequestUnfinished.NotSent] while nothing of one went out. */
+    fun owed(): List<RequestUnfinished> {
         lock()
         try {
-            val owed = ArrayList<Http3RequestUnfinished>(live.load())
+            val owed = ArrayList<RequestUnfinished>(live.load())
             for (slot in 0 until high) {
                 val stream = streams[slot]?.streamId ?: continue
-                owed.add(if (sent[slot]) Http3RequestUnfinished.SentNoAck(stream) else Http3RequestUnfinished.NotSent(stream))
+                owed.add(
+                    if (sent[slot]) RequestUnfinished.SentNoAck(stream.id, BodySent.Uncounted) else RequestUnfinished.NotSent(stream.id),
+                )
             }
-            owed.sortBy { it.streamId.id }
+            owed.sortBy { it.id }
             return owed
         } finally {
             unlock()

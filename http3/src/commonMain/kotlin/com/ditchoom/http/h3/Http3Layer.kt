@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportUnfinished
 import com.ditchoom.quic.InternalQuicApi
@@ -17,7 +18,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 /**
  * HTTP/3 over one QUIC connection, as the connection's close sees it: before a graceful close, [goodbye] (the role's own:
  * a server's two GOAWAYs), every WebTransport session asked to wind down (`WT_DRAIN_SESSION`), and then every request and session
- * in flight; after it, what [flights] still holds, as [Http3Unfinished], and what [sessions] still holds, as [WebTransportUnfinished]. The
+ * in flight; after it, what [flights] still holds, as [HttpUnfinished], and what [sessions] still holds, as [WebTransportUnfinished]. The
  * answer is the first one given: a second close of the connection answers the same account.
  */
 internal class Http3Layer(
@@ -75,7 +76,7 @@ internal class Http3Layer(
         val made =
             Account.Told(
                 buildList {
-                    if (requests.isNotEmpty()) add(Http3Unfinished(at, why, requests))
+                    if (requests.isNotEmpty()) add(HttpUnfinished(at, why, requests))
                     if (running.isNotEmpty()) add(WebTransportUnfinished(at, why, running, left.datagramsNotSent))
                 },
             )

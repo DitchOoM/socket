@@ -8,8 +8,8 @@ import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestEvents
-import com.ditchoom.http.ResponseContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
@@ -76,7 +76,7 @@ internal sealed interface Respond {
 internal class Once(
     text: String,
     private val trailers: Fields = Fields.Empty,
-) : ResponseContent {
+) : MessageContent {
     private val body = ConstantBody(buffer(ascii(text)))
     private var step = 0
 
@@ -137,7 +137,7 @@ internal class ServerRig(
             when (val r = respond) {
                 Respond.Never -> Unit
                 is Respond.AtEnd -> Unit
-                Respond.Empty -> answer(stream, responseHead(), ResponseContent.None)
+                Respond.Empty -> answer(stream, responseHead(), MessageContent.None)
                 is Respond.With ->
                     answer(stream, responseHead(r.status, "content-length" to r.body.length.toString()), Once(r.body))
             }
@@ -154,7 +154,7 @@ internal class ServerRig(
     private fun answer(
         stream: H2Stream,
         head: ResponseHead,
-        content: ResponseContent,
+        content: MessageContent,
     ) {
         check(server.respond(stream, head, content) == H2Answer.Taken)
     }
