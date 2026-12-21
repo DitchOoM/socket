@@ -34,7 +34,7 @@
 #
 # Concurrency: one lock per repo+sha (flock, else a python fcntl helper). A second gate of the same commit waits
 # for the first; different commits run in parallel. Agents run one gate at a time. GATE_SNAPSHOT_SLOTS=<n> adds a
-# counting lock (n slot files tried in turn) across all gates under the root; remote mode sets it to 2.
+# counting lock (n slot files tried in turn) across all gates under the root; remote mode sets it to 4 (GATE_SNAPSHOT_REMOTE_SLOTS overrides).
 # Disk guard: refuses to start with under GATE_SNAPSHOT_MIN_GB (default 20) GB free on the snapshot root.
 # Never touches the caller's working tree, index or branches (the commit is only read).
 #
@@ -42,7 +42,7 @@
 # refs, full if the host lacks the base) is copied to <remote root>/.transfer and indexed into the host clone's
 # object store (no branch, worktree or ref there is touched). This script is copied next to it and run THERE in the
 # local mode above, with the remote root /private/tmp/claude-501/gate-snapshots (GATE_SNAPSHOT_REMOTE_ROOT
-# overrides), a 40 GB disk guard, and at most 2 gates at once per host. Evidence is streamed back into --log; then
+# overrides), a 40 GB disk guard, and at most 4 gates at once per host. Evidence is streamed back into --log; then
 # the remote worktree, evidence copy, script and pack are removed (only those exact paths, only under the remote
 # root). The summary prints the host's df before and after. Tasks containing "Browser" are refused (no browser or
 # Karma on the laptop). An INT/TERM here stops the remote gate by its exact pid.
@@ -134,7 +134,7 @@ run_remote() { # <sha> <gradle args...>
   # A non-login ssh shell has a bare PATH, so cargo (rustup's, which has the Apple and Android targets) and node are
   # not found there. Add the usual install folders that exist on the host, before what PATH already holds.
   local add_path='for d in /opt/homebrew/bin "$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)" "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin; do [ -n "$d" ] && [ -d "$d" ] && PATH="$d:$PATH"; done; export PATH; '
-  local cmd="${add_path}echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=2 bash $(printf %q "$xfer")/gate-snapshot.sh --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
+  local cmd="${add_path}echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=${GATE_SNAPSHOT_REMOTE_SLOTS:-4} bash $(printf %q "$xfer")/gate-snapshot.sh --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
   [ "$keep" -eq 0 ] || cmd="$cmd --keep"
   cmd="$cmd $sha --"
   for a in "$@"; do cmd="$cmd $(printf %q "$a")"; done
