@@ -61,16 +61,20 @@ internal suspend fun connectOnTheCore(
             is LaneAnswer.Done -> loaded.value
             is LaneAnswer.Late -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(loaded.held)))
         }
+    // One endpoint for the whole race: its candidates' sockets and connections are counted in the same tallies, the caller's when it made them.
+    val ledgers = endpointLedgers()
     val raced =
-        raceEndpoints(
-            to,
-            candidates,
-            transport,
-            close = { late: CoreQuicConnection -> late.close(Shutdown.Immediate) },
-            attempt = { endpoint ->
-                connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
-            },
-        )
+        withContext(ledgers) {
+            raceEndpoints(
+                to,
+                candidates,
+                transport,
+                close = { late: CoreQuicConnection -> late.close(Shutdown.Immediate) },
+                attempt = { endpoint ->
+                    connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
+                },
+            )
+        }
     return QuicConnect.Connected(raced.connection, raced.candidateRace)
 }
 

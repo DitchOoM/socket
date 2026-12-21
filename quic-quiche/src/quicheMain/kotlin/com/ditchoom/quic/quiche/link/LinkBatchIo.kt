@@ -65,6 +65,8 @@ internal sealed interface BesideLink {
 private class Held(
     val opened: Opened.Link,
     val ticket: SocketTicket,
+    /** The endpoint's tally of open sockets: this socket is counted in it from its opening to its close. */
+    private val ledger: LinkLedger,
 ) {
     /** Whether the socket under [opened] is still to close: once closed it is counted gone, however many times a close is asked. */
     private sealed interface Life {
@@ -76,16 +78,16 @@ private class Held(
     private val life = AtomicReference<Life>(Life.Open)
 
     init {
-        OpenLinks.opened()
+        ledger.opened()
     }
 
-    /** Closes the link once and counts it gone in [OpenLinks] after its descriptor is closed. */
+    /** Closes the link once and counts it gone in its ledger after its descriptor is closed. */
     fun close() {
         if (life.compareAndSet(Life.Open, Life.Closed)) {
             try {
                 opened.link.close()
             } finally {
-                OpenLinks.closed()
+                ledger.closed()
             }
         }
     }
@@ -143,6 +145,8 @@ internal class LinkBatchIo(
     private val maxCachedPeers: Int = MAX_CACHED_TARGETS,
     /** What a link that calls back wakes the loop with, from any thread; a link the poller watches never calls it. */
     private val wake: () -> Unit = {},
+    /** The endpoint's tally of open sockets: every link of this io, the carrying one and the one beside it, is counted in it. */
+    private val ledger: LinkLedger,
 ) : DatagramBatchIo {
     override val capability: BatchCapability get() =
         capabilityOf(
@@ -151,7 +155,7 @@ internal class LinkBatchIo(
                 .carrying.opened.link.capability,
         )
 
-    private val links = AtomicReference(Links(Held(first, SocketTicket.FIRST), Second.None))
+    private val links = AtomicReference(Links(Held(first, SocketTicket.FIRST, ledger), Second.None))
 
     init {
         hearsThrough(first.link)
@@ -491,7 +495,7 @@ internal class LinkBatchIo(
         return when (val made = besides(was.carrying.opened, bind, pin)) {
             is BesideLink.Made -> {
                 hearsThrough(made.opened.link)
-                links.store(Links(was.carrying, Second.Open(Held(made.opened, ticket))))
+                links.store(Links(was.carrying, Second.Open(Held(made.opened, ticket, ledger))))
                 Beside.Opened(made.local)
             }
             is BesideLink.Refused -> Beside.Refused(made.thrown)

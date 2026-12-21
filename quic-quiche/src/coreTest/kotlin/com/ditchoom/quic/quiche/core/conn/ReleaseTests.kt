@@ -37,7 +37,7 @@ class ReleaseTests {
         val q = QuicheConnRef(api, QuicheConn(1L))
         val path = stubClientPaths(q)
         val sink = RecordingSink()
-        val release = Release(q, Qlog.Unbudgeted, sink)
+        val release = Release(q, Qlog.Unbudgeted, sink, ConnLedger())
         release.free(path)
         assertEquals(emptyList(), freed, "nothing asked for a release")
         var then = 0
@@ -57,7 +57,7 @@ class ReleaseTests {
             val q = QuicheConnRef(RecordingFrees(freed), QuicheConn(1L))
             val path = stubClientPaths(q)
             val sink = RecordingSink()
-            val release = Release(q, Qlog.Unbudgeted, sink)
+            val release = Release(q, Qlog.Unbudgeted, sink, ConnLedger())
             var then = 0
             when (order) {
                 QuicheFirst.BeforeTheAsk -> {

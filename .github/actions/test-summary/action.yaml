@@ -84,7 +84,7 @@ runs:
     - name: Keep the summary for the run's summary
       if: ${{ !cancelled() }}
       continue-on-error: true
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: junit-summary-${{ steps.lane.outputs.lane }}
         path: ${{ runner.temp }}/test-summary/json/junit-summary.json
@@ -94,7 +94,7 @@ runs:
     - name: Save the lane's capture escalation
       if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/ci/') }}
       continue-on-error: true
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ runner.temp }}/capture-escalation
         key: ${{ steps.lane.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}

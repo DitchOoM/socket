@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.conn.ChainSource
 import com.ditchoom.quic.quiche.core.conn.ClientSession
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnAddress
+import com.ditchoom.quic.quiche.core.conn.ConnLedger
 import com.ditchoom.quic.quiche.core.conn.ConnMemory
 import com.ditchoom.quic.quiche.core.conn.ConnSide
 import com.ditchoom.quic.quiche.core.conn.ConnSink
@@ -219,6 +220,7 @@ internal fun testConn(
         sink = sink,
         loopEntrant = Entrant.loopTurn(loop.id, 1),
         counts = counts,
+        ledger = ConnLedger(),
     )
 
 /** The rules every core test rig builds its connections with: the production defaults, except that a pacing clock mismatch fails. */

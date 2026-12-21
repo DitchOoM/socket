@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.quiche.toPathKey
@@ -75,7 +76,8 @@ internal class QnetSource : PollSource {
                 is Opened.Refused -> throw AssertionError("qnet refused a loopback socket: ${made.refusal}")
             }
         val slab = ReceiveSlab(nativeBytes(BATCH * DATAGRAM), BATCH, DATAGRAM)
-        return LinkedSocket(opened, links, peer, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(slab) {} to opened
+        return LinkedSocket(opened, links, peer, SocketBuffers.Default, UdpBatching.Newest, links.clients).io(slab, LinkLedger()) {} to
+            opened
     }
 
     private companion object {

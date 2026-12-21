@@ -83,7 +83,9 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # NO `cache: gradle` — the caches are saved explicitly below, and setup-java's gradle cache
       # points at the same ~/.gradle/caches directory, so enabling both stored that tree twice.
@@ -124,7 +126,7 @@ jobs:
       # native-deps-freshness.yaml's cache-warm-apple). This job used to keep a family of its own,
       # gradle-macos, a 2 GB near-copy of it that was saved whenever this job ran on main.
       - name: Restore Gradle build outputs
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-macos-kn-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -140,7 +142,7 @@ jobs:
       # wrapper properties ask for, which gradlew would re-download anyway.
       - name: Restore Gradle wrapper distribution
         id: restore_gradle_wrapper
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-macos-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -152,8 +154,9 @@ jobs:
       # native only), iOS device and iOS simulator arm64. Pre-installing them here means the Gradle build
       # step doesn't have to.
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
 
       # The digest of libquiche's inputs (the quiche pins, the native-input regions of
@@ -166,7 +169,7 @@ jobs:
 
       - name: Restore Cargo registry
         id: restore_cargo_registry
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -193,7 +196,7 @@ jobs:
       # one (about 95 MB, deleted with the pull request's caches when it closes).
       - name: Restore quiche Apple native libs
         id: restore_apple_natives
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             quic-quiche/libs/quiche/macos-arm64/lib
@@ -260,7 +263,7 @@ jobs:
       # entry never matched and every dispatch rebuilt them (run 47650379094: 7.6 min, every Apple job waiting).
       - name: Save quiche Apple native libs for this pull request
         if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_apple_natives.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             quic-quiche/libs/quiche/macos-arm64/lib
@@ -271,7 +274,7 @@ jobs:
 
       - name: Save Cargo registry
         if: ${{ steps.restore_cargo_registry.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -291,7 +294,7 @@ jobs:
       # the module's own cargo build compiles BoringSSL once per key.
       - name: Restore quiche simulation natives (macOS arm64)
         id: restore_sim_natives
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-sim/libs/quiche-sim/macos-arm64
           key: quiche-sim-macos-arm64-v2-${{ steps.qkey.outputs.lib-digest }}
@@ -311,13 +314,13 @@ jobs:
 
       - name: Save quiche simulation natives for this pull request
         if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_sim_natives.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-sim/libs/quiche-sim/macos-arm64
           key: quiche-sim-macos-arm64-v2-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Upload quiche simulation natives
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-sim-macos-natives
           path: quic-quiche-sim/libs/quiche-sim/macos-arm64/lib/
@@ -331,7 +334,7 @@ jobs:
       # module's own cargo build compiles BoringSSL once per key.
       - name: Restore quiche diagnostic natives (macOS arm64)
         id: restore_diag_natives
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-diag/libs/quiche-diag/macos-arm64
           key: quiche-diag-macos-arm64-v2-${{ steps.qkey.outputs.lib-digest }}
@@ -351,13 +354,13 @@ jobs:
 
       - name: Save quiche diagnostic natives for this pull request
         if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_diag_natives.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: quic-quiche-diag/libs/quiche-diag/macos-arm64
           key: quiche-diag-macos-arm64-v2-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Upload quiche diagnostic natives
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-diag-macos-natives
           path: quic-quiche-diag/libs/quiche-diag/macos-arm64/lib/
@@ -370,7 +373,7 @@ jobs:
       - name: Upload Apple qnet natives
         id: upload_qnet
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qnet-apple-natives
           # Least common ancestor is udp-natives/libs/qnet: the artifact holds <platform>/lib/...
@@ -381,7 +384,7 @@ jobs:
 
       - name: Upload Apple qnet natives (retry after transient finalize failure)
         if: steps.upload_qnet.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qnet-apple-natives
           path: udp-natives/libs/qnet/*/lib/
@@ -395,7 +398,7 @@ jobs:
       - name: Upload Apple tcpnat natives
         id: upload_tcpnat
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tcpnat-apple-natives
           # Least common ancestor is tcp-natives/libs/tcpnat: the artifact holds <platform>/lib/...
@@ -406,7 +409,7 @@ jobs:
 
       - name: Upload Apple tcpnat natives (retry after transient finalize failure)
         if: steps.upload_tcpnat.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tcpnat-apple-natives
           path: tcp-natives/libs/tcpnat/*/lib/
@@ -418,7 +421,7 @@ jobs:
       - name: Upload Apple quiche natives
         id: upload_natives
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-apple-natives
           # Least common ancestor of the matched files is quic-quiche/libs/quiche, so the
@@ -434,7 +437,7 @@ jobs:
       # did when this was one job. Observed 2026-08-10 on run 31422985484.
       - name: Upload Apple quiche natives (retry after transient finalize failure)
         if: steps.upload_natives.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-apple-natives
           path: quic-quiche/libs/quiche/*/lib/
@@ -449,7 +452,7 @@ jobs:
       - name: Upload quiche build logs on failure
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: quiche-build-logs-apple
           path: '**/build/quiche-build-logs/'
@@ -573,7 +576,9 @@ jobs:
             testResults: "none"
             prCache: "ios-sim"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         id: quiche_env
         with:
@@ -660,7 +665,7 @@ jobs:
         id: upload_binary
         if: ${{ matrix.shard.binaryArtifact != '' && steps.link_first.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.shard.binaryArtifact }}
           path: quic-quiche/build/bin/iosSimulatorArm64/debugTest/test.kexe
@@ -669,7 +674,7 @@ jobs:
 
       - name: Upload the test binary for the interop lane (retry after transient finalize failure)
         if: ${{ steps.upload_binary.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.shard.binaryArtifact }}
           path: quic-quiche/build/bin/iosSimulatorArm64/debugTest/test.kexe
@@ -754,7 +759,7 @@ jobs:
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           # Artifact names must be unique across the run; the shard names contain spaces and '+',
           # which are fine in an artifact name but are normalised here for readability.
@@ -801,19 +806,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
       - name: Restore Gradle build outputs
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-linux-
       - name: Restore Gradle wrapper distribution
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -827,7 +834,7 @@ jobs:
         run: .github/scripts/jvm-build-cache.sh stage "$RUNNER_TEMP/build-cache-marker" "$RUNNER_TEMP/jvm-build-cache"
       # The entries are gzip files already: no further compression.
       - name: Upload the build-cache entries
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: jvm-build-cache
           path: ${{ runner.temp }}/jvm-build-cache/
@@ -883,7 +890,9 @@ jobs:
       # becomes a failure naming that step rather than a plausible-looking host limitation.
       QUIC_LOOPBACK_ALIAS_PROVISIONED: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # konan: false — this lane is JVM-only (see -PappleTargets=false on the test step), so restoring
       # the ~450MB Kotlin/Native toolchain would be pure download cost.
       - uses: ./.github/actions/apple-quiche-env
@@ -1078,7 +1087,7 @@ jobs:
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-reports-apple-jvm-${{ matrix.backend.slug }}
           path: |
@@ -1097,7 +1106,7 @@ jobs:
       - name: Upload perf gates
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: perf-gates-apple-${{ matrix.backend.slug }}
           path: quic-quiche/build/perf-gates/
@@ -1123,7 +1132,9 @@ jobs:
     # Plus 20 for the wait for `natives`.
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         with:
           await-natives-producer: "Apple quiche natives"
@@ -1183,7 +1194,7 @@ jobs:
       - name: Upload macosArm64 test binaries
         id: upload_test_binaries
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: macos-arm64-test-binaries
           # Glob across modules; upload-artifact strips the common ancestor (repo root, since the root
@@ -1202,7 +1213,7 @@ jobs:
 
       - name: Upload macosArm64 test binaries (retry after transient finalize failure)
         if: steps.upload_test_binaries.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: macos-arm64-test-binaries
           path: |
@@ -1226,7 +1237,9 @@ jobs:
     # Plus 20 for the wait for `natives`.
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         with:
           await-natives-producer: "Apple quiche natives"
@@ -1253,7 +1266,7 @@ jobs:
       - name: Upload Maven local artifacts
         id: upload_maven_local
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: maven-local-apple
           path: ~/.m2/repository/com/ditchoom
@@ -1263,7 +1276,7 @@ jobs:
       # skip them and cost the whole publish-path signal.
       - name: Upload Maven local artifacts (retry after transient finalize failure)
         if: steps.upload_maven_local.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: maven-local-apple
           path: ~/.m2/repository/com/ditchoom
@@ -1282,7 +1295,9 @@ jobs:
     timeout-minutes: 50
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/apple-quiche-env
         with:
           await-natives-producer: "Apple quiche natives"
@@ -1296,7 +1311,7 @@ jobs:
       - name: Upload the printed tables
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: measure-tables-macos-arm64
           path: |
@@ -1327,7 +1342,9 @@ jobs:
       QUIC_TEST_TRACE_RING: "1"
     steps:
       # Checkout supplies the committed <module>/testcerts/ the loopback suites fall back to.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # The capture window's marker (what #850's /tmp/macos-arm64.started was) plus a watchdog: at
       # 20 minutes (a healthy run is about 7, the job is cancelled at 30) it samples any live
@@ -1347,7 +1364,7 @@ jobs:
       # resolves the per-module testcerts/ fallback — and drops the Gradle-generated
       # quic-quiche/testcerts/{localhost,pinned}* fixtures next to the committed ones.
       - name: Download macosArm64 test binaries
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: macos-arm64-test-binaries
 
@@ -1423,7 +1440,7 @@ jobs:
       - name: Upload macosArm64 test log (on failure)
         if: ${{ failure() || cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: macos-arm64-test-log
           path: /tmp/macos-arm64.log
@@ -1436,7 +1453,7 @@ jobs:
       - name: Upload core flight recordings (on failure)
         if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-flight-macos-arm64-native
           path: build/core-flight/

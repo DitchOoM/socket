@@ -69,8 +69,8 @@ class IoUringIdleReleaseTests {
                         }
 
                     // Another socket opens and closes while the poll waits; its close is the last one.
-                    IoUringManager.onSocketOpened()
-                    withContext(Dispatchers.Default) { IoUringManager.onSocketClosed() }
+                    val seat = IoUringManager.onSocketOpened()
+                    withContext(Dispatchers.Default) { seat.close() }
 
                     val one = alloc<ByteVar>()
                     one.value = 1

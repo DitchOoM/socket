@@ -75,6 +75,8 @@ internal suspend fun coreConnect(
     val recorder = currentCoroutineContext()[ConnectRecorder]
     val observe = recorder?.told ?: Watch.Off
     val linkName = recorder?.at ?: Where.Link("quic")
+    // The endpoint's own tallies: the caller's when it made them, else new ones with this connect.
+    val ledgers = endpointLedgers()
     val peerHost = peerHostFor(host)
     // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
     val certificateHost = identity.certificateHost
@@ -121,6 +123,7 @@ internal suspend fun coreConnect(
                         maxFrameBytes,
                         observe,
                         linkName,
+                        ledgers,
                     )
                 }
         ) {

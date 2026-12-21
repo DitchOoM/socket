@@ -35,9 +35,13 @@ on:
         type: string
         default: ""
 
+# Least privilege: read-only by default (`actions: read` for `gh run download` and the dry-run lookup in
+# release-promote.sh); write scopes sit on the jobs that need them:
+#   build-linux, build-apple  actions: write    actions/cache/save and the cache delete in the called workflows
+#   tag                       contents: write   `gh release create --target` creates the prerelease and its tag
 permissions:
-  contents: write
-  actions: write
+  contents: read
+  actions: read
 
 concurrency:
   group: deploy
@@ -78,6 +82,10 @@ jobs:
   build-linux:
     needs: plan
     if: inputs.dry_run
+    # actions: write for the cache save and cache delete steps inside build-linux.yaml; the rest of it needs read.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/build-linux.yaml
     with:
       release-measure: true
@@ -86,6 +94,10 @@ jobs:
   build-apple:
     needs: plan
     if: inputs.dry_run
+    # actions: write for the cache save and cache delete steps inside build-apple.yaml; the rest of it needs read.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/build-apple.yaml
     with:
       version: ${{ needs.plan.outputs.version }}
@@ -105,7 +117,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Download merged artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: merged
@@ -156,12 +168,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: |
             .github/scripts/release-promote.sh
             docs/release-notes
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       # The prerelease page is built from this file, so a dry run without it fails here, before staging.
       - name: Release notes exist
@@ -172,7 +185,7 @@ jobs:
           [ -f "docs/release-notes/${VERSION}.md" ] || { echo "::error::no release notes at docs/release-notes/${VERSION}.md"; exit 1; }
 
       - name: Download merged artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: staged/repo
@@ -196,7 +209,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the manifest
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: alpha-manifest-alpha${{ needs.plan.outputs.alpha }}-${{ github.sha }}
           path: staged/manifest/manifest.json
@@ -206,7 +219,7 @@ jobs:
       # The bundle goes up last: the manifest is what a publish run looks for, so a manifest never names a
       # bundle that is not there.
       - name: Upload the bundle
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: alpha-bundle-alpha${{ needs.plan.outputs.alpha }}-${{ github.sha }}
           path: staged/repo
@@ -224,10 +237,11 @@ jobs:
     outputs:
       run-id: ${{ steps.find.outputs.run-id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: .github/scripts/release-promote.sh
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Find the dry run
         id: find
@@ -281,23 +295,25 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
       promote-run-id: ${{ needs.promote-verify.outputs.run-id }}
       promote-alpha: ${{ needs.plan.outputs.alpha }}
-    secrets:
-      GPG_KEY_CONTENTS: ${{ secrets.GPG_KEY_CONTENTS }}
-      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-      MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-      MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+    # `inherit`, not by-name expressions: an expression here is read in this (environment-less) job, so it could only
+    # ever hold a repository or organization secret. The called job sets `environment: release`, which is where
+    # GitHub resolves the same names, with the environment's value winning (and its approval rule applying).
+    secrets: inherit
 
   tag:
     name: "Tag the prerelease"
     needs: [plan, publish]
     if: inputs.dry_run == false && needs.publish.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # `gh release create --target` creates the prerelease and its tag through the REST API
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: docs/release-notes
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Create the prerelease and its tag
         env:

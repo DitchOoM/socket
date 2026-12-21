@@ -20,7 +20,9 @@ jobs:
     timeout-minutes: ${{ inputs.await-producers && 75 || 10 }}
     steps:
       # The publish jobs upload these well before the test jobs finish.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # Toolchain and Gradle caches first: none of it needs this run's artifacts, so with
       # await-producers it overlaps the wait instead of following it.
       - name: Set up JDK 25
@@ -35,7 +37,7 @@ jobs:
       # extraction family — a third copy of the modules-2 content the explicit `gradle-*` entries
       # already hold, in a repo at the 10GB cache cap.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: true
 
@@ -44,7 +46,7 @@ jobs:
       # key will not match build-linux's (different *.gradle.kts set) — the `gradle-linux-` prefix
       # is what actually lands, and that is sufficient for modules-2.
       - name: Restore Gradle build outputs (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/caches
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -53,7 +55,7 @@ jobs:
 
       # Read-only: the wrapper's pinned distribution, as the nightly warmer saves it.
       - name: Restore Gradle wrapper distribution (read-only)
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.gradle/wrapper
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
@@ -229,14 +231,14 @@ jobs:
           done
 
       - name: Upload merged artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: maven-local-merged
           path: /tmp/maven-local
           retention-days: 1
 
       - name: Checkout validation project
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The wrapper too, so validation runs the Gradle this project pins, not the runner's own.
           # setup-jdk too: its post step runs from the workspace this checkout replaces.
@@ -252,6 +254,7 @@ jobs:
             .github/scripts/release-entropy-guard.py
             .github/scripts/release-entropy-lookup.py
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       # Nothing staged for publication can seed, pin or replace a QUIC endpoint's randomness: no native has
       # the simulation library's entropy pin (G1), no file has the seeding API's classes (G3), nothing staged
@@ -447,8 +450,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: maven-local-merged
@@ -478,7 +483,7 @@ jobs:
           for crash in "${crashes[@]}"; do echo "=== $crash"; cat "$crash"; done
       - name: Keep the test JVM's evidence
         if: ${{ failure() || cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-consumer-${{ matrix.backend }}-evidence
           path: |
