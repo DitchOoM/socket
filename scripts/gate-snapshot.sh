@@ -131,7 +131,10 @@ run_remote() { # <sha> <gradle args...>
   fi
   scp -q "$self" "$host:$xfer/gate-snapshot.sh" || { remote_cleanup; die "cannot copy the script to $host"; }
 
-  local cmd="echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=2 bash $(printf %q "$xfer")/gate-snapshot.sh --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
+  # A non-login ssh shell has a bare PATH, so cargo (rustup's, which has the Apple and Android targets) and node are
+  # not found there. Add the usual install folders that exist on the host, before what PATH already holds.
+  local add_path='for d in /opt/homebrew/bin "$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)" "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin; do [ -n "$d" ] && [ -d "$d" ] && PATH="$d:$PATH"; done; export PATH; '
+  local cmd="${add_path}echo \$\$ >$(printf %q "$xfer")/pid; exec env GATE_SNAPSHOT_ROOT=$q GATE_SNAPSHOT_MIN_GB=40 GATE_SNAPSHOT_SLOTS=2 bash $(printf %q "$xfer")/gate-snapshot.sh --repo $(printf %q "$rrepo") --log $(printf %q "$rlog")"
   [ "$keep" -eq 0 ] || cmd="$cmd --keep"
   cmd="$cmd $sha --"
   for a in "$@"; do cmd="$cmd $(printf %q "$a")"; done
