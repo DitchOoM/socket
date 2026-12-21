@@ -1,0 +1,212 @@
+@file:OptIn(
+    com.ditchoom.buffer.InternalBufferApi::class,
+    InternalHttpApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    ExperimentalHttpApi::class,
+)
+
+package com.ditchoom.http.h2
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.http.BodyFit
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.InvalidSyntax
+import com.ditchoom.http.Method
+import com.ditchoom.http.Pseudo
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.TargetForm
+import com.ditchoom.http.h2.H2Link.Companion.CLOSED_NOT
+import com.ditchoom.http.h2.H2Link.Companion.STEP_ON
+import com.ditchoom.http.h2.H2Wire.END_STREAM
+import com.ditchoom.http.latin1Of
+import com.ditchoom.http.targetOf
+import com.ditchoom.http.tell
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Where
+
+// The server's reading of requests: header blocks to request heads and trailers, DATA to pieces (RFC 9113 §8.1, §8.3.1, §6.1).
+
+// A HEADERS frame for [stream] began: what a stream with no live request makes of it (§5.1). The block is decoded all the same.
+internal fun H2Server.startHeaders(stream: Int): Int {
+    val slot = find(stream)
+    if (slot !== NoServerSlot) {
+        val closed = closedKind(stream, slot)
+        return if (closed != CLOSED_NOT) closedFrame(stream, slot, closed) else STEP_ON
+    }
+    // A new stream: its id is above every one the client opened (§5.1.1).
+    if (stream > highest) return STEP_ON
+    val ring = link.ringKind(stream)
+    if (ring != CLOSED_NOT) return closedFrame(stream, NoServerSlot, ring)
+    // A stream this side reset: the client's block was in flight (§5.1). Any other id is one the client has already passed.
+    if (wasReset(stream)) return STEP_ON
+    return fail(H2Violation.Frame.StreamIdOrder)
+}
+
+// A whole header block for [stream]: decoded always (the table must follow the encoder), delivered when it is live.
+internal fun H2Server.onBlock(
+    b: ReadBuffer,
+    from: Int,
+    to: Int,
+    stream: Int,
+    flags: Int,
+): Int {
+    val slot = find(stream)
+    val live = slot !== NoServerSlot && slot.receive == Receive.Body && slot.reset == Owed.No
+    val decoded = link.decoder.decode(b, from, to, if (live) HpackDecoder.TRAILERS else HpackDecoder.REQUEST)
+    if (decoded == HpackDecoder.OVERRUN) return link.overrun()
+    if (decoded != HpackDecoder.OK) return link.fail(Rule.violations[decoded])
+    if (live) return onTrailers(slot, flags)
+    // A block on a stream already answered, finished or reset: decoded for the table, nothing more.
+    if (slot !== NoServerSlot || stream <= highest) return STEP_ON
+    return admit(stream, flags)
+}
+
+// The trailers of a request in flight (§8.1): they end it.
+internal fun H2Server.onTrailers(
+    slot: ServerSlot,
+    flags: Int,
+): Int {
+    if (flags and END_STREAM == 0) return streamError(slot, H2Violation.Message.UnexpectedHeaders)
+    if (link.decoder.malformed != HpackDecoder.NO_RULE) return streamError(slot, Rule.violations[link.decoder.malformed])
+    if (slot.expected.fitAtEnd(slot.received) != BodyFit.Fits) return streamError(slot, H2Violation.Message.ContentLength)
+    completeRequest(slot, link.decoder.fields)
+    return STEP_ON
+}
+
+// A request opens stream [stream]: refused when the table is full or the head is malformed (§5.1.2, §8.1.1), else a handler's.
+internal fun H2Server.admit(
+    stream: Int,
+    flags: Int,
+): Int {
+    highest = stream
+    // The client was told (the last GOAWAY): this stream is above what was taken, and it retries it elsewhere (§6.8).
+    if (link.goodbye == Goodbye.Final) return STEP_ON
+    val decoder = link.decoder
+    if (decoder.malformed != HpackDecoder.NO_RULE) return refuse(stream, H2Code.ProtocolError)
+    if (decoder.hasPseudo(Pseudo.Protocol) && settings.extendedConnect != ExtendedConnectUse.On) return refuse(stream, H2Code.ProtocolError)
+    val declared = decoder.contentLength()
+    val endStream = flags and END_STREAM != 0
+    if (declared.isInvalid || (endStream && declared.fitAtEnd(0) != BodyFit.Fits)) return refuse(stream, H2Code.ProtocolError)
+    if (view.kind == RequestKind.Connect && !connectTargetOk()) return refuse(stream, H2Code.ProtocolError)
+    if (active >= slots.size) return refuse(stream, H2Code.RefusedStream)
+    val slot = freeSlot()
+    slot.id = stream
+    slot.send = Send.Head
+    slot.receive = Receive.Body
+    slot.reset = Owed.No
+    slot.events = NoRequestEvents
+    slot.contentEnded = Owed.No
+    slot.answered = Owed.No
+    slot.interimOwed = Owed.No
+    slot.sendWindow = link.peerInitialWindow
+    slot.receiveWindow =
+        if (link.ourAcked == Owed.Yes) {
+            settings.protocol.streamWindow.inWholeBytes
+        } else {
+            maxOf(settings.protocol.streamWindow.toIntClamped(), H2Settings.DEFAULT_WINDOW).toLong()
+        }
+    slot.consumed = 0
+    slot.flow.connection = ConnCredit.OnRelease
+    slot.expected = declared
+    slot.received = 0
+    slot.offered = 0
+    slot.hasPending = Owed.No
+    slot.noContent = if (view.method == Method.Head) Owed.Yes else Owed.No
+    slot.stalledAt = NOT_STALLED
+    active++
+    lastHandled = stream
+    watch.tell(Http2, Level.Info) { link -> H2StreamOpened(Where.Stream(link, stream.toLong()), targetOf(view.toHead(factory))) }
+    slot.events = requests.request(view, H2Stream(stream))
+    // The handler may have answered with a reset (a refusal, say) inside the call: the stream ended there.
+    if (slot.id != stream || slot.reset == Owed.Yes) return STEP_ON
+    if (endStream) completeRequest(slot, Fields.Empty)
+    return STEP_ON
+}
+
+// RFC 9113 §8.5: a plain CONNECT names `host:port` in `:authority`, which is a request target of the authority form.
+private fun H2Server.connectTargetOk(): Boolean =
+    try {
+        val decoder = link.decoder
+        val text = latin1Of(decoder.fields.arena, decoder.pseudoStart(Pseudo.Authority), decoder.pseudoEnd(Pseudo.Authority))
+        TargetForm.of(Method.Connect, RequestTarget(text)) == TargetForm.Authority
+    } catch (_: InvalidSyntax) {
+        false
+    }
+
+internal fun H2Server.beginData(
+    stream: Int,
+    length: Int,
+    padded: Boolean,
+    pad: Int,
+): Int {
+    val slot = find(stream)
+    var target: ServerSlot = NoServerSlot
+    val closed = closedKind(stream, slot)
+    if (slot !== NoServerSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
+        if (length > slot.receiveWindow) {
+            link.connConsumed += length
+            streamError(slot, H2Violation.Flow.WindowExceeded)
+        } else {
+            slot.receiveWindow -= length
+            target = slot
+        }
+    } else {
+        // A closed stream's DATA still spends the connection's window: credit it back as it is read (§6.9). That holds for a
+        // stream this side reset too (§5.1: frames in flight when it did are ignored), which is why only the streams the
+        // peer ended are answered below.
+        link.connConsumed += length
+        if (closed != CLOSED_NOT) {
+            val step = closedFrame(stream, slot, closed)
+            if (step != STEP_ON) return step
+        }
+    }
+    if (target !== NoServerSlot && padded) {
+        // The pad-length octet and the padding are never handed up: credit them now.
+        link.connConsumed += 1 + pad
+        target.consumed += 1 + pad
+    }
+    dataSlot = target
+    return STEP_ON
+}
+
+// [n] octets of the frame's content: handed up as a kept piece, or dropped (credited already: when the frame began, or when its
+// stream was reset).
+internal fun H2Server.readData(
+    input: Inlet,
+    n: Int,
+): Int {
+    val b = input.bytes
+    val slot = dataSlot
+    if (slot !== NoServerSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
+        slot.received += n
+        if (slot.expected.fitAfter(slot.received) == BodyFit.Exceeds) {
+            b.position(b.position() + n)
+            link.connConsumed += n
+            link.dataLeft -= n
+            streamError(slot, H2Violation.Message.ContentLength)
+            return H2Link.DATA_STOPPED
+        }
+        slot.flow.held += n
+        slot.events.piece(input.keep(n, slot.flow.credit))
+    } else {
+        b.position(b.position() + n)
+    }
+    return H2Link.DATA_TAKEN
+}
+
+internal fun H2Server.endData(flags: Int): Int {
+    val slot = dataSlot
+    dataSlot = NoServerSlot
+    if (flags and END_STREAM != 0 && slot !== NoServerSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
+        if (slot.expected.fitAtEnd(slot.received) != BodyFit.Fits) {
+            streamError(slot, H2Violation.Message.ContentLength)
+            return STEP_ON
+        }
+        completeRequest(slot, Fields.Empty)
+    }
+    return STEP_ON
+}

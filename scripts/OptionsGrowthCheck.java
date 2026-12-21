@@ -55,7 +55,7 @@ public final class OptionsGrowthCheck {
         new String[] {"http3/api/macos/jvm/http3.api", "com/ditchoom/http/h3/DatagramQueueBound",
             "com/ditchoom/http/h3/webtransport/WebTransportLimits"},
         new String[] {"webtransport/api/macos/jvm/webtransport.api", "com/ditchoom/webtransport/WebTransportOptions"},
-        new String[] {"http2/api/macos/jvm/http2.api", "com/ditchoom/http/h2/H2Settings"},
+        new String[] {"http2/api/macos/jvm/http2.api", "com/ditchoom/http/h2/H2Settings", "com/ditchoom/http/h2/H2ServerSettings"},
         new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/h2/client/Http2Options"},
         new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/client/HttpSettings", "com/ditchoom/http/client/PoolLimits",
             "com/ditchoom/http/client/Lifetime$Bounded", "com/ditchoom/http/client/PoolConnections", "com/ditchoom/http/client/PoolIdle"},

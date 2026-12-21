@@ -50,37 +50,21 @@ internal class Flow {
 }
 
 /** One stream of the connection: free while [id] is 0. */
-internal class Slot {
-    var id = 0
+internal class Slot : SendSide() {
     var request: RequestHead = NoRequest.head
 
     // RFC 8441: set when the stream is an extended CONNECT tunnel; [NoExtended] for a request.
     var extended: ExtendedConnect = NoExtended
     var content: RequestContent = RequestContent.None
     var events: ResponseEvents<ReceivedHead> = NoEvents
-    var send = Send.Done
     var receive = Receive.Done
-    var reset = Owed.No
     var resetCode: H2Code = H2Code.NoError
-    var sendWindow = 0L
     var receiveWindow = 0L
     var consumed = 0L
     var flow = Flow()
-    var declared = BodyBound.None
-    var offered = 0L
-
-    // The handle of the content piece the windows hold back (owned: closed once sent, or when the stream goes), and how
-    // much of it has gone ahead in frames already.
-    var pending = 0L
-    var pendingSent = 0
-    var hasPending = Owed.No
     var noContent = Owed.No
     var expected = BodyBound.None
     var received = 0L
-
-    // When it began to wait for a send window (a time of the connection's clock), and which one; [NOT_STALLED] when it does not.
-    var stalledAt = NOT_STALLED
-    var stalledOn = H2Window.Stream
 }
 
 internal const val NOT_STALLED = -1L
