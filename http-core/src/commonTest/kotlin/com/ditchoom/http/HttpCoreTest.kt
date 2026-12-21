@@ -198,6 +198,8 @@ class HttpCoreTest {
             is ContentTooLarge -> "content > ${why.allowed.inWholeBytes}"
             is Undecodable -> "${why.cause}"
             is Unsupported -> "${why.version}"
+            is FieldNotAllowed -> "field ${why.name.text}"
+            is LengthMismatch -> "length ${why.declared} != ${why.sent}"
         }
 
     @Test
