@@ -148,6 +148,17 @@ internal class CoreReceiveStream(
                 raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         }
 
+    /**
+     * What a read finds with no wait: the stream's inbox (made now when this is the first read) or its end, which a read goes on from
+     * with no suspend frame of its own. Anything else ([Reading.Gated], a receiver's) is the slow path's, which [opened] answers.
+     */
+    fun openedWithoutWaiting(): Reading =
+        when (val now = reading.load()) {
+            is ReadInbox -> now
+            is Reading.Open -> inboxFrom(now)
+            is Reading.Gated, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> now
+        }
+
     /** [opened], inline while no handshake is waited for, so a read makes no frame for it. */
     suspend inline fun openedNow(): Reading.Opened =
         when (val now = reading.load()) {
