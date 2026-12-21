@@ -1,8 +1,8 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.http.Authority
-import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End

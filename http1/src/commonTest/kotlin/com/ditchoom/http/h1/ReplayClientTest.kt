@@ -9,8 +9,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.Method
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.h1.testkit.LoggedResponse
 import com.ditchoom.http.h1.testkit.RecordingMachine

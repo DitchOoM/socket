@@ -127,7 +127,7 @@ each connection a GOAWAY that names the largest possible stream id, which refuse
 clock, a second GOAWAY that names the first request the server did not see. A request at or past that id is refused with
 `H3_REQUEST_REJECTED`, unprocessed, so the client can send it again elsewhere; the requests below it run to
 their end. A graceful `shutdown(Shutdown.Graceful(limit))` of the owner then waits for them and closes the connection, and what did not
-finish by the limit comes back in the report as `Http3Unfinished` (each request `NotSent` or `SentNoAck`), beside the connection's own
+finish by the limit comes back in the report as `HttpUnfinished` (each request `NotSent` or `SentNoAck`), beside the connection's own
 `QuicUnfinished`:
 
 ```kotlin given="owner: ConnectionScope"

@@ -7,9 +7,9 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RecordedRequest
 import com.ditchoom.http.ReplayedContent
-import com.ditchoom.http.MessageContent
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallParts

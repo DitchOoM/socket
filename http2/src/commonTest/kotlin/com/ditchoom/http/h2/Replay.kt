@@ -1,7 +1,7 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.http.Method
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
 
 /**
  * Runs one server byte stream against a client with one request open, delivered in the pieces [cuts] ends at (each cut

@@ -2,8 +2,6 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.tell
-import com.ditchoom.http.HttpWatch
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
@@ -14,9 +12,11 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.h3.webtransport.RawStream
 import com.ditchoom.http.h3.webtransport.StreamHandOver
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.http.tell
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ReplaySafe
@@ -227,7 +227,7 @@ internal class H3Stream private constructor(
         if (slot != NO_FLIGHT) flights?.settle(slot, header) else reprioritize(header)
     }
 
-    /** The request has started to reach the peer: ended now, it is [Http3RequestUnfinished.SentNoAck]. */
+    /** The request has started to reach the peer: ended now, it is [RequestUnfinished.SentNoAck]. */
     fun flightSent() {
         val slot = flightSlot.load()
         if (slot != NO_FLIGHT) flights?.markSent(slot)

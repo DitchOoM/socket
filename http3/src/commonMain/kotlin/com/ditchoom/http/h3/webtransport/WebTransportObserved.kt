@@ -2,10 +2,9 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.http.tell
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.putCode
-import com.ditchoom.http.h3.tell
+import com.ditchoom.http.tell
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.asEnd
@@ -211,7 +210,7 @@ class StreamHeld internal constructor(
 }
 
 /** Tells what [make] builds about this session, [at] its CONNECT stream, as the connection's observer's disclosure decides; with no observer nothing is built. */
-internal inline fun WebTransportSessionCore.tell(make: Disclosure.(Where.Stream) -> Fact) =
+internal inline fun WebTransportSessionCore.tell(crossinline make: Disclosure.(Where.Stream) -> Fact) =
     table.link.watch.tell { link -> make(Where.Stream(link, id.id)) }
 
 private fun FactWriter.put(

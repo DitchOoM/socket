@@ -6,8 +6,8 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.Method
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.ContentFramingMismatch
 import com.ditchoom.http.h1.H1Settings

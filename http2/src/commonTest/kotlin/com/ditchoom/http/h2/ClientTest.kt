@@ -5,8 +5,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
-import com.ditchoom.http.Method
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Put

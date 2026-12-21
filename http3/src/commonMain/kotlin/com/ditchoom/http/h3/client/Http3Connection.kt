@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.client
 
-import com.ditchoom.http.tell
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
@@ -77,7 +76,6 @@ import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.server.Http3ServerConnection
-import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
@@ -94,6 +92,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.wireType
+import com.ditchoom.http.tell
 import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -684,7 +683,7 @@ class Http3Connection private constructor(
     /**
      * Ends this connection [how] and answers what it left undelivered: [Shutdown.Graceful] takes no new request, waits for the
      * ones in flight (until its limit), and closes the QUIC connection; [Shutdown.Immediate] closes it at once. The report lists
-     * the requests that had not ended as [Http3Unfinished], beside the connection's own [com.ditchoom.quic.QuicUnfinished]. A
+     * the requests that had not ended as [com.ditchoom.http.HttpUnfinished], beside the connection's own [com.ditchoom.quic.QuicUnfinished]. A
      * close of a connection that ended, or is ending, is one close: a later call answers the same report. The connection's owner
      * ends it the same way.
      */

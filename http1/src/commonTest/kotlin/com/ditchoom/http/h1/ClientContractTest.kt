@@ -7,9 +7,9 @@ import com.ditchoom.http.HeadTooLarge
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Later
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotProcessed
-import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.Unsupported

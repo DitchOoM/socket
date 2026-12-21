@@ -14,8 +14,8 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.Method
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scan

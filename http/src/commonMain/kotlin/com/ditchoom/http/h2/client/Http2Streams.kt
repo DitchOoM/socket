@@ -16,9 +16,9 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.ResponseHead

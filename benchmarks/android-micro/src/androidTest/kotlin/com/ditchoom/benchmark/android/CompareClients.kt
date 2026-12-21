@@ -18,10 +18,10 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents

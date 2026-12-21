@@ -2,8 +2,8 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.tell
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.tell
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.sansio.Where
 import com.ditchoom.testshared.AllocationWindows

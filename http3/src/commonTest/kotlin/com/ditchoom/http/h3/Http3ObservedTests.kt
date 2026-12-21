@@ -2,9 +2,9 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.HttpWatch
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Authority
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request

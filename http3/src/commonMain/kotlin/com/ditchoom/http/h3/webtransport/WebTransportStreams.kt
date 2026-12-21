@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.http.tell
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -15,6 +14,7 @@ import com.ditchoom.http.h3.StreamResetByPeer
 import com.ditchoom.http.h3.StreamResetByUs
 import com.ditchoom.http.h3.StreamStoppedByPeer
 import com.ditchoom.http.h3.StreamStoppedByUs
+import com.ditchoom.http.tell
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
@@ -149,7 +149,7 @@ internal class LiveStream(
     val id: QuicStreamId get() = raw.id
 
     /** Tells what [make] builds about this stream, as its connection's observer's disclosure decides; with no observer nothing is built. */
-    internal inline fun tell(make: Disclosure.(Where.Stream) -> Fact) = session.tell { make(Where.Stream(it.link, id.id)) }
+    internal inline fun tell(crossinline make: Disclosure.(Where.Stream) -> Fact) = session.tell { make(Where.Stream(it.link, id.id)) }
 
     // 1 while a read of the receiving direction is out. A read sets it before it looks at the session's state, and the end sets
     // the state before it looks at this, so a read the end missed saw the end.

@@ -7,9 +7,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpCall
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure

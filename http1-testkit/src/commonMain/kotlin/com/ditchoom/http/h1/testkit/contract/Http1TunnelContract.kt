@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1.testkit.contract
 
-import com.ditchoom.http.Method
 import com.ditchoom.http.MessageContent
+import com.ditchoom.http.Method
 import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.h1.testkit.Http1ClientFactory

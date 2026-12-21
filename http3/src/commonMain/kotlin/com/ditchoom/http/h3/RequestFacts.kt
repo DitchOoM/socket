@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.tell
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Shown

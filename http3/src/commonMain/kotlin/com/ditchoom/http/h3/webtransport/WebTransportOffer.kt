@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.http.tell
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Status
@@ -17,6 +16,7 @@ import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.toQpack
+import com.ditchoom.http.tell
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.SendEnd

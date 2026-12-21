@@ -5,10 +5,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
-import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestEvents
-import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.LoggedResponse
 import com.ditchoom.http.h1.testkit.RecordingMachine

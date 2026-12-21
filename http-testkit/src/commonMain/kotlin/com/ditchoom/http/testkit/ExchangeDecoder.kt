@@ -11,9 +11,9 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpCalls
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.ReplayedContent
-import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme

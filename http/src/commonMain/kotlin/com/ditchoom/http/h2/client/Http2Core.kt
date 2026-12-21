@@ -15,10 +15,10 @@ import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.LengthMismatch
-import com.ditchoom.http.UnreadableContentLength
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestUnfinished
+import com.ditchoom.http.UnreadableContentLength
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.client.pumpOf
 import com.ditchoom.http.h2.ConnectNotSupported

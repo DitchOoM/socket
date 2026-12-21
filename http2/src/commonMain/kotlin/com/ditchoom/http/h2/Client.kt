@@ -16,10 +16,10 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ReceivedHead
-import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.ResponseEvents
