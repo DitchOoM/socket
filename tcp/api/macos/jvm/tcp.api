@@ -34,6 +34,11 @@ public final class com/ditchoom/tcp/ChunkUse : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/tcp/ChunkUse;
 }
 
+public final class com/ditchoom/tcp/ClientRecording {
+	public final fun closeWrite-ogkYw7w (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun open (Lcom/ditchoom/tcp/TcpClientConnection;Lcom/ditchoom/address/Dial;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/tcp/ClientTls {
 }
 
@@ -570,6 +575,10 @@ public final class com/ditchoom/tcp/Received : com/ditchoom/sansio/Fact, com/dit
 	public fun getLevel-al5wPf0 ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public abstract interface class com/ditchoom/tcp/RecordableClient {
+	public abstract fun recordInto (Lcom/ditchoom/tcp/ClientRecording;)V
 }
 
 public final class com/ditchoom/tcp/RecordingNetwork : com/ditchoom/tcp/SocketNetwork {

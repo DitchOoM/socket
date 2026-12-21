@@ -124,6 +124,10 @@ abstract interface com.ditchoom.tcp/PlatformTcpListener { // com.ditchoom.tcp/Pl
     final object Companion // com.ditchoom.tcp/PlatformTcpListener.Companion|null[0]
 }
 
+abstract interface com.ditchoom.tcp/RecordableClient { // com.ditchoom.tcp/RecordableClient|null[0]
+    abstract fun recordInto(com.ditchoom.tcp/ClientRecording) // com.ditchoom.tcp/RecordableClient.recordInto|recordInto(com.ditchoom.tcp.ClientRecording){}[0]
+}
+
 abstract interface com.ditchoom.tcp/ReplyNow { // com.ditchoom.tcp/ReplyNow|null[0]
     abstract fun sendNow(com.ditchoom.buffer/PlatformBuffer, kotlinx.coroutines/Runnable): kotlin/Boolean // com.ditchoom.tcp/ReplyNow.sendNow|sendNow(com.ditchoom.buffer.PlatformBuffer;kotlinx.coroutines.Runnable){}[0]
 }
@@ -695,6 +699,11 @@ final class com.ditchoom.tcp/AdaptiveReadSize { // com.ditchoom.tcp/AdaptiveRead
 
     final fun observe(com.ditchoom.buffer/ByteCount) // com.ditchoom.tcp/AdaptiveReadSize.observe|observe(com.ditchoom.buffer.ByteCount){}[0]
     final fun observe(kotlin/Int) // com.ditchoom.tcp/AdaptiveReadSize.observe|observe(kotlin.Int){}[0]
+}
+
+final class com.ditchoom.tcp/ClientRecording { // com.ditchoom.tcp/ClientRecording|null[0]
+    final suspend fun closeWrite(kotlin.coroutines/SuspendFunction0<com.ditchoom.outcome/Outcome<kotlin/Unit>>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.tcp/ClientRecording.closeWrite|closeWrite(kotlin.coroutines.SuspendFunction0<com.ditchoom.outcome.Outcome<kotlin.Unit>>){}[0]
+    final suspend fun open(com.ditchoom.tcp/TcpClientConnection, com.ditchoom.address/Dial, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.tcp/ClientRecording.open|open(com.ditchoom.tcp.TcpClientConnection;com.ditchoom.address.Dial;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 }
 
 final class com.ditchoom.tcp/HalfClosed : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/HalfClosed|null[0]
