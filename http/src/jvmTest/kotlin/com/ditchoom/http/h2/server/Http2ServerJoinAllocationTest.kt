@@ -57,7 +57,9 @@ class Http2ServerJoinAllocationTest {
                 peer.feed(requests[next++])
                 val exchange = exchanges.tryReceive().getOrNull() ?: fail("no exchange was handed out")
                 val lane = exchange.lane
-                exchange.request.body.read(atLeast = 2 * PIECE_BYTES) { skip() }.fold({ }, { fail("no bytes: $it") })
+                exchange.request.body
+                    .read(atLeast = 2 * PIECE_BYTES) { skip() }
+                    .fold({ }, { fail("no bytes: $it") })
                 if (!lane.answer(ok, MessageContent.None)) fail("already answered")
                 peer.discard()
                 peer.discard()
@@ -70,7 +72,9 @@ class Http2ServerJoinAllocationTest {
                 repeat(ROUNDS) { one() }
                 best = minOf(best, AllocationWindows.allocatedBytes() - before)
             }
-            println("[h2 server joined exchange] ${best.toDouble() / ROUNDS} B an exchange whose body is joined: request head, join, head-only answer")
+            println(
+                "[h2 server joined exchange] ${best.toDouble() / ROUNDS} B an exchange whose body is joined: request head, join, head-only answer",
+            )
             assertTrue(
                 best <= JOINED_EXCHANGE_MAX_BYTES * ROUNDS,
                 "a joined exchange allocates ${best.toDouble() / ROUNDS} B, over the pinned $JOINED_EXCHANGE_MAX_BYTES B",
