@@ -209,16 +209,25 @@ internal class CoreQuicConnection(
 
     /**
      * Runs [block] as a served connection's block. When it ends, the plain-form streams still open are cut, and the
-     * connection closes: gracefully after a return, at once with an error after a throw or a cancellation.
+     * connection closes by how the block ended ([ConnectionBlockEnd]): gracefully after a return; gracefully with NO_ERROR within
+     * the options' close linger after a cancellation, which is no failure of the handler; at once with the handler's
+     * failure code after a throw.
      */
     suspend fun <R> asBlock(block: suspend (QuicConnection) -> R): R {
-        var returned = false
+        var end: ConnectionBlockEnd = ConnectionBlockEnd.Threw
         try {
-            return block(this).also { returned = true }
+            return block(this).also { end = ConnectionBlockEnd.Returned }
         } finally {
+            val how = end.settled()
             withContext(NonCancellable) {
                 plain.blockEnded()
-                if (returned) close(Shutdown.Graceful()) else closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
+                when (how) {
+                    ConnectionBlockEnd.Returned -> close(Shutdown.Graceful())
+                    // The work will never finish: its streams were cut above, the connection ends gracefully with NO_ERROR.
+                    ConnectionBlockEnd.Cancelled ->
+                        ended(CloseAsker.App, Shutdown.Graceful(), UnfinishedWhy.Cut) { core.closeAsConfigured(it) }
+                    ConnectionBlockEnd.Threw -> closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
+                }
             }
         }
     }
@@ -365,7 +374,7 @@ internal class CoreQuicConnection(
     override suspend fun close(how: Shutdown): ShutdownReport = closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
 
     override suspend fun abort(error: QuicError) {
-        ended(CloseChoice.Immediate(error), CloseAsker.App, Shutdown.Immediate, UnfinishedWhy.Immediate)
+        ended(CloseAsker.App, Shutdown.Immediate, UnfinishedWhy.Immediate) { core.close(CloseChoice.Immediate(error), it) }
     }
 
     @InternalQuicApi
@@ -373,18 +382,18 @@ internal class CoreQuicConnection(
         how: Shutdown,
         by: CloseAsker,
         why: UnfinishedWhy,
-    ): ShutdownReport = ended(coreChoiceOf(how, why), by, how, why)
+    ): ShutdownReport = ended(by, how, why) { core.close(coreChoiceOf(how, why), it) }
 
-    /** Closes as [choice] says, waits until the connection ended and quiche freed it, and answers what it left undelivered. */
+    /** Closes as [close] says, waits until the connection ended and quiche freed it, and answers what it left undelivered. */
     private suspend fun ended(
-        choice: CloseChoice,
         by: CloseAsker,
         how: Shutdown,
         why: UnfinishedWhy,
+        close: suspend (CloseAsker) -> CloseOutcome,
     ): ShutdownReport {
         // The layer above ends first: its goodbye, then every request it carries, within the close's own limit.
         if (how is Shutdown.Graceful) ownership.load().layer.let { layer -> withTimeoutOrNull(how.within) { layer.finish() } }
-        val outcome = core.close(choice, by)
+        val outcome = close(by)
         core.edge.freed.await()
         core.hold.letGo()
         return reportOf(outcome, by, how, why)
