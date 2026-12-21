@@ -22,7 +22,11 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -120,23 +124,25 @@ class Http2TunnelTests {
     @Test
     fun anOpenerOverAGivenConnectionOpensOnItAndLeavesItRunningWhenClosed() =
         inTest {
+            val own = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val link = ScriptedLink()
-            val peer = Http2Peer(link, this)
-            val owner = ConnectionScope(this)
+            val peer = Http2Peer(link, own)
+            val owner = ConnectionScope(own)
             val connection =
                 owner
                     .connectHttp2(ScriptedTransport(link), Origin.Https("example.com"))
                     .fold({ it }, { fail("no connection: $it") })
-            val opener = Http2Tunnels(connection, this)
+            val opener = Http2Tunnels(connection, own)
             val opening = async { opener.open(TunnelRequest.Upgrade(Authority("example.com"), RequestTarget("/chat"), ProtocolName.WebSocket)) }
             val server = peer.accept()
             val stream = assertIs<TunnelOpen.Opened>(opening.await()).stream
             opener.close()
-            stream.write { writeText("still here") }
-            stream.closeWrite()
+            stream.write { writeText("still here") }.fold({ }, { fail("write failed: $it") })
+            stream.closeWrite().fold({ }, { fail("closeWrite failed: $it") })
             val text = StringBuilder()
             assertIs<End.PeerFinished>(server.readEach { text.append(readString()) })
             assertEquals("still here", text.toString())
             owner.shutdown(Shutdown.Immediate).let { }
+            own.cancel()
         }
 }
