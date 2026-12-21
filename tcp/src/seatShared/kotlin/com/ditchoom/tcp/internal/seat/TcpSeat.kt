@@ -243,6 +243,14 @@ internal class TcpSeat(
         return true
     }
 
+    /** Any thread, after the channel's own close returned. */
+    fun channelClosed() = Unit
+
+    /** Any thread: closes the channel here (not on the loop), then tells the loop. */
+    fun closeChannelFromCaller() {
+        channel.closeNow()
+    }
+
     /** Any thread: the drain's bound passed; the channel closes now. */
     fun endDrain() = submit(Job.EndDrain)
 
