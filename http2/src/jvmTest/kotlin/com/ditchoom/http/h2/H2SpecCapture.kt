@@ -122,25 +122,37 @@ internal class H2SpecCapture(
         }
     }
 
+    /** What the capture keeps of one connection, in order: the client's bytes of a read, the header of a frame the server wrote, the client's FIN. */
+    sealed interface Piece {
+        class In(
+            val bytes: ByteArray,
+        ) : Piece
+
+        class Out(
+            val header: ByteArray,
+        ) : Piece
+
+        data object End : Piece
+    }
+
     private fun fixture(
         id: CaseId.H2Spec,
         verdict: CaptureVerdict,
         sessions: List<List<ReplayFact>>,
         memory: BufferFactory,
     ): PlatformBuffer {
-        val recorder = Recorder(4.MiB, WhenFull.Stop)
-        val on = Replaying.of(recorder, ZeroClock, memory) as Replaying.On
-        val connections = ArrayList<RecordedConnection>()
-        for ((index, session) in sessions.withIndex()) {
-            val at = Where.Session("h2-server/${index + 1}")
-            connections += RecordedConnection(at, "http2-server/1", Origin.Unknown)
-            val lane = on.lane(at, "h2")
+        val connections = ArrayList<List<Piece>>()
+        for (session in sessions) {
+            val pieces = ArrayList<Piece>()
             var pending = ByteArray(0)
             for (f in session) {
                 when (f) {
                     is Arrived -> {
-                        if (f.size > 0) lane.tell("in", copyOf(f.size) { f.writeTo(it) }, 0)
-                        if (f.mark == Mark.Finished) lane.tell("end")
+                        if (f.size > 0) {
+                            val b = copyOf(f.size) { f.writeTo(it) }
+                            pieces += Piece.In(ByteArray(f.size) { b[it] })
+                        }
+                        if (f.mark == Mark.Finished) pieces += Piece.End
                     }
                     is BytesSent -> {
                         if (f.size == 0) continue
@@ -151,37 +163,79 @@ internal class H2SpecCapture(
                                 ((pending[0].toInt() and 0xFF) shl 16) or ((pending[1].toInt() and 0xFF) shl 8) or
                                     (pending[2].toInt() and 0xFF)
                             if (pending.size < 9 + n) break
-                            lane.tell("out", copyOf(9) { b -> for (i in 0 until 9) b.writeByte(pending[i]) }, 0)
+                            pieces += Piece.Out(pending.copyOfRange(0, 9))
                             pending = pending.copyOfRange(9 + n, pending.size)
                         }
                     }
                     else -> Unit
                 }
             }
+            connections += pieces
         }
-        val provenance =
-            Provenance(
-                ConformanceCase("h2spec", id.source),
-                ConformanceTool(
-                    "h2spec",
-                    "v2.6.0",
-                    "70ac2294010887f48b18e2d64f5cccd48421fad1",
-                    "157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318",
-                ),
-                Licence("MIT", "META-INF/third-party/h2spec.md"),
-                "h2-frames",
-                verdict,
-            )
-        val file =
-            recorder.recording().recordConformance(
-                memory,
-                Connections.of(connections),
-                provenance,
-                ConformanceEnds.loopback("127.0.0.1", "127.0.0.1"),
-            )
-        recorder.release()
-        return file
+        return build(id, verdict, connections, memory)
     }
+
+    companion object {
+        /** Every case of h2spec's server run, in its order: generic, http2, hpack. */
+        val pinned: List<CaseId.H2Spec> by lazy { (h2specGenericCases + h2specHttp2Cases + h2specHpackCases).keys.toList() }
+
+        fun fileName(id: CaseId.H2Spec): String = "${id.group.name.lowercase()}/${id.section}-${id.number}.rec"
+
+        @Suppress("unused")
+        private val groups = H2SpecGroup.entries
+
+        /** The v5 SYNTHETIC file of [connections]: every event at time zero, so the same behaviour is the same bytes on any machine and run. */
+        fun build(
+            id: CaseId.H2Spec,
+            verdict: CaptureVerdict,
+            connections: List<List<Piece>>,
+            memory: BufferFactory,
+        ): PlatformBuffer {
+            val recorder = Recorder(4.MiB, WhenFull.Stop)
+            val on = Replaying.of(recorder, ZeroClock, memory) as Replaying.On
+            val recorded = ArrayList<RecordedConnection>()
+            for ((index, pieces) in connections.withIndex()) {
+                val at = Where.Session("h2-server/${index + 1}")
+                recorded += RecordedConnection(at, "http2-server/1", Origin.Unknown)
+                val lane = on.lane(at, "h2")
+                for (piece in pieces) {
+                    when (piece) {
+                        is Piece.In -> lane.tell("in", wrap(piece.bytes), 0)
+                        is Piece.Out -> lane.tell("out", wrap(piece.header), 0)
+                        Piece.End -> lane.tell("end")
+                    }
+                }
+            }
+            val provenance =
+                Provenance(
+                    ConformanceCase("h2spec", id.source),
+                    ConformanceTool(
+                        "h2spec",
+                        "v2.6.0",
+                        "70ac2294010887f48b18e2d64f5cccd48421fad1",
+                        "157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318",
+                    ),
+                    Licence("MIT", "META-INF/third-party/h2spec.md"),
+                    "h2-frames",
+                    verdict,
+                )
+            val file =
+                recorder.recording().recordConformance(
+                    memory,
+                    Connections.of(recorded),
+                    provenance,
+                    ConformanceEnds.loopback("127.0.0.1", "127.0.0.1"),
+                )
+            recorder.release()
+            return file
+        }
+
+        private fun wrap(bytes: ByteArray): PlatformBuffer {
+            val b = BufferFactory.managed().allocate(maxOf(bytes.size, 1).bytes)
+            for (x in bytes) b.writeByte(x)
+            b.resetForRead()
+            return b
+        }
 
     private fun copyOf(
         size: Int,
@@ -199,13 +253,5 @@ internal class H2SpecCapture(
         override suspend fun sleepUntil(time: Nanos) = Unit
     }
 
-    companion object {
-        /** Every case of h2spec's server run, in its order: generic, http2, hpack. */
-        val pinned: List<CaseId.H2Spec> by lazy { (h2specGenericCases + h2specHttp2Cases + h2specHpackCases).keys.toList() }
-
-        fun fileName(id: CaseId.H2Spec): String = "${id.group.name.lowercase()}/${id.section}-${id.number}.rec"
-
-        @Suppress("unused")
-        private val groups = H2SpecGroup.entries
-    }
+}
 }
