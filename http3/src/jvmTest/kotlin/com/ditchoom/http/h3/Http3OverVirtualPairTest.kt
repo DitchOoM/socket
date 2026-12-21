@@ -7,6 +7,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
@@ -79,7 +83,7 @@ class Http3OverVirtualPairTest {
                     val body = BufferFactory.deterministic().allocate(5.bytes)
                     body.writeText("hello", Utf8.Strict)
                     body.resetForRead()
-                    response.send(200, body = body)
+                    response.send(Status(200), body = body)
                 }
             }
         var status = -1
@@ -87,7 +91,8 @@ class Http3OverVirtualPairTest {
         var done = false
         launch {
             client.overHttp3 {
-                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/hello"))
+                val response =
+                    request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/hello")))
                 try {
                     val full =
                         response.body

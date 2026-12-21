@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.StalledStream
@@ -29,7 +30,7 @@ class WebTransportServerStallTests {
                 serverRig(
                     onRequest = {
                         path.complete(request.path)
-                        response.send(200)
+                        response.send(Status(200))
                     },
                 )
             val stalled = StalledStream(emptyList()) // opened, then silent: the 0x41 look waits for its first varint

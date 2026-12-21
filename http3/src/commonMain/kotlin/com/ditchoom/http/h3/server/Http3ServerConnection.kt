@@ -12,6 +12,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
@@ -47,14 +51,7 @@ import com.ditchoom.http.h3.QpackDecoderStream
 import com.ditchoom.http.h3.QpackEncoderDriver
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
-import com.ditchoom.http.Authority
-import com.ditchoom.http.Method
-import com.ditchoom.http.RequestTarget
-import com.ditchoom.http.Scheme
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.fieldsOfSection
-import com.ditchoom.http.h3.toQpack
-import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
@@ -72,6 +69,7 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.validatePeerSettings
 import com.ditchoom.http.h3.endOnOurBug
+import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.loweringFrom
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
@@ -80,6 +78,8 @@ import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
+import com.ditchoom.http.h3.toQpack
+import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.StreamRouted
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
 import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
@@ -786,16 +786,16 @@ class Http3ServerConnection internal constructor(
                 try {
                     exchange.onRequest()
                 } catch (e: CancellationException) {
-                cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-                throw e
-            } catch (e: Http3StreamException) {
-                // A violation the handler met reading the request: answered below as reactToRequestError says, which also
-                // ends the response by reset or by the connection's end.
-                throw e
-            } catch (e: Throwable) {
-                cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
-                throw e
-            }
+                    cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+                    throw e
+                } catch (e: Http3StreamException) {
+                    // A violation the handler met reading the request: answered below as reactToRequestError says, which also
+                    // ends the response by reset or by the connection's end.
+                    throw e
+                } catch (e: Throwable) {
+                    cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
+                    throw e
+                }
             // The handler returned: the response is complete. Draining an unread body can surface a connection-level
             // violation the handler never read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed
             // trailing field section ⇒ QPACK_DECOMPRESSION_FAILED). Route it through reactToRequestError rather

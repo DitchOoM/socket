@@ -10,6 +10,12 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Scheme
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
@@ -46,18 +52,7 @@ import com.ditchoom.http.h3.QpackDecoderStream
 import com.ditchoom.http.h3.QpackEncoderDriver
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
-import com.ditchoom.http.Authority
-import com.ditchoom.http.FieldList
-import com.ditchoom.http.Method
-import com.ditchoom.http.RequestTarget
-import com.ditchoom.http.Scheme
-import com.ditchoom.http.Status
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.fieldsOfSection
-import com.ditchoom.http.h3.toQpack
-import com.ditchoom.http.h3.typed
-import com.ditchoom.sansio.FieldName
-import com.ditchoom.sansio.Fields
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
@@ -73,6 +68,7 @@ import com.ditchoom.http.h3.abandonStalledStream
 import com.ditchoom.http.h3.alreadyGone
 import com.ditchoom.http.h3.checkFieldSectionSendable
 import com.ditchoom.http.h3.endOnOurBug
+import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.loweringFrom
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
@@ -84,6 +80,8 @@ import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerPush
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
+import com.ditchoom.http.h3.toQpack
+import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
 import com.ditchoom.http.h3.webtransport.SettingsSender
@@ -106,6 +104,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.InternalSocketApi

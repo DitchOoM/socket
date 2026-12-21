@@ -4,6 +4,10 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.forHttp3Server
@@ -104,7 +108,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             connectionOptions = connectionOptions,
             webTransport = serverUse,
             onWebTransport = onWebTransport,
-            onRequest = { response.send(404) },
+            onRequest = { response.send(Status(404)) },
         ) {
             val result =
                 connectHttp3(
@@ -255,7 +259,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         lacks.missing,
                     )
                     // Nothing was sent: the connection serves its next request as if it had never been asked.
-                    val response = request(Http3Request(method = "GET", authority = "localhost", path = "/after"))
+                    val response =
+                        request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/after")))
                     try {
                         assertEquals(404, response.status)
                     } finally {
@@ -709,7 +714,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                             events.send("h3-request:${request.path}")
                                             val body = textBuffer("h3:${request.path}")
                                             try {
-                                                response.send(200, body = body)
+                                                response.send(Status(200), body = body)
                                             } finally {
                                                 body.freeIfNeeded()
                                             }
@@ -743,7 +748,14 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                 15.seconds.scaled,
                                 webTransport = on,
                             ) {
-                                val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
+                                val response =
+                                    request(
+                                        Http3Request(
+                                            method = Method.Get,
+                                            authority = Authority("localhost"),
+                                            path = RequestTarget("/shared"),
+                                        ),
+                                    )
                                 val plain =
                                     try {
                                         val body =

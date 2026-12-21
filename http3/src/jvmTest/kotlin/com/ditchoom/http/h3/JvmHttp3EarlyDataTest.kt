@@ -18,6 +18,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
@@ -185,7 +186,7 @@ class JvmHttp3EarlyDataTest {
                                 val connection = this
                                 connection.serveHttp3(replaySafety = replaySafety) {
                                     handled.send(Handled(request.method, request.path, beforeConfirmation = channel.dropping))
-                                    response.send(200)
+                                    response.send(Status(200))
                                 }
                             }
                         }

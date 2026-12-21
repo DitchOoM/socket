@@ -4,10 +4,15 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
+import com.ditchoom.http.h3.server.Responded
 import com.ditchoom.io.read
 import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
@@ -105,7 +110,7 @@ class Http3FieldSectionSizeTests {
 
     private suspend fun serveRequest(
         pieces: List<List<Int>>,
-        onRequest: suspend Http3ServerExchange.() -> Unit,
+        onRequest: suspend Http3ServerExchange.() -> Responded,
         vararg clientSettings: Http3Setting,
     ): ScriptedPeer {
         val peer = ScriptedPeer(pieces)
@@ -130,7 +135,7 @@ class Http3FieldSectionSizeTests {
                 val peer =
                     serveRequest(listOf(H3Wire.headers(sizedTo(size, requestHead))), {
                         ran = true
-                        response.send(200)
+                        response.send(Status(200))
                     })
                 assertEquals(served, ran, "a request head of $size bytes against the limit $limit")
                 if (!served) {
@@ -161,7 +166,7 @@ class Http3FieldSectionSizeTests {
         }
     }
 
-    private val get = Http3Request(method = "GET", authority = "h.test", path = "/")
+    private val get = Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/"))
 
     @Test
     fun aResponseHeadAtTheLimitIsRead_oneByteOverIsAStreamError() =
@@ -226,10 +231,10 @@ class Http3FieldSectionSizeTests {
                     listOf(H3Wire.headers(requestHead)),
                     {
                         try {
-                            response.send(200, listOf(QpackHeaderField("x-big", "b".repeat(300))))
+                            response.send(Status(200), listOf(QpackHeaderField("x-big", "b".repeat(300))))
                         } catch (e: Http3StreamException) {
                             failure.complete(e)
-                            response.send(204)
+                            response.send(Status(204))
                         }
                     },
                     Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, 200L),

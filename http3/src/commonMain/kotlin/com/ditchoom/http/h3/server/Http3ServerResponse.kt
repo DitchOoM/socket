@@ -9,20 +9,20 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
-import com.ditchoom.http.h3.Http3TransportException
-import com.ditchoom.http.h3.ResetWhy
-import com.ditchoom.http.h3.toQpack
-import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.Fields
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3StreamWriter
+import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.requestAnswered
+import com.ditchoom.http.h3.toQpack
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.sansio.Fields
 
 /**
  * The response side of a server [Http3ServerExchange] (RFC 9114 §4.1). Answer in one call, [send], or stream: [sendHeaders]

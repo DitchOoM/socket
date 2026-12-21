@@ -8,6 +8,10 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.retainAll
@@ -87,7 +91,7 @@ class Http3BodyAtCloseVirtualTest {
                                 .use { it.contiguous() }
                         got = body.readText(body.remaining())
                         body.freeIfNeeded()
-                        runCatching { response.send(200) }
+                        runCatching { response.send(Status(200)) }
                     }
                 }
             val watching =
@@ -157,7 +161,7 @@ class Http3BodyAtCloseVirtualTest {
             val serving =
                 launch {
                     server.serveHttp3 {
-                        response.sendHeaders(200)
+                        response.sendHeaders(Status(200))
                         headSent = true
                         bodyGate.await()
                         val bytes = chunk()
@@ -178,7 +182,7 @@ class Http3BodyAtCloseVirtualTest {
                             val response =
                                 request(
                                     com.ditchoom.http.h3.client
-                                        .Http3Request("GET", "localhost", "/dl"),
+                                        .Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/dl")),
                                 )
                             if (!parked) lateGate.await()
                             val body =

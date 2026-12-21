@@ -8,6 +8,10 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
@@ -82,11 +86,11 @@ class Http3CutBodyVirtualTest {
                 launch {
                     server.serveHttp3 {
                         if (request.path == "/ok") {
-                            response.send(200, body = chunk("fine"))
+                            response.send(Status(200), body = chunk("fine"))
                             okServed = true
                             return@serveHttp3
                         }
-                        response.sendHeaders(200)
+                        response.sendHeaders(Status(200))
                         val part = chunk("half of a bo")
                         response.writeBody(part)
                         part.freeIfNeeded()
@@ -107,7 +111,8 @@ class Http3CutBodyVirtualTest {
             val requesting =
                 launch {
                     client.overHttp3 {
-                        val response = request(Http3Request("GET", "localhost", "/cut"))
+                        val response =
+                            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/cut")))
                         headRead = true
                         end =
                             try {
@@ -123,7 +128,7 @@ class Http3CutBodyVirtualTest {
                             } finally {
                                 response.close()
                             }
-                        val ok = request(Http3Request("GET", "localhost", "/ok"))
+                        val ok = request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/ok")))
                         val full =
                             ok.body
                                 .retainAll(64.MiB)
@@ -176,7 +181,7 @@ class Http3CutBodyVirtualTest {
                 launch {
                     server.serveHttp3 {
                         if (request.path == "/ok") {
-                            response.send(200, body = chunk("fine"))
+                            response.send(Status(200), body = chunk("fine"))
                             return@serveHttp3
                         }
                         handlerStarted.complete(Unit)
@@ -193,7 +198,7 @@ class Http3CutBodyVirtualTest {
                                 BodyEnd.Failed(t)
                             }
                         serverSaw.complete(result)
-                        responseRefusal.complete(runCatching { response.send(200) }.exceptionOrNull())
+                        responseRefusal.complete(runCatching { response.send(Status(200)) }.exceptionOrNull())
                     }
                 }
             var callerGot: Throwable? = null
@@ -211,7 +216,7 @@ class Http3CutBodyVirtualTest {
                                     throw bug
                                 }
                             }.exceptionOrNull()
-                        val ok = request(Http3Request("GET", "localhost", "/ok"))
+                        val ok = request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/ok")))
                         val full =
                             ok.body
                                 .retainAll(64.MiB)

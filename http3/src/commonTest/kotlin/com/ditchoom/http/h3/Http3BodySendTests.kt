@@ -11,6 +11,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.server.Http3ServerResponse
 import com.ditchoom.io.Deadline
@@ -39,7 +40,7 @@ class Http3BodySendTests {
             val wire = WireRecorder()
             val response = response(wire, FixtureBuffers)
             val body = bodyOf(BODY)
-            response.sendHeaders(200)
+            response.sendHeaders(Status(200))
             response.writeBody(body)
 
             val data = wire.frames().drop(1)
@@ -54,7 +55,7 @@ class Http3BodySendTests {
         recordedTest {
             val wire = WireRecorder()
             val response = response(wire, FixtureBuffers)
-            response.send(200, body = bodyOf(BODY))
+            response.send(Status(200), body = bodyOf(BODY))
 
             assertEquals(listOf(16_384, 16_384, BODY - 32_768), wire.frames().drop(1).map { it.payload.size })
             assertEquals(true, wire.finished, "the FIN leaves with the last DATA frame")
@@ -67,7 +68,7 @@ class Http3BodySendTests {
         recordedTest {
             val counting = CountingFactory()
             val response = response(WireRecorder(), counting)
-            response.sendHeaders(200)
+            response.sendHeaders(Status(200))
             val before = counting.allocatedBytes
             response.writeBody(bodyOf(BODY))
             assertEquals(0L, counting.allocatedBytes - before, "bytes HTTP/3 drew from its pool to send a $BODY-byte body")

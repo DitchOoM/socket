@@ -6,6 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.OwnedStream
@@ -92,7 +93,7 @@ class Http3ServerResponseSendTests {
             val stream = RecordingStream()
             val response = response(stream)
 
-            response.send(204)
+            response.send(Status(204))
             response.finish()
 
             assertEquals(1, stream.sends.size, "sending calls for a response without a body: ${stream.sends}")
@@ -108,7 +109,7 @@ class Http3ServerResponseSendTests {
             repeat(5) { body.writeByte(7) }
             body.resetForRead()
 
-            response.send(200, body = body)
+            response.send(Status(200), body = body)
             response.finish()
 
             assertEquals(2, stream.sends.size, "sending calls for a response with a body: ${stream.sends}")
@@ -123,7 +124,7 @@ class Http3ServerResponseSendTests {
             val stream = RecordingStream()
             val response = response(stream)
 
-            response.sendHeaders(200)
+            response.sendHeaders(Status(200))
             response.finish()
 
             assertEquals(listOf(Sent.Bytes::class, Sent.Fin::class), stream.sends.map { it::class })

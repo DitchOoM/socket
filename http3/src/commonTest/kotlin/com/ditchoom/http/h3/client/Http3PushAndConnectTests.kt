@@ -1,6 +1,9 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Wire
@@ -113,7 +116,7 @@ class Http3PushAndConnectTests {
             ),
         )
 
-    private val get = Http3Request(method = "GET", authority = "h.test", path = "/")
+    private val get = Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/"))
 
     private fun promiseFor(
         method: String,

@@ -5,6 +5,9 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
@@ -59,7 +62,7 @@ class Http3BlockedSectionTests {
         return buildList { while (buf.remaining() > 0) add(QpackDecoderInstructionCodec.decode(buf)) }
     }
 
-    private val get = Http3Request(method = "GET", authority = "h.test", path = "/")
+    private val get = Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/"))
 
     private fun peerEncoder(
         silence: kotlin.time.Duration,

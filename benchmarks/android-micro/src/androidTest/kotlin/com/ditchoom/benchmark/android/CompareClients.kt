@@ -15,6 +15,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.http.Authority
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -187,7 +188,7 @@ internal class OursH3Client(
     private val connection: Http3Connection = runBlocking { ready.await() }
 
     override suspend fun get(path: String): Long {
-        val response = connection.request(Http3Request("GET", authority, path))
+        val response = connection.request(Http3Request(method = Method.Get, authority = Authority(authority), path = RequestTarget(path)))
         check(response.status == 200) { "status ${response.status}" }
         var total = 0L
         try {

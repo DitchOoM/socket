@@ -16,8 +16,8 @@ import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.Http3Violation
-import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.io.ByteIn

@@ -5,6 +5,10 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
@@ -74,13 +78,14 @@ class Http3ReadAllVirtualTest {
                         val body = BufferFactory.deterministic().allocate(size.bytes)
                         repeat(size) { body.writeByte((it and 0x7F).toByte()) }
                         body.resetForRead()
-                        response.send(200, body = body)
+                        response.send(Status(200), body = body)
                     }
                 }
             var done = false
             launch {
                 client.overHttp3 {
-                    val response = request(Http3Request(method = "GET", authority = "localhost", path = "/big"))
+                    val response =
+                        request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/big")))
                     try {
                         result =
                             response.body.readAll(limit) { all ->

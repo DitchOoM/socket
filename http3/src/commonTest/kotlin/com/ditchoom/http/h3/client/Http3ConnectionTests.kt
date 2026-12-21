@@ -13,6 +13,9 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Authority
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -385,7 +388,7 @@ class Http3ConnectionTests {
                     "error went anywhere. connectionError=${connection.connectionError}",
             )
             assertNull(connection.connectionError, "one stalled push stream must not become a connection error")
-            val ok = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
+            val ok = connection.request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")))
             assertEquals(200, ok.status, "the connection must still serve a request after abandoning the stalled push stream")
             ok.close()
         }
@@ -425,7 +428,7 @@ class Http3ConnectionTests {
                 )
 
             val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked(), maxPushId = 8)
-            connection.request(Http3Request(method = "GET", authority = "h.test", path = "/")).close()
+            connection.request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/"))).close()
             val push = connection.pushes.first()
             assertEquals(pushId, push.pushId, "sanity: the PUSH_PROMISE on the request stream was surfaced")
 
@@ -1124,7 +1127,10 @@ class Http3ConnectionTests {
                             bidi = ArrayDeque(listOf(FakeStream(0, request))),
                         )
                     val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked(), maxPushId = 8)
-                    connection.request(Http3Request(method = "GET", authority = "h.test", path = "/")).close()
+                    connection
+                        .request(
+                            Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")),
+                        ).close()
                     val response = connection.pushes.first().response()
                     // The connection's streams have run out: it has ended, and the push handler has woken.
                     testScheduler.advanceUntilIdle()
@@ -1480,7 +1486,10 @@ class Http3ConnectionTests {
                 val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
 
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
-                val response = connection.request(Http3Request(method = "GET", authority = "example.com", path = "/"))
+                val response =
+                    connection.request(
+                        Http3Request(method = Method.Get, authority = Authority("example.com"), path = RequestTarget("/")),
+                    )
 
                 assertEquals(200, response.status)
                 assertEquals(listOf(QpackHeaderField("content-type", "text/plain")), response.headers)
@@ -1524,7 +1533,12 @@ class Http3ConnectionTests {
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                 val response =
                     connection.request(
-                        Http3Request(method = "POST", authority = "h.test", path = "/upload", body = asciiBuffer("body!")),
+                        Http3Request(
+                            method = Method.Post,
+                            authority = Authority("h.test"),
+                            path = RequestTarget("/upload"),
+                            body = asciiBuffer("body!"),
+                        ),
                     )
 
                 assertEquals(204, response.status)
@@ -1560,7 +1574,9 @@ class Http3ConnectionTests {
                 // request stream is reset with H3_MESSAGE_ERROR — not a connection error.
                 val e =
                     assertFailsWith<Http3StreamException> {
-                        connection.request(Http3Request(method = "GET", authority = "example.com", path = "/"))
+                        connection.request(
+                            Http3Request(method = Method.Get, authority = Authority("example.com"), path = RequestTarget("/")),
+                        )
                     }
                 assertEquals(Http3ErrorCode.MESSAGE_ERROR, e.errorCode)
                 // The request's FIN already ended our sending direction, so the reset reaches the peer as STOP_SENDING.
@@ -1582,7 +1598,10 @@ class Http3ConnectionTests {
                 val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
 
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
-                val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
+                val response =
+                    connection.request(
+                        Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")),
+                    )
                 assertEquals(200, response.status)
                 val body =
                     response.body
@@ -1667,7 +1686,7 @@ class Http3ConnectionTests {
 
                 val e =
                     assertFailsWith<Http3StreamException> {
-                        connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
+                        connection.request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")))
                     }
                 assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, e.errorCode)
             }
@@ -1684,7 +1703,7 @@ class Http3ConnectionTests {
 
                 val e =
                     assertFailsWith<Http3StreamException> {
-                        connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
+                        connection.request(Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")))
                     }
                 assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, e.errorCode)
             }
@@ -1702,7 +1721,10 @@ class Http3ConnectionTests {
                 val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
 
-                val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
+                val response =
+                    connection.request(
+                        Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")),
+                    )
                 assertEquals(200, response.status)
                 val e =
                     assertFailsWith<Http3StreamException> {
@@ -1765,7 +1787,10 @@ class Http3ConnectionTests {
                 val scope = fakeScopeWithBidi(this, FakeStream(0, recording))
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
 
-                val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
+                val response =
+                    connection.request(
+                        Http3Request(method = Method.Get, authority = Authority("h.test"), path = RequestTarget("/")),
+                    )
                 assertEquals(200, response.status)
                 response.cancel()
                 // The request's FIN already ended our sending direction, so the cancel reaches the peer as STOP_SENDING.
@@ -1914,7 +1939,10 @@ class Http3ConnectionTests {
                 )
             val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
 
-            val response = connection.request(Http3Request("GET", "example.test", "/"))
+            val response =
+                connection.request(
+                    Http3Request(method = Method.Get, authority = Authority("example.test"), path = RequestTarget("/")),
+                )
             response.close()
 
             assertEquals(1, requestStream.sends.size, "sending calls for a request without a body: ${requestStream.sends}")
@@ -1936,7 +1964,10 @@ class Http3ConnectionTests {
             repeat(5) { body.writeByte(7) }
             body.resetForRead()
 
-            val response = connection.request(Http3Request("POST", "example.test", "/", body = body))
+            val response =
+                connection.request(
+                    Http3Request(method = Method.Post, authority = Authority("example.test"), path = RequestTarget("/"), body = body),
+                )
             response.close()
 
             assertEquals(2, requestStream.sends.size, "sending calls for a request with a body: ${requestStream.sends}")
