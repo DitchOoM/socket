@@ -301,7 +301,7 @@ private suspend fun roundTrip(
 internal class ArrayQueueDispatcher(
     name: String,
 ) : CoroutineDispatcher() {
-    private val queue = ArrayBlockingQueue<Runnable>(QUEUE)
+    private val queue = ArrayBlockingQueue<Runnable>(CAPACITY)
 
     /** Tasks dispatched and not yet taken, counted beside the queue so a probe reads it without taking the queue's lock. */
     private val queued = AtomicInteger()
@@ -339,7 +339,8 @@ internal class ArrayQueueDispatcher(
 
     fun close() = thread.interrupt()
 
-    private companion object {
-        const val QUEUE = 64
+    companion object {
+        /** How many tasks wait for [thread] at most. */
+        const val CAPACITY = 64
     }
 }
