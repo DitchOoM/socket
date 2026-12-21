@@ -8,6 +8,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicPreSendHold
@@ -41,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class InjectedClockWaitsTests {
     @Test
-    fun aTraceFactoryThatBlocksIsWaitedForOnTheConnectsClock() =
+    fun aTraceFactoryThatBlocksIsWaitedForOnTheConnectsClock(): Unit =
         recordedBlocking {
             val clock = HandClock()
             val factoryReturns = CountDownLatch(1)
@@ -57,14 +58,17 @@ class InjectedClockWaitsTests {
                 assertEquals(1, clock.sleeping(), "step Armed: the wait for the factory sleeps on the connect's clock")
                 assertFalse(answered.isCompleted, "step Armed: the clock has not moved")
                 clock.advance(1.hours)
-                assertIs<Kept.Late>(withTimeout(HANG_GUARD) { answered.await() }, "step Passed: the factory was not waited for past the bound")
+                assertIs<Kept.Late>(
+                    withTimeout(HANG_GUARD) { answered.await() },
+                    "step Passed: the factory was not waited for past the bound",
+                )
             } finally {
                 factoryReturns.countDown()
             }
         }
 
     @Test
-    fun aNameThatNeverResolvesIsWaitedForOnTheConnectsClockAndEndsNeverSentResolvingTheName() =
+    fun aNameThatNeverResolvesIsWaitedForOnTheConnectsClockAndEndsNeverSentResolvingTheName(): Unit =
         recordedBlocking {
             val clock = HandClock()
             val transport = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via(HostResolver { awaitCancellation() }))
@@ -89,7 +93,7 @@ class InjectedClockWaitsTests {
         }
 
     @Test
-    fun aCallWaitingForTheSenderIsWaitedForOnTheConnectsClock() =
+    fun aCallWaitingForTheSenderIsWaitedForOnTheConnectsClock(): Unit =
         recordedBlocking {
             val clock = HandClock()
             val gate = SenderGate(clock.clocks())
