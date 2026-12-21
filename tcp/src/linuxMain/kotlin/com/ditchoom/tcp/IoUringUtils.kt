@@ -127,8 +127,8 @@ private fun mapPlainErrno(
     operation: String,
     message: String,
     context: WhileDialing,
-): TransportException {
-    return when (errorCode) {
+): TransportException =
+    when (errorCode) {
         ECONNREFUSED ->
             connectFailure(
                 context,
@@ -179,7 +179,6 @@ private fun mapPlainErrno(
         EMFILE, ENFILE -> descriptorsExhausted(errorCode, message, context)
         else -> TransportException(IoFault.Platform(PlatformDetail.Text(message)))
     }
-}
 
 /** Whether [operation] under [context] is a read or write on a link that was up, rather than a connect, a socket, a bind or an accept. */
 private fun endsAnEstablishedLink(
@@ -199,8 +198,7 @@ private fun accessDenied(
     context: WhileDialing,
     access: NetworkAccess,
     detail: PlatformDetail,
-): TransportException =
-    connectFailure(context, detail) { TransportException(TransportFailure.Connect.AccessDenied(it, access, detail)) }
+): TransportException = connectFailure(context, detail) { TransportException(TransportFailure.Connect.AccessDenied(it, access, detail)) }
 
 /** `EMFILE` / `ENFILE` as the exhaustion it is, with the process's limit read now. */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)

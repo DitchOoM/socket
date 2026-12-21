@@ -131,8 +131,10 @@ internal fun wrapJvmException(
                 // with ETIMEDOUT or the ICMP errno it kept. The JDK throws a plain IOException with strerror for every errno there (OpenJDK IOUtil.c:218-221).
                 context is WhileDialing.Not &&
                     (
-                        msg.contains("connection timed out") || msg.contains("no route to host") ||
-                            msg.contains("network is unreachable") || msg.contains("host is down")
+                        msg.contains("connection timed out") ||
+                            msg.contains("no route to host") ||
+                            msg.contains("network is unreachable") ||
+                            msg.contains("host is down")
                     ) ->
                     TransportException(TransportFailure.Closed.LinkLost(LossKind.PeerUnanswered, PlatformDetail.of(ex.message)), ex)
                 // L26 (tcp_diag.c:642-653 @ linux v6.18; Android netd NetlinkHandler.cpp:124-155): the system destroyed the socket (ECONNABORTED).
