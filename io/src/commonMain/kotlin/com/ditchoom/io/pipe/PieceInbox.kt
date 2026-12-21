@@ -135,8 +135,8 @@ class PieceInbox {
 
 /**
  * The reads of a tunnel's stream: the pieces of its [inbox], each run of each lent in place (the memory the connection received it
- * in), and given back run by run as the reader reads past it, which is when the peer's flow-control credit goes back. Only a read that
- * spans two pieces copies, as every scoped read does.
+ * in), and given back run by run as the reader reads past it, which is when the peer's flow-control credit goes back (or, for a run the
+ * reader keeps with `retain()`, when it is kept: see [handOver]). Only a read that spans two pieces copies, as every scoped read does.
  */
 @InternalIoApi
 class PieceSource(
