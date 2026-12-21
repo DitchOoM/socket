@@ -8,10 +8,10 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import java.util.Base64
 import java.util.zip.ZipFile
 
 plugins {
@@ -775,7 +775,8 @@ val evidenceListeners =
 
 /** A module has JVM tests when a source directory named `*Test` (jvmTest, commonTest, commonJvmTest, coreTest...) holds Kotlin. */
 fun Project.hasJvmTestSources(): Boolean =
-    file("src").listFiles { f -> f.isDirectory && f.name.endsWith("Test") && f.name !in setOf("androidTest", "androidInstrumentedTest") }
+    file("src")
+        .listFiles { f -> f.isDirectory && f.name.endsWith("Test") && f.name !in setOf("androidTest", "androidInstrumentedTest") }
         .orEmpty()
         .any { dir -> dir.walkTopDown().any { it.isFile && it.extension == "kt" } }
 allprojects {
@@ -840,16 +841,21 @@ allprojects {
                             if (entry.isDirectory) {
                                 File(entry, evidenceListenerFile).let { it.isFile && listed(it.readText()) }
                             } else {
-                                entry.isFile && entry.extension == "jar" &&
+                                entry.isFile &&
+                                    entry.extension == "jar" &&
                                     ZipFile(entry).use { zip ->
-                                        zip.getEntry(evidenceListenerFile)?.let { listed(zip.getInputStream(it).bufferedReader().readText()) } ?: false
+                                        zip
+                                            .getEntry(
+                                                evidenceListenerFile,
+                                            )?.let { listed(zip.getInputStream(it).bufferedReader().readText()) }
+                                            ?: false
                                     }
                             }
                         }
                     if (!found) {
                         throw GradleException(
-                            "$module:$taskName runs JVM tests without a failure-evidence listener on its classpath: a red test would leave no " +
-                                "bundle. List one in src/jvmTest/resources/$evidenceListenerFile (one of: ${evidenceListeners.joinToString()}).",
+                            "$module:$taskName runs JVM tests without a failure-evidence listener on its classpath: " +
+                                "a red test would leave no bundle. List one in src/jvmTest/resources/$evidenceListenerFile (one of: ${evidenceListeners.joinToString()}).",
                         )
                     }
                 }
@@ -893,7 +899,8 @@ class OffJvmFailureBundles(
     ) {
         if (outputEvent.message.contains("::core-flight-file::")) {
             synchronized(markers) {
-                markers.getOrPut(keyOf(testDescriptor)) { ArrayList() } += outputEvent.message.lines().filter { it.contains("::core-flight-file::") }
+                markers.getOrPut(keyOf(testDescriptor)) { ArrayList() } +=
+                    outputEvent.message.lines().filter { it.contains("::core-flight-file::") }
             }
         }
     }
@@ -910,16 +917,34 @@ class OffJvmFailureBundles(
         val failure = File(directory, "$method.$task.failure.txt")
         failure.writeText(
             buildString {
-                append("test: ").append(testDescriptor.className).append('.').append(testDescriptor.name).append('\n')
+                append("test: ")
+                    .append(testDescriptor.className)
+                    .append('.')
+                    .append(testDescriptor.name)
+                    .append('\n')
                 append("task: ").append(task).append('\n')
                 append("lane: ").append(lane).append('\n')
                 append("This test ran off the JVM, so it has the failure and what testkit wrote (below), no thread dump.\n\n")
-                result.exceptions.forEach { append(it.stackTraceToString().lines().take(120).joinToString("\n")).append("\n\n") }
+                result.exceptions.forEach {
+                    append(
+                        it
+                            .stackTraceToString()
+                            .lines()
+                            .take(120)
+                            .joinToString("\n"),
+                    ).append("\n\n")
+                }
             },
         )
         written += failure
         // What testkit's bundle wrote under `unnamed/` for this test (its failure text starts with this failure's message), filed under the test.
-        val message = result.exceptions.firstOrNull()?.message?.lineSequence()?.firstOrNull().orEmpty()
+        val message =
+            result.exceptions
+                .firstOrNull()
+                ?.message
+                ?.lineSequence()
+                ?.firstOrNull()
+                .orEmpty()
         val unnamed = File(flight, "unnamed")
         val claimed =
             if (message.isEmpty()) {
@@ -930,8 +955,7 @@ class OffJvmFailureBundles(
                     ?.filter { file ->
                         val line = file.readLines().firstOrNull().orEmpty()
                         line.isNotEmpty() && (line.contains(message) || message.contains(line.substringAfter(": ", line)))
-                    }
-                    ?.map { it.name.substringBefore('.') }
+                    }?.map { it.name.substringBefore('.') }
                     ?.toSet()
                     .orEmpty()
             }
@@ -946,7 +970,11 @@ class OffJvmFailureBundles(
             val path = body.substringBefore("::")
             val data = body.substringAfter("::", "")
             if (path.isEmpty() || data.isEmpty()) continue
-            val name = path.substringAfterLast('/').let { if (path.contains("/unnamed/")) it.replace(Regex("^test-\\d+\\."), "$method.") else it }
+            val name =
+                path
+                    .substringAfterLast(
+                        '/',
+                    ).let { if (path.contains("/unnamed/")) it.replace(Regex("^test-\\d+\\."), "$method.") else it }
             if (name == "manifest.jsonl") continue
             val file = File(directory, name)
             runCatching { file.writeBytes(Base64.getDecoder().decode(data)) }.onSuccess { written += file }
@@ -961,7 +989,11 @@ class OffJvmFailureBundles(
 allprojects {
     tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
         if (this is Test) return@configureEach
-        val flight = project.layout.buildDirectory.dir("core-flight").get().asFile
+        val flight =
+            project.layout.buildDirectory
+                .dir("core-flight")
+                .get()
+                .asFile
         val lane = (System.getenv("GITHUB_JOB") ?: "local") + "::" + path
         val listener = OffJvmFailureBundles(flight, rootDir, name, lane)
         addTestListener(listener)

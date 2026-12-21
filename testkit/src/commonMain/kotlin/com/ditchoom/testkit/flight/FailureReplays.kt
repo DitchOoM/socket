@@ -84,7 +84,13 @@ internal object FailureReplays {
         val files = ArrayList<WrittenFile>()
         val all = held.load()
         for ((n, entry) in all.withIndex()) {
-            if (entry.recorder.recording().all.isEmpty()) continue
+            if (entry.recorder
+                    .recording()
+                    .all
+                    .isEmpty()
+            ) {
+                continue
+            }
             val directory = flightDirectory() + "/" + test.testClass
             val path = "$directory/${test.method}.network${if (n == 0) "" else (n + 1).toString()}.replay.recording"
             val file =

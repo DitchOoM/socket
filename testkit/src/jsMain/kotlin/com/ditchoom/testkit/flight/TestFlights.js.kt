@@ -4,8 +4,7 @@ package com.ditchoom.testkit.flight
 // CI uploads). A browser has no files: each file is printed to the test log as a marker line (FlightMarker.kt) that scripts/ci-red extracts.
 // No QUIC engine runs on this platform, so only a failure's own files (and a testkit network's replay) are written.
 
-private fun isNode(): Boolean =
-    js("typeof process !== 'undefined' && process.versions != null && process.versions.node != null") as Boolean
+private fun isNode(): Boolean = js("typeof process !== 'undefined' && process.versions != null && process.versions.node != null") as Boolean
 
 private fun env(name: String): String = js("(typeof process !== 'undefined' && process.env && process.env[name]) || ''") as String
 
@@ -58,7 +57,9 @@ internal actual fun writeBytesFile(
         logLine(flightMarkerLine(path, array))
         return true
     }
-    val encoded = kotlin.io.encoding.Base64.encode(array)
+    val encoded =
+        kotlin.io.encoding.Base64
+            .encode(array)
     return try {
         js("require('fs').writeFileSync(path, require('buffer').Buffer.from(encoded, 'base64'))")
         true

@@ -44,7 +44,14 @@ private inline fun attempt(action: () -> Boolean): Boolean =
         false
     }
 
-internal actual fun flightDirectory(): String = if (isNode()) env("CORE_FLIGHT_DIR").ifEmpty { cwd() + "/build/core-flight" } else "core-flight"
+internal actual fun flightDirectory(): String =
+    if (isNode()) {
+        env("CORE_FLIGHT_DIR").ifEmpty {
+            cwd() + "/build/core-flight"
+        }
+    } else {
+        "core-flight"
+    }
 
 internal actual fun makeDirectories(path: String): Boolean = if (isNode()) attempt { nodeMkdirs(path) } else true
 
@@ -73,7 +80,9 @@ internal actual fun writeBytesFile(
         logLine(flightMarkerLine(path, array))
         return true
     }
-    val encoded = kotlin.io.encoding.Base64.encode(array)
+    val encoded =
+        kotlin.io.encoding.Base64
+            .encode(array)
     return attempt { nodeWriteBase64(path, encoded) }
 }
 
