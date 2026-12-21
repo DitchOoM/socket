@@ -95,6 +95,8 @@ kotlin {
             api(project(":http2"))
             api(project(":sans-io-call"))
             api(project(":"))
+            // bindHttp2 binds a TCP listener: its TLS config (TlsServerConfig) is in this module's signatures.
+            api(project(":tcp"))
             // A codec's DecodeException is a body decoder refusing the content (Undecodable), not a bug.
             implementation(libs.buffer.codec)
         }
