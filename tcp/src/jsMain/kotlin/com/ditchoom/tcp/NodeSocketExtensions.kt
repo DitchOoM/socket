@@ -303,13 +303,6 @@ internal sealed interface NodeHost {
         /** Read once at the edge: `process` does not exist in a browser, which is not Windows. */
         val running: NodeHost =
             if (js("typeof process !== 'undefined' && process.platform === 'win32'") as Boolean) Windows else Other
-
-        /**
-         * Whether this OS lets a SO_REUSEADDR listen sit over a live listener on an overlapping address (Darwin and the BSDs do;
-         * Linux and Windows refuse in `listen` themselves). Read once at the edge, as [running] is.
-         */
-        val reuseAddrOverlapsListeners: Boolean =
-            js("typeof process !== 'undefined' && process.platform !== 'linux' && process.platform !== 'win32'") as Boolean
     }
 }
 
@@ -353,3 +346,23 @@ private const val RESET_AT_CONNECT = "ditchoomResetAtConnect"
 
 /** Whether [connect] found this socket reset before its `connect` event (a connection made, then reset). */
 internal val Socket.resetAtConnect: Boolean get() = asDynamic()[RESET_AT_CONNECT] == true
+
+/**
+ * Whether a SO_REUSEADDR `listen` can sit over a live listener on an overlapping address. Darwin and the BSDs let it through, so the
+ * listener probes first; Linux and Windows refuse a true overlap in `listen` themselves, and a probe there also refuses a listener on an
+ * address the bind does not overlap. Read once at the edge, as [NodeHost.running] is.
+ */
+internal sealed interface OverlapGuard {
+    data object KernelRefuses : OverlapGuard
+
+    data object ProbeFirst : OverlapGuard
+
+    companion object {
+        val running: OverlapGuard =
+            if (js("typeof process !== 'undefined' && (process.platform === 'linux' || process.platform === 'win32')") as Boolean) {
+                KernelRefuses
+            } else {
+                ProbeFirst
+            }
+    }
+}
