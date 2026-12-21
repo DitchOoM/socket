@@ -96,7 +96,8 @@ class TcpConfig private constructor(
  * This config for one accepted connection: with `Buffers` observed at any level, a seat of its own over its factory, named when
  * the server tells the accept; otherwise this config itself. Every platform's server calls it where it makes the accepted socket.
  */
-internal fun TcpConfig.forAccepted(): TcpConfig {
+@InternalSocketApi
+fun TcpConfig.forAccepted(): TcpConfig {
     val memory = BufferSeat.unnamed(bufferFactory, watch)
     return if (memory === bufferFactory) this else withBufferFactory(memory)
 }

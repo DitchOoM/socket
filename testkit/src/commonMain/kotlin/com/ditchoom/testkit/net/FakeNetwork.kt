@@ -29,6 +29,7 @@ import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.SocketNetwork
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.forAccepted
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.FailureReplays
 import com.ditchoom.testkit.virtualClocks
@@ -316,7 +317,7 @@ class FakeNetwork(
                     null,
                 )
             }
-            val server = NetSocket(config, this@FakeNetwork)
+            val server = NetSocket(TcpConfig.server(listener.serving).forAccepted().transport, this@FakeNetwork)
             val link = Link(this@FakeNetwork, client, server, from, host)
             update(linksUp) { it + link }
             client.local = nextEphemeral.fetchAndIncrement()

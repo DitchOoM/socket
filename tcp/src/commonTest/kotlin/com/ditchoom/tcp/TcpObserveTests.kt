@@ -63,7 +63,6 @@ import com.ditchoom.transport.sansio.body
 import com.ditchoom.transport.sansio.finish
 import com.ditchoom.transport.sansio.send
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -80,8 +79,6 @@ import kotlin.time.Duration.Companion.seconds
 
 /** What a config's `observe` calls keep of a session over a real loopback socket, at which level, and what they never keep. */
 class TcpObserveTests {
-    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
-
     private val secretBody = "PAYLOAD-MARKER-4471"
 
     private suspend fun CoroutineScope.roundTrip(
@@ -234,24 +231,16 @@ class TcpObserveTests {
 
     @Test
     fun anAcceptedConnectionTellsWhatItsMemoryCameToUnderTheNameOfItsAccept() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             val events = Channel<Observed>(Channel.UNLIMITED)
             val config = TransportConfig.Default.observe(Tcp.Info + Buffers.Info, Observer { events.trySend(it) })
-            val server =
-                TcpListener
-                    .bind(
-                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                        config,
-                    ).orReturn { fail("not bound: $it") }
+            val server = net.bindLoopback(0, config).orReturn { fail("not bound: $it") }
             try {
                 val serving = launch { server.serve { echoUntilEnd() } }
                 val frames = Frames()
                 val session = Session(frames, Limits.Default, Reconnect.Never)
-                val closed =
-                    async(
-                        Dispatchers.Default,
-                    ) { session.runOn(TcpConnection.transport(Dial("localhost", server.port), TransportConfig.Default)) }
+                val closed = async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port), TransportConfig.Default)) }
                 session.send(frames, body(secretBody))
                 withTimeout(20.seconds) { frames.received.receive() }
                 session.finish(frames)
@@ -272,16 +261,16 @@ class TcpObserveTests {
 
     @Test
     fun aCloseTheAppAsksIsToldBeforeTheEnd_gracefulWaitingForNothingOrImmediateOnAbort() =
-        runTestNoTimeSkipping {
-            if (!tcp()) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
             for (abort in listOf(false, true)) {
                 val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-                val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
+                val server = net.bindLoopback(0).orReturn { fail("not bound: $it") }
                 try {
                     val serving = launch { server.serve { echoUntilEnd() } }
                     val socket =
-                        TcpConnection
-                            .connect(Dial("localhost", server.port), TransportConfig.Default.observe(Tcp.Info, recorder))
+                        net
+                            .connect(Dial(FAKE_SERVER, server.port), TransportConfig.Default.observe(Tcp.Info, recorder))
                             .orReturn { fail("not connected: $it") }
                     if (abort) socket.abort() else socket.close()
                     val kept = recorder.recording().of(Tcp).map { it.fact }

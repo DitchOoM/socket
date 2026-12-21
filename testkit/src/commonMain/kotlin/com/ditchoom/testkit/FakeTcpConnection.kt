@@ -129,7 +129,7 @@ open class FakeTcpConnection internal constructor(
     /** What a reset does to a real socket here: the socket is closed and what waits on it ends, as [close] ends it. */
     override fun abort() {
         open = false
-        link.close()
+        link.abort()
     }
 
     override suspend fun localPort(): Int = LOCAL_PORT

@@ -21,6 +21,8 @@ import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.RecordableClient
 import com.ditchoom.tcp.TcpClientConnection
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpException
 import com.ditchoom.tcp.TcpFailure
@@ -204,7 +206,7 @@ internal class NetSocket private constructor(
         config.writePolicy,
         MemoryLink(DEFAULT_MAX_FRAME_BYTES, {
             wire.leg.load()?.carry(it)
-        }, net.clocks.monotonic, net.dispatcher),
+        }, net.clocks.monotonic, net.dispatcher, config.bufferFactory),
     ),
     TcpClientConnection,
     RecordableClient {
@@ -291,6 +293,8 @@ internal class NetSocket private constructor(
 
 internal class Listener(
     val accepted: Channel<TcpConnection>,
+    /** What the server that bound runs with: each connection it accepts is made over it, with a memory seat of its own when its memory is observed. */
+    val serving: TransportConfig,
 )
 
 /** A server of the [FakeNetwork]: the host that binds is the host a connect names. */
@@ -312,7 +316,7 @@ internal class NetServer(
                 LocalPort.Ephemeral -> net.ephemeralPort()
                 is LocalPort.At -> wanted.port.number
             }
-        val made = Listener(Channel(Channel.UNLIMITED))
+        val made = Listener(Channel(Channel.UNLIMITED), config)
         if (!net.bound(here, chosen, made)) {
             throw TransportException(
                 TransportFailure.Connect.Unclassified(Dialed.Target(DialTo.loopback(Port(chosen))), PlatformDetail.Text("address in use")),
