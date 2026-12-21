@@ -160,6 +160,38 @@ class Http2ConnectionTest {
         }
 
     @Test
+    fun anErrorAnswerWhileAWriteWaitsIsTheResponseAtOnceAndTheWriterEndsWithOurResetNoError() =
+        runTest {
+            val rig = connected(hello = arrayOf(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 10L))
+            val exchange = rig.connection.open(request(Method.Post, "/upload")).value()
+            rig.peer.frames()
+            val writing = async { exchange.body.write { writeText("y".repeat(100)) } }
+            runCurrent()
+            assertFalse(writing.isCompleted, "ninety octets wait for the peer's window")
+            rig.peer.head(1, 413)
+            rig.peer.data(1, "too big", end = true)
+            runCurrent()
+            // RFC 9112 §9.5, RFC 9113 §8.1: the answer is the caller's now, and the content that waited is not sent.
+            val end = assertIs<End.WeReset>(writing.await().failure())
+            assertEquals(H2Code.NoError, end.code)
+            val response = exchange.response().value()
+            assertEquals(413, response.head.status.code)
+            val text = StringBuilder()
+            assertIs<End.PeerFinished>(response.body.readEach { text.append(readString()) })
+            assertEquals("too big", text.toString())
+            rig.peer.windowUpdate(1, 100)
+            rig.peer.windowUpdate(0, 100)
+            runCurrent()
+            val frames = rig.peer.frames()
+            assertEquals(0, frames.filter { it.type == Http2Peer.DATA }.size, "nothing more went out after the answer")
+            val reset = frames.single { it.type == Http2Peer.RST_STREAM }
+            assertEquals(0L, reset.code, "RST_STREAM(NO_ERROR) once the answer was whole")
+            assertEquals(0L, testScheduler.currentTime)
+            response.close()
+            endAsTheServerDoes(rig.owner, rig.peer)
+        }
+
+    @Test
     fun closeWriteWithTrailersIsHeadersWithEndStream() =
         runTest {
             val rig = connected()
