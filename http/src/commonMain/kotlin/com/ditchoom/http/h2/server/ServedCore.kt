@@ -7,6 +7,7 @@
 
 package com.ditchoom.http.h2.server
 
+import com.ditchoom.http.BodySent
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.HttpWatch
@@ -288,7 +289,7 @@ internal class ServedMachine(
         for (lane in core.lanes) {
             if (lane.wasSent()) continue
             val id = lane.id.id.toLong()
-            owing.add(if (lane.taken()) RequestUnfinished.SentNoAck(id, lane.sentBytes()) else RequestUnfinished.NotSent(id))
+            owing.add(if (lane.taken()) RequestUnfinished.SentNoAck(id, BodySent.Counted(lane.sentBytes())) else RequestUnfinished.NotSent(id))
         }
         core.unfinished.store(owing)
         core.lanes.clear()

@@ -111,7 +111,7 @@ public suspend fun ConnectionScope.bindHttp2(
 @ExperimentalHttpApi
 @ExperimentalIoApi
 internal class ServerExchangeHandle(
-    private val lane: ServerLane,
+    val lane: ServerLane,
 ) : Http2ServerExchange {
     override val stream: H2Stream get() = lane.id
     override val kind: RequestKind get() = lane.kind

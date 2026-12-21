@@ -209,7 +209,12 @@ internal class ServerLane(
                 pipe.endWrites(End.WeReset(H2Code.InternalError))
                 return
             } catch (e: ContentLengthMismatch) {
-                responded.complete(Responded.NotSent(com.ditchoom.http.LengthMismatch(e.declared, e.offered)))
+                val why =
+                    when (e) {
+                        is ContentLengthMismatch.Counted -> com.ditchoom.http.LengthMismatch(e.declared, e.offered)
+                        is ContentLengthMismatch.Unreadable -> com.ditchoom.http.UnreadableContentLength
+                    }
+                responded.complete(Responded.NotSent(why))
                 pipe.endWrites(End.WeReset(H2Code.InternalError))
                 return
             }
