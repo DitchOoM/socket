@@ -36,3 +36,18 @@ public class Credit {
     /** The bytes released since the last take, and zero again. Lane only. */
     public fun take(): ByteCount = if (sum.load() == 0L) ByteCount.ZERO else sum.exchange(0L).bytes
 }
+
+/**
+ * A kept slice's memory (the buffer a [ByteSegments][com.ditchoom.buffer.pool.ByteSegments] run lends) that can pay its [Credit] before
+ * it is released: the layer that reads the bytes calls [payCreditNow] when the holder keeps them past the read (`retain()`), so the
+ * peer's window reopens while the memory stays pinned. The release that follows pays nothing more. A slice kept without a [Credit], or
+ * one that cannot pay early, is not a `CreditedRun`.
+ */
+@ExperimentalSansIoApi
+public interface CreditedRun {
+    /**
+     * Adds this slice's length to its [Credit] and wakes the lane, as its release would, and makes that release pay nothing. Only the
+     * slice's holder calls it, once, before it releases the slice; any thread. A second call does nothing.
+     */
+    public fun payCreditNow()
+}
