@@ -242,9 +242,19 @@ internal class RecordingReader(
     private fun real(label: RecordingLabel): ReadBack {
         val began: Began
         val header: Header
+        var provenance: Provenance? = null
         try {
             began = began(mustLine())
-            val count = mustLine().let { counted(it, "connections ") }
+            var next = mustLine()
+            if (next.startsWith("case ")) {
+                provenance = Provenance.read(listOf(next, mustLine(), mustLine(), mustLine(), mustLine()))
+                next = mustLine()
+            }
+            if ((label == RecordingLabel.Synthetic) != (provenance != null)) {
+                throw Damage("a file is synthetic exactly when it says where its bytes came from")
+            }
+            if (label == RecordingLabel.Synthetic && began != Began.Unknown) throw Damage("a synthetic file keeps no wall clock")
+            val count = counted(next, "connections ")
             val listed = ArrayList<Pair<String, Origin>>(minOf(count, SMALL))
             repeat(count) { listed += connection(mustLine()) }
             header = Header.of(mustLine(), mustLine(), listed)
@@ -316,7 +326,10 @@ internal class RecordingReader(
                 } catch (e: ConnectionInvalid) {
                     throw Damage("a connection that is not valid: ${e.what}")
                 }
-            return ReadBack.Replayable(connections, began, label, recorder)
+            if (label == RecordingLabel.Synthetic && (0 until connections.size).any { connections[it].origin != Origin.Unknown }) {
+                throw Damage("a synthetic file names an address")
+            }
+            return ReadBack.Replayable(connections, began, label, recorder, provenance)
         } catch (e: Throwable) {
             recorder.release()
             throw e

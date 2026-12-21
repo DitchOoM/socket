@@ -64,7 +64,7 @@ class RecordingFileV4Tests {
         val recorder = twoProtocols()
         val file = file(recorder)
         val head = file.slice(0, 200).readText(200).lines()
-        assertEquals("socket-recording v4 REAL-BYTES do not share", head[0])
+        assertEquals("socket-recording v5 REAL-BYTES do not share", head[0])
         assertEquals("began 1766000000000", head[1])
         assertEquals("connections 2", head[2])
         assertEquals("connection http1-client/1 at api.shop.test:443", head[3])
@@ -143,7 +143,7 @@ class RecordingFileV4Tests {
         val v3 = hand("socket-recording v3 REAL-BYTES do not share\nmachine echo/1\nfacts 0 bytes 0 sessions 0\ncut none\n---\n")
         val answer = assertIs<ReadBack.Unreadable>(read(v3))
         assertEquals("3", assertIs<ReadFailure.UnknownVersion>(answer.failure).found)
-        assertEquals("UnknownVersion(3, reads v4)", "${answer.failure}")
+        assertEquals("UnknownVersion(3, reads v5)", "${answer.failure}")
         v3.freeNativeMemory()
         memory.assertNoneLive()
     }
@@ -252,7 +252,7 @@ class RecordingFileV4Tests {
         head: String,
         body: ByteArray,
     ): PlatformBuffer {
-        val prefix = if (head.startsWith("socket-recording")) head else "socket-recording v4 REAL-BYTES do not share\n$head"
+        val prefix = if (head.startsWith("socket-recording")) head else "socket-recording v5 REAL-BYTES do not share\n$head"
         val out = memory.allocate((prefix.length + body.size + 12).bytes)
         out.writeText(prefix)
         for (b in body) out.writeByte(b)
