@@ -10,7 +10,6 @@ package com.ditchoom.http.h3.server
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
@@ -63,6 +62,7 @@ import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.abandonIfStalled
 import com.ditchoom.http.h3.abandonStalledStream
+import com.ditchoom.http.h3.addQpackTo
 import com.ditchoom.http.h3.alreadyGone
 import com.ditchoom.http.h3.checkFieldSectionSendable
 import com.ditchoom.http.h3.client.Http3Connection
@@ -78,7 +78,6 @@ import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
-import com.ditchoom.http.h3.toQpack
 import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.StreamRouted
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
@@ -94,6 +93,7 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
@@ -779,7 +779,7 @@ class Http3ServerConnection internal constructor(
                 )
             try {
                 val response =
-                    Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }
+                    Http3ServerResponse(stream) { head, sectionFields -> encodeSection(head, sectionFields, streamId) }
                 val exchange =
                     Http3ServerExchange(request, response) { spec, respond -> pushResource(stream, spec, respond) }
                 if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
@@ -905,12 +905,12 @@ class Http3ServerConnection internal constructor(
                 is Pseudo.Present -> named.value
             }
         return WebTransportServing(wt.endpoint, config, clientSettings, onWebTransport)
-            .serve(stream, reader, fields, protocol) { encodeSection(it, stream.streamId.toHttp3StreamId()) }
+            .serve(stream, reader, fields, protocol) { encodeSection(it, Fields.Empty, stream.streamId.toHttp3StreamId()) }
     }
 
     /** Answers a CONNECT with `501` and ends the stream's sending direction with the response. */
     private suspend fun refuseConnect(stream: H3Stream) {
-        val section = encodeSection(listOf(QpackHeaderField(":status", "501")), stream.streamId.toHttp3StreamId())
+        val section = encodeSection(listOf(QpackHeaderField(":status", "501")), Fields.Empty, stream.streamId.toHttp3StreamId())
         try {
             Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), SendEnd.Finish)
         } finally {
@@ -951,19 +951,26 @@ class Http3ServerConnection internal constructor(
 
     /** Encode a field section through the dynamic encoder (when present) or the static codec. */
     private suspend fun encodeSection(
-        fields: List<QpackHeaderField>,
+        head: List<QpackHeaderField>,
+        fields: Fields,
         streamId: Http3StreamId,
     ): ReadBuffer {
         // A section the client would refuse, for what it holds (§10.3) or for its size (§4.2.2), is not sent.
-        Http3MessageRules.checkSendable(fields, request = false)
-        checkFieldSectionSendable(fields, clientFieldSectionLimit)
+        Http3MessageRules.checkSendable(head, fields, request = false)
+        checkFieldSectionSendable(head, fields, clientFieldSectionLimit)
         val encoder = serverEncoder
         return if (encoder != null) {
-            encoder.encodeSection(fields, streamId, pool)
+            // The dynamic table keys its entries by text: only here is a String made of a value.
+            val all =
+                ArrayList<QpackHeaderField>(head.size + fields.size).also {
+                    it.addAll(head)
+                    fields.addQpackTo(it)
+                }
+            encoder.encodeSection(all, streamId, pool)
         } else {
-            val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-            pool.allocate(size).also {
-                QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
+            val size = QpackFieldSectionCodec.wireSizeOf(head, fields)
+            pool.allocate(size.bytes).also {
+                QpackFieldSectionCodec.encodeWith(it, head, fields)
                 it.resetForRead()
             }
         }
@@ -1004,23 +1011,22 @@ class Http3ServerConnection internal constructor(
         spec: PushPromiseSpec,
         respond: suspend Http3ServerResponse.() -> Responded,
     ): Boolean {
-        val promiseFields =
-            buildList {
-                add(QpackHeaderField(":method", spec.method.token))
-                add(QpackHeaderField(":scheme", spec.scheme.text))
-                add(QpackHeaderField(":authority", spec.authority.text))
-                add(QpackHeaderField(":path", spec.path.text))
-                addAll(spec.promisedHeaders.toQpack())
-            }
+        val promiseHead =
+            listOf(
+                QpackHeaderField(":method", spec.method.token),
+                QpackHeaderField(":scheme", spec.scheme.text),
+                QpackHeaderField(":authority", spec.authority.text),
+                QpackHeaderField(":path", spec.path.text),
+            )
         // A promise the client would refuse for its path or fields is not made, and takes no push id.
-        Http3MessageRules.checkSendable(promiseFields, request = true)
+        Http3MessageRules.checkSendable(promiseHead, spec.promisedHeaders, request = true)
         val pushId =
             pushIdMutex.withLock {
                 if (clientMaxPushId < 0 || nextPushId > clientMaxPushId) return false
                 nextPushId++
             }
         // PUSH_PROMISE rides the request stream; its field section uses that stream's QPACK context.
-        val section = encodeSection(promiseFields, requestStream.streamId.toHttp3StreamId())
+        val section = encodeSection(promiseHead, spec.promisedHeaders, requestStream.streamId.toHttp3StreamId())
         try {
             Http3StreamWriter.writeFrame(requestStream, Http3Frame.PushPromise(pushId, section))
         } catch (e: CancellationException) {
@@ -1042,7 +1048,7 @@ class Http3ServerConnection internal constructor(
             try {
                 writePushStreamHeader(pushStream, pushId)
                 val pushResponse =
-                    Http3ServerResponse(pushStream) { fields -> encodeSection(fields, pushStream.streamId.toHttp3StreamId()) }
+                    Http3ServerResponse(pushStream) { head, fields -> encodeSection(head, fields, pushStream.streamId.toHttp3StreamId()) }
                 pushResponse.respond()
                 pushResponse.close()
             } catch (e: CancellationException) {

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.InternalHttpApi
 
 /** A QPACK header field: a [name] and its [value] (RFC 9204). The codec's own shape: HTTP/3's public API speaks `Fields`. */
@@ -134,10 +135,6 @@ public object QpackStaticTable {
         return entries[index]
     }
 
-    // Every (name, value) pair in the static table is unique, so associate is exact.
-    private val exactIndex: Map<QpackHeaderField, Int> =
-        entries.withIndex().associate { (index, field) -> field to index }
-
     // Names repeat (e.g. :status, content-type); keep the lowest index per name.
     private val nameIndex: Map<String, Int> =
         entries
@@ -145,11 +142,63 @@ public object QpackStaticTable {
             .groupBy({ it.value.name }) { it.index }
             .mapValues { (_, indices) -> indices.min() }
 
+    // Every index of a name, ascending, so a value held as bytes is matched without making it a String.
+    private val indicesByName: Map<String, IntArray> =
+        entries
+            .withIndex()
+            .groupBy({ it.value.name }) { it.index }
+            .mapValues { (_, indices) -> indices.toIntArray() }
+
+    /** Lowest index whose name matches (any value), or -1. No allocation. */
+    internal fun indexOfName(name: String): Int {
+        val candidates = indicesByName[name] ?: return -1
+        return candidates[0]
+    }
+
+    /**
+     * Lowest index whose name is [name] and whose value is the octets of [value] at `[from, to)`, or -1. The table's values
+     * are ASCII, so an octet matches a char of the same code. No allocation.
+     */
+    internal fun indexOfBytes(
+        name: String,
+        value: ReadBuffer,
+        from: Int,
+        to: Int,
+    ): Int {
+        val candidates = indicesByName[name] ?: return -1
+        val length = to - from
+        for (candidate in candidates) {
+            val text = entries[candidate].value
+            if (text.length != length) continue
+            var same = true
+            var i = 0
+            while (i < length) {
+                if (text[i].code != (value[from + i].toInt() and 0xFF)) {
+                    same = false
+                    break
+                }
+                i++
+            }
+            if (same) return candidate
+        }
+        return -1
+    }
+
+    /** Lowest index whose name AND value both match, or -1. No allocation. */
+    internal fun indexOfText(
+        name: String,
+        value: String,
+    ): Int {
+        val candidates = indicesByName[name] ?: return -1
+        for (candidate in candidates) if (entries[candidate].value == value) return candidate
+        return -1
+    }
+
     /** Lowest index whose name AND value both match, or null. */
     public fun findExact(
         name: String,
         value: String,
-    ): Int? = exactIndex[QpackHeaderField(name, value)]
+    ): Int? = indexOfText(name, value).takeIf { it >= 0 }
 
     /** Lowest index whose name matches (any value), or null. */
     public fun findName(name: String): Int? = nameIndex[name]

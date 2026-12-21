@@ -1,6 +1,10 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.valueBytes
+import com.ditchoom.sansio.Fields
 
 /**
  * What a message's `content-length` says about its content (RFC 9114 §4.1.2): nothing, or an exact byte count.
@@ -51,6 +55,10 @@ internal sealed interface BodyBound {
  * violation is an [Http3Violation] of `H3_MESSAGE_ERROR`: a stream error, never the connection's.
  */
 internal object Http3MessageRules {
+    private const val ABSENT = 0
+    private const val PRESENT = 1
+    private const val EMPTY = 2
+
     private val REQUEST_PSEUDO = listOf(":method", ":scheme", ":authority", ":path", ":protocol")
     private val REQUEST_MANDATORY = listOf(":method", ":scheme", ":path")
     private val CONNECT_MANDATORY = listOf(":method", ":authority")
@@ -91,6 +99,62 @@ internal object Http3MessageRules {
         if (request) checkPath(fields)
     }
 
+    /**
+     * [checkSendable] of [head] (text) followed by [fields] (read as the bytes they are; no String is made of a value). A value
+     * that is not UTF-8 is a field the peer could not read.
+     */
+    fun checkSendable(
+        head: List<QpackHeaderField>,
+        fields: Fields,
+        request: Boolean,
+    ) {
+        for (i in head.indices) checkField(head[i].name, head[i].value)
+        for (i in 0 until fields.size) {
+            val name = fields.name(i).text
+            checkName(name)
+            fields.valueBytes(i) { octets, from, to -> checkValue(name, octets, from, to) }
+        }
+        if (request) checkPathOf(head, fields)
+    }
+
+    // The last :path and :scheme of [head] then [fields], as checkPath reads a list: an empty path of an http(s) request is refused.
+    private fun checkPathOf(
+        head: List<QpackHeaderField>,
+        fields: Fields,
+    ) {
+        var path = ABSENT
+        var web = false
+        for (i in head.indices) {
+            val field = head[i]
+            if (field.name == ":path") {
+                path = if (field.value.isEmpty()) EMPTY else PRESENT
+            } else if (field.name == ":scheme") {
+                web = field.value == "http" || field.value == "https"
+            }
+        }
+        for (i in 0 until fields.size) {
+            val name = fields.name(i).text
+            if (name == ":path") {
+                path = fields.valueBytes(i) { _, from, to -> if (to == from) EMPTY else PRESENT }
+            } else if (name == ":scheme") {
+                web =
+                    fields.valueBytes(i) { octets, from, to -> octetsAre(octets, from, to, "http") || octetsAre(octets, from, to, "https") }
+            }
+        }
+        if (path == EMPTY && web) throw Http3StreamException(Http3Fault.EmptyPseudoHeader(":path"))
+    }
+
+    private fun octetsAre(
+        value: ReadBuffer,
+        from: Int,
+        to: Int,
+        text: String,
+    ): Boolean {
+        if (to - from != text.length) return false
+        for (i in text.indices) if ((value[from + i].toInt() and 0xFF) != text[i].code) return false
+        return true
+    }
+
     /** An http or https request names a path: `:path` is never empty there (RFC 9114 §4.3.1). */
     private fun checkPath(fields: List<QpackHeaderField>) {
         var path: String? = null
@@ -112,12 +176,7 @@ internal object Http3MessageRules {
         name: String,
         value: String,
     ) {
-        if (name.isEmpty() || (name.length == 1 && name[0] == ':')) throw Http3StreamException(Http3Fault.InvalidFieldName(name))
-        for (i in name.indices) {
-            val c = name[i]
-            if (c in 'A'..'Z') throw Http3StreamException(Http3Fault.FieldNameNotLowercase(name))
-            if (!(isTokenChar(c) || (i == 0 && c == ':'))) throw Http3StreamException(Http3Fault.InvalidFieldName(name))
-        }
+        checkName(name)
         val last = value.length - 1
         if (last < 0) return
         // Anything from U+0080 is obs-text (the wire's UTF-8, decoded); below it only HTAB, SP and VCHAR.
@@ -129,6 +188,87 @@ internal object Http3MessageRules {
         if (value[0] == ' ' || value[0] == '\t' || value[last] == ' ' || value[last] == '\t') {
             throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.EdgeWhitespace))
         }
+    }
+
+    private fun checkName(name: String) {
+        if (name.isEmpty() || (name.length == 1 && name[0] == ':')) throw Http3StreamException(Http3Fault.InvalidFieldName(name))
+        for (i in name.indices) {
+            val c = name[i]
+            if (c in 'A'..'Z') throw Http3StreamException(Http3Fault.FieldNameNotLowercase(name))
+            if (!(isTokenChar(c) || (i == 0 && c == ':'))) throw Http3StreamException(Http3Fault.InvalidFieldName(name))
+        }
+    }
+
+    /** [checkField]'s rules for a value held as the octets at `[from, to)` of [octets]: well-formed UTF-8 as well, since it is sent as it is. */
+    private fun checkValue(
+        name: String,
+        octets: ReadBuffer,
+        from: Int,
+        to: Int,
+    ) {
+        if (to == from) return
+        var high = false
+        for (i in from until to) {
+            val b = octets[i].toInt() and 0xFF
+            if ((b < 0x20 && b != 0x09) || b == 0x7F) {
+                throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.ForbiddenCharacter))
+            }
+            if (b >= 0x80) high = true
+        }
+        if (high && !isWellFormedUtf8(octets, from, to)) {
+            throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.ForbiddenCharacter))
+        }
+        val first = octets[from].toInt()
+        val last = octets[to - 1].toInt()
+        if (first == 0x20 || first == 0x09 || last == 0x20 || last == 0x09) {
+            throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.EdgeWhitespace))
+        }
+    }
+
+    /** The octets at `[from, to)` are well-formed UTF-8 (RFC 3629): no overlong form, no surrogate, nothing past U+10FFFF. */
+    private fun isWellFormedUtf8(
+        octets: ReadBuffer,
+        from: Int,
+        to: Int,
+    ): Boolean {
+        var i = from
+        while (i < to) {
+            val b = octets[i].toInt() and 0xFF
+            val extra: Int
+            var min: Int
+            var code: Int
+            when {
+                b < 0x80 -> {
+                    i++
+                    continue
+                }
+                b in 0xC2..0xDF -> {
+                    extra = 1
+                    min = 0x80
+                    code = b and 0x1F
+                }
+                b in 0xE0..0xEF -> {
+                    extra = 2
+                    min = 0x800
+                    code = b and 0x0F
+                }
+                b in 0xF0..0xF4 -> {
+                    extra = 3
+                    min = 0x10000
+                    code = b and 0x07
+                }
+                else -> return false
+            }
+            if (i + extra >= to) return false
+            for (k in 1..extra) {
+                val c = octets[i + k].toInt() and 0xFF
+                if (c and 0xC0 != 0x80) return false
+                code = (code shl 6) or (c and 0x3F)
+            }
+            if (code < min || code > 0x10FFFF || code in 0xD800..0xDFFF) return false
+            i += extra + 1
+        }
+        return true
     }
 
     /** RFC 9110 §5.6.2 `tchar`, lower case only (upper case is refused before this is asked). */
@@ -260,6 +400,20 @@ internal object Http3MessageRules {
  * Refuses a field section of [fields] that the peer's SETTINGS_MAX_FIELD_SECTION_SIZE ([limit]) says it will not take
  * (RFC 9114 §4.2.2, sized as names + values + 32 per field), before anything of it is sent.
  */
+internal fun checkFieldSectionSendable(
+    head: List<QpackHeaderField>,
+    fields: Fields,
+    limit: Long,
+) {
+    if (limit == Long.MAX_VALUE) return
+    var size = 0L
+    for (i in head.indices) size += qpackEntrySize(head[i].name, head[i].value)
+    for (i in 0 until fields.size) {
+        size += Utf8.Lenient.size(fields.name(i).text) + fields.valueBytes(i) { _, from, to -> to - from } + QPACK_ENTRY_OVERHEAD
+    }
+    if (size > limit) throw Http3StreamException(Http3Fault.FieldSectionExceedsPeerLimit(size.bytes, limit.bytes))
+}
+
 internal fun checkFieldSectionSendable(
     fields: List<QpackHeaderField>,
     limit: Long,

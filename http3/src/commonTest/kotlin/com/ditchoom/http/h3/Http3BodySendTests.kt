@@ -9,7 +9,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.OwnedStream
@@ -168,10 +167,10 @@ class Http3BodySendTests {
                 BufferPool(maxPoolSize = 0, defaultBufferSize = 1.bytes, factory = memory),
                 TransportConfig.Default.leaked(),
             ),
-        ) { fields ->
-            val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-            FixtureBuffers.allocate(size).also {
-                QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
+        ) { head, fields ->
+            val size = QpackFieldSectionCodec.wireSizeOf(head, fields)
+            FixtureBuffers.allocate(size.bytes).also {
+                QpackFieldSectionCodec.encodeWith(it, head, fields)
                 it.resetForRead()
             }
         }
