@@ -22,37 +22,78 @@ import kotlin.concurrent.atomics.AtomicReference
 internal class PipeMemory(
     injected: BufferFactory,
 ) {
-    private val shared: Shared? = if (injected is BufferPool || injected is PoolBackedMemory) null else Shared(injected)
+    /** Who makes the pool the pipes stage in: the factory itself when it is one, else this connection's own, made at its first take. */
+    private sealed interface Source {
+        val factory: BufferFactory
+
+        fun trim()
+
+        fun kept(): Int
+
+        class Given(
+            override val factory: BufferFactory,
+        ) : Source {
+            override fun trim() = Unit
+
+            override fun kept(): Int = 0
+        }
+
+        class Own(
+            private val shared: Shared,
+        ) : Source {
+            override val factory: BufferFactory get() = shared
+
+            override fun trim() = shared.trim()
+
+            override fun kept(): Int = shared.kept()
+        }
+    }
+
+    private val source: Source =
+        if (injected is BufferPool || injected is PoolBackedMemory) Source.Given(injected) else Source.Own(Shared(injected))
 
     /** What the stream pipes of this connection are given as their memory. */
-    val factory: BufferFactory = shared ?: injected
+    val factory: BufferFactory get() = source.factory
 
     /** The connection ended: what the pool keeps idle goes back to the factory. */
     fun ended() {
-        shared?.trim()
+        source.trim()
     }
 
     /** The idle buffers kept right now, as the pool counts them: what an idle connection holds. */
-    fun keptBuffers(): Int = shared?.kept() ?: 0
+    fun keptBuffers(): Int = source.kept()
+
+    private sealed interface Made {
+        object Not : Made
+
+        class Yes(
+            val pool: BufferPool,
+        ) : Made
+    }
 
     private class Shared(
         private val injected: BufferFactory,
     ) : BufferFactory by injected,
         PoolBackedMemory {
-        private val made = AtomicReference<BufferPool?>(null)
+        private val made = AtomicReference<Made>(Made.Not)
 
         override val pool: BufferPool
             get() {
-                made.load()?.let { return it }
-                val fresh = BufferPool(ThreadingMode.MultiThreaded, MAX_KEPT, STAGING_BYTES, injected)
-                return if (made.compareAndSet(null, fresh)) fresh else made.load() ?: fresh
+                val now = made.load()
+                if (now is Made.Yes) return now.pool
+                val fresh = Made.Yes(BufferPool(ThreadingMode.MultiThreaded, MAX_KEPT, STAGING_BYTES, injected))
+                return if (made.compareAndSet(now, fresh)) fresh.pool else (made.load() as Made.Yes).pool
             }
 
         fun trim() {
-            made.load()?.trim()
+            val now = made.load()
+            if (now is Made.Yes) now.pool.trim()
         }
 
-        fun kept(): Int = made.load()?.stats()?.currentPoolSize ?: 0
+        fun kept(): Int {
+            val now = made.load()
+            return if (now is Made.Yes) now.pool.stats().currentPoolSize else 0
+        }
     }
 
     companion object {
