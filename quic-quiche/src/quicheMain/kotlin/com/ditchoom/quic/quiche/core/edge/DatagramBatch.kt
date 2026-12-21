@@ -100,16 +100,16 @@ internal class LentBatch {
 
     /**
      * The receiver takes the next datagram of those shown, publishing it as taken before it is read; false when the
-     * connection ended first, which then owns it and the rest: the batch reads as empty from here on.
+     * connection ended first, which then owns it and the rest: the batch reads as empty from here on, and keeps what was
+     * taken so the receiver can free it when its block returns.
      */
     fun takeNext(): Boolean {
         if (lease.take(next)) {
             next++
             return true
         }
-        buffers.clear()
-        shown = 0
-        next = 0
+        // What the receiver already took stays counted and listed: it frees those once its block returns.
+        shown = next
         return false
     }
 
