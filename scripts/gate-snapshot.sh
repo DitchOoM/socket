@@ -16,8 +16,11 @@
 # What happens:
 #   1. `git worktree add --detach` of <commit> under the snapshot root: /private/tmp/claude-501/gate-snapshots on
 #      macOS, else ${XDG_RUNTIME_DIR:-/tmp}/gate-snapshots (GATE_SNAPSHOT_ROOT overrides). Folder: <repo>-<sha12>-<stamp>.
-#   2. `nice ./gradlew <args>` there, adding --no-build-cache --no-scan --no-watch-fs --max-workers=4 unless the
-#      args already carry that option (or its positive form). ANDROID_HOME defaults to ~/Library/Android/sdk.
+#   2. `nice ./gradlew <args>` there, adding --build-cache with scripts/gate-build-cache.init.gradle (compile, cinterop, link
+#      and generation tasks may come from the cache; test, lint, ABI and check tasks never do; GATE_SNAPSHOT_BUILD_CACHE=off
+#      gives the old --no-build-cache), --no-scan --no-watch-fs --max-workers=4 unless the args already carry that option
+#      (or its positive form). Before Gradle starts, scripts/native-cache.sh restores the quiche natives an earlier checkout
+#      built with the same inputs and toolchain, and after a green run it saves this checkout's (GATE_NATIVE_CACHE=off skips). ANDROID_HOME defaults to ~/Library/Android/sdk.
 #   3. On ANY exit (success, failure, INT, TERM): test reports, test results, build/core-flight bundles, problem
 #      reports, hs_err / replay logs and the Gradle log are copied to the log dir; one summary line is printed
 #      (commit, tasks, result, duration, log path); the exit status is Gradle's (130 / 143 for INT / TERM).
@@ -129,7 +132,7 @@ run_remote() { # <sha> <gradle args...>
     rm -f "$pack"
     host_complete || { remote_cleanup; die "could not get a complete $sha12 onto $host"; }
   fi
-  scp -q "$self" "$host:$xfer/gate-snapshot.sh" || { remote_cleanup; die "cannot copy the script to $host"; }
+  scp -q "$self" "$here/native-cache.sh" "$here/gate-build-cache.init.gradle" "$host:$xfer/" || { remote_cleanup; die "cannot copy the script to $host"; }
 
   # A non-login ssh shell has a bare PATH, so cargo (rustup's, which has the Apple and Android targets) and node are
   # not found there. Add the usual install folders that exist on the host, before what PATH already holds.
@@ -361,7 +364,15 @@ has() { # <option>...: is it (or --opt=value) among the args
   return 1
 }
 extra=()
-has --build-cache --no-build-cache || extra+=(--no-build-cache)
+if [ "${GATE_SNAPSHOT_BUILD_CACHE:-on}" = off ] || [ ! -f "$here/gate-build-cache.init.gradle" ]; then
+  has --build-cache --no-build-cache || extra+=(--no-build-cache)
+else
+  has --no-build-cache || extra+=(--init-script "$here/gate-build-cache.init.gradle")
+  has --build-cache --no-build-cache || extra+=(--build-cache)
+fi
+if [ "${GATE_NATIVE_CACHE:-}" != off ] && [ -x "$here/native-cache.sh" ]; then
+  "$here/native-cache.sh" restore "$wt" 2>&1 | tee -a "$logdir/native-cache.log"
+fi
 has --scan --no-scan || extra+=(--no-scan)
 has --watch-fs --no-watch-fs || extra+=(--no-watch-fs)
 has --max-workers || extra+=(--max-workers=4)
@@ -384,4 +395,13 @@ gradle_pid=""
 wait "$tee_pid" 2>/dev/null
 tee_pid=""
 rm -f "$fifo"
+# The cache must never hand a gate an old verdict: a test, lint, ABI or check task that says FROM-CACHE makes the gate red.
+guard="$(awk '/^> Task /{ n=$3; sub(/^.*:/,"",n); if ($NF=="FROM-CACHE" && n !~ /^(compile|cinterop|link|ksp|kspCommon|generate|transform|commonize)/) print $3 }' "$logdir/gradle.log" 2>/dev/null | head -5 | tr '\n' ' ')"
+if [ -n "$guard" ]; then
+  echo "gate-snapshot: GUARD FAILED: a non-compile task came from the build cache: $guard" | tee -a "$logdir/native-cache.log" >&2
+  [ "$status" -ne 0 ] || status=1
+fi
+if [ "$status" -eq 0 ] && [ "${GATE_NATIVE_CACHE:-}" != off ] && [ -x "$here/native-cache.sh" ]; then
+  "$here/native-cache.sh" save "$wt" 2>&1 | tee -a "$logdir/native-cache.log"
+fi
 exit "$status"
