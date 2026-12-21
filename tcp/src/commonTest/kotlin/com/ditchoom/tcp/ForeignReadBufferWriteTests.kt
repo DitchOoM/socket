@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.connectTcp
+import kotlinx.coroutines.test.runTest
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -39,14 +42,15 @@ private class ForeignReadBuffer(
 class ForeignReadBufferWriteTests {
     @Test
     fun foreignBufferWindowArrivesByteExact() =
-        runTestNoTimeSkipping {
-            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+        runTest {
+            val net = FakeNetwork(this)
+            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTest
             val wanted = 40
-            val server = PlatformTcpListener.allocate()
-            val flow = server.bindLoopback()
+            val server = net.server()
+            val flow = net.bindLoopback(server)
             val received = CompletableDeferred<List<Byte>>()
             val serverJob =
-                launch(Dispatchers.Default) {
+                launch {
                     flow.serveEach { peer ->
                         val got = ArrayList<Byte>()
                         while (got.size < wanted) {
@@ -57,8 +61,8 @@ class ForeignReadBufferWriteTests {
                         received.complete(got)
                     }
                 }
-            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(Dial("127.0.0.1", server.port()))
+            val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            client.open(Dial(FAKE_SERVER, server.port()))
 
             // The window [7, 47) of 64 bytes; every byte outside it is a sentinel that must never reach the wire.
             val backing = BufferFactory.Default.allocate(64.bytes)
