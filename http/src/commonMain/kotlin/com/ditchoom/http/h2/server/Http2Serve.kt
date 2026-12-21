@@ -220,8 +220,8 @@ internal class ServedServer(
         by: ScopeEnd,
         within: Duration,
     ): OwnedEnd {
-        listener.stopAccepting()
-        // The owner ends the group of connections beside this; the sockets close once each connection did.
+        // The listener is the owner's own member and stops accepting itself (two concurrent closes of one listener hang on Apple); the
+        // owner ends the group of connections beside this, and the sockets close once each connection did.
         members.awaitEnd()
         sockets.shutdown(Shutdown.Graceful(within))
         return finished()
@@ -231,7 +231,6 @@ internal class ServedServer(
         by: ScopeEnd,
         why: UnfinishedWhy,
     ): OwnedEnd {
-        listener.stopAccepting()
         members.shutdown(Shutdown.Immediate)
         sockets.shutdown(Shutdown.Immediate)
         return finished()
