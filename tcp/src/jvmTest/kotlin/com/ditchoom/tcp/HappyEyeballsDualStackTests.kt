@@ -95,7 +95,8 @@ class HappyEyeballsDualStackTests {
             }
             return
         }
-        error("no port free on both $refusedHost and $servingHost after 20 tries; the $refusedHost bind failed with: ${failures.joinToString("; ")}")
+        val causes = failures.joinToString("; ")
+        error("no port free on both $refusedHost and $servingHost after 20 tries; the $refusedHost bind failed with: $causes")
     }
 
     private suspend fun serveAndRun(
@@ -237,7 +238,9 @@ class HappyEyeballsDualStackTests {
                     listener.close()
                 }
             }
-            val stalledSocket = stalled ?: error("no port free on both $v6 and $v4 after 20 tries; the $v4 bind failed with: ${failures.joinToString("; ")}")
+            val stalledSocket =
+                stalled
+                    ?: error("no port free on both $v6 and $v4 after 20 tries; the $v4 bind failed with: ${failures.joinToString("; ")}")
             val held = ArrayList<java.net.Socket>()
             try {
                 repeat(6) {
