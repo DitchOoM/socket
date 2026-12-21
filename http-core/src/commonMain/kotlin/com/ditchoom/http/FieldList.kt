@@ -80,6 +80,11 @@ public class FieldList(
         append(name, start)
     }
 
+    /** Gives the arena back to the factory it came from; the list is not read or written after. */
+    public fun release() {
+        arena.freeIfNeeded()
+    }
+
     /** Removes every field, keeping the storage for the next head: a pooled exchange reuses one list. */
     public fun clear() {
         names.clear()

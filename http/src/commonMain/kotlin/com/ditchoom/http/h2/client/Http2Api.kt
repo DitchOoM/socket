@@ -1,0 +1,75 @@
+package com.ditchoom.http.h2.client
+
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.h2.H2Stream
+import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.ReceiveStream
+import com.ditchoom.io.SendStream
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Fields
+
+/**
+ * One HTTP/2 request stream, a handle. The request had no content (its HEADERS carried END_STREAM), so there is no send half to write.
+ * For a request with content, see [Http2Exchange].
+ */
+@ExperimentalHttpApi
+public interface Http2Call {
+    /** The stream's id on the connection. */
+    public val stream: H2Stream
+
+    /**
+     * Waits for the final response head (RFC 9113 section 8.1) and answers the response. Interim (1xx) heads that arrive after this
+     * call are told to [interim]; one that arrived before it is dropped (`100 Continue` is the machine's own). Failures: `NotProcessed`
+     * (a GOAWAY below this stream, REFUSED_STREAM: safe to send again whatever the method), `End.PeerReset(code)`, `End.Lost`, an
+     * `H2Violation`. Every call answers the same response.
+     */
+    public suspend fun response(interim: InterimHeads = InterimHeads.Ignore): Outcome<Http2Response>
+
+    /** RST_STREAM([code]): BOTH directions end (RFC 9113 sections 5.1 and 6.4). Never suspends; the first end wins. */
+    public fun reset(code: H2StreamCode)
+}
+
+/** An [Http2Call] whose request has content, written through [body] while the response is read (full duplex). */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public interface Http2Exchange : Http2Call {
+    /** The request content. [SendStream.closeWrite] is END_STREAM on the last DATA. */
+    public val body: Http2RequestBody
+}
+
+/**
+ * The content of a request. A plain [SendStream]: HTTP/2 has no per-direction reset (RST_STREAM ends both), so [Http2Call.reset] is
+ * on the stream.
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public interface Http2RequestBody : SendStream {
+    /**
+     * Ends the content with a trailing HEADERS and END_STREAM (RFC 9113 section 8.1), once every byte written before it went out, and
+     * answers when the connection took [trailers] (they are the caller's again then). A pseudo-field or a connection-specific field in
+     * [trailers] is `FieldNotAllowed`.
+     */
+    public suspend fun closeWrite(trailers: Fields): Outcome<Unit>
+}
+
+/** What a response's content is: every [com.ditchoom.io.ByteIn] verb, read in place, credit returned as each piece is released. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public interface Http2ResponseBody : ReceiveStream
+
+/**
+ * Interim (1xx) response heads of one request, told as they arrive (103 Early Hints and others; `100 Continue` is the machine's own).
+ * [interim] runs on the connection's lane: keep it short. A throw out of it resets this stream with INTERNAL_ERROR.
+ */
+@ExperimentalHttpApi
+public fun interface InterimHeads {
+    /** [head], lent for this call only (`toHead` copies it). */
+    public fun interim(head: ReceivedHead)
+
+    public companion object {
+        /** Interim heads are not wanted. */
+        public val Ignore: InterimHeads = InterimHeads { }
+    }
+}
