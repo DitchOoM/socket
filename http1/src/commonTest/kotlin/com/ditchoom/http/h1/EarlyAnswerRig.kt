@@ -1,0 +1,123 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
+package com.ditchoom.http.h1
+
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.readText
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Method
+import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.h1.testkit.requestHead
+import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.testkit.client.AfterAnswer
+import com.ditchoom.http.testkit.client.AnswerAt
+import com.ditchoom.http.testkit.client.EarlyAnswerRig
+import com.ditchoom.http.testkit.client.EarlyAnswerRun
+import com.ditchoom.http.testkit.client.EarlyAnswerScript
+import com.ditchoom.http.testkit.client.GatedContent
+import com.ditchoom.http.testkit.client.PeerSaw
+import com.ditchoom.http.testkit.client.TrackedPieces
+import com.ditchoom.http.testkit.server.Heard
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.view
+
+/** What the app's side of one exchange heard. */
+private class Heard1 : ResponseEvents<ReceivedResponse> {
+    var status = 0
+    val body = StringBuilder()
+    var ended = 0
+
+    override fun head(response: ReceivedResponse) {
+        if (response.status.code >= 200) status = response.status.code
+    }
+
+    override fun piece(content: ByteSegments) {
+        body.append(content.view().let { it.readText(it.remaining()) })
+        content.close()
+    }
+
+    override fun ended(
+        end: End,
+        trailers: Fields,
+    ) {
+        ended++
+    }
+}
+
+/** The HTTP/1.1 client machine on a scripted link: the link's room is the head and the first piece, until the row opens more. */
+class H1EarlyAnswerRig : EarlyAnswerRig {
+    override val version: HttpVersion = HttpVersion.Http11
+
+    private fun head(total: Int) = requestHead(Method.Post, "/up", "host" to "h", "content-length" to total.toString())
+
+    // The bytes of the request head alone.
+    private fun headBytes(total: Int): Int {
+        val client = H1Client(H1Settings.Default)
+        client.send(head(total), GatedContent(listOf("x"), TrackedPieces(), released = 0), Heard1())
+        val h = MachineHarness(client)
+        h.room(4096)
+        return h.written().length
+    }
+
+    override suspend fun run(script: EarlyAnswerScript): EarlyAnswerRun {
+        val tracked = TrackedPieces()
+        val pieces = script.pieces
+        val total = pieces.sumOf { it.length }
+        val ready = if (script.at == AnswerAt.WithTheLastPiece) pieces.size - 1 else pieces.size
+        val content = GatedContent(pieces, tracked, released = ready)
+        val events = Heard1()
+        val client = H1Client(H1Settings.Default)
+        client.send(head(total), content, events)
+        val h = MachineHarness(client)
+        val opening = script.at == AnswerAt.WhileAWriteWaits
+        h.room(if (opening) headBytes(total) + pieces.first().length else 1 shl 16)
+        val out = StringBuilder()
+        var closed = false
+
+        fun take() {
+            val hex = h.writtenHex()
+            if (hex.contains("|Finished|")) closed = true
+            val clean = hex.replace("|Finished|", "")
+            for (i in clean.indices step 2) out.append(clean.substring(i, i + 2).toInt(16).toChar())
+        }
+        take()
+        val first = script.answer.length / 2
+        val answerHead = "HTTP/1.1 ${script.status} X\r\ncontent-length: ${script.answer.length}\r\n\r\n${script.answer.substring(0, first)}"
+        if (script.at == AnswerAt.WithTheLastPiece) content.releaseAll()
+        h.feed(wire(answerHead))
+        val heardBeforeRoom = events.status != 0
+        if (opening && script.after == AfterAnswer.Nothing) h.room(1 shl 16)
+        take()
+        val mid = seen(closed, content.finished)
+        val rest = wire(script.answer.substring(first))
+        if (script.after == AfterAnswer.StopsReading) h.feed(rest, Mark.Finished) else h.feed(rest)
+        if (opening && script.after == AfterAnswer.StopsReading && !h.isEnded) h.room(1 shl 16)
+        take()
+        val reusable = client.readiness() == Begun.Started
+        h.assertNothingKept()
+        val sent = out.toString().substringAfter("\r\n\r\n", "")
+        return EarlyAnswerRun(
+            heard = if (events.status == 0) null else Heard.Answer(events.status, events.body.toString()),
+            heardBeforeRoomOpened = heardBeforeRoom,
+            peerGot = sent,
+            contentFinished = content.finished,
+            peerSaw = seen(closed, content.finished),
+            peerSawMidAnswer = mid,
+            reusable = reusable,
+            buffersOut = tracked.out + tracked.freedTwice,
+        )
+    }
+
+    private fun seen(
+        closed: Boolean,
+        finished: Boolean,
+    ): PeerSaw =
+        when {
+            closed -> PeerSaw.ClosedConnection
+            finished -> PeerSaw.Whole
+            else -> PeerSaw.StillOpen
+        }
+}
