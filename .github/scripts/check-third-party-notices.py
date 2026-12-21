@@ -23,7 +23,7 @@ with open(os.path.join(nd, "manifest.txt")) as f:
 for mode, path, notice in entries:
     full = os.path.join(root, path)
     nfile = os.path.join(nd, notice)
-    if not os.path.isfile(full):
+    if not (os.path.isfile(full) or (mode == "listed" and os.path.isdir(full))):
         problems.append("%s: listed in manifest.txt but missing" % path)
         continue
     if not os.path.isfile(nfile):

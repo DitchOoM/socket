@@ -1,7 +1,8 @@
 // Third-party notice: THIRD_PARTY_NOTICES/h2spec.md
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.h2.testkit.H2SpecFixtures
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.testkit.conformance.Case
@@ -73,21 +74,12 @@ internal class ServedRow(
     ) : this(id, listOf(bytes), outcome, hello, settings, respond)
 }
 
-private val zeros8 = ByteArray(8)
 private val pingAck0 = "0000000000000000"
-private val priority5 = bytes(0, 0, 0, 0, 255)
-private val authority = bytes(0x01, 1) + ascii("h")
 private val reqGet = "request 1 GET /"
 private val reqPost = "request 1 POST /"
 private val end0 = "contentEnded 1 PeerFinished bytes=0"
 
 private fun endOf(n: Int) = "contentEnded 1 PeerFinished bytes=$n"
-
-private fun rawString(text: String): ByteArray = bytes(text.length) + ascii(text)
-
-private val huffmanWww: ByteArray = bytes(0x8C, 0xF1, 0xE3, 0xC2, 0xE5, 0xF2, 0x3A, 0x6B, 0xA0, 0xAB, 0x90, 0xF4, 0xFF)
-private val huffmanCustomKey: ByteArray = bytes(0x88, 0x25, 0xA8, 0x49, 0xE9, 0x5B, 0xA9, 0x7D, 0x7F)
-private val huffmanCustomValue: ByteArray = bytes(0x89, 0x25, 0xA8, 0x49, 0xE9, 0x5B, 0xB8, 0xE8, 0xB4, 0xBF)
 
 private fun conn(
     code: H2Code,
@@ -99,20 +91,22 @@ private val continuation = conn(H2Code.ProtocolError, H2Violation.Frame.Expected
 private val zeroStream = conn(H2Code.ProtocolError, H2Violation.Frame.WrongStreamZero)
 private val malformedFields = Reset(1, H2Code.ProtocolError, emptyList())
 
-private fun ping(payload: ByteArray = zeros8) = frame(PING, 0, 0, payload)
+/**
+ * The row of h2spec's own case [id]: the bytes are what the real h2spec sent, recorded in `:http2-testkit` (the main connection of the
+ * case: the last one, where a case first makes a probe connection), so no byte of the row is copied by hand. What this table keeps is
+ * the reaction: [outcome], the server's settings and what its handler answers.
+ */
+internal fun served(
+    id: CaseId.H2Spec,
+    outcome: Outcome,
+    settings: H2ServerSettings = H2ServerSettings.Default,
+    respond: Respond = Respond.Never,
+): ServedRow {
+    val main = H2SpecFixtures.fixture(id).connections.last()
+    return ServedRow(id, main.phases.map { it.bytes().toByteArray() }, outcome, main.hello().toByteArray(), settings, respond)
+}
 
-private fun rst(
-    stream: Int,
-    code: Long = 8,
-) = frame(RST_STREAM, 0, stream, int32(code))
-
-private fun get1(vararg extra: ByteArray) = get(1, END_STREAM, *extra)
-
-/** A request the handler never sees, reset PROTOCOL_ERROR: the block [block] is not a request (RFC 9113 §8.1.1). */
-private fun malformed(
-    id: CaseId,
-    vararg block: ByteArray,
-) = ServedRow(id, headers(1, END_STREAM, *block), malformedFields)
+private fun ReadBuffer.toByteArray(): ByteArray = ByteArray(remaining()) { readByte() }
 
 private val servedPingProbe = Served(pings = listOf(pingAck0))
 
@@ -120,166 +114,89 @@ private val servedPingProbe = Served(pings = listOf(pingAck0))
 internal val servedRows: List<ServedRow> =
     listOf(
         // generic 1 / http2 3.5: the client's connection preface
-        ServedRow(generic("1", 1), ByteArray(0), Ignored),
-        ServedRow(http("3.5", 1), ByteArray(0), Ignored),
-        ServedRow(
-            http("3.5", 2),
-            ByteArray(0),
-            conn(H2Code.ProtocolError, H2Violation.Settings.PrefaceNotSettings),
-            hello = ascii("INVALID CONNECTION PREFACE\r\n\r\n") + settings(),
-        ),
+        served(generic("1", 1), Ignored),
+        served(http("3.5", 1), Ignored),
+        served(http("3.5", 2), conn(H2Code.ProtocolError, H2Violation.Settings.PrefaceNotSettings)),
         // 4.1: unknown type, undefined flags and the reserved bit are ignored, and the connection still works
-        ServedRow(http("4.1", 1), frame(0x16, 0, 0, zeros8) + ping(), servedPingProbe),
-        ServedRow(http("4.1", 2), frame(PING, 0x16, 0, zeros8), servedPingProbe),
-        ServedRow(http("4.1", 3), bytes(0, 0, 8, PING, 0x16, 0x80, 0, 0, 0) + zeros8, servedPingProbe),
+        served(http("4.1", 1), servedPingProbe),
+        served(http("4.1", 2), servedPingProbe),
+        served(http("4.1", 3), servedPingProbe),
         // 4.2: 2^14 octets is accepted; a larger frame is a connection error
-        ServedRow(
-            http("4.2", 1),
-            post(1) + frame(DATA, END_STREAM, 1, ByteArray(16_384)),
-            Served(log = listOf(reqPost, endOf(16_384))),
-        ),
-        ServedRow(
-            http("4.2", 2),
-            post(1) + frame(DATA, END_STREAM, 1, ByteArray(16_385)),
-            conn(H2Code.FrameSizeError, H2Violation.Frame.FrameTooLarge),
-        ),
-        ServedRow(
-            http("4.2", 3),
-            frame(HEADERS, END_STREAM or END_HEADERS, 1, ByteArray(16_385)),
-            conn(H2Code.FrameSizeError, H2Violation.Frame.FrameTooLarge),
-        ),
+        served(http("4.2", 1), Served(log = listOf(reqPost, endOf(16_384)))),
+        served(http("4.2", 2), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameTooLarge)),
+        served(http("4.2", 3), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameTooLarge)),
         // 4.3: a header block that does not decode fails the connection; a header block is contiguous
-        ServedRow(
-            http("4.3", 1),
-            frame(HEADERS, END_STREAM or END_HEADERS, 1, bytes(0x40)),
-            conn(H2Code.CompressionError, H2Violation.Hpack.Truncated),
-        ),
-        ServedRow(http("4.3", 2), frame(HEADERS, 0, 1, getBlock) + frame(PRIORITY, 0, 1, priority5), continuation),
-        ServedRow(http("4.3", 3), frame(HEADERS, 0, 1, getBlock) + get(3), continuation),
+        served(http("4.3", 1), conn(H2Code.CompressionError, H2Violation.Hpack.Truncated)),
+        served(http("4.3", 2), continuation),
+        served(http("4.3", 3), continuation),
         // 5.1: idle
-        ServedRow(http("5.1", 1), frame(DATA, 0, 1, ascii("test")), idle),
-        ServedRow(http("5.1", 2), rst(1), idle),
-        ServedRow(http("5.1", 3), frame(WINDOW_UPDATE, 0, 1, int32(100)), idle),
-        ServedRow(http("5.1", 4), frame(CONTINUATION, END_HEADERS, 1, ByteArray(0)), continuation),
+        served(http("5.1", 1), idle),
+        served(http("5.1", 2), idle),
+        served(http("5.1", 3), idle),
+        served(http("5.1", 4), continuation),
         // 5.1: half-closed (remote): the request ended, the answer is not given
-        ServedRow(
-            http("5.1", 5),
-            get(1) + data(1, "test", END_STREAM),
-            Reset(1, H2Code.StreamClosed, listOf(reqGet, end0, "ended 1 Violated:Http2/Frame/StreamClosed")),
-        ),
-        ServedRow(
-            http("5.1", 6),
-            get(1) + get(1),
-            Reset(1, H2Code.StreamClosed, listOf(reqGet, end0, "ended 1 Violated:Http2/Frame/StreamClosed")),
-        ),
-        ServedRow(http("5.1", 7), get(1) + frame(CONTINUATION, END_HEADERS, 1, ByteArray(0)), continuation),
+        served(http("5.1", 5), Reset(1, H2Code.StreamClosed, listOf(reqGet, end0, "ended 1 Violated:Http2/Frame/StreamClosed"))),
+        served(http("5.1", 6), Reset(1, H2Code.StreamClosed, listOf(reqGet, end0, "ended 1 Violated:Http2/Frame/StreamClosed"))),
+        served(http("5.1", 7), continuation),
         // 5.1: closed by the client's own reset
-        ServedRow(
+        served(
             http("5.1", 8),
-            post(1) + rst(1) + data(1, "test", END_STREAM),
             Reset(1, H2Code.StreamClosed, listOf(reqPost, "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)")),
         ),
-        ServedRow(
+        served(
             http("5.1", 9),
-            post(1) + rst(1) + get(1),
             Reset(1, H2Code.StreamClosed, listOf(reqPost, "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)")),
         ),
-        ServedRow(http("5.1", 10), post(1) + rst(1) + frame(CONTINUATION, END_HEADERS, 1, ByteArray(0)), continuation),
+        served(http("5.1", 10), continuation),
         // 5.1: closed, both sides ended (the answer went out between the two steps)
-        ServedRow(
-            http("5.1", 11),
-            listOf(get(1), data(1, "test", END_STREAM)),
-            conn(H2Code.StreamClosed, H2Violation.Frame.StreamClosed),
-            respond = Respond.Empty,
-        ),
-        ServedRow(
-            http("5.1", 12),
-            listOf(get(1), get(1)),
-            conn(H2Code.StreamClosed, H2Violation.Frame.StreamClosed),
-            respond = Respond.Empty,
-        ),
-        ServedRow(
-            http("5.1", 13),
-            listOf(get(1), frame(CONTINUATION, END_HEADERS, 1, ByteArray(0))),
-            continuation,
-            respond = Respond.Empty,
-        ),
+        served(http("5.1", 11), conn(H2Code.StreamClosed, H2Violation.Frame.StreamClosed), respond = Respond.Empty),
+        served(http("5.1", 12), conn(H2Code.StreamClosed, H2Violation.Frame.StreamClosed), respond = Respond.Empty),
+        served(http("5.1", 13), continuation, respond = Respond.Empty),
         // 5.1.1: ids are odd and rise
-        ServedRow(http("5.1.1", 1), get(2), idle),
-        ServedRow(
-            http("5.1.1", 2),
-            listOf(get(5), get(3)),
-            conn(H2Code.ProtocolError, H2Violation.Frame.StreamIdOrder),
-            respond = Respond.Empty,
-        ),
+        served(http("5.1.1", 1), idle),
+        served(http("5.1.1", 2), conn(H2Code.ProtocolError, H2Violation.Frame.StreamIdOrder), respond = Respond.Empty),
         // 5.1.2: a stream past MAX_CONCURRENT_STREAMS is refused, and nothing else is lost
-        ServedRow(
+        served(
             http("5.1.2", 1),
-            post(1) + post(3),
             Reset(3, H2Code.RefusedStream, listOf("request 1 POST /")),
             settings = H2ServerSettings.Default.withMaxConcurrentStreams(1),
         ),
         // 5.3.1: RFC 9113 §5.3.2 retired the priority tree; a stream that depends on itself is not an error here
-        ServedRow(
-            http("5.3.1", 1),
-            frame(HEADERS, END_STREAM or END_HEADERS or PRIORITY_FLAG, 1, int32(1) + bytes(255) + getBlock),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(http("5.3.1", 2), frame(PRIORITY, 0, 1, int32(1) + bytes(255)), Ignored),
+        served(http("5.3.1", 1), Served(log = listOf(reqGet, end0))),
+        served(http("5.3.1", 2), Ignored),
         // 5.4.1: an invalid PING (on a stream) fails the connection with a GOAWAY
-        ServedRow(http("5.4.1", 1), frame(PING, 0, 3, zeros8), zeroStream),
-        ServedRow(http("5.4.1", 2), frame(PING, 0, 3, zeros8), zeroStream),
+        served(http("5.4.1", 1), zeroStream),
+        served(http("5.4.1", 2), zeroStream),
         // 5.5: unknown frames are ignored, but not inside a header block
-        ServedRow(http("5.5", 1), frame(0xFF, 0, 0, zeros8) + ping(), servedPingProbe),
-        ServedRow(http("5.5", 2), frame(HEADERS, 0, 1, getBlock) + frame(0x16, 0, 1, zeros8), continuation),
+        served(http("5.5", 1), servedPingProbe),
+        served(http("5.5", 2), continuation),
         // 6.1: DATA
-        ServedRow(http("6.1", 1), frame(DATA, 0, 0, ascii("x")), zeroStream),
-        ServedRow(
-            http("6.1", 2),
-            get(1) + data(1, "test", END_STREAM),
-            Reset(1, H2Code.StreamClosed, listOf(reqGet, end0, "ended 1 Violated:Http2/Frame/StreamClosed")),
-        ),
-        ServedRow(
-            http("6.1", 3),
-            post(1) + frame(DATA, PADDED, 1, bytes(3) + ascii("ab")),
-            conn(H2Code.ProtocolError, H2Violation.Frame.PaddingTooLong),
-        ),
+        served(http("6.1", 1), zeroStream),
+        served(http("6.1", 2), Reset(1, H2Code.StreamClosed, listOf(reqGet, end0, "ended 1 Violated:Http2/Frame/StreamClosed"))),
+        served(http("6.1", 3), conn(H2Code.ProtocolError, H2Violation.Frame.PaddingTooLong)),
         // 6.2: HEADERS
-        ServedRow(
-            http("6.2", 1),
-            frame(HEADERS, 0, 1, getBlock) + frame(PRIORITY, 0, 1, priority5) + frame(CONTINUATION, END_HEADERS, 1, ByteArray(0)),
-            continuation,
-        ),
-        ServedRow(http("6.2", 2), frame(HEADERS, 0, 1, getBlock) + get(3), continuation),
-        ServedRow(http("6.2", 3), headers(0, END_STREAM, getBlock), zeroStream),
-        ServedRow(
-            http("6.2", 4),
-            frame(HEADERS, PADDED or END_HEADERS, 1, bytes(9) + getBlock),
-            conn(H2Code.ProtocolError, H2Violation.Frame.PaddingTooLong),
-        ),
+        served(http("6.2", 1), continuation),
+        served(http("6.2", 2), continuation),
+        served(http("6.2", 3), zeroStream),
+        served(http("6.2", 4), conn(H2Code.ProtocolError, H2Violation.Frame.PaddingTooLong)),
         // 6.3: PRIORITY
-        ServedRow(http("6.3", 1), frame(PRIORITY, 0, 0, priority5), zeroStream),
-        ServedRow(http("6.3", 2), frame(PRIORITY, 0, 1, bytes(0, 0, 0)), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
+        served(http("6.3", 1), zeroStream),
+        served(http("6.3", 2), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
         // 6.4: RST_STREAM
-        ServedRow(http("6.4", 1), frame(RST_STREAM, 0, 0, int32(0)), zeroStream),
-        ServedRow(http("6.4", 2), rst(5, 0), idle),
-        ServedRow(http("6.4", 3), frame(RST_STREAM, 0, 1, bytes(0, 0, 0)), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
+        served(http("6.4", 1), zeroStream),
+        served(http("6.4", 2), idle),
+        served(http("6.4", 3), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
         // 6.5: SETTINGS
-        ServedRow(
-            http("6.5", 1),
-            frame(SETTINGS, ACK, 0, ByteArray(6)),
-            conn(H2Code.FrameSizeError, H2Violation.Settings.SettingsAckWithPayload),
-        ),
-        ServedRow(http("6.5", 2), frame(SETTINGS, 0, 1, ByteArray(0)), zeroStream),
-        ServedRow(http("6.5", 3), frame(SETTINGS, 0, 0, ByteArray(5)), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
-        ServedRow(http("6.5.2", 1), settings(0x2 to 2L), conn(H2Code.ProtocolError, H2Violation.Settings.SettingValue)),
-        ServedRow(http("6.5.2", 2), settings(0x4 to 2147483648L), conn(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow)),
-        ServedRow(http("6.5.2", 3), settings(0x5 to 16_383L), conn(H2Code.ProtocolError, H2Violation.Settings.SettingValue)),
-        ServedRow(http("6.5.2", 4), settings(0x5 to 16_777_216L), conn(H2Code.ProtocolError, H2Violation.Settings.SettingValue)),
-        ServedRow(http("6.5.2", 5), settings(0xFF to 1L), Served(settingsAcks = 1)),
-        ServedRow(
+        served(http("6.5", 1), conn(H2Code.FrameSizeError, H2Violation.Settings.SettingsAckWithPayload)),
+        served(http("6.5", 2), zeroStream),
+        served(http("6.5", 3), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
+        served(http("6.5.2", 1), conn(H2Code.ProtocolError, H2Violation.Settings.SettingValue)),
+        served(http("6.5.2", 2), conn(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow)),
+        served(http("6.5.2", 3), conn(H2Code.ProtocolError, H2Violation.Settings.SettingValue)),
+        served(http("6.5.2", 4), conn(H2Code.ProtocolError, H2Violation.Settings.SettingValue)),
+        served(http("6.5.2", 5), Served(settingsAcks = 1)),
+        served(
             http("6.5.3", 1),
-            listOf(settings(0x4 to 2L, 0x4 to 5L), get(1), frame(WINDOW_UPDATE, 0, 1, int32(100))),
             Served(
                 log = listOf(reqGet, end0, "ended 1 WeFinished"),
                 answered = listOf("1:200"),
@@ -288,26 +205,17 @@ internal val servedRows: List<ServedRow> =
             ),
             respond = Respond.With("0123456789"),
         ),
-        ServedRow(http("6.5.3", 2), settings(0x3 to 100L), Served(settingsAcks = 1)),
+        served(http("6.5.3", 2), Served(settingsAcks = 1)),
         // 6.7: PING is answered with its payload; a PING ACK is not answered
-        ServedRow(http("6.7", 1), frame(PING, 0, 0, bytes(1, 2, 3, 4, 5, 6, 7, 8)), Served(pings = listOf("0102030405060708"))),
-        ServedRow(
-            http("6.7", 2),
-            frame(PING, ACK, 0, bytes(9, 9, 9, 9, 9, 9, 9, 9)) + frame(PING, 0, 0, bytes(1, 2, 3, 4, 5, 6, 7, 8)),
-            Served(pings = listOf("0102030405060708")),
-        ),
-        ServedRow(http("6.7", 3), frame(PING, 0, 3, zeros8), zeroStream),
-        ServedRow(
-            http("6.7", 4),
-            frame(PING, 0, 0, bytes(1, 2, 3, 4, 5, 6, 7)),
-            conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType),
-        ),
-        ServedRow(http("6.8", 1), frame(GOAWAY, 0, 3, int32(0) + int32(0)), zeroStream),
+        served(http("6.7", 1), Served(pings = listOf("0102030405060708"))),
+        served(http("6.7", 2), Served(pings = listOf("0102030405060708"))),
+        served(http("6.7", 3), zeroStream),
+        served(http("6.7", 4), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
+        served(http("6.8", 1), zeroStream),
         // 6.9: WINDOW_UPDATE
-        ServedRow(http("6.9", 1), frame(WINDOW_UPDATE, 0, 0, int32(0)), conn(H2Code.ProtocolError, H2Violation.Flow.ZeroWindowIncrement)),
-        ServedRow(
+        served(http("6.9", 1), conn(H2Code.ProtocolError, H2Violation.Flow.ZeroWindowIncrement)),
+        served(
             http("6.9", 2),
-            post(1) + frame(WINDOW_UPDATE, 0, 1, int32(0)),
             Reset(
                 1,
                 H2Code.ProtocolError,
@@ -318,15 +226,10 @@ internal val servedRows: List<ServedRow> =
                 ),
             ),
         ),
-        ServedRow(
-            http("6.9", 3),
-            frame(WINDOW_UPDATE, 0, 0, bytes(0, 0, 1)),
-            conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType),
-        ),
+        served(http("6.9", 3), conn(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType)),
         // 6.9.1: windows
-        ServedRow(
+        served(
             http("6.9.1", 1),
-            listOf(settings(0x4 to 1L), get(1), frame(WINDOW_UPDATE, 0, 1, int32(100))),
             Served(
                 log = listOf(reqGet, end0, "ended 1 WeFinished"),
                 answered = listOf("1:200"),
@@ -335,14 +238,9 @@ internal val servedRows: List<ServedRow> =
             ),
             respond = Respond.With("0123456789"),
         ),
-        ServedRow(
-            http("6.9.1", 2),
-            frame(WINDOW_UPDATE, 0, 0, int32(2147483647)) + frame(WINDOW_UPDATE, 0, 0, int32(2147483647)),
-            conn(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow),
-        ),
-        ServedRow(
+        served(http("6.9.1", 2), conn(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow)),
+        served(
             http("6.9.1", 3),
-            post(1) + frame(WINDOW_UPDATE, 0, 1, int32(2147483647)) + frame(WINDOW_UPDATE, 0, 1, int32(2147483647)),
             Reset(
                 1,
                 H2Code.FlowControlError,
@@ -350,66 +248,30 @@ internal val servedRows: List<ServedRow> =
             ),
         ),
         // 6.9.2: INITIAL_WINDOW_SIZE changed with a response in flight moves its window by the difference
-        ServedRow(
+        served(
             http("6.9.2", 1),
-            listOf(settings(0x4 to 4L), get(1), settings(0x4 to 8L)),
             Served(log = listOf(reqGet, end0), answered = listOf("1:200"), data = listOf("0123", "4567"), settingsAcks = 2),
             respond = Respond.With("0123456789"),
         ),
-        ServedRow(
+        served(
             http("6.9.2", 2),
-            listOf(
-                settings(0x4 to 4L),
-                get(1),
-                settings(0x4 to 2L),
-                frame(WINDOW_UPDATE, 0, 1, int32(2)),
-                frame(WINDOW_UPDATE, 0, 1, int32(3)),
-            ),
             Served(log = listOf(reqGet, end0), answered = listOf("1:200"), data = listOf("0123", "456"), settingsAcks = 2),
             respond = Respond.With("0123456789"),
         ),
-        ServedRow(http("6.9.2", 3), settings(0x4 to 2147483648L), conn(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow)),
+        served(http("6.9.2", 3), conn(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow)),
         // 6.10: CONTINUATION
-        ServedRow(
-            http("6.10", 1),
-            frame(HEADERS, END_STREAM, 1, getBlock) + frame(CONTINUATION, 0, 1, literal("x", "1")) +
-                frame(CONTINUATION, END_HEADERS, 1, literal("y", "2")) + ping(),
-            Served(log = listOf(reqGet, end0), pings = listOf(pingAck0)),
-        ),
-        ServedRow(
-            http("6.10", 2),
-            frame(HEADERS, 0, 1, getBlock) + frame(CONTINUATION, 0, 1, literal("x", "1")) + data(1, "test", END_STREAM),
-            continuation,
-        ),
-        ServedRow(
-            http("6.10", 3),
-            frame(HEADERS, END_STREAM, 1, getBlock) + frame(CONTINUATION, END_HEADERS, 0, literal("x", "1")),
-            continuation,
-        ),
-        ServedRow(http("6.10", 4), get(1, END_STREAM) + frame(CONTINUATION, END_HEADERS, 1, literal("x", "1")), continuation),
-        ServedRow(
-            http("6.10", 5),
-            frame(HEADERS, END_STREAM, 1, getBlock) + frame(CONTINUATION, END_HEADERS, 1, literal("x", "1")) +
-                frame(CONTINUATION, END_HEADERS, 1, literal("y", "2")),
-            continuation,
-        ),
-        ServedRow(
-            http("6.10", 6),
-            frame(HEADERS, 0, 1, getBlock) + data(1, "test") + frame(CONTINUATION, 0, 1, literal("x", "1")) +
-                frame(CONTINUATION, END_HEADERS, 0, literal("y", "2")),
-            continuation,
-        ),
+        served(http("6.10", 1), Served(log = listOf(reqGet, end0), pings = listOf(pingAck0))),
+        served(http("6.10", 2), continuation),
+        served(http("6.10", 3), continuation),
+        served(http("6.10", 4), continuation),
+        served(http("6.10", 5), continuation),
+        served(http("6.10", 6), continuation),
         // 7: unknown error codes are read as themselves
-        ServedRow(http("7", 1), frame(GOAWAY, 0, 0, int32(0) + int32(0xFF)) + ping(), servedPingProbe),
-        ServedRow(
-            http("7", 2),
-            post(1) + frame(RST_STREAM, 0, 1, int32(0xFF)),
-            Served(log = listOf(reqPost, "contentEnded 1 PeerReset:UNKNOWN(0xff)", "ended 1 PeerReset:UNKNOWN(0xff)")),
-        ),
+        served(http("7", 1), servedPingProbe),
+        served(http("7", 2), Served(log = listOf(reqPost, "contentEnded 1 PeerReset:UNKNOWN(0xff)", "ended 1 PeerReset:UNKNOWN(0xff)"))),
         // 8.1: a second HEADERS that does not end the request
-        ServedRow(
+        served(
             http("8.1", 1),
-            post(1) + headers(1, 0, literal("x", "1")),
             Reset(
                 1,
                 H2Code.ProtocolError,
@@ -421,40 +283,37 @@ internal val servedRows: List<ServedRow> =
             ),
         ),
         // 8.1.2: a request is malformed (reset, no handler) by its fields
-        malformed(http("8.1.2", 1), getBlock, literal("X-Upper", "1")),
-        malformed(http("8.1.2.1", 1), getBlock, literal(":foo", "1")),
-        malformed(http("8.1.2.1", 2), getBlock, bytes(0x88)),
-        ServedRow(
+        served(http("8.1.2", 1), malformedFields),
+        served(http("8.1.2.1", 1), malformedFields),
+        served(http("8.1.2.1", 2), malformedFields),
+        served(
             http("8.1.2.1", 3),
-            post(1) + headers(1, END_STREAM, literal(":method", "GET")),
             Reset(
                 1,
                 H2Code.ProtocolError,
                 listOf(reqPost, "contentEnded 1 Violated:Http2/Message/MalformedFields", "ended 1 Violated:Http2/Message/MalformedFields"),
             ),
         ),
-        malformed(http("8.1.2.1", 4), bytes(0x82, 0x86), literal("x", "1"), bytes(0x84), authority),
-        malformed(http("8.1.2.2", 1), getBlock, literal("connection", "keep-alive")),
-        malformed(http("8.1.2.2", 2), getBlock, literal("te", "trailers, deflate")),
-        malformed(http("8.1.2.3", 1), bytes(0x82, 0x86), bytes(0x04, 0), authority),
-        malformed(http("8.1.2.3", 2), bytes(0x86, 0x84), authority),
-        malformed(http("8.1.2.3", 3), bytes(0x82, 0x84), authority),
-        malformed(http("8.1.2.3", 4), bytes(0x82, 0x86), authority),
-        malformed(http("8.1.2.3", 5), bytes(0x82, 0x82, 0x86, 0x84), authority),
-        malformed(http("8.1.2.3", 6), bytes(0x82, 0x86, 0x86, 0x84), authority),
-        malformed(http("8.1.2.3", 7), bytes(0x82, 0x86, 0x84, 0x84), authority),
-        ServedRow(
+        served(http("8.1.2.1", 4), malformedFields),
+        served(http("8.1.2.2", 1), malformedFields),
+        served(http("8.1.2.2", 2), malformedFields),
+        served(http("8.1.2.3", 1), malformedFields),
+        served(http("8.1.2.3", 2), malformedFields),
+        served(http("8.1.2.3", 3), malformedFields),
+        served(http("8.1.2.3", 4), malformedFields),
+        served(http("8.1.2.3", 5), malformedFields),
+        served(http("8.1.2.3", 6), malformedFields),
+        served(http("8.1.2.3", 7), malformedFields),
+        served(
             http("8.1.2.6", 1),
-            post(1, 0, literal("content-length", "1")) + data(1, "123456789", END_STREAM),
             Reset(
                 1,
                 H2Code.ProtocolError,
                 listOf(reqPost, "contentEnded 1 Violated:Http2/Message/ContentLength", "ended 1 Violated:Http2/Message/ContentLength"),
             ),
         ),
-        ServedRow(
+        served(
             http("8.1.2.6", 2),
-            post(1, 0, literal("content-length", "4")) + data(1, "12") + data(1, "345", END_STREAM),
             Reset(
                 1,
                 H2Code.ProtocolError,
@@ -462,125 +321,60 @@ internal val servedRows: List<ServedRow> =
             ),
         ),
         // 8.2: a client never pushes
-        ServedRow(
-            http("8.2", 1),
-            frame(PUSH_PROMISE, END_HEADERS, 1, int32(2) + getBlock),
-            conn(H2Code.ProtocolError, H2Violation.Frame.PushDisabled),
-        ),
+        served(http("8.2", 1), conn(H2Code.ProtocolError, H2Violation.Frame.PushDisabled)),
         // hpack
-        ServedRow(hpack("2.3.3", 1), headers(1, END_STREAM, getBlock, bytes(0xBE)), conn(H2Code.CompressionError, H2Violation.Hpack.Index)),
-        ServedRow(
-            hpack("2.3.3", 2),
-            headers(1, END_STREAM, getBlock, bytes(0x7F, 0x89, 0x01, 0x01, 0x78)),
-            conn(H2Code.CompressionError, H2Violation.Hpack.Index),
-        ),
-        ServedRow(
-            hpack("4.2", 1),
-            headers(1, END_STREAM, getBlock, bytes(0x3F, 0xE1, 0x1F)),
-            conn(H2Code.CompressionError, H2Violation.Hpack.TableSize),
-        ),
-        ServedRow(
-            hpack("5.2", 1),
-            headers(1, END_STREAM, getBlock, bytes(0x00, 0x82, 0x1F, 0xFF, 0x00)),
-            conn(H2Code.CompressionError, H2Violation.Hpack.Huffman),
-        ),
-        ServedRow(
-            hpack("5.2", 2),
-            headers(1, END_STREAM, getBlock, bytes(0x00, 0x81, 0x00, 0x00)),
-            conn(H2Code.CompressionError, H2Violation.Hpack.Huffman),
-        ),
-        ServedRow(
-            hpack("5.2", 3),
-            headers(1, END_STREAM, getBlock, bytes(0x00, 0x84, 0xFF, 0xFF, 0xFF, 0xFF)),
-            conn(H2Code.CompressionError, H2Violation.Hpack.Huffman),
-        ),
-        ServedRow(hpack("6.1", 1), headers(1, END_STREAM, getBlock, bytes(0x80)), conn(H2Code.CompressionError, H2Violation.Hpack.Index)),
-        ServedRow(
-            hpack("6.3", 1),
-            headers(1, END_STREAM, bytes(0x3F, 0xE2, 0x1F) + getBlock),
-            conn(H2Code.CompressionError, H2Violation.Hpack.TableSize),
-        ),
+        served(hpack("2.3.3", 1), conn(H2Code.CompressionError, H2Violation.Hpack.Index)),
+        served(hpack("2.3.3", 2), conn(H2Code.CompressionError, H2Violation.Hpack.Index)),
+        served(hpack("4.2", 1), conn(H2Code.CompressionError, H2Violation.Hpack.TableSize)),
+        served(hpack("5.2", 1), conn(H2Code.CompressionError, H2Violation.Hpack.Huffman)),
+        served(hpack("5.2", 2), conn(H2Code.CompressionError, H2Violation.Hpack.Huffman)),
+        served(hpack("5.2", 3), conn(H2Code.CompressionError, H2Violation.Hpack.Huffman)),
+        served(hpack("6.1", 1), conn(H2Code.CompressionError, H2Violation.Hpack.Index)),
+        served(hpack("6.3", 1), conn(H2Code.CompressionError, H2Violation.Hpack.TableSize)),
         // generic 2: frames on a stream the request has finished
-        ServedRow(generic("2", 1), frame(PRIORITY, 0, 5, priority5), Ignored),
-        ServedRow(generic("2", 2), get(1) + frame(WINDOW_UPDATE, 0, 1, int32(100)), Served(log = listOf(reqGet, end0))),
-        ServedRow(generic("2", 3), get(1) + frame(PRIORITY, 0, 1, priority5), Served(log = listOf(reqGet, end0))),
-        ServedRow(
-            generic("2", 4),
-            get(1) + rst(1),
-            Served(log = listOf(reqGet, end0, "ended 1 PeerReset:CANCEL(0x8)")),
-        ),
-        ServedRow(
-            generic("2", 5),
-            get(1) + rst(1) + frame(PRIORITY, 0, 1, priority5),
-            Served(log = listOf(reqGet, end0, "ended 1 PeerReset:CANCEL(0x8)")),
-        ),
+        served(generic("2", 1), Ignored),
+        served(generic("2", 2), Served(log = listOf(reqGet, end0))),
+        served(generic("2", 3), Served(log = listOf(reqGet, end0))),
+        served(generic("2", 4), Served(log = listOf(reqGet, end0, "ended 1 PeerReset:CANCEL(0x8)"))),
+        served(generic("2", 5), Served(log = listOf(reqGet, end0, "ended 1 PeerReset:CANCEL(0x8)"))),
         // generic 3: every kind of valid frame a client sends
-        ServedRow(generic("3.1", 1), post(1) + data(1, "test", END_STREAM), Served(log = listOf(reqPost, endOf(4)))),
-        ServedRow(generic("3.1", 2), post(1) + data(1, "test") + data(1, "test", END_STREAM), Served(log = listOf(reqPost, endOf(8)))),
-        ServedRow(
-            generic("3.1", 3),
-            post(1) + frame(DATA, PADDED or END_STREAM, 1, bytes(5) + ascii("test") + ByteArray(5)),
-            Served(log = listOf(reqPost, endOf(4))),
-        ),
-        ServedRow(generic("3.2", 1), get(1), Served(log = listOf(reqGet, end0))),
-        ServedRow(
-            generic("3.2", 2),
-            frame(HEADERS, PADDED or END_HEADERS or END_STREAM, 1, bytes(5) + getBlock + ByteArray(5)),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(
-            generic("3.2", 3),
-            frame(HEADERS, PRIORITY_FLAG or END_HEADERS or END_STREAM, 1, int32(0) + bytes(255) + getBlock),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(generic("3.3", 1), frame(PRIORITY, 0, 1, bytes(0, 0, 0, 0, 0)), Ignored),
-        ServedRow(generic("3.3", 2), frame(PRIORITY, 0, 1, bytes(0, 0, 0, 0, 255)), Ignored),
-        ServedRow(generic("3.3", 3), frame(PRIORITY, 0, 1, int32(3) + bytes(10)), Ignored),
-        ServedRow(generic("3.3", 4), frame(PRIORITY, 0, 1, int32(0x8000_0003L) + bytes(10)), Ignored),
-        ServedRow(generic("3.3", 5), frame(PRIORITY, 0, 5, priority5) + get(1), Served(log = listOf(reqGet, end0))),
-        ServedRow(
-            generic("3.4", 1),
-            post(1) + rst(1),
-            Served(log = listOf(reqPost, "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)")),
-        ),
-        ServedRow(generic("3.5", 1), settings(), Served(settingsAcks = 1)),
-        ServedRow(generic("3.7", 1), ping(), servedPingProbe),
-        ServedRow(generic("3.8", 1), frame(GOAWAY, 0, 0, int32(1) + int32(0)) + ping(), servedPingProbe),
-        ServedRow(generic("3.9", 1), frame(WINDOW_UPDATE, 0, 0, int32(100)), Ignored),
-        ServedRow(generic("3.9", 2), post(1) + frame(WINDOW_UPDATE, 0, 1, int32(100)), Served(log = listOf(reqPost))),
-        ServedRow(
-            generic("3.10", 1),
-            frame(HEADERS, END_STREAM, 1, getBlock) + frame(CONTINUATION, END_HEADERS, 1, literal("x", "1")),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(
-            generic("3.10", 2),
-            frame(HEADERS, END_STREAM, 1, getBlock) + frame(CONTINUATION, 0, 1, literal("x", "1")) +
-                frame(CONTINUATION, END_HEADERS, 1, literal("y", "2")),
-            Served(log = listOf(reqGet, end0)),
-        ),
+        served(generic("3.1", 1), Served(log = listOf(reqPost, endOf(4)))),
+        served(generic("3.1", 2), Served(log = listOf(reqPost, endOf(8)))),
+        served(generic("3.1", 3), Served(log = listOf(reqPost, endOf(4)))),
+        served(generic("3.2", 1), Served(log = listOf(reqGet, end0))),
+        served(generic("3.2", 2), Served(log = listOf(reqGet, end0))),
+        served(generic("3.2", 3), Served(log = listOf(reqGet, end0))),
+        served(generic("3.3", 1), Ignored),
+        served(generic("3.3", 2), Ignored),
+        served(generic("3.3", 3), Ignored),
+        served(generic("3.3", 4), Ignored),
+        served(generic("3.3", 5), Served(log = listOf(reqGet, end0))),
+        served(generic("3.4", 1), Served(log = listOf(reqPost, "contentEnded 1 PeerReset:CANCEL(0x8)", "ended 1 PeerReset:CANCEL(0x8)"))),
+        served(generic("3.5", 1), Served(settingsAcks = 1)),
+        served(generic("3.7", 1), servedPingProbe),
+        served(generic("3.8", 1), servedPingProbe),
+        served(generic("3.9", 1), Ignored),
+        served(generic("3.9", 2), Served(log = listOf(reqPost))),
+        served(generic("3.10", 1), Served(log = listOf(reqGet, end0))),
+        served(generic("3.10", 2), Served(log = listOf(reqGet, end0))),
         // generic 4: whole exchanges, by method
-        ServedRow(
+        served(
             generic("4", 1),
-            get(1),
             Served(log = listOf(reqGet, end0, "ended 1 WeFinished"), answered = listOf("1:200"), data = listOf("ok", "")),
             respond = Respond.With("ok"),
         ),
-        ServedRow(
+        served(
             generic("4", 2),
-            headers(1, END_STREAM, method("HEAD"), bytes(0x86, 0x84), authority),
             Served(log = listOf("request 1 HEAD /", end0, "ended 1 WeFinished"), answered = listOf("1:200")),
             respond = Respond.With("ok"),
         ),
-        ServedRow(
+        served(
             generic("4", 3),
-            post(1) + data(1, "ok", END_STREAM),
             Served(log = listOf(reqPost, endOf(2), "ended 1 WeFinished"), answered = listOf("1:200"), data = listOf("ok", "")),
             respond = Respond.AtEnd("ok"),
         ),
-        ServedRow(
+        served(
             generic("4", 4),
-            post(1) + data(1, "ok") + headers(1, END_STREAM, literal("x", "1")),
             Served(
                 log = listOf(reqPost, endOf(2).replace("bytes=2", "bytes=2 trailers=[x=1]"), "ended 1 WeFinished"),
                 answered = listOf("1:200"),
@@ -589,53 +383,21 @@ internal val servedRows: List<ServedRow> =
             respond = Respond.AtEnd("ok"),
         ),
         // generic 5: every representation of RFC 7541 §6, in a request (Huffman strings are RFC 7541 appendix C.4.3's)
-        ServedRow(generic("5", 1), headers(1, END_STREAM, getBlock, bytes(0x90)), Served(log = listOf(reqGet, end0))),
-        ServedRow(generic("5", 2), headers(1, END_STREAM, getBlock, bytes(0x76, 3) + ascii("abc")), Served(log = listOf(reqGet, end0))),
-        ServedRow(generic("5", 3), headers(1, END_STREAM, getBlock, bytes(0x76) + huffmanWww), Served(log = listOf(reqGet, end0))),
-        ServedRow(
-            generic("5", 4),
-            headers(1, END_STREAM, getBlock, bytes(0x40) + rawString("x-k") + rawString("v")),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(
-            generic("5", 5),
-            headers(1, END_STREAM, getBlock, bytes(0x40) + huffmanCustomKey + huffmanCustomValue),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(
-            generic("5", 6),
-            headers(1, END_STREAM, getBlock, bytes(0x0F, 0x27, 3) + ascii("abc")),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(generic("5", 7), headers(1, END_STREAM, getBlock, bytes(0x0F, 0x27) + huffmanWww), Served(log = listOf(reqGet, end0))),
-        ServedRow(
-            generic("5", 8),
-            headers(1, END_STREAM, getBlock, bytes(0x00) + rawString("x-k") + rawString("v")),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(
-            generic("5", 9),
-            headers(1, END_STREAM, getBlock, bytes(0x00) + huffmanCustomKey + huffmanCustomValue),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(
-            generic("5", 10),
-            headers(1, END_STREAM, getBlock, bytes(0x1F, 0x27, 3) + ascii("abc")),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(generic("5", 11), headers(1, END_STREAM, getBlock, bytes(0x1F, 0x27) + huffmanWww), Served(log = listOf(reqGet, end0))),
-        ServedRow(
-            generic("5", 12),
-            headers(1, END_STREAM, getBlock, bytes(0x10) + rawString("x-k") + rawString("v")),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(
-            generic("5", 13),
-            headers(1, END_STREAM, getBlock, bytes(0x10) + huffmanCustomKey + huffmanCustomValue),
-            Served(log = listOf(reqGet, end0)),
-        ),
-        ServedRow(generic("5", 14), headers(1, END_STREAM, bytes(0x3F, 0xE1, 0x1F) + getBlock), Served(log = listOf(reqGet, end0))),
-        ServedRow(generic("5", 15), headers(1, END_STREAM, bytes(0x20, 0x3F, 0xE1, 0x1F) + getBlock), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 1), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 2), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 3), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 4), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 5), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 6), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 7), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 8), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 9), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 10), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 11), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 12), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 13), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 14), Served(log = listOf(reqGet, end0))),
+        served(generic("5", 15), Served(log = listOf(reqGet, end0))),
     )
 
 /**
