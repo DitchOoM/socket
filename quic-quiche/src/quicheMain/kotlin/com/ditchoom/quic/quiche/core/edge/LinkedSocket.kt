@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
@@ -23,6 +22,7 @@ import com.ditchoom.quic.quiche.isWildcard
 import com.ditchoom.quic.quiche.link.BesideLink
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.toPathKey

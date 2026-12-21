@@ -132,7 +132,9 @@ class CoreRaceLoserFdLeakTests {
             val before = openHandles()
             val notLive =
                 (1..RACES).mapNotNull { n ->
-                    withContext(ledgers) { race(gate, peer, options, transport) }.takeUnless { it.hadOpenedItsSocket() }?.let { "race $n: $it" }
+                    withContext(
+                        ledgers,
+                    ) { race(gate, peer, options, transport) }.takeUnless { it.hadOpenedItsSocket() }?.let { "race $n: $it" }
                 }
             assertEquals(emptyList<String>(), notLive, "every race must have had two live candidates for the measurement to mean anything")
             check(Measured(before, settledAfter(ledgers), settledAtThePeer()))

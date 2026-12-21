@@ -11,8 +11,8 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Tallied
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow

@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -27,6 +26,7 @@ import com.ditchoom.quic.quiche.connectionId
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.ClientTokens
 import com.ditchoom.quic.quiche.core.conn.FlightSize
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.sendsAccess
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef

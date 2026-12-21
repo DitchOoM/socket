@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.quic.quiche.link.LinkLedger
-import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Tallied
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlin.coroutines.AbstractCoroutineContextElement

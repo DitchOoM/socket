@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Poller
@@ -14,6 +13,7 @@ import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.ReceiveCeiling
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.SlotRules
 import com.ditchoom.quic.quiche.core.demux.Admission
@@ -263,7 +263,18 @@ internal class ServerSetup(
             // The caller's first pass would place the socket only after that pass's receive: place it now.
             LoopDriver.Caller -> loop.pass(clock.now())
         }
-        return CoreServer(localKey.port, loop, demux, counts, accepted, socket.report(localKey.port), stopped, handlers.pool, socket.hold(), ledgers)
+        return CoreServer(
+            localKey.port,
+            loop,
+            demux,
+            counts,
+            accepted,
+            socket.report(localKey.port),
+            stopped,
+            handlers.pool,
+            socket.hold(),
+            ledgers,
+        )
     }
 
     /** A chunk of the Initial backlog: at setup, then on the loop thread, which owns [memory] from its start. */

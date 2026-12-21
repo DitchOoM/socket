@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -19,6 +18,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnMemory
 import com.ditchoom.quic.quiche.core.conn.ConnSide
 import com.ditchoom.quic.quiche.core.conn.ConnSink
 import com.ditchoom.quic.quiche.core.conn.FlightSize
+import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.conn.SlotRules
 import com.ditchoom.quic.quiche.core.conn.buildConn

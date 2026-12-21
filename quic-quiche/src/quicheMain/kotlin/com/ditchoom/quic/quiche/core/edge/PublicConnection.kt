@@ -50,7 +50,6 @@ import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
@@ -58,6 +57,7 @@ import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.StagedMemory
 import com.ditchoom.transport.StreamOnThrow
+import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher

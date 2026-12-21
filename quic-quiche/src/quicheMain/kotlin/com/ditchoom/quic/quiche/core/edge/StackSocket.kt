@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.GrantedSocketBuffers
@@ -19,6 +18,7 @@ import com.ditchoom.quic.quiche.core.udp.GrantedBuffers
 import com.ditchoom.quic.quiche.core.udp.IoDrops
 import com.ditchoom.quic.quiche.core.udp.LentDrops
 import com.ditchoom.quic.quiche.core.udp.SocketReport
+import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.LinkSlabFailed
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 
