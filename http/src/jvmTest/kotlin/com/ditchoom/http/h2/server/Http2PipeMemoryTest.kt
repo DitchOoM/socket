@@ -139,6 +139,20 @@ class Http2PipeMemoryTest {
     }
 
     @Test
+    fun theLastStreamToCloseEmptiesThePoolAndAnEarlierOneDoesNot() {
+        val memory = PipeMemory(BufferFactory.managed())
+        val staging = Staging(memory.factory)
+        memory.streamOpened()
+        memory.streamOpened()
+        staging.giveBack(staging.take(1024))
+        assertEquals(1, memory.keptBuffers())
+        memory.streamClosed()
+        assertEquals(1, memory.keptBuffers(), "a stream is still open: its pool keeps the buffer")
+        memory.streamClosed()
+        assertEquals(0, memory.keptBuffers(), "no stream is open: nothing is kept")
+    }
+
+    @Test
     fun aFactoryThatIsAPoolIsUsedAsItIsAndNothingIsMade() {
         val pool = BufferPool.io
         val memory = PipeMemory(pool)
@@ -191,12 +205,14 @@ class Http2PipeMemoryTest {
     }
 
     @Test
-    fun anIdleConnectionThatJoinedOnceHoldsOnlyItsCappedPool() {
+    fun anIdleConnectionThatJoinedOnceHoldsItsPoolAndNoBuffer() {
         val held =
             heldPerIdleConnection {
-                // One stream joined a frame and was done: the buffer went back to the pool and stays, as an idle connection holds it.
+                // One stream joined a frame and closed: the buffer went back to the pool and the last close emptied it.
+                it.streamOpened()
                 val staging = Staging(it.factory)
                 staging.giveBack(staging.take(IDLE_JOIN_BYTES))
+                it.streamClosed()
             }
         println("[h2 idle connection] $held B held by an idle connection that joined once (was 0 B: each stream's own pool died with it)")
         assertTrue(held <= JOINED_MAX_BYTES, "an idle connection holds $held B, over the pinned $JOINED_MAX_BYTES B")

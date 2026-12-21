@@ -17,7 +17,7 @@ import kotlin.test.assertFailsWith
 
 /**
  * Streams that join in the connection's one pool while it is being emptied by the connection's end, model checked over the real
- * [PipeMemory]: [join] takes a buffer, holds it (no other join may hold it too) and gives it back; [end] is the connection ending.
+ * [PipeMemory]: [join] is a stream: opens, takes a buffer, holds it (no other join may hold it too), gives it back and closes, so the last stream's close (which empties the pool) meets another's open and take; [end] is the connection ending.
  * [Validate]: no two joins ever held one buffer, whatever order the pool's takes, give-backs and the trim met in.
  *
  * [UsesAfterGivingBackModel] is the control: a join that is still holding its buffer when it has given it back, so another stream can be handed it. It MUST fail.
@@ -37,12 +37,15 @@ abstract class PipeMemoryModel {
 
     @Operation
     fun join() {
+        memory.streamOpened()
         val buffer = staging.take(16)
         val id = System.identityHashCode(buffer)
         // Two streams holding one buffer at once is one writing over the other's bytes.
         if (!holding.add(id)) crossed.set(true)
         done(staging, buffer, id)
     }
+
+    protected fun closed() = memory.streamClosed()
 
     protected fun release(id: Int) {
         holding.remove(id)
@@ -63,6 +66,7 @@ class RealPipeMemoryModel : PipeMemoryModel() {
     ) {
         release(id)
         staging.giveBack(buffer)
+        closed()
     }
 }
 
@@ -74,6 +78,7 @@ class UsesAfterGivingBackModel : PipeMemoryModel() {
     ) {
         staging.giveBack(buffer)
         release(id)
+        closed()
     }
 }
 

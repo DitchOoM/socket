@@ -177,6 +177,7 @@ internal class StreamLane(
     private var finished = false
 
     init {
+        core.pipes.streamOpened()
         pipe.wakeWith(core.session.laneWake)
         pipe.endWith(this)
     }
@@ -254,6 +255,7 @@ internal class StreamLane(
     fun release() {
         if (!released.compareAndSet(Released.Live, Released.Done)) return
         pipe.leave()
+        core.pipes.streamClosed()
         if (!isOver()) askReset(H2Code.Cancel)
         if (head.isCompleted) {
             val got = head.getCompleted()

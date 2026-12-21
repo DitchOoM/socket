@@ -7,6 +7,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.chunk.PoolBackedMemory
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 
 /**
@@ -54,6 +55,22 @@ internal class PipeMemory(
 
     /** What the stream pipes of this connection are given as their memory. */
     val factory: BufferFactory get() = source.factory
+
+    private val open = AtomicInt(0)
+
+    /** A stream's pipe was made. */
+    fun streamOpened() {
+        open.incrementAndFetch()
+    }
+
+    /**
+     * A stream's pipe is done (its handler returned, its response was closed): when it was the connection's last, what the pool keeps
+     * idle goes back to the factory, so a connection with nothing open holds no buffer. The pool itself stays for the connection
+     * (a buffer taken from it must go back to it, so it cannot be swapped for another while one may be out).
+     */
+    fun streamClosed() {
+        if (open.decrementAndFetch() == 0) source.trim()
+    }
 
     /** The connection ended: what the pool keeps idle goes back to the factory. */
     fun ended() {
