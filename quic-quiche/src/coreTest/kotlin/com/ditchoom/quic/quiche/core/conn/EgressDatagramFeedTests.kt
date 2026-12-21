@@ -41,6 +41,9 @@ class EgressDatagramFeedTests {
         var sends = 0
         var written = 0
 
+        /** Runs each time quiche answers done: a sender that queues another datagram while the write ran, as a caller on another thread does. */
+        var whenDry: () -> Unit = {}
+
         init {
             inner.dgramMaxWritableBytes = PAYLOAD
         }
@@ -64,7 +67,7 @@ class EgressDatagramFeedTests {
             sendInfo: QuicheSendInfo,
         ): Int {
             sends++
-            if (holds == 0 || window == 0) return DONE
+            if (holds == 0 || window == 0) return DONE.also { whenDry() }
             holds--
             window--
             written++
@@ -102,12 +105,33 @@ class EgressDatagramFeedTests {
         assertEquals(8, quiche.sends, "five packets and three calls that found quiche's queue empty, the last ending the write")
     }
 
+    /**
+     * A sender that queues one more datagram each time quiche runs dry, [times] in all, is fed what it queued: each feed moves
+     * one datagram, not a full hand-off, and each is a refill after a dry call, counted, which the write's calls are bounded by.
+     */
+    @Test
+    fun aSenderThatQueuesWhileTheWriteRunsGetsOneDryCallPerRefill() {
+        val quiche = WindowedQuiche(capacity = 8, window = Int.MAX_VALUE)
+        val q = QuicheConnRef(quiche, QuicheConn(1L))
+        val counts = ConnCounts()
+        var late = 3
+        val datagrams = datagramsOf(q, queued = 1, counts = counts) { offer -> quiche.whenDry = { if (late-- > 0) offer() } }
+        val out = SendBatch(nativeBytes(8 * 1500), BatchLimits(8, 1500))
+
+        assertEquals(Wrote.All, Egress(q, counts, { Nanos(0) }).write(out, stubClientPaths(q), flight, datagrams))
+
+        assertEquals(4, quiche.written, "the datagram queued before, and the three queued while the write ran")
+        assertEquals(3, counts.datagramRefillsAfterDry, "each datagram queued while the write ran was fed by one refill after a dry call")
+        assertEquals(quiche.written + counts.datagramRefillsAfterDry + 1, quiche.sends.toLong(), "a call per packet, one per refill, and the last that ended the write")
+    }
+
     /** A connection's datagrams with [queued] waiting to be sent. */
     private fun datagramsOf(
         q: QuicheConnRef,
         queued: Int,
+        counts: ConnCounts = ConnCounts(),
+        late: (offer: () -> Unit) -> Unit = {},
     ): Datagrams {
-        val counts = ConnCounts()
         val rule = DatagramRule.On(1, AgeBound.Unbounded, 16, Overflow.RefuseNew, AgeBound.Unbounded)
         val sender = rule.sender(q, BufferPool.io, { Nanos(0) }, counts).also { it.readRoom() }
         val payload = BufferPool.io.allocate(PAYLOAD.bytes)
@@ -115,9 +139,12 @@ class EgressDatagramFeedTests {
             payload.position(0)
             sender.queue.offer(payload, PAYLOAD)
         }
-        payload.freeIfNeeded()
+        late { payload.position(0).also { sender.queue.offer(payload, PAYLOAD) } }
         // The queue took pooled runs for the datagrams it holds: the test ends it, as a connection's end does.
-        FixtureGiveBack.register { sender.queue.close(ConnEnd.Released) }
+        FixtureGiveBack.register {
+            sender.queue.close(ConnEnd.Released)
+            payload.freeIfNeeded()
+        }
         return Datagrams.On(DatagramBox(q, 16, AgeBound.Unbounded, BufferPool.io, counts, DatagramGate.Open), sender)
     }
 

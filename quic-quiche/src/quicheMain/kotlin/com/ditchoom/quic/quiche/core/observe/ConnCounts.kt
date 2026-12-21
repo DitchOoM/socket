@@ -43,6 +43,9 @@ internal class ConnCounts(
     private val callbackCalls = Counter()
     private val callbackOver = Counter()
 
+    /** Feeds after a dry write that moved queued RFC 9221 datagrams into quiche: each leads to one more call asking quiche for packets. */
+    val datagramRefillsAfterDry: Long get() = 0L
+
     /** Times a caller entered a free connection and served it on its own thread. */
     val enteredInPlace: Long get() = entered.value()
 
