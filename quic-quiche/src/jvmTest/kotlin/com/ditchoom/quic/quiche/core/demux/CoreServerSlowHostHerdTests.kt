@@ -6,6 +6,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,10 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The 1,024-connection herd on a host as slow as API 29's emulator was in CI run 47107028123, made on a fast machine: the
  * setup lane, which takes the connects one at a time, spends 12 ms on each (about 720 setups in that run's 10 s), so the
- * last setup ends at least 12.3 s after the first connect began. JVM only: an emulator is that slow host already.
+ * last setup ends at least 12.3 s after the first connect began. The 12 ms are spent on a clock the connects' deadlines read,
+ * which passes only as setups spend it: the deadlines pass after the same number of setups on a machine at any load (counted
+ * on the real clock, a busy machine took 60 ms a setup and 477 of 1,024 connected within 30 s). JVM only: an emulator is that
+ * slow host already.
  */
 class CoreServerSlowHostHerdTests {
     @get:org.junit.Rule
@@ -35,7 +39,7 @@ class CoreServerSlowHostHerdTests {
     /** Every connect completes and echoes and the server drops no Initial: the connects only wait their turn. */
     @Test
     fun aThousandAndTwentyFourConnectsWhoseSetupsTakeTwelveSecondsInAllEveryOneConnects() =
-        echoHerd(1_024, loops, setupCost = 12.milliseconds)
+        HandClock().let { clock -> echoHerd(HERD, loops, setup = SetupWork.Counted(clock, SETUP_COST)) }
 
     /**
      * The same herd bounded at 10 s, the bound it failed at before: at most 833 setups of 12 ms fit in 10 s, so at least
@@ -45,6 +49,7 @@ class CoreServerSlowHostHerdTests {
     @Test
     fun theConnectsOfAHerdTheSetupLaneNeverReachedByTheirDeadlineEndAsNeverSent() =
         recordedBlocking {
+            val setup = SetupWork.Counted(HandClock(), SETUP_COST)
             withCoreEchoServer { server ->
                 val ends =
                     (0 until HERD)
@@ -52,8 +57,8 @@ class CoreServerSlowHostHerdTests {
                             async(Dispatchers.Default) {
                                 try {
                                     val client =
-                                        connectCore(server.port, loops = loops, timeout = BOUND, routeSource = { route ->
-                                            holdLane(SETUP_COST)
+                                        connectCore(server.port, loops = loops, timeout = BOUND, clocks = setup.clocks, routeSource = { route ->
+                                            setup.spend()
                                             route.routeSourceAddress()
                                         })
                                     client.connection.close(QuicError.NoError)

@@ -1,5 +1,9 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.Ipv4Half
 import com.ditchoom.quic.quiche.core.edge.connectCore
@@ -8,6 +12,7 @@ import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.LoopScheduling
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.buffers
@@ -80,7 +85,7 @@ class CoreServerEchoTests {
 internal fun echoHerd(
     connections: Int,
     loops: LoopSet,
-    setupCost: Duration = Duration.ZERO,
+    setup: SetupWork = SetupWork.Free,
 ) = recordedBlocking {
     withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 2_048))) { server ->
         val connectedAfter = ConcurrentLinkedQueue<Long>()
@@ -102,10 +107,11 @@ internal fun echoHerd(
                                     server.port,
                                     loops = loops,
                                     timeout = HERD_CONNECT,
+                                    clocks = setup.clocks,
                                     routeSource = { route ->
                                         // On the lane: the setup's share of a slow host's time, then the route.
                                         val began = System.nanoTime()
-                                        holdLane(setupCost)
+                                        setup.spend()
                                         laneHeld.addAndGet(System.nanoTime() - began)
                                         setupsHeld.incrementAndGet()
                                         route.routeSourceAddress()
@@ -165,14 +171,33 @@ internal fun echoHerd(
 }
 
 /**
- * Keeps the setup lane busy for [cost], as a slow host's setup work does. It spins on the clock rather than sleeping: a
- * timed sleep is stretched by a host's timer coalescing (a `Thread.sleep(12)` takes 50 ms or more at a lowered macOS
- * QoS), and the cost modelled is work, not a wait.
+ * What each setup of a herd spends on the setup lane before its route is probed, as a slower host's setups do. A bound that
+ * counts real time is a bound on the machine the test runs on: [Counted] spends the cost on a clock that the connects'
+ * deadlines read too, so the bound passes after the same number of setups however busy the machine is.
  */
-internal fun holdLane(cost: Duration) {
-    if (cost == Duration.ZERO) return
-    val until = System.nanoTime() + cost.inWholeNanoseconds
-    while (System.nanoTime() < until) Thread.onSpinWait()
+internal sealed interface SetupWork {
+    /** The clocks the connects' deadlines read. */
+    val clocks: Clocks
+
+    /** Spends the cost on the lane's thread. */
+    fun spend()
+
+    /** No setup work. */
+    data object Free : SetupWork {
+        override val clocks: Clocks = Clocks.System
+
+        override fun spend() = Unit
+    }
+
+    /** [cost] of [clock]'s time: the deadlines count it, and it passes only as setups spend it. */
+    class Counted(
+        private val clock: HandClock,
+        private val cost: Duration,
+    ) : SetupWork {
+        override val clocks: Clocks = clock.clocks()
+
+        override fun spend() = clock.advance(cost)
+    }
 }
 
 /**
