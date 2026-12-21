@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
