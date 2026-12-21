@@ -1,0 +1,263 @@
+interop-sim-schedule 1
+# Written by interop-to-sim. Plain text, one line per datagram; see docs/docs/quic/interop-to-sim.md.
+cell our-server/quiche/handshakeloss runner-result=failed
+source CI run 50719209450, artifact interop-logs-our-server-quiche-loss
+ours server
+connections 13
+connection 1 datagrams=19 delivered=11 dropped=8 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I dropped
+d c2s 2 t=1000007 size=1200 shape=I dropped
+d c2s 3 t=1000083 size=1200 shape=I delivered at=1022207
+d s2c 1 t=1026667 size=1200 shape=I dropped
+d c2s 4 t=3000216 size=1200 shape=I dropped
+d c2s 5 t=3000282 size=1200 shape=I dropped
+d c2s 6 t=7000521 size=1200 shape=I dropped
+d c2s 7 t=7000588 size=1200 shape=I delivered at=7017688
+d s2c 2 t=7018898 size=1200 shape=I delivered at=7035056
+d c2s 8 t=7035377 size=1200 shape=I delivered at=7051526
+d s2c 3 t=7053128 size=1200 shape=I,H delivered at=7069292
+d c2s 9 t=7070180 size=1350 shape=I,H,1 delivered at=7086440
+d s2c 4 t=7090369 size=445 shape=1 delivered at=7105928
+d s2c 5 t=7090982 size=290 shape=1 dropped
+d s2c 6 t=7094705 size=1067 shape=1 dropped
+d c2s 10 t=7106282 size=39 shape=1 delivered at=7121488
+d s2c 7 t=7193235 size=1073 shape=1 delivered at=7209328
+d s2c 8 t=7196003 size=1073 shape=1 delivered at=7212012
+d c2s 11 t=7209713 size=44 shape=1 delivered at=7224912
+connection 2 datagrams=21 delivered=14 dropped=7 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I delivered at=16218
+d s2c 1 t=18863 size=1200 shape=I dropped
+d c2s 2 t=1000281 size=1200 shape=I dropped
+d c2s 3 t=1000363 size=1200 shape=I delivered at=1017464
+d s2c 2 t=1019178 size=1200 shape=I,H dropped
+d s2c 3 t=2018740 size=1200 shape=I,H delivered at=2035003
+d c2s 4 t=2036044 size=1350 shape=I,H,1 dropped
+d s2c 4 t=4018782 size=1200 shape=I,H delivered at=4035152
+d s2c 5 t=4018782 size=1200 shape=I delivered at=4036086
+d c2s 5 t=5142511 size=110 shape=H delivered at=5157829
+d s2c 6 t=5160455 size=439 shape=1 dropped
+d s2c 7 t=5169639 size=290 shape=1 delivered at=5185178
+d c2s 6 t=5185494 size=39 shape=1 delivered at=5200710
+d s2c 8 t=8257493 size=439 shape=1 delivered at=8273133
+d c2s 7 t=8273532 size=39 shape=1 dropped
+d c2s 8 t=8295844 size=355 shape=1 delivered at=8311344
+d c2s 9 t=8295908 size=41 shape=1 delivered at=8311404
+d s2c 9 t=8312896 size=46 shape=1 delivered at=8329058
+d s2c 10 t=8315312 size=1067 shape=1 delivered at=8331339
+d c2s 10 t=8329474 size=314 shape=1 dropped
+d c2s 11 t=8331526 size=44 shape=1 delivered at=8346733
+connection 3 datagrams=17 delivered=13 dropped=4 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I delivered at=16178
+d s2c 1 t=19638 size=1200 shape=I delivered at=35826
+d c2s 2 t=36123 size=1200 shape=I delivered at=52277
+d s2c 2 t=54026 size=1200 shape=I,H dropped
+d c2s 3 t=145545 size=1200 shape=I delivered at=161773
+d s2c 3 t=162917 size=1200 shape=I,H dropped
+d c2s 4 t=363049 size=1200 shape=I delivered at=379262
+d c2s 5 t=363120 size=1200 shape=I delivered at=380233
+d s2c 4 t=380379 size=1200 shape=I,H delivered at=397067
+d s2c 5 t=381174 size=1200 shape=I,H delivered at=398058
+d c2s 6 t=398012 size=1350 shape=I,H,1 delivered at=414304
+d s2c 6 t=416907 size=445 shape=1 delivered at=432451
+d s2c 7 t=417416 size=290 shape=1 delivered at=433131
+d s2c 8 t=419812 size=1067 shape=1 delivered at=435828
+d c2s 7 t=432754 size=39 shape=1 dropped
+d c2s 8 t=433382 size=39 shape=1 dropped
+d c2s 9 t=435974 size=44 shape=1 delivered at=451169
+connection 4 datagrams=18 delivered=14 dropped=4 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I delivered at=16181
+d s2c 1 t=18971 size=1200 shape=I dropped
+d c2s 2 t=1000244 size=1200 shape=I delivered at=1016452
+d c2s 3 t=1000326 size=1200 shape=I delivered at=1017456
+d s2c 2 t=1017809 size=1200 shape=I delivered at=1034003
+d s2c 3 t=1019398 size=1200 shape=I,H delivered at=1035575
+d c2s 4 t=1036358 size=1350 shape=I,H,1 dropped
+d c2s 5 t=1123106 size=108 shape=H delivered at=1138439
+d s2c 4 t=1140454 size=439 shape=1 delivered at=1156024
+d s2c 5 t=1141030 size=290 shape=1 dropped
+d c2s 6 t=1156314 size=39 shape=1 delivered at=1171594
+d c2s 7 t=1257700 size=352 shape=1 delivered at=1273259
+d c2s 8 t=1257776 size=41 shape=1 delivered at=1273339
+d s2c 6 t=1274593 size=44 shape=1 delivered at=1289805
+d s2c 7 t=1276581 size=1067 shape=1 delivered at=1292606
+d c2s 9 t=1290132 size=314 shape=1 delivered at=1305601
+d c2s 10 t=1292748 size=44 shape=1 delivered at=1307940
+d s2c 8 t=1306370 size=43 shape=1 dropped
+connection 5 datagrams=13 delivered=9 dropped=4 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I delivered at=16196
+d s2c 1 t=19138 size=1200 shape=I delivered at=35338
+d c2s 2 t=35631 size=1200 shape=I dropped
+d c2s 3 t=143075 size=1200 shape=I dropped
+d c2s 4 t=358594 size=1200 shape=I delivered at=374824
+d c2s 5 t=358670 size=1200 shape=I delivered at=375750
+d s2c 2 t=376402 size=1200 shape=I,H delivered at=392608
+d s2c 3 t=377257 size=1200 shape=I,H delivered at=393528
+d c2s 6 t=393572 size=1350 shape=I,H,1 delivered at=409899
+d s2c 4 t=412510 size=445 shape=1 dropped
+d s2c 5 t=413097 size=290 shape=1 dropped
+d s2c 6 t=416386 size=1067 shape=1 delivered at=432432
+d c2s 7 t=432677 size=44 shape=1 delivered at=447889
+connection 6 datagrams=16 delivered=11 dropped=5 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I dropped
+d c2s 2 t=1000263 size=1200 shape=I delivered at=1016450
+d c2s 3 t=1000325 size=1200 shape=I dropped
+d s2c 1 t=1019930 size=1200 shape=I dropped
+d c2s 4 t=3000014 size=1200 shape=I delivered at=3016230
+d c2s 5 t=3000097 size=1200 shape=I delivered at=3017173
+d s2c 2 t=3017346 size=1200 shape=I delivered at=3033657
+d s2c 3 t=3018043 size=1200 shape=I dropped
+d c2s 6 t=3034004 size=1200 shape=I delivered at=3050237
+d s2c 4 t=3052043 size=1200 shape=I,H delivered at=3068212
+d c2s 7 t=3069110 size=1350 shape=I,H,1 delivered at=3085390
+d s2c 5 t=3087790 size=445 shape=1 dropped
+d s2c 6 t=3088328 size=290 shape=1 delivered at=3103734
+d s2c 7 t=3090698 size=1067 shape=1 delivered at=3106732
+d c2s 8 t=3104030 size=39 shape=1 delivered at=3119228
+d c2s 9 t=3106912 size=44 shape=1 delivered at=3122140
+connection 7 datagrams=20 delivered=15 dropped=5 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I delivered at=16296
+d s2c 1 t=19200 size=1200 shape=I dropped
+d c2s 2 t=1000266 size=1200 shape=I delivered at=1016476
+d c2s 3 t=1000352 size=1200 shape=I delivered at=1017405
+d s2c 2 t=1017539 size=1200 shape=I delivered at=1033691
+d s2c 3 t=1018578 size=1200 shape=I,H delivered at=1034690
+d c2s 4 t=1035423 size=1350 shape=I,H,1 dropped
+d c2s 5 t=1120766 size=108 shape=H dropped
+d c2s 6 t=1255223 size=346 shape=1 dropped
+d c2s 7 t=1255301 size=38 shape=1 delivered at=1270794
+d c2s 8 t=1458746 size=110 shape=H delivered at=1474146
+d c2s 9 t=1458826 size=71 shape=H delivered at=1474222
+d s2c 4 t=1477362 size=445 shape=1 delivered at=1492953
+d s2c 5 t=1477818 size=290 shape=1 delivered at=1493182
+d c2s 10 t=1493457 size=351 shape=1 delivered at=1508922
+d s2c 6 t=1510038 size=44 shape=1 delivered at=1525247
+d s2c 7 t=1511892 size=1067 shape=1 delivered at=1527916
+d c2s 11 t=1523796 size=346 shape=1 delivered at=1539268
+d c2s 12 t=1528126 size=44 shape=1 delivered at=1543376
+d s2c 8 t=1540718 size=43 shape=1 dropped
+connection 8 datagrams=16 delivered=12 dropped=4 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I delivered at=16184
+d s2c 1 t=19338 size=1200 shape=I delivered at=35554
+d c2s 2 t=35837 size=1200 shape=I dropped
+d c2s 3 t=144197 size=1200 shape=I dropped
+d c2s 4 t=360680 size=1200 shape=I delivered at=377017
+d c2s 5 t=360746 size=1200 shape=I delivered at=377979
+d s2c 2 t=378524 size=1200 shape=I,H delivered at=394689
+d s2c 3 t=379232 size=1200 shape=I,H delivered at=395658
+d c2s 6 t=395591 size=1350 shape=I,H,1 delivered at=411842
+d s2c 4 t=414594 size=445 shape=1 delivered at=430134
+d s2c 5 t=415495 size=290 shape=1 dropped
+d s2c 6 t=418734 size=1067 shape=1 dropped
+d c2s 7 t=430449 size=39 shape=1 delivered at=445640
+d s2c 7 t=519025 size=1073 shape=1 delivered at=535216
+d s2c 8 t=519026 size=1073 shape=1 delivered at=535947
+d c2s 8 t=535542 size=44 shape=1 delivered at=550761
+connection 9 datagrams=38 delivered=25 dropped=13 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I dropped
+d c2s 2 t=1000258 size=1200 shape=I dropped
+d c2s 3 t=1000322 size=1200 shape=I dropped
+d c2s 4 t=3000582 size=1200 shape=I delivered at=3016780
+d c2s 5 t=3000652 size=1200 shape=I dropped
+d s2c 1 t=3019972 size=1200 shape=I dropped
+d c2s 6 t=7000890 size=1200 shape=I delivered at=7017180
+d c2s 7 t=7000956 size=1200 shape=I dropped
+d s2c 2 t=7018256 size=1200 shape=I delivered at=7034463
+d c2s 8 t=7034778 size=1200 shape=I delivered at=7050964
+d s2c 3 t=7052221 size=1200 shape=I,H dropped
+d c2s 9 t=7137152 size=1200 shape=I dropped
+d c2s 10 t=7340638 size=1200 shape=I delivered at=7356832
+d c2s 11 t=7340721 size=1200 shape=I delivered at=7357811
+d s2c 4 t=7357914 size=1200 shape=I,H delivered at=7374084
+d s2c 5 t=7364487 size=1200 shape=I,H delivered at=7380724
+d c2s 12 t=7374960 size=1350 shape=I,H,1 delivered at=7391220
+d s2c 6 t=7392963 size=445 shape=1 delivered at=7408506
+d s2c 7 t=7393380 size=290 shape=1 dropped
+d s2c 8 t=7396423 size=1067 shape=1 delivered at=7412801
+d c2s 13 t=7408830 size=39 shape=1 delivered at=7424048
+d c2s 14 t=7412972 size=44 shape=1 dropped
+d s2c 9 t=7495845 size=1073 shape=1 delivered at=7511942
+d s2c 10 t=7498183 size=1073 shape=1 delivered at=7514192
+d s2c 11 t=7696550 size=1075 shape=1 dropped
+d s2c 12 t=7699238 size=1075 shape=1 delivered at=7715297
+d s2c 13 t=8095571 size=1075 shape=1 delivered at=8111698
+d s2c 14 t=8097900 size=1075 shape=1 delivered at=8113946
+d s2c 15 t=8889865 size=1075 shape=1 delivered at=8906040
+d s2c 16 t=8892220 size=1075 shape=1 dropped
+d s2c 17 t=10475962 size=1075 shape=1 delivered at=10492085
+d s2c 18 t=10478358 size=1075 shape=1 delivered at=10494402
+d s2c 19 t=13644105 size=1075 shape=1 delivered at=13660197
+d s2c 20 t=13646477 size=1075 shape=1 dropped
+d s2c 21 t=19976777 size=1075 shape=1 delivered at=19992927
+d s2c 22 t=19979395 size=1075 shape=1 delivered at=19995440
+d s2c 23 t=32643130 size=1075 shape=1 delivered at=32659202
+d s2c 24 t=32645709 size=1075 shape=1 delivered at=32661708
+connection 10 datagrams=16 delivered=11 dropped=5 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I delivered at=16216
+d s2c 1 t=18599 size=1200 shape=I dropped
+d c2s 2 t=999760 size=1200 shape=I dropped
+d c2s 3 t=999824 size=1200 shape=I delivered at=1016942
+d s2c 2 t=1018028 size=1200 shape=I,H dropped
+d s2c 3 t=2018215 size=1200 shape=I,H dropped
+d c2s 4 t=2999687 size=1200 shape=I delivered at=3015901
+d c2s 5 t=2999758 size=1200 shape=I delivered at=3016859
+d s2c 4 t=3016801 size=1200 shape=I,H delivered at=3032985
+d s2c 5 t=3017943 size=1200 shape=I,H delivered at=3033996
+d c2s 6 t=3033866 size=1350 shape=I,H,1 delivered at=3050197
+d s2c 6 t=3052355 size=445 shape=1 dropped
+d s2c 7 t=3053368 size=290 shape=1 delivered at=3068783
+d s2c 8 t=3055560 size=1067 shape=1 delivered at=3071566
+d c2s 7 t=3069068 size=39 shape=1 delivered at=3084285
+d c2s 8 t=3071702 size=44 shape=1 delivered at=3086912
+connection 11 datagrams=18 delivered=14 dropped=4 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I delivered at=16310
+d s2c 1 t=18740 size=1200 shape=I delivered at=34912
+d c2s 2 t=35218 size=1200 shape=I delivered at=51397
+d s2c 2 t=52493 size=1200 shape=I,H dropped
+d c2s 3 t=141618 size=1200 shape=I delivered at=157926
+d s2c 3 t=158842 size=1200 shape=I,H delivered at=175064
+d c2s 4 t=175884 size=1350 shape=I,H,1 dropped
+d c2s 5 t=266234 size=108 shape=H delivered at=281562
+d s2c 4 t=283472 size=439 shape=1 dropped
+d s2c 5 t=286482 size=290 shape=1 dropped
+d c2s 6 t=405710 size=342 shape=1 delivered at=421207
+d c2s 7 t=405802 size=38 shape=1 delivered at=421274
+d s2c 6 t=422341 size=44 shape=1 delivered at=437557
+d s2c 7 t=424164 size=1067 shape=1 delivered at=440178
+d c2s 8 t=437916 size=314 shape=1 delivered at=453351
+d c2s 9 t=438004 size=110 shape=H delivered at=453408
+d c2s 10 t=440436 size=44 shape=1 delivered at=455626
+d s2c 8 t=454281 size=43 shape=1 delivered at=469540
+connection 12 datagrams=11 delivered=10 dropped=1 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I dropped
+d c2s 2 t=1000274 size=1200 shape=I delivered at=1016533
+d c2s 3 t=1000388 size=1200 shape=I delivered at=1017448
+d s2c 1 t=1019316 size=1200 shape=I delivered at=1035510
+d s2c 2 t=1020148 size=1200 shape=I,H delivered at=1036409
+d c2s 4 t=1037151 size=1350 shape=I,H,1 delivered at=1053435
+d s2c 3 t=1055624 size=445 shape=1 delivered at=1071187
+d s2c 4 t=1056036 size=290 shape=1 delivered at=1071400
+d s2c 5 t=1058436 size=1067 shape=1 delivered at=1074445
+d c2s 5 t=1071596 size=39 shape=1 delivered at=1086892
+d c2s 6 t=1074726 size=44 shape=1 delivered at=1089939
+connection 13 datagrams=21 delivered=11 dropped=10 corrupted=0 unmatched-arrivals=0
+d c2s 1 t=0 size=1200 shape=I dropped
+d c2s 2 t=1000277 size=1200 shape=I delivered at=1016479
+d c2s 3 t=1000343 size=1200 shape=I delivered at=1017438
+d s2c 1 t=1018894 size=1200 shape=I dropped
+d s2c 2 t=1019787 size=1200 shape=I,H dropped
+d s2c 3 t=2020425 size=1200 shape=I,H delivered at=2036629
+d c2s 4 t=2037457 size=1350 shape=I,H,1 dropped
+d s2c 4 t=4020501 size=1200 shape=I,H delivered at=4036735
+d s2c 5 t=4020502 size=1200 shape=I delivered at=4037609
+d c2s 5 t=5148009 size=110 shape=H delivered at=5163475
+d s2c 6 t=5165491 size=439 shape=1 delivered at=5181064
+d s2c 7 t=5174979 size=290 shape=1 dropped
+d c2s 6 t=5181405 size=39 shape=1 delivered at=5196634
+d c2s 7 t=8309863 size=352 shape=1 dropped
+d c2s 8 t=8309925 size=43 shape=1 dropped
+d s2c 8 t=15788285 size=47 shape=1 dropped
+d c2s 9 t=20848472 size=632 shape=1 delivered at=20864233
+d c2s 10 t=20848561 size=43 shape=1 delivered at=20864293
+d s2c 9 t=20865949 size=46 shape=1 dropped
+d s2c 10 t=20867917 size=1067 shape=1 dropped
+d s2c 11 t=38414201 size=42 shape=1 delivered at=38429496
